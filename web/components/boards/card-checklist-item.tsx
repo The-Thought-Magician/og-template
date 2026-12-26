@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Ask } from "@/components/ask";
 import { api, type Checklist } from "@/lib/api";
-import type { Run } from "./card-parts";
+import { type Report, type Run, useUnsaved } from "./card-parts";
 
 /** One item of a checklist: its checkbox and text, and an Edit button that opens its text, moves and delete. */
 export function ItemRow({
@@ -15,6 +15,7 @@ export function ItemRow({
   member,
   busy,
   run,
+  report,
   onGone,
 }: {
   item: Checklist["items"][number];
@@ -26,10 +27,12 @@ export function ItemRow({
   member: boolean;
   busy: boolean;
   run: Run;
+  report: Report;
   onGone: () => void;
 }) {
   // What is typed while the item is edited; null when it is shown as saved.
   const [draft, setDraft] = useState<string | null>(null);
+  useUnsaved(report, `item-${item.id}`, draft !== null && draft !== item.text ? "the checklist item" : "");
 
   async function tick(done: boolean) {
     await run(() => api("POST", `/api/items/${item.id}`, { done }), done ? "Ticked the item." : "Unticked the item.");

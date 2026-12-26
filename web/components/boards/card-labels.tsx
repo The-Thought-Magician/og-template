@@ -4,10 +4,10 @@ import { useId, useRef, useState } from "react";
 import { api, type Board, type Card, type Label } from "@/lib/api";
 import { COLOURS } from "@/lib/boards";
 import { LabelChanges } from "./card-label-changes";
-import { canChange, Part, type Run } from "./card-parts";
+import { canChange, Part, type Report, type Run } from "./card-parts";
 
 /** The labels of the board, ticked on the card as checkboxes. One button opens the changes to them. */
-export function Labels({ board, card, run, busy }: { board: Board; card: Card; run: Run; busy: boolean }) {
+export function Labels({ board, card, run, busy, report }: { board: Board; card: Card; run: Run; busy: boolean; report: Report }) {
   const member = canChange(board);
   const heading = useRef<HTMLHeadingElement>(null);
   const panel = useId();
@@ -66,7 +66,7 @@ export function Labels({ board, card, run, busy }: { board: Board; card: Card; r
         Change the labels
       </button>
       <div id={panel}>
-        {open && <LabelChanges board={board} busy={busy} run={run} onGone={() => heading.current!.focus()} />}
+        {open && <LabelChanges board={board} busy={busy} run={run} report={report} onGone={() => heading.current!.focus()} />}
       </div>
     </Part>
   );

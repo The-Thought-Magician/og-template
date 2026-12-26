@@ -2,12 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 import { api, type Board, type Card } from "@/lib/api";
-import { canChange, type Run } from "./card-parts";
+import { canChange, type Report, type Run, useUnsaved } from "./card-parts";
 
 /** The title, as the heading of the dialog, with an Edit button beside it for a member. */
-export function Title({ id, board, card, run, busy }: { id: string; board: Board; card: Card; run: Run; busy: boolean }) {
+export function Title({ id, board, card, run, busy, report }: { id: string; board: Board; card: Card; run: Run; busy: boolean; report: Report }) {
   // What is typed while the title is edited; null when the saved title is shown.
   const [draft, setDraft] = useState<string | null>(null);
+  useUnsaved(report, "title", draft !== null && draft !== card.title ? "the title" : "");
 
   async function save(event: FormEvent) {
     event.preventDefault();

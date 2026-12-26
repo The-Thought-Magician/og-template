@@ -4,13 +4,14 @@ import { useRef, useState, type FormEvent } from "react";
 import { Ask } from "@/components/ask";
 import { api, type Board, type Card, type Checklist } from "@/lib/api";
 import { ItemRow } from "./card-checklist-item";
-import { canChange, Part, type Run } from "./card-parts";
+import { canChange, Part, type Report, type Run, useUnsaved } from "./card-parts";
 
 /** The checklists of the card, with their items. */
-export function Checklists({ board, card, run, busy }: { board: Board; card: Card; run: Run; busy: boolean }) {
+export function Checklists({ board, card, run, busy, report }: { board: Board; card: Card; run: Run; busy: boolean; report: Report }) {
   const member = canChange(board);
   const heading = useRef<HTMLHeadingElement>(null);
   const [title, setTitle] = useState("");
+  useUnsaved(report, "new-checklist", title !== "" ? "the checklist title" : "");
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -24,7 +25,7 @@ export function Checklists({ board, card, run, busy }: { board: Board; card: Car
     <Part title="Checklists" headingRef={heading}>
       {card.checklists.length === 0 && <p>No checklists yet.</p>}
       {card.checklists.map((list) => (
-        <ChecklistPart key={list.id} list={list} member={member} busy={busy} run={run} onGone={() => heading.current!.focus()} />
+        <ChecklistPart key={list.id} list={list} member={member} busy={busy} run={run} report={report} onGone={() => heading.current!.focus()} />
       ))}
       {member && (
         <form aria-label="Add a checklist" className="flex flex-wrap items-end gap-3" onSubmit={add}>
@@ -46,12 +47,14 @@ function ChecklistPart({
   member,
   busy,
   run,
+  report,
   onGone,
 }: {
   list: Checklist;
   member: boolean;
   busy: boolean;
   run: Run;
+  report: Report;
   onGone: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -59,6 +62,8 @@ function ChecklistPart({
   // What is typed for the title while it is changed; null when the title is shown as saved.
   const [draft, setDraft] = useState<string | null>(null);
   const done = list.items.filter((item) => item.done).length;
+  useUnsaved(report, `checklist-${list.id}`, draft !== null && draft !== list.title ? "the checklist title" : "");
+  useUnsaved(report, `new-item-${list.id}`, text !== "" ? "the checklist item" : "");
 
   async function rename(event: FormEvent) {
     event.preventDefault();
@@ -119,6 +124,7 @@ function ChecklistPart({
             member={member}
             busy={busy}
             run={run}
+            report={report}
             onGone={() => heading.current!.focus()}
           />
         ))}

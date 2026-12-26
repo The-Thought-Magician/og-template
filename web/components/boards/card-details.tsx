@@ -26,6 +26,7 @@ export function Details({ board, card, run, busy, report }: { board: Board; card
   const [due, setDue] = useState<string | null>(null);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   useUnsaved(report, "description", text !== null && text !== card.description ? "the description" : "");
+  useUnsaved(report, "due-date", due !== null && due !== (card.due_at ? localInput(card.due_at) : "") ? "the due date" : "");
 
   async function saveDescription(event: FormEvent) {
     event.preventDefault();

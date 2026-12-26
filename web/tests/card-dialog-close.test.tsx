@@ -177,6 +177,85 @@ test("names a new comment alone, and stops asking once the comment is cleared", 
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+const packing = { id: "k1", title: "Packing", items: [{ id: "i1", text: "Tent", done: false }] };
+const asks = (name: string) => expect(screen.getByRole("group", { name: `Leave without saving ${name}?` })).toBeInTheDocument();
+
+test("asks about an unsaved title, and stops once the title is back as it was", async () => {
+  const { onClose } = mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the title" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "!");
+  cancel(await dialog());
+  asks("the title");
+  await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "{backspace}");
+  expect(screen.queryByRole("group")).toBeNull();
+  cancel(screen.getByRole("dialog"));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("asks about an unsaved due date", async () => {
+  mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the due date" }));
+  fireEvent.change(screen.getByLabelText("Due date and time"), { target: { value: "2030-01-02T10:00" } });
+  cancel(await dialog());
+  asks("the due date");
+});
+
+test("does not ask about a due date that is still the one shown", async () => {
+  const { onClose } = mount(sheet({ due_at: "2030-01-02T10:00:00.000Z" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the due date" }));
+  cancel(await dialog());
+  expect(screen.queryByRole("group")).toBeNull();
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("asks about a changed checklist title and a new checklist title", async () => {
+  mount(sheet({ checklists: [packing] }));
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the checklist Packing" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Title of Packing" }), "!");
+  cancel(await dialog());
+  asks("the checklist title");
+});
+
+test("asks about a new checklist title", async () => {
+  mount(sheet({ checklists: [] }));
+  await userEvent.type(await screen.findByRole("textbox", { name: "Title of the new checklist" }), "Trip");
+  cancel(await dialog());
+  asks("the checklist title");
+});
+
+test("asks about a new checklist item, and about a changed one", async () => {
+  mount(sheet({ checklists: [packing] }));
+  await userEvent.type(await screen.findByRole("textbox", { name: "New item in Packing" }), "Map");
+  cancel(await dialog());
+  asks("the checklist item");
+  await userEvent.clear(screen.getByRole("textbox", { name: "New item in Packing" }));
+  await userEvent.click(screen.getByRole("button", { name: "Edit the item Tent" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Text of Tent" }), "s");
+  cancel(screen.getByRole("dialog"));
+  asks("the checklist item");
+});
+
+test("asks about a changed label name and a new label name, and names a label change once", async () => {
+  const labels = [
+    { id: "x", name: "Urgent", colour: "red" as const },
+    { id: "y", name: "Later", colour: "blue" as const },
+  ];
+  mount(sheet(), { board: { ...plan, labels } });
+  await userEvent.click(await screen.findByRole("button", { name: "Change the labels" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Name of Urgent" }), "!");
+  await userEvent.type(screen.getByRole("textbox", { name: "Name of Later" }), "!");
+  cancel(await dialog());
+  expect(screen.getByRole("group", { name: "Leave without saving the label name?" })).toBeInTheDocument();
+  await userEvent.clear(screen.getByRole("textbox", { name: "Name of Urgent" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Name of Urgent" }), "Urgent");
+  await userEvent.clear(screen.getByRole("textbox", { name: "Name of Later" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Name of Later" }), "Later");
+  expect(screen.queryByRole("group")).toBeNull();
+  await userEvent.type(screen.getByRole("textbox", { name: "Name of the new label" }), "Hot");
+  cancel(screen.getByRole("dialog"));
+  asks("the label name");
+});
+
 test("does not ask about a changed comment that is put back as it was", async () => {
   const comment = { id: "m1", user_id: "u1", name: "Ada", text: "First thought", created_at: "2026-05-04T09:00:00Z" };
   const { onClose } = mount(sheet({ comments: [comment] }));

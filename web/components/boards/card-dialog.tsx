@@ -111,7 +111,7 @@ export function CardDialog({
   }, [moved]);
 
   const report = useCallback<Report>((key, name) => setUnsaved((previous) => ({ ...previous, [key]: name })), []);
-  const unsavedNames = Object.values(unsaved).filter(Boolean);
+  const unsavedNames = [...new Set(Object.values(unsaved).filter(Boolean))];
   const showQuestion = asking && unsavedNames.length > 0;
 
   function closed() {
@@ -167,7 +167,7 @@ export function CardDialog({
       <div className="flex flex-col gap-6 p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             {card ? (
-              <Title id={titleId} board={board} card={card} run={run} busy={busy} />
+              <Title id={titleId} board={board} card={card} run={run} busy={busy} report={report} />
             ) : (
               <h2 id={titleId} className="text-xl font-medium">
                 Card
@@ -198,9 +198,9 @@ export function CardDialog({
           {card && (
             <>
               <Details board={board} card={card} run={run} busy={busy} report={report} />
-              <Labels board={board} card={card} run={run} busy={busy} />
+              <Labels board={board} card={card} run={run} busy={busy} report={report} />
               <People board={board} card={card} run={run} busy={busy} />
-              <Checklists board={board} card={card} run={run} busy={busy} />
+              <Checklists board={board} card={card} run={run} busy={busy} report={report} />
               <Comments board={board} card={card} run={run} busy={busy} report={report} />
               {config.files && <Files board={board} card={card} run={run} busy={busy} />}
               <Actions board={board} card={card} run={run} busy={busy} move={moveCard} onGone={() => shell.current!.close()} />

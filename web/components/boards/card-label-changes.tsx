@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Ask } from "@/components/ask";
 import { api, type Board, type BoardColour, type Label } from "@/lib/api";
 import { colourName, COLOURS } from "@/lib/boards";
-import type { Run } from "./card-parts";
+import { type Report, type Run, useUnsaved } from "./card-parts";
 
 const COLOUR_NAMES = Object.keys(COLOURS) as BoardColour[];
 
@@ -21,9 +21,10 @@ function Colours({ label, value, busy, onChange }: { label: string; value: Board
 }
 
 /** The board's labels changed: each renamed, recoloured or deleted, and new ones made. */
-export function LabelChanges({ board, busy, run, onGone }: { board: Board; busy: boolean; run: Run; onGone: () => void }) {
+export function LabelChanges({ board, busy, run, report, onGone }: { board: Board; busy: boolean; run: Run; report: Report; onGone: () => void }) {
   const [name, setName] = useState("");
   const [colour, setColour] = useState<BoardColour>("blue");
+  useUnsaved(report, "new-label", name !== "" ? "the label name" : "");
 
   async function make(event: FormEvent) {
     event.preventDefault();
@@ -37,7 +38,7 @@ export function LabelChanges({ board, busy, run, onGone }: { board: Board; busy:
     <div className="mt-4 flex flex-col gap-4">
       <ul className="flex flex-col gap-4">
         {board.labels.map((label) => (
-          <LabelRow key={label.id} label={label} busy={busy} run={run} onGone={onGone} />
+          <LabelRow key={label.id} label={label} busy={busy} run={run} report={report} onGone={onGone} />
         ))}
       </ul>
       <form aria-label="Make a label" className="flex flex-wrap items-end gap-3" onSubmit={make}>
@@ -57,10 +58,11 @@ export function LabelChanges({ board, busy, run, onGone }: { board: Board; busy:
   );
 }
 
-function LabelRow({ label, busy, run, onGone }: { label: Label; busy: boolean; run: Run; onGone: () => void }) {
+function LabelRow({ label, busy, run, report, onGone }: { label: Label; busy: boolean; run: Run; report: Report; onGone: () => void }) {
   // What is typed for the name and the colour; null when the saved ones are shown.
   const [draft, setDraft] = useState<{ name: string; colour: BoardColour } | null>(null);
   const shown = draft ?? { name: label.name, colour: label.colour };
+  useUnsaved(report, `label-${label.id}`, draft !== null && draft.name !== label.name ? "the label name" : "");
 
   async function save(event: FormEvent) {
     event.preventDefault();
