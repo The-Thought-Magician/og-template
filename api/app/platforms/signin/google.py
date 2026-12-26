@@ -11,9 +11,8 @@ from urllib.parse import urlencode
 
 import httpx
 from pydantic import BaseModel, TypeAdapter
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.platforms import Platform, call
+from app.platforms import Platform, PlatformSettings, call
 from app.platforms.signin import Profile, parse
 
 PLATFORM = Platform(
@@ -27,11 +26,9 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="GOOGLE_", env_file=".env", extra="ignore")
-
-    client_id: str | None = None
-    client_secret: str | None = None
+class Settings(PlatformSettings):
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
 
 
 class Tokens(BaseModel):
@@ -100,7 +97,7 @@ class Google:
 
 
 def connect(id: str) -> Google | None:
-    settings = Settings()
-    if settings.client_id and settings.client_secret:
-        return Google(id, settings.client_id, settings.client_secret)
+    settings = Settings.read()
+    if settings.google_client_id and settings.google_client_secret:
+        return Google(id, settings.google_client_id, settings.google_client_secret)
     return None

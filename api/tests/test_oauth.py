@@ -54,7 +54,7 @@ async def start(client: AsyncClient) -> tuple[str, str]:
     assert response.status_code == 303
     cookie = response.headers["set-cookie"]
     value = cookie.split(";", 1)[0].split("=", 1)[1]
-    state = value.split(".", 1)[0]
+    state = value.split(".")[1]
     return state, value
 
 
@@ -99,8 +99,8 @@ async def test_start_redirects_with_a_pkce_challenge_in_a_short_cookie(
         assert part in cookie
     [(state, challenge, redirect)] = fake.started
     value = response.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
-    cookie_state, verifier = value.split(".", 1)
-    assert cookie_state == state
+    cookie_provider, cookie_state, verifier = value.split(".")
+    assert (cookie_provider, cookie_state) == (PROVIDER, state)
     expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
     assert challenge == expected.decode()
     assert redirect == "http://localhost:3000/api/auth/oauth/fake/callback"
@@ -145,6 +145,18 @@ async def test_a_missing_cookie_or_state_fails(client: AsyncClient, fake: FakePr
 
     locations = [no_cookie, no_state, no_verifier]
     assert [item.headers["location"] for item in locations] == [f"{PROBLEM}failed"] * 3
+
+
+async def test_a_sign_in_started_with_another_provider_fails(
+    client: AsyncClient, fake: FakeProvider
+) -> None:
+    state, cookie = await start(client)
+    swapped = cookie.replace(f"{PROVIDER}.", "other.", 1)
+
+    response = await callback(client, swapped, state, code="the-code")
+
+    assert response.headers["location"] == f"{PROBLEM}failed"
+    assert "session=" not in response.headers["set-cookie"]
 
 
 async def test_a_state_with_text_outside_ascii_fails_without_an_error(

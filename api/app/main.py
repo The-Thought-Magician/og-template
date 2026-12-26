@@ -76,7 +76,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.email = connect("email", name, http, Sender) if name else None
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
-    app.state.email = None
     app.state.sign_in = oauth.configured()
     app.add_exception_handler(RequestValidationError, explain_invalid)
     app.add_exception_handler(Exception, explain_crash)

@@ -10,9 +10,8 @@ from urllib.parse import urlencode
 
 import httpx
 from pydantic import BaseModel, TypeAdapter
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.platforms import Platform, PlatformError, call
+from app.platforms import Platform, PlatformError, PlatformSettings, call
 from app.platforms.signin import Profile, parse
 
 PLATFORM = Platform(
@@ -27,11 +26,9 @@ API = "https://api.github.com"
 API_VERSION = "2026-03-10"
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="GITHUB_", env_file=".env", extra="ignore")
-
-    client_id: str | None = None
-    client_secret: str | None = None
+class Settings(PlatformSettings):
+    github_client_id: str | None = None
+    github_client_secret: str | None = None
 
 
 class GithubTokens(BaseModel):
@@ -115,7 +112,7 @@ class Github:
 
 
 def connect(id: str) -> Github | None:
-    settings = Settings()
-    if settings.client_id and settings.client_secret:
-        return Github(id, settings.client_id, settings.client_secret)
+    settings = Settings.read()
+    if settings.github_client_id and settings.github_client_secret:
+        return Github(id, settings.github_client_id, settings.github_client_secret)
     return None

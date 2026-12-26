@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api/auth/oauth")
 logger = logging.getLogger(__name__)
 COOKIE = "oauth_state"
 COOKIE_PATH = "/api/auth/oauth"
-# Holds the state and the PKCE verifier, separated by a dot that the random text never contains.
+# Holds the provider, the state and the PKCE verifier, separated by dots that none of them contains.
 Cookied = Annotated[str | None, Cookie(alias=COOKIE)]
 
 
@@ -99,7 +99,7 @@ async def start(provider: str, request: Request, settings: AppSettings) -> Redir
     )
     response.set_cookie(
         COOKIE,
-        f"{state}.{verifier}",
+        f"{provider}.{state}.{verifier}",
         max_age=600,
         path=COOKIE_PATH,
         httponly=True,
@@ -121,10 +121,11 @@ async def callback(
     error: str | None = None,
 ) -> RedirectResponse:
     found: Provider | None = request.app.state.sign_in.get(provider)
-    expected, _, verifier = (oauth_state or "").partition(".")
-    if found is None or not verifier or state is None:
+    cookie = (oauth_state or "").split(".")
+    if found is None or state is None or len(cookie) != 3:
         return fail(settings, "failed")
-    if not hmac.compare_digest(expected.encode(), state.encode()):
+    started, expected, verifier = cookie
+    if started != provider or not hmac.compare_digest(expected.encode(), state.encode()):
         return fail(settings, "failed")
     if error == "access_denied":
         return fail(settings, "cancelled")

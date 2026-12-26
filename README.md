@@ -76,9 +76,7 @@ The tests empty the database in `TEST_DATABASE_URL`, so give them their own.
 
 Before real customers use an app made from this template:
 
-- Add a password reset. A person who forgets their password cannot get back in.
-- Add email confirmation. Anyone can sign up with an address that is not theirs.
-- Limit login attempts. Nothing stops a program from guessing passwords.
+- Set `EMAIL_PROVIDER` and `EMAIL_FROM` in `api/.env`. Without a provider, no password reset or confirmation email is sent. In development each email is saved as a file in `api/outbox`.
 - Check the terms of your data source. Open-Meteo, the weather source, is free only for non-commercial use.
 
 About the AI:

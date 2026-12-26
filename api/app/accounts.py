@@ -63,7 +63,12 @@ def link_mail(settings: Settings, to: str, purpose: str, token: str) -> Mail:
         f"The link is valid for {VALID_FOR[purpose]} and works once.\n"
         "If this was not you, ignore this email.\n"
     )
-    return Mail(to=to, subject=f"{settings.app_name}: {ACTION[purpose].capitalize()}", text=text)
+    return Mail(
+        sender=settings.email_from,
+        to=to,
+        subject=f"{settings.app_name}: {ACTION[purpose].capitalize()}",
+        text=text,
+    )
 
 
 async def deliver(mailer: Sender, message: Mail) -> None:
