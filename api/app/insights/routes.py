@@ -4,7 +4,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from pydantic import AfterValidator, BaseModel, ValidationError
+from fastapi.responses import StreamingResponse
+from pydantic import AfterValidator, BaseModel, StringConstraints, ValidationError
 from sqlalchemy import func, select
 
 from app.auth import CurrentUser
@@ -148,3 +149,27 @@ Owned = Annotated[Insight, Depends(owned_insight)]
 @router.get("/{insight_id}")
 async def open_insight(row: Owned) -> InsightOut:
     return full(row)
+
+
+class Question(BaseModel):
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+@router.post("/{insight_id}/messages")
+async def ask(
+    body: Question,
+    row: Owned,
+    request: Request,
+    user: CurrentUser,
+    session: Session,
+    settings: AppSettings,
+) -> StreamingResponse:
+    if row.source not in SOURCES:
+        raise HTTPException(
+            409,
+            "The source of this insight is no longer available, so it cannot answer questions.",
+        )
+    if request.app.state.ai is None:
+        raise HTTPException(503, "AI is not set up yet.")
+    await take(session, user, settings)
+    return StreamingResponse(iter([]), media_type="text/event-stream")

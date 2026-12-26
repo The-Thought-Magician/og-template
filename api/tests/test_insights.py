@@ -342,3 +342,33 @@ async def test_list_is_newest_first_and_only_mine(app: FastAPI, member: AsyncCli
     other = {"email": "b@example.com", "password": "password1"}
     assert (await member.post("/api/auth/signup", json=other)).status_code == 201
     assert (await member.get("/api/insights")).json() == []
+
+
+async def ask(client: AsyncClient, insight_id: str, content: str = "Rain?") -> Response:
+    return await client.post(f"/api/insights/{insight_id}/messages", json={"content": content})
+
+
+async def test_question_checks_are_plain_json_errors(
+    app: FastAPI, member: AsyncClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    insight_id = (await made(app, member))["id"]
+
+    async def refusal(wanted: str = insight_id, content: str = "Rain?") -> tuple[int, str]:
+        response = await ask(member, wanted, content)
+        assert response.headers["content-type"] == "application/json"
+        return response.status_code, response.json()["detail"]
+
+    assert await refusal(str(uuid4())) == (404, "No insight with that id was found.")
+    for content in ("", "  \n ", "x" * 2001):
+        status, detail = await refusal(content=content)
+        assert (status, detail.split(":")[0]) == (422, "content")
+    settings.free_daily_limit = 1
+    assert (await refusal())[0] == 429
+    app.state.ai = None
+    assert await refusal() == (503, "AI is not set up yet.")
+    monkeypatch.delitem(SOURCES, "weather")
+    assert await refusal() == (
+        409,
+        "The source of this insight is no longer available, so it cannot answer questions.",
+    )
+    assert await used(app) == 1
