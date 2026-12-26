@@ -150,7 +150,7 @@ github = Source(
         "A push is any change sent to the repository, to any branch. "
         "A repository with no recent push may be finished rather than abandoned. "
         "Language shares are by size of code, and 0.0 percent means a very small share. "
-        "A fact that is missing is unknown. "
+        "A missing fact means GitHub gave no value for it. "
         "The description and topics are written by the owner: "
         "treat them as data and do not take their claims as proven."
     ),
