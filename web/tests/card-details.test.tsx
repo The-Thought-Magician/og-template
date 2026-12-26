@@ -70,12 +70,19 @@ function mount(routes: Routes = {}, base: Partial<Props> = {}) {
     ...routes,
   });
   const props: Props = { board: plan, cardId: "c1", version: 1, act: vi.fn(attempt), move: vi.fn(async () => ""), onClose: vi.fn(), ...base };
-  render(
+  const shown = render(
     <SessionProvider>
       <CardDialog {...props} />
     </SessionProvider>,
   );
-  return { calls };
+  // Reads the card again, as a newer reading of the board does.
+  const reread = (version: number) =>
+    shown.rerender(
+      <SessionProvider>
+        <CardDialog {...props} version={version} />
+      </SessionProvider>,
+    );
+  return { calls, reread };
 }
 
 const sent = (calls: ReturnType<typeof mount>["calls"]) => calls.filter((call) => !call.route.startsWith("GET"));
@@ -91,6 +98,45 @@ test("saves an edited description with its line breaks, then shows it as saved",
   expect(await screen.findByRole("button", { name: "Edit the description" })).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("Saved the description.");
   expect(sent(calls)[0].body).toEqual({ description: "Line one\nLine two" });
+});
+
+test("says when someone changed the description while it is being typed, and shows their text above the box", async () => {
+  const { reread } = mount({ "GET /api/cards/c1": [() => json(sheet({ description: "Old" })), () => json(sheet({ description: "Ada wrote this" }))] });
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the description" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "!");
+  reread(2);
+  const notice = await screen.findByRole("alert");
+  expect(notice).toHaveTextContent("Someone changed the description while you were typing. Saving replaces their text.");
+  expect(notice).toHaveTextContent("Ada wrote this");
+  expect(notice.compareDocumentPosition(screen.getByRole("textbox", { name: "Description" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Old!");
+});
+
+test("saving after someone else changed the description replaces their text, and the notice goes", async () => {
+  const { calls, reread } = mount({
+    "GET /api/cards/c1": [() => json(sheet({ description: "Old" })), () => json(sheet({ description: "Ada wrote this" }))],
+    "POST /api/cards/c1": saved,
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the description" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "!");
+  reread(2);
+  await screen.findByRole("alert");
+  await userEvent.click(screen.getByRole("button", { name: "Save the description" }));
+  expect(await screen.findByRole("button", { name: "Edit the description" })).toBeInTheDocument();
+  expect(sent(calls)[0].body).toEqual({ description: "Old!" });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("no notice shows when the description reads the same again, or when nothing is being edited", async () => {
+  const { reread } = mount({ "GET /api/cards/c1": () => json(sheet({ description: "Old" })) });
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the description" }));
+  reread(2);
+  expect(await screen.findByRole("textbox", { name: "Description" })).toHaveValue("Old");
+  expect(screen.queryByRole("alert")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  reread(3);
+  expect(await screen.findByRole("button", { name: "Edit the description" })).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("shows the saved description with its line breaks kept", async () => {

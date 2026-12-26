@@ -21,6 +21,8 @@ export function Details({ board, card, run, busy, report }: { board: Board; card
   const member = canChange(board);
   // What is typed while each is edited; null when the saved value is shown.
   const [text, setText] = useState<string | null>(null);
+  // The saved description when its editing began, to see whether someone changed it meanwhile.
+  const [from, setFrom] = useState("");
   const [due, setDue] = useState<string | null>(null);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   useUnsaved(report, "description", text !== null && text !== card.description ? "the description" : "");
@@ -57,7 +59,10 @@ export function Details({ board, card, run, busy, report }: { board: Board; card
                 className="button-quiet self-start"
                 aria-label="Edit the description"
                 disabled={busy}
-                onClick={() => setText(card.description)}
+                onClick={() => {
+                  setFrom(card.description);
+                  setText(card.description);
+                }}
               >
                 Edit
               </button>
@@ -65,6 +70,12 @@ export function Details({ board, card, run, busy, report }: { board: Board; card
           </>
         ) : (
           <form aria-label="Description" className="flex flex-col gap-3" onSubmit={saveDescription}>
+            {card.description !== from && card.description !== text && (
+              <div role="alert" className="flex flex-col gap-2 rounded-md border border-border p-3">
+                <p>Someone changed the description while you were typing. Saving replaces their text.</p>
+                <p className="whitespace-pre-wrap">{card.description}</p>
+              </div>
+            )}
             <label className="flex flex-col gap-1">
               Description
               <textarea
