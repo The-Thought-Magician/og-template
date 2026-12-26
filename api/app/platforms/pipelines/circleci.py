@@ -37,6 +37,16 @@ STATES: dict[str, State] = {
 }
 
 
+WORST_FIRST: tuple[State, ...] = (
+    "failed",
+    "cancelled",
+    "running",
+    "pending",
+    "unknown",
+    "success",
+)
+
+
 class Settings(PlatformSettings):
     circleci_token: SecretStr
     # Such as gh/my-org/my-repo.
@@ -63,10 +73,7 @@ class CircleCi:
             for number in range(len(items))
         ]
         # The worst of its workflows. A pipeline just made has none yet.
-        order: tuple[State, ...] = ("failed", "cancelled", "running", "pending", "unknown")
-        worst: State = "success" if found else "pending"
-        worst = next((state for state in order if state in found), worst)
-        return Run(id, worst)
+        return Run(id, min(found, key=WORST_FIRST.index) if found else "pending")
 
     async def _send(self, method: str, path: str, body: object = None) -> httpx.Response:
         request = self.http.build_request(
