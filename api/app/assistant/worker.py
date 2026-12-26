@@ -373,10 +373,10 @@ class Worker:
                     .order_by(AssistantAction.position)
                 )
                 calls = [(row.tool, row.status, row.arguments) for row in rows]
+            moment, chosen = reactions.outcome(calls, error)
         except Exception as failure:
             log.warning("reaction not chosen: %s", type(failure).__name__)
             return
-        moment, chosen = reactions.outcome(calls, error)
         await self.mark(owner, on, moment, chosen, seen)
 
     async def answer(

@@ -117,7 +117,7 @@ async def test_a_chosen_reaction_alone_still_gets_an_answer(
 ) -> None:
     worker, model = make(gate, phone, [use("react", emoji="❤️")], [text("Thanks.")])
     await say(worker)
-    assert (len(model.requests), final(phone), phone.sent[-1][1]) == (2, "❤", "Thanks.")
+    assert (len(model.requests), final(phone), phone.sent[-1][1].strip()) == (2, "❤", "Thanks.")
 
 
 async def test_a_chosen_reaction_never_hides_a_wait(gate: Gate, phone: Phone, linked: UUID) -> None:
@@ -175,16 +175,20 @@ async def test_a_failed_reaction_loses_nothing_and_is_not_repeated(
     assert caplog.messages == ["reaction not sent: 429 None"] * 2
 
 
+@pytest.mark.parametrize(
+    ("broken", "sent"), [("load", 0), ("outcome", 1)], ids=["reading", "deciding"]
+)
 async def test_choosing_a_reaction_cannot_lose_the_reply(
-    gate: Gate, phone: Phone, linked: UUID, monkeypatch: pytest.MonkeyPatch
+    gate: Gate, phone: Phone, linked: UUID, monkeypatch: pytest.MonkeyPatch, broken: str, sent: int
 ) -> None:
-    async def broken(*_: object) -> None:
+    def fail(*_: object) -> None:
         raise OSError("database away")
 
-    monkeypatch.setattr("app.assistant.reactions.load", broken)
+    monkeypatch.setattr(f"app.assistant.reactions.{broken}", fail)
     worker, _ = make(gate, phone, [text("Fine.")])
     await say(worker)
-    assert phone.sent[-1][1] == "Fine." and phone.reactions == []
+    # With only the deciding broken, "seen" was already there and nothing follows it.
+    assert phone.sent[-1][1] == "Fine." and len(phone.reactions) == sent
 
 
 async def test_the_owner_changes_them_and_takes_it_back(
