@@ -185,9 +185,14 @@ def event(name: str, data: str) -> str:
 
 
 async def save(session: AsyncSession, insight_id: UUID, question: str, reply: str) -> Pair:
+    # Positions are handed out at insert time, so one writer at a time per insight keeps
+    # each question next to its answer.
+    await session.execute(select(Insight.id).where(Insight.id == insight_id).with_for_update())
     asked = Message(insight_id=insight_id, role="user", content=question)
+    session.add(asked)
+    await session.flush()
     answered = Message(insight_id=insight_id, role="assistant", content=reply)
-    session.add_all([asked, answered])
+    session.add(answered)
     await session.commit()
     return Pair(
         messages=[MessageOut.model_validate(m, from_attributes=True) for m in (asked, answered)]

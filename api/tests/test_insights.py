@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import httpx2
@@ -24,7 +24,7 @@ from app.config import Settings
 from app.insights.sources import SOURCES
 from app.insights.weather import weather
 from app.main import create_app
-from app.models import Insight, Usage, User
+from app.models import Insight, Message, Usage, User
 
 
 async def test_routes_exist_only_when_insights_are_enabled(
@@ -548,3 +548,23 @@ async def test_hanging_up_saves_nothing_but_still_costs_a_unit(
     assert "event: done" not in received and "event: error" not in received
     assert await history_of(member, insight_id) == []
     assert await used(app) == 2
+
+
+async def test_a_pair_is_not_split_by_another_writer(app: FastAPI, member: AsyncClient) -> None:
+    insight_id = (await made(app, member))["id"]
+    use_ai(app, stream(events("Mine.")))
+    async with app.state.sessions() as other:
+        other.add(Message(insight_id=UUID(insight_id), role="user", content="Theirs?"))
+        await other.flush()
+        asking = asyncio.create_task(ask(member, insight_id, "Mine?"))
+        finished, _ = await asyncio.wait({asking}, timeout=0.5)
+        other.add(Message(insight_id=UUID(insight_id), role="assistant", content="Theirs."))
+        await other.commit()
+    await asking
+    assert not finished
+    assert [message["content"] for message in await history_of(member, insight_id)] == [
+        "Theirs?",
+        "Theirs.",
+        "Mine?",
+        "Mine.",
+    ]
