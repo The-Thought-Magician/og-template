@@ -1,7 +1,8 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import Detail from "@/app/insights/[id]/page";
+import { Finding } from "@/components/report";
 import { router, url } from "./navigation";
 import { Boundary, config, json, notFoundDigest, open, signedOut, stream } from "./server";
 
@@ -191,4 +192,34 @@ test.each([
   await userEvent.click(screen.getByRole("button", { name: "Who wrote it?" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
   expect(await input()).toHaveValue("My own question");
+});
+
+test("a finding without evidence has no evidence list", () => {
+  const { container } = render(
+    <ul>
+      <Finding title="Quiet" detail="Nothing to show." evidence={[]} />
+    </ul>,
+  );
+  expect(screen.getByRole("heading", { name: "Quiet" })).toBeInTheDocument();
+  expect(container.querySelector("dl")).toBeNull();
+});
+
+test("a finding with many facts shows four and folds the rest away", async () => {
+  const evidence = Array.from({ length: 6 }, (_, n) => ({ key: `k${n}`, label: `Fact ${n}`, value: `${n}`, unit: null }));
+  render(
+    <ul>
+      <Finding title="Long" detail="Many numbers." evidence={evidence} />
+    </ul>,
+  );
+  expect(screen.getByText("Fact 3")).toBeVisible();
+  expect(screen.getByText("Fact 4")).not.toBeVisible();
+  await userEvent.click(screen.getByText("2 more"));
+  expect(screen.getByText("Fact 5")).toBeVisible();
+});
+
+test("an answer never shows the marks of bold text", async () => {
+  open(<Detail />, {
+    "GET /api/insights/i1": () => json({ ...insight, messages: [message("m1", "assistant", "Go on **Tuesday**.")] }),
+  });
+  expect(await screen.findByText("Go on Tuesday.")).toBeInTheDocument();
 });

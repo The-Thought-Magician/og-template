@@ -7,11 +7,20 @@ import { useSession } from "./session";
 
 const SPEAKERS = { user: "You", assistant: "Assistant" };
 
-function Line({ role, content }: { role: keyof typeof SPEAKERS; content: string }) {
+function Line({ role, content, muted }: { role: keyof typeof SPEAKERS; content: string; muted?: boolean }) {
+  if (role === "user") {
+    return (
+      <li className="ml-auto w-fit max-w-[85%] rounded-xl border border-border bg-surface px-4 py-3">
+        <span className="sr-only">{SPEAKERS.user}: </span>
+        <span className="whitespace-pre-wrap">{content}</span>
+      </li>
+    );
+  }
+  // The AI is told to write plain text, but sometimes still marks words as bold.
   return (
-    <li className={role === "user" ? "border-l-2 border-border pl-3" : ""}>
-      <span className="text-sm font-semibold">{SPEAKERS[role]}: </span>
-      <span className="whitespace-pre-wrap">{content}</span>
+    <li className="max-w-prose">
+      <span className="sr-only">{SPEAKERS.assistant}: </span>
+      <span className={`whitespace-pre-wrap ${muted ? "text-muted" : ""}`}>{content.replaceAll("**", "")}</span>
     </li>
   );
 }
@@ -50,55 +59,60 @@ export function Chat({ insight }: { insight: Insight }) {
   }
 
   return (
-    <section className="mt-10 border-t border-border pt-6">
-      <h2>Ask about this</h2>
-      <div role="log" aria-live="polite" aria-busy={pending !== null}>
-        <ul className="mt-3 flex flex-col gap-3">
-          {messages.map((message) => (
-            <Line key={message.id} role={message.role} content={message.content} />
+    <>
+      <section className="mt-10 border-t border-border pt-6">
+        <h2>Ask about this</h2>
+        <div role="log" aria-live="polite" aria-busy={pending !== null}>
+          <ul className="mt-3 flex flex-col gap-6">
+            {messages.map((message) => (
+              <Line key={message.id} role={message.role} content={message.content} />
+            ))}
+            {pending && (
+              <>
+                <Line role="user" content={pending.question} />
+                <Line role="assistant" content={pending.answer || "Writing"} muted={!pending.answer} />
+              </>
+            )}
+          </ul>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {insight.suggestions.map((suggestion) => (
+            <button key={suggestion} className="button-quiet" disabled={pending !== null} onClick={() => send(suggestion)}>
+              {suggestion}
+            </button>
           ))}
-          {pending && (
-            <>
-              <Line role="user" content={pending.question} />
-              <Line role="assistant" content={pending.answer || "Writing"} />
-            </>
-          )}
-        </ul>
-      </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {insight.suggestions.map((suggestion) => (
-          <button key={suggestion} className="button-quiet" disabled={pending !== null} onClick={() => send(suggestion)}>
-            {suggestion}
+        </div>
+      </section>
+      {/* Outside the section, so that it also stays in view while the report is read. */}
+      <div className="sticky bottom-0 mt-4 border-t border-border bg-background pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {error && (
+          <p role="alert" className="mb-4">
+            {error}
+          </p>
+        )}
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setDraft("");
+            send(draft);
+          }}
+        >
+          <label className="flex min-w-0 flex-1 flex-col gap-1">
+            Your question
+            <input
+              className="input"
+              maxLength={2000}
+              readOnly={pending !== null}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+          </label>
+          <button className="button" disabled={pending !== null}>
+            Send
           </button>
-        ))}
+        </form>
       </div>
-      {error && (
-        <p role="alert" className="mt-4">
-          {error}
-        </p>
-      )}
-      <form
-        className="mt-4 flex flex-wrap items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setDraft("");
-          send(draft);
-        }}
-      >
-        <label className="flex min-w-0 flex-1 flex-col gap-1">
-          Your question
-          <input
-            className="input"
-            maxLength={2000}
-            readOnly={pending !== null}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-        </label>
-        <button className="button" disabled={pending !== null}>
-          Send
-        </button>
-      </form>
-    </section>
+    </>
   );
 }

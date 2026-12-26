@@ -63,7 +63,7 @@ function Details({ user }: { user: User }) {
 
   return (
     <Page title="Account">
-      <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
+      <dl className="panel mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
         <dt className="text-muted">Email</dt>
         <dd>{user.email}</dd>
         <dt className="text-muted">Plan</dt>
@@ -79,49 +79,51 @@ function Details({ user }: { user: User }) {
         </p>
       )}
       {!config.payments && <p className="mt-6">Payments are not set up.</p>}
-      <div className="mt-6 flex flex-wrap gap-3">
+      <div className="mt-6 flex flex-col gap-6">
         {config.payments && user.plan === "free" && (
-          <button className="button" disabled={busy} onClick={pay}>
+          <button className="button self-start" disabled={busy} onClick={pay}>
             Upgrade to Pro
           </button>
         )}
+        {config.payments && user.plan === "free" && (
+          <div>
+            <p className="mb-2">Paid already? It can take a minute to show here.</p>
+            <button className="button-quiet" disabled={busy} onClick={() => press(refresh)}>
+              Refresh
+            </button>
+          </div>
+        )}
+        {config.payments && user.plan === "pro" && (
+          <div>
+            {endsAt ? (
+              <p role="status">
+                Your subscription is cancelled. You keep Pro until <Time at={endsAt} />.
+              </p>
+            ) : asking ? (
+              <>
+                <p className="mb-2">Cancel your subscription? You keep Pro until the end of the period you paid for.</p>
+                <div className="flex flex-wrap gap-3">
+                  <button className="button" disabled={busy} onClick={cancel}>
+                    Yes, cancel
+                  </button>
+                  <button className="button-quiet" disabled={busy} onClick={() => setAsking(false)}>
+                    Keep Pro
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button className="button-quiet" disabled={busy} onClick={() => setAsking(true)}>
+                Cancel subscription
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="mt-10 border-t border-border pt-6">
         <button className="button-quiet" disabled={busy} onClick={signOut}>
           Sign out
         </button>
       </div>
-      {config.payments && user.plan === "free" && (
-        <div className="mt-6">
-          <p className="mb-2">Paid already? It can take a minute to show here.</p>
-          <button className="button-quiet" disabled={busy} onClick={() => press(refresh)}>
-            Refresh
-          </button>
-        </div>
-      )}
-      {config.payments && user.plan === "pro" && (
-        <div className="mt-6">
-          {endsAt ? (
-            <p role="status">
-              Your subscription is cancelled. You keep Pro until <Time at={endsAt} />.
-            </p>
-          ) : asking ? (
-            <>
-              <p className="mb-2">Cancel your subscription? You keep Pro until the end of the period you paid for.</p>
-              <div className="flex flex-wrap gap-3">
-                <button className="button" disabled={busy} onClick={cancel}>
-                  Yes, cancel
-                </button>
-                <button className="button-quiet" disabled={busy} onClick={() => setAsking(false)}>
-                  Keep Pro
-                </button>
-              </div>
-            </>
-          ) : (
-            <button className="button-quiet" disabled={busy} onClick={() => setAsking(true)}>
-              Cancel subscription
-            </button>
-          )}
-        </div>
-      )}
     </Page>
   );
 }

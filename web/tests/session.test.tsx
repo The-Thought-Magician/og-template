@@ -5,12 +5,12 @@ import { expect, test } from "vitest";
 import RootLayout from "@/app/layout";
 import Home from "@/app/page";
 import { Header } from "@/components/header";
-import { router } from "./navigation";
+import { router, url } from "./navigation";
 import { config, json, open, signedOut, user } from "./server";
 
 test("the layout sets the language and shows loading first", () => {
   const html = renderToStaticMarkup(<RootLayout><p>Body</p></RootLayout>);
-  expect(html).toContain('<html lang="en">');
+  expect(html).toContain('<html lang="en" class="font-app">');
   expect(html).toContain("Loading");
   expect(html).not.toContain("Body");
 });
@@ -22,7 +22,7 @@ test("shows why loading failed and tries again", async () => {
   });
   expect(await screen.findByRole("alert")).toHaveTextContent("The database is down.");
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("heading", { name: "Acme" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Reports you can check, on live data" })).toBeInTheDocument();
 });
 
 test("does not treat a failed session check as signed out", async () => {
@@ -32,10 +32,18 @@ test("does not treat a failed session check as signed out", async () => {
 
 test("tells a signed out visitor what the app does", async () => {
   open(<Home />, { "GET /api/auth/me": signedOut });
-  expect(await screen.findByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup");
+  expect((await screen.findAllByRole("link", { name: "Create an account" }))[0]).toHaveAttribute("href", "/signup");
   expect(screen.getByRole("link", { name: "I already have an account" })).toHaveAttribute("href", "/login");
   expect(document.title).toBe("Acme");
   expect(router.replace).not.toHaveBeenCalled();
+});
+
+test("the current page is marked in the header", async () => {
+  url.pathname = "/account";
+  open(<Header />, { "GET /api/auth/me": () => json(user), "GET /api/config": () => json({ ...config, insights: true }) });
+  await screen.findByRole("link", { name: "Acme" });
+  expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Insights" })).not.toHaveAttribute("aria-current");
 });
 
 test.each([
@@ -57,7 +65,7 @@ test.each([
 });
 
 test.each([
-  [true, "Get a short report on live data and ask questions about it."],
+  [true, "Pick a source and get a short report in plain words. Findings show the numbers they came from, and you can ask questions about it."],
   [false, "Create an account and manage your plan."],
 ])("with insights %s, the home sentence matches what the app does", async (insights, sentence) => {
   open(<Home />, { "GET /api/auth/me": signedOut, "GET /api/config": () => json({ ...config, insights }) });

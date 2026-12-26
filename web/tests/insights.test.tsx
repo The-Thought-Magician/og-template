@@ -53,7 +53,7 @@ test("lists past insights", async () => {
 
 test("says when there is nothing yet", async () => {
   show([], {}, []);
-  expect(await screen.findByText("No insights yet.")).toBeInTheDocument();
+  expect(await screen.findByText("No insights yet. Your reports will be listed here.")).toBeInTheDocument();
   expect(screen.getByText("No sources are available.")).toBeInTheDocument();
 });
 

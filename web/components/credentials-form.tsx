@@ -52,24 +52,32 @@ export function CredentialsForm({ mode }: { mode: keyof typeof MODES }) {
 
   return (
     <Page title={title}>
-      <form onSubmit={submit} className="mt-6 flex max-w-sm flex-col gap-4">
+      <form onSubmit={submit} className="panel mt-6 flex max-w-sm flex-col gap-4">
         <label className="flex flex-col gap-1">
           Email
           <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
-        <label className="flex flex-col gap-1">
-          Password
-          <input
-            className="input"
-            type="password"
-            autoComplete={autoComplete}
-            required
-            minLength={minLength}
-            maxLength={128}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            Password
+            <input
+              className="input"
+              type="password"
+              autoComplete={autoComplete}
+              required
+              minLength={minLength}
+              maxLength={128}
+              aria-describedby={minLength ? "password-hint" : undefined}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {minLength && (
+            <p id="password-hint" className="text-sm text-muted">
+              At least 8 characters
+            </p>
+          )}
+        </div>
         {error && <p role="alert">{error}</p>}
         <button className="button" disabled={busy}>
           {button}

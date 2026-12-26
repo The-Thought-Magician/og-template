@@ -1,4 +1,4 @@
-export type Config = { app_name: string; insights: boolean; payments: boolean; free_daily_limit: number; pro_daily_limit: number };
+export type Config = { app_name: string; insights: boolean; payments: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null };
 export type User = { id: string; email: string; plan: "free" | "pro"; used_today: number; daily_limit: number };
 export type Field = { name: string; label: string; placeholder: string };
 export type Source = { id: string; name: string; description: string; fields: Field[]; suggestions: string[]; notice: string | null };

@@ -36,7 +36,7 @@ export function stream(...chunks: (string | Uint8Array)[]) {
   );
 }
 
-export const config = { app_name: "Acme", insights: true, payments: true, free_daily_limit: 5, pro_daily_limit: 50 };
+export const config = { app_name: "Acme", insights: true, payments: true, free_daily_limit: 5, pro_daily_limit: 50, pro_price: null };
 export const user = { id: "u1", email: "ada@example.com", plan: "free", used_today: 2, daily_limit: 5 };
 
 /** Renders a page inside the session, as the layout does. */

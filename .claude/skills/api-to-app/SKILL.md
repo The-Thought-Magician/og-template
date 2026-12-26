@@ -77,6 +77,11 @@ Match the project's coverage rule; for a new project set the gate in CI from the
 - Keys stay on the server, in the environment. Log error types and request ids, never keys or customer data.
 
 **Screens**
+- Before designing screens, use the design skills that are installed, such as `unslop` for the direction, `ui-ux-pro-max` for usability checks and `taste-skill` for a public website. Let one lead: together they contradict each other. Without them, write down the product's character, one memorable moment and one accent colour first. Show the owner two or three directions and let them choose.
+- Put the numbers beside the claim they support, at most four per finding, and fold the rest away. A model asked only for evidence can list dozens.
+- Keep the question box in view while the report is read.
+- Decide how answers are drawn. A model told to write plain text still marks some words as bold, so remove or render those marks in code.
+- Look at every screen with real data at phone and desktop width, in light and dark.
 - With several sources, the UI draws forms, notices and suggestions from what the backend sends.
 - Streaming needs a small browser script, also in an app that has none so far.
 - Every wait, failure, empty list and signed-out state has its own words on screen. Keep the user's text when sending fails.
