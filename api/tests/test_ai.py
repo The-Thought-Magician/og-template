@@ -25,7 +25,7 @@ SNAPSHOT = Snapshot(
     source_name="Open-Meteo",
     source_url="https://open-meteo.com/",
     fetched_at=datetime(2026, 12, 26, 6, 0, tzinfo=UTC),
-    facts=[Fact(key="2026-12-26.rain", label="Rain", value=0.0, unit="mm")],
+    facts=[Fact(key="2026-12-26.rain", label="Rain", value=21.5, unit="°C")],
 )
 REPORT = Report(
     summary="A dry day.",
@@ -110,10 +110,13 @@ async def test_explain_returns_the_report_and_sends_the_request() -> None:
     assert set(body["output_config"]["format"]["schema"]["properties"]) == {"summary", "findings"}
     assert weather.instructions in body["system"]
     assert "cite fact keys" in body["system"]
+    assert "write a report" in body["system"]
+    assert "never by key" in body["system"]
     [first] = body["messages"]
     assert first["role"] == "user"
     [block] = first["content"]
     assert block["cache_control"] == {"type": "ephemeral"}
+    assert "°C" in block["text"]
     assert json.loads(block["text"]) == {"snapshot": SNAPSHOT.model_dump(mode="json")}
 
 
@@ -311,6 +314,10 @@ async def test_answer_that_cannot_be_used(
 async def test_answer_cut_off_before_the_end() -> None:
     api = Api(stream(events("No")[:-3]))
     assert await run_answer(api) == (["No"], UNUSABLE)
+
+
+async def test_answer_stream_that_closes_without_a_message() -> None:
+    assert await run_answer(Api(stream([]))) == ([], UNUSABLE)
 
 
 @pytest.mark.parametrize(("response", "expected"), ERRORS)
