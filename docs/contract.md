@@ -15,9 +15,9 @@ Ids are UUID strings.
 | `POST /api/auth/login` | `{email, password}` | 200 `User`, sets cookie | 401 |
 | `POST /api/auth/logout` | | 204, clears cookie | |
 | `GET /api/auth/me` | | `User` | 401 |
-| `POST /api/billing/checkout` | | `{url}` | 401, 409 already on pro, 503 payments not set up |
-| `POST /api/billing/portal` | | `{url}` | 401, 409 no customer yet, 503 |
-| `POST /api/billing/webhook` | Stripe event | 204 | 400 bad signature, 503 |
+| `POST /api/billing/checkout` | | `{url}` | 401, 409 already on pro, 502, 503 payments not set up |
+| `POST /api/billing/cancel` | | `{ends_at}` | 401, 409 no active subscription, 502, 503 |
+| `POST /api/billing/webhook` | Razorpay event | 204 | 400 bad signature, 502, 503 |
 
 ```ts
 type Config = { app_name: string; insights: boolean; payments: boolean; free_daily_limit: number; pro_daily_limit: number }
@@ -27,8 +27,11 @@ type User = { id: string; email: string; plan: "free" | "pro"; used_today: numbe
 - The session is an opaque token in the HttpOnly, SameSite=Lax cookie `session`; the database stores only its SHA-256 hash.
 - POST requests with an `Origin` header other than `WEB_ORIGIN` get 403, except the webhook.
 - Passwords are 8 to 128 characters; emails are stored in lower case.
-- The plan changes only from a signed webhook. The success page never grants access.
-- On a webhook, the subscription is read again from Stripe, so late or repeated events are harmless.
+- Payments use Razorpay Subscriptions. `url` is Razorpay's own payment page for the subscription.
+- The plan follows the subscription's status read from Razorpay, never what the browser says: `active` is pro, anything else is free.
+- On a webhook, the subscription is read again from Razorpay, so late or repeated events are harmless.
+- An account has at most one open subscription. Checkout gives the same payment page again until that subscription has ended.
+- Cancelling keeps pro until `ends_at`, the end of the paid period.
 
 ## Insights feature
 
