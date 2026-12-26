@@ -49,13 +49,13 @@ class Details(BaseModel):
     forks_count: int
     open_issues_count: int
     subscribers_count: int
-    language: str
-    license: License
+    language: str | None = None
+    license: License | None = None
     created_at: AwareDatetime
-    pushed_at: AwareDatetime
+    pushed_at: AwareDatetime | None = None
     archived: bool
-    description: str
-    topics: list[str]
+    description: str | None = None
+    topics: list[str] = []
 
 
 class Languages(RootModel[dict[str, PositiveInt]]):
@@ -74,7 +74,8 @@ async def get[T: BaseModel](client: httpx.AsyncClient, path: str, answer: type[T
 def facts_from(details: Details, languages: dict[str, int], now: datetime) -> list[Fact]:
     total = sum(languages.values())
     largest = sorted(languages.items(), key=lambda item: item[1], reverse=True)[:5]
-    rows: list[tuple[str, str, str | int | float, str | None]] = [
+    pushed = details.pushed_at
+    rows: list[tuple[str, str, str | int | float | None, str | None]] = [
         ("stars", "Stars", details.stargazers_count, None),
         ("forks", "Forks", details.forks_count, None),
         ("open_issues_and_pulls", "Open issues and pull requests", details.open_issues_count, None),
@@ -84,15 +85,19 @@ def facts_from(details: Details, languages: dict[str, int], now: datetime) -> li
             (f"language.{name}", f"Share of code in {name}", round(100 * size / total, 1), "%")
             for name, size in largest
         ),
-        ("licence", "Licence", details.license.name, None),
+        ("licence", "Licence", details.license and details.license.name, None),
         ("created", "Created", details.created_at.date().isoformat(), None),
-        ("last_push", "Last push", details.pushed_at.date().isoformat(), None),
-        ("days_since_push", "Days since the last push", (now - details.pushed_at).days, "days"),
+        ("last_push", "Last push", pushed and pushed.date().isoformat(), None),
+        ("days_since_push", "Days since the last push", pushed and (now - pushed).days, "days"),
         ("archived", "Archived", "yes" if details.archived else "no", None),
-        ("description", "Description", details.description, None),
-        ("topics", "Topics", ", ".join(details.topics), None),
+        ("description", "Description", details.description or None, None),
+        ("topics", "Topics", ", ".join(details.topics) or None, None),
     ]
-    return [Fact(key=key, label=label, value=value, unit=unit) for key, label, value, unit in rows]
+    return [
+        Fact(key=key, label=label, value=value, unit=unit)
+        for key, label, value, unit in rows
+        if value is not None
+    ]
 
 
 async def fetch(client: httpx.AsyncClient, params: Repository) -> Snapshot:

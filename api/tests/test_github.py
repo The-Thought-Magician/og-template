@@ -157,3 +157,27 @@ async def test_requests_go_to_the_two_fixed_endpoints() -> None:
         assert request.headers["Accept"] == "application/vnd.github+json"
         assert request.headers["User-Agent"] == "og-template"
         assert "Authorization" not in request.headers
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        {"language": None, "license": None, "pushed_at": None, "description": None, "topics": []},
+        {"description": ""},
+    ],
+)
+async def test_missing_values_are_left_out(missing: dict[str, Any]) -> None:
+    keys = set(values(await fetch(answers(REPOSITORY | missing, languages={}))))
+    gone = set(missing) - {"license", "pushed_at"}
+    if "license" in missing:
+        gone |= {"licence", "last_push", "days_since_push"}
+    assert {"stars", "created", "archived"} <= keys
+    assert not keys & gone
+    assert not [key for key in keys if key.startswith("language.")]
+
+
+async def test_answer_without_optional_keys() -> None:
+    optional = {"language", "license", "pushed_at", "description", "topics"}
+    bare = {name: value for name, value in REPOSITORY.items() if name not in optional}
+    assert not set(values(await fetch(answers(bare | {"archived": True})))) & optional
+    assert values(await fetch(answers(bare | {"archived": True})))["archived"] == "yes"
