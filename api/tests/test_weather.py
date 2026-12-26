@@ -171,6 +171,11 @@ async def test_service_failure(handler: Handler) -> None:
         answers(forecast={"daily": {}}),
         answers(forecast=FORECAST | {"daily": FORECAST["daily"] | {"precipitation_sum": [1.0]}}),
         answers(forecast=FORECAST | {"daily_units": {}}),
+        answers(forecast=FORECAST | {"daily": {name: [] for name in FORECAST["daily"]}}),
+        answers(
+            forecast=FORECAST
+            | {"daily": {name: v[:1] * 2 for name, v in FORECAST["daily"].items()}}
+        ),
     ],
 )
 async def test_malformed_answer(handler: Handler) -> None:

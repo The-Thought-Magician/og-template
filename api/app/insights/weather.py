@@ -145,19 +145,21 @@ async def fetch(client: httpx.AsyncClient, params: City) -> Snapshot:
             Forecast,
         )
         facts = facts_from(forecast)
+        if not facts:
+            raise ValueError("the forecast holds no facts")
+        return Snapshot(
+            title="Weather in " + ", ".join(filter(None, [place.name, place.country])),
+            source_name="Open-Meteo",
+            source_url="https://open-meteo.com/",
+            fetched_at=datetime.now(UTC),
+            facts=facts,
+        )
     except httpx.TimeoutException as error:
         raise SourceError("The weather service took too long to answer.") from error
     except httpx.HTTPError as error:
         raise SourceError("The weather service could not be reached.") from error
     except ValueError as error:
         raise SourceError("The weather service sent an answer we could not read.") from error
-    return Snapshot(
-        title="Weather in " + ", ".join(filter(None, [place.name, place.country])),
-        source_name="Open-Meteo",
-        source_url="https://open-meteo.com/",
-        fetched_at=datetime.now(UTC),
-        facts=facts,
-    )
 
 
 weather = Source(
