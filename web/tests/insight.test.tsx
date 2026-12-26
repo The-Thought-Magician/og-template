@@ -21,6 +21,7 @@ const insight = {
       { key: "pages", label: "Pages", value: 412, unit: "pages" },
       { key: "awards", label: "Awards", value: 0, unit: null },
     ],
+    highlights: [{ label: "Longest part", value: "Parts one and two, 200 pages each", evidence: ["pages"] }],
   },
   report: {
     summary: "A long book.\nStill popular.",
@@ -72,6 +73,25 @@ test("shows the report, the facts behind it and all the data", async () => {
   expect(screen.getByRole("row", { name: "Awards 0" })).toBeInTheDocument();
   expect(screen.getByText("Book data may be old.")).toBeInTheDocument();
   expect(said()).toEqual(["You: Is it good?", "Assistant: <b>Yes</b>"]);
+});
+
+test("keeps what the code worked out apart from what the AI found", async () => {
+  show();
+  const found = await screen.findByRole("region", { name: "What the AI found" });
+  expect(within(found).getByText(/A long book/)).toBeInTheDocument();
+  expect(within(found).getByRole("heading", { level: 3, name: "Length" })).toBeInTheDocument();
+  expect(within(found).queryByText("Longest part")).not.toBeInTheDocument();
+  const worked = screen.getByRole("region", { name: "Worked out from the data" });
+  expect(within(worked).getByRole("term")).toHaveTextContent("Longest part");
+  expect(within(worked).getByRole("definition")).toHaveTextContent("Parts one and two, 200 pages each");
+  expect(within(worked).queryByRole("heading", { name: "Length" })).not.toBeInTheDocument();
+});
+
+test("has no worked out section when the source gives nothing to compare", async () => {
+  show({}, { snapshot: { ...insight.snapshot, highlights: [] } });
+  await input();
+  expect(screen.queryByRole("heading", { name: "Worked out from the data" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "What the AI found" })).toBeInTheDocument();
 });
 
 test("leaves out the notice when there is none", async () => {

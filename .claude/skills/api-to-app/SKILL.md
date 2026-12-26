@@ -53,6 +53,7 @@ Match the project's coverage rule; for a new project set the gate in CI from the
 - Input is typed values placed in fixed hosts. Never fetch a URL the user supplies.
 - Save the fetched copy and answer from it. Refetching during a chat makes answers disagree with the page.
 - Give every fact a stable key, a label, a value and a unit.
+- Work out comparisons, such as the highest or a count of dry days, in code when fetching, and save them with the snapshot. Tell the AI to use them, and show them apart from what the AI wrote.
 - Check the API's terms, rate limits and attribution before building on it, paid or not. Put what they require in the README, and credit the source on screen.
 
 **AI**

@@ -14,12 +14,26 @@ class Fact(BaseModel):
     unit: str | None
 
 
+class Highlight(BaseModel):
+    """A comparison worked out in code, so that the AI does not have to."""
+
+    label: str
+    value: str
+    evidence: list[str]
+
+
+def listed(names: list[str]) -> str:
+    return " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+
+
 class Snapshot(BaseModel):
     title: str
     source_name: str
     source_url: str
     fetched_at: datetime
     facts: list[Fact]
+    # Empty for a source with nothing to compare, and for snapshots saved before highlights.
+    highlights: list[Highlight] = []
 
     @field_validator("facts")
     @classmethod

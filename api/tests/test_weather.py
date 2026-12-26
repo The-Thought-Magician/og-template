@@ -196,3 +196,76 @@ def test_city_is_trimmed_and_described() -> None:
     assert [field.model_dump() for field in weather.fields] == [
         {"name": "city", "label": "City", "placeholder": "Mumbai"}
     ]
+
+
+SATURDAY, SUNDAY, MONDAY = "Saturday 26 December", "Sunday 27 December", "Monday 28 December"
+
+
+def forecast_of(days: int = 7, **changed: list[Any]) -> dict[str, Any]:
+    daily = {name: values[:days] for name, values in FORECAST["daily"].items()}
+    return FORECAST | {"daily": daily | changed}
+
+
+async def highlights(forecast: dict[str, Any]) -> dict[str, str]:
+    snapshot = await fetch(answers(forecast=forecast))
+    return {highlight.label: highlight.value for highlight in snapshot.highlights}
+
+
+async def test_highlights_are_worked_out_from_the_forecast() -> None:
+    snapshot = await fetch(answers())
+    assert [(h.label, h.value, h.evidence) for h in snapshot.highlights] == [
+        ("Warmest day", "Friday 1 January, 34.2 °C", ["2027-01-01.high"]),
+        ("Coldest night", "Tuesday 29 December, 19 °C", ["2026-12-29.low"]),
+        ("Windiest day", "Sunday 27 December, 19 km/h", ["2026-12-27.wind"]),
+        ("Dry days", "All 7 days", [f"{day}.rain" for day in FORECAST["daily"]["time"]]),
+    ]
+
+
+async def test_rain_highlights() -> None:
+    found = await highlights(
+        forecast_of(
+            4,
+            precipitation_sum=[0.0, 4.5, 0.0, 1.0],
+            precipitation_probability_max=[10, 80, 0, 90],
+        )
+    )
+    assert found["Wettest day"] == f"{SUNDAY}, 4.5 mm"
+    assert found["Day most likely to have rain"] == "Tuesday 29 December, 90 %"
+    assert found["Dry days"] == f"2 of the 4 days: {SATURDAY} and {MONDAY}"
+
+
+async def test_every_tied_day_is_named() -> None:
+    found = await highlights(forecast_of(4, temperature_2m_max=[30.0, 30.0, 12.0, 30.0]))
+    assert found["Warmest day"] == f"{SATURDAY}, {SUNDAY} and Tuesday 29 December, 30 °C"
+
+
+async def test_a_value_shared_by_all_days() -> None:
+    found = await highlights(forecast_of(3, wind_speed_10m_max=[0.0, 0.0, 0.0]))
+    assert found["Windiest day"] == "The same on all 3 days: 0 km/h"
+
+
+async def test_missing_values_limit_the_claim() -> None:
+    found = await highlights(
+        forecast_of(
+            4,
+            temperature_2m_max=[None, 0.0, -2.0, -3.0],
+            temperature_2m_min=[None, -5.0, -5.0, None],
+            precipitation_sum=[None, 0.0, 2.0, 0.0],
+            wind_speed_10m_max=[None, None, None, 7.0],
+        )
+    )
+    assert found["Warmest day"] == f"{SUNDAY}, 0 °C (of the 3 days with a figure)"
+    assert found["Coldest night"] == "The same on all 2 days with a figure: -5 °C"
+    assert found["Dry days"] == (f"2 of the 3 days with a figure: {SUNDAY} and Tuesday 29 December")
+    assert "Windiest day" not in found
+
+
+async def test_no_dry_day() -> None:
+    snapshot = await fetch(answers(forecast=forecast_of(2, precipitation_sum=[1.0, 1.0])))
+    dry = snapshot.highlights[-1]
+    assert (dry.label, dry.value) == ("Dry days", "None of the 2 days")
+    assert dry.evidence == ["2026-12-26.rain", "2026-12-27.rain"]
+
+
+async def test_one_day_is_nothing_to_compare() -> None:
+    assert await highlights(forecast_of(1)) == {}

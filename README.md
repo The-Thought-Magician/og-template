@@ -82,4 +82,5 @@ Before real customers use an app made from this template:
 About the AI:
 
 - It can misread the data, so a finding can be wrong even when the numbers beside it are right.
+- Comparisons under "Worked out from the data", such as the windiest day, are made by code. The AI is told to use them, but nothing checks that it does.
 - The model is Claude Haiku 5.5, which is fast and cheap. To use another one, set `AI_MODEL` in `api/.env`. Some models need your data to be kept for a time, so read the model's data retention rules first.
