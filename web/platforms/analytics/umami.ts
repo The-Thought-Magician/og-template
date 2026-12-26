@@ -4,7 +4,7 @@ import type { Analytics } from ".";
 export const PLATFORM = {
   name: "Umami",
   docs: "https://umami.is/docs/api/sending-stats",
-  tested: "fake",
+  tested: "live",
 } as const;
 
 const host = (settings: Settings) => origin(settings.PUBLIC_UMAMI_HOST || "https://gateway.umami.is");

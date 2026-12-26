@@ -4,10 +4,11 @@ import type { ErrorCollector } from ".";
 export const PLATFORM = {
   name: "Sentry",
   docs: "https://develop.sentry.dev/sdk/foundations/transport/envelopes/",
-  tested: "fake",
+  tested: "live",
 } as const;
 
 // GlitchTip and Bugsink speak the same protocol, so their DSN works here too.
+// "live" above means a real GlitchTip took an event. Sentry's own service was not called.
 function dsn(settings: Settings) {
   const value = setting(settings, "PUBLIC_SENTRY_DSN", "http");
   const url = new URL(value);
