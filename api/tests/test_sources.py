@@ -57,4 +57,5 @@ def test_fact_keys_are_unique_in_a_snapshot() -> None:
 
 
 def test_sources_are_listed_by_id() -> None:
-    assert SOURCES == {"weather": weather}
+    assert SOURCES["weather"] is weather
+    assert all(key == source.id for key, source in SOURCES.items())
