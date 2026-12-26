@@ -1,0 +1,20 @@
+{
+  "docs": "https://knowledge.vidyard.com/hc/en-us/articles/360009879754",
+  "settings": {},
+  "sites": {
+    "script": [
+      "https://play.vidyard.com"
+    ],
+    "frame": [
+      "https://play.vidyard.com"
+    ],
+    "img": [
+      "https://play.vidyard.com"
+    ],
+    "connect": [
+      "https://play.vidyard.com"
+    ]
+  },
+  "id": "U9TXHnmU2QDq9f5aKppsXx",
+  "html": "<img class=\"vidyard-player-embed\" style=\"width:100%\" src=\"https://play.vidyard.com/U9TXHnmU2QDq9f5aKppsXx.jpg\" alt=\"A title\" data-uuid=\"U9TXHnmU2QDq9f5aKppsXx\" data-v=\"4\" data-type=\"inline\"><script src=\"https://play.vidyard.com/embed/v4.js\" async=\"\"></script>"
+}

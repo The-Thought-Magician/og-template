@@ -1,0 +1,31 @@
+{
+  "docs": "https://developers.dailymotion.com/docs/player-library-script.md",
+  "settings": {
+    "PUBLIC_DAILYMOTION_PLAYER_ID": "xtest"
+  },
+  "sites": {
+    "script": [
+      "https://geo.dailymotion.com"
+    ],
+    "frame": [
+      "https://geo.dailymotion.com"
+    ]
+  },
+  "id": "x84sh87",
+  "html": "<div id=\"dailymotion-11111111-2222-4333-8444-555555555555\"></div>",
+  "head": [
+    "https://geo.dailymotion.com/libs/player/xtest.js"
+  ],
+  "globals": [
+    "dailymotion"
+  ],
+  "calls": [
+    [
+      "dailymotion.createPlayer",
+      "dailymotion-11111111-2222-4333-8444-555555555555",
+      {
+        "video": "x84sh87"
+      }
+    ]
+  ]
+}

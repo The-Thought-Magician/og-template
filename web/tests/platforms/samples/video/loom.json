@@ -1,0 +1,11 @@
+{
+  "docs": "https://support.atlassian.com/loom/docs/embed-your-video-into-a-webpage/",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://www.loom.com"
+    ]
+  },
+  "id": "e5b8c04bca094dd8a5507925ab887002",
+  "frame": "https://www.loom.com/embed/e5b8c04bca094dd8a5507925ab887002"
+}

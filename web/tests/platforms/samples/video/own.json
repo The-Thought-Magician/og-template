@@ -1,0 +1,16 @@
+{
+  "docs": "https://github.com/video-dev/hls.js",
+  "settings": {},
+  "sites": {
+    "connect": [],
+    "media": [
+      "blob:"
+    ],
+    "worker": [
+      "blob:"
+    ]
+  },
+  "id": "/films/intro.mp4",
+  "from": null,
+  "html": "<video controls=\"\" playsinline=\"\" preload=\"metadata\" title=\"A title\" class=\"h-full w-full\" src=\"/films/intro.mp4\"></video>"
+}

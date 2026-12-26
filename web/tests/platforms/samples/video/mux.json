@@ -1,0 +1,11 @@
+{
+  "docs": "https://www.mux.com/docs/guides/player-mux-com",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://player.mux.com"
+    ]
+  },
+  "id": "abc123",
+  "frame": "https://player.mux.com/abc123"
+}
