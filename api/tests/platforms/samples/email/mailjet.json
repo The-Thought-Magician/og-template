@@ -1,0 +1,49 @@
+{
+  "docs": "https://dev.mailjet.com/email/guides/send-api-v31/",
+  "settings": {
+    "MAILJET_API_KEY": "test-key",
+    "MAILJET_SECRET_KEY": "test-secret"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.mailjet.com/v3.1/send",
+    "headers": {
+      "Authorization": "Basic dGVzdC1rZXk6dGVzdC1zZWNyZXQ=",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "Messages": [
+        {
+          "From": {
+            "Email": "sender@example.com"
+          },
+          "To": [
+            {
+              "Email": "reader@example.com"
+            }
+          ],
+          "Subject": "Test subject",
+          "TextPart": "Test body"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "Messages": [
+        {
+          "Status": "success",
+          "To": [
+            {
+              "Email": "reader@example.com",
+              "MessageUUID": "123",
+              "MessageID": 456,
+              "MessageHref": "https://api.mailjet.com/v3/message/456"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

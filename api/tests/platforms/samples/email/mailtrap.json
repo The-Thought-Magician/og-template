@@ -1,0 +1,35 @@
+{
+  "docs": "https://docs.mailtrap.io/developers",
+  "settings": {
+    "MAILTRAP_API_KEY": "test-key"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://send.api.mailtrap.io/api/send",
+    "headers": {
+      "Authorization": "Bearer test-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "from": {
+        "email": "sender@example.com"
+      },
+      "to": [
+        {
+          "email": "reader@example.com"
+        }
+      ],
+      "subject": "Test subject",
+      "text": "Test body"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message_ids": [
+        "test-message-id"
+      ]
+    }
+  }
+}

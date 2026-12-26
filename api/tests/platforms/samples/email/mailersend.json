@@ -1,0 +1,30 @@
+{
+  "docs": "https://developers.mailersend.com/api/v1/email.html",
+  "settings": {
+    "MAILERSEND_API_KEY": "test-key"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.mailersend.com/v1/email",
+    "headers": {
+      "Authorization": "Bearer test-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "from": {
+        "email": "sender@example.com"
+      },
+      "to": [
+        {
+          "email": "reader@example.com"
+        }
+      ],
+      "subject": "Test subject",
+      "text": "Test body"
+    }
+  },
+  "response": {
+    "status": 202,
+    "body": null
+  }
+}
