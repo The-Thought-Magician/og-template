@@ -369,5 +369,5 @@ async def test_report_and_chat_get_the_highlights_as_data() -> None:
         ]
         assert HOSTILE not in body["system"]
         assert "highlights were already worked out in code" in body["system"]
-        assert "do not work out your own" in body["system"]
+        assert "When a highlight covers a comparison" in body["system"]
         assert "Evidence is always fact keys" in body["system"]
