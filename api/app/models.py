@@ -286,6 +286,16 @@ class AssistantNote(Base):
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class AssistantReactions(Base):
+    """The owner's own emoji per moment. A moment that is not listed keeps the normal ones."""
+
+    __tablename__ = "assistant_reactions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    moments: Mapped[dict[str, Any]]
+
+
 class AssistantNotice(Base):
     """Something to tell the owner. `attempted_at` is set before sending, so it is sent once."""
 
