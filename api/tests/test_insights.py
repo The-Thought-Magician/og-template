@@ -1,4 +1,3 @@
-import json
 from collections.abc import Callable
 from typing import Any
 
@@ -41,8 +40,8 @@ def settings(settings: Settings) -> Settings:
     return settings
 
 
-def use_weather(app: FastAPI, handler: Callable[..., Any] = answers()) -> None:
-    app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+def use_weather(app: FastAPI, handler: Callable[..., Any] | None = None) -> None:
+    app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(handler or answers()))
 
 
 def use_ai(app: FastAPI, handler: Callable[..., Any]) -> None:
@@ -104,3 +103,19 @@ async def test_create_an_insight(app: FastAPI, member: AsyncClient) -> None:
     assert body["notice"] == weather.notice
     assert body["messages"] == []
     assert await used(app) == 1
+
+
+async def test_clients_are_closed_with_the_app(settings: Settings) -> None:
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        http, ai = app.state.http, app.state.ai
+        assert http.timeout == httpx.Timeout(10)
+    assert http.is_closed
+    assert ai.is_closed()
+
+
+async def test_no_ai_client_without_a_key(settings: Settings) -> None:
+    settings.anthropic_api_key = None
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        assert app.state.ai is None

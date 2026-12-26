@@ -52,6 +52,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
+        await app.state.http.aclose()
+        if app.state.ai:
+            await app.state.ai.close()
         await stripe_http.close_async()
         await engine.dispose()
 
