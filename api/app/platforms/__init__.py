@@ -11,6 +11,7 @@ from importlib import import_module
 from importlib.util import find_spec
 from types import ModuleType
 from typing import Any, Literal, Self
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import ValidationError
@@ -50,6 +51,18 @@ class PlatformSettings(BaseSettings):
 
 def basic(user: str, password: str) -> str:
     return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
+def secure_address(value: str) -> str:
+    """An address from a setting: https, or http on this machine. The value is never echoed."""
+    try:
+        url = urlsplit(value)
+        local = url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1")
+        if url.hostname and (url.scheme == "https" or local):
+            return value.rstrip("/")
+    except ValueError:
+        pass
+    raise ValueError("This address must use https, except on localhost.")
 
 
 def load(feature: str, name: str) -> ModuleType:

@@ -8,8 +8,8 @@ be https, except localhost.
 
 from pydantic import field_validator
 
-from app.platforms import Platform, PlatformSettings
-from app.platforms.oidc import Oidc, Service, https_base
+from app.platforms import Platform, PlatformSettings, secure_address
+from app.platforms.oidc import Oidc, Service
 
 PLATFORM = Platform(
     name="GitLab",
@@ -27,7 +27,7 @@ class Settings(PlatformSettings):
     @field_validator("gitlab_url")
     @classmethod
     def secure(cls, value: str) -> str:
-        return https_base(value)
+        return secure_address(value)
 
 
 def connect(id: str) -> Oidc | None:

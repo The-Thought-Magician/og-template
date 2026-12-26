@@ -49,7 +49,7 @@ def load_sample(feature: str, name: str) -> dict[str, Any]:
 
 def private_settings(sample: dict[str, Any]) -> list[str]:
     """The settings that are secrets by name. Other settings, such as a domain, are not private."""
-    return [v for k, v in sample["settings"].items() if re.search("KEY|SECRET|PASSWORD", k)]
+    return [v for k, v in sample["settings"].items() if re.search("KEY|SECRET|PASSWORD|TOKEN", k)]
 
 
 def use_settings(monkeypatch: pytest.MonkeyPatch, sample: dict[str, Any]) -> None:

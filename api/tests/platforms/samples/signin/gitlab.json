@@ -1,36 +1,37 @@
 {
-  "docs": "https://docs.gitlab.com/api/oauth2/",
+  "docs": "https://docs.gitlab.com/integration/openid_connect_provider/",
   "settings": {
-    "GITLAB_URL": "https://gitlab.example.com",
     "GITLAB_CLIENT_ID": "test-id",
     "GITLAB_CLIENT_SECRET": "test-secret"
   },
+  "authorize_url": "https://gitlab.com/oauth/authorize?response_type=code&client_id=test-id&redirect_uri=https%3A%2F%2Fapp.test%2Fcallback&scope=openid+email&state=state-1&code_challenge=challenge-1&code_challenge_method=S256",
   "request": {
     "method": "POST",
-    "url": "https://gitlab.example.com/oauth/token",
+    "url": "https://gitlab.com/oauth/token",
     "headers": {
+      "Accept": "application/json",
       "Content-Type": "application/x-www-form-urlencoded"
     },
     "body": {
-      "client_id": "test-id",
-      "client_secret": "test-secret",
-      "code": "test-code",
       "grant_type": "authorization_code",
+      "code": "test-code",
       "redirect_uri": "https://app.test/callback",
-      "code_verifier": "test-verifier"
+      "code_verifier": "test-verifier",
+      "client_id": "test-id",
+      "client_secret": "test-secret"
     }
   },
   "response": {
     "status": 200,
     "body": {
-      "access_token": "test-access",
-      "token_type": "Bearer"
+      "token_type": "Bearer",
+      "access_token": "test-access"
     }
   },
   "userinfo": {
     "request": {
       "method": "GET",
-      "url": "https://gitlab.example.com/oauth/userinfo",
+      "url": "https://gitlab.com/oauth/userinfo",
       "headers": {
         "Authorization": "Bearer test-access"
       },
@@ -39,11 +40,18 @@
     "response": {
       "status": 200,
       "body": {
-        "sub": "1",
-        "email": "john.doe@example.com",
+        "sub": "test-user-id",
+        "email": "John.Doe@example.com",
         "email_verified": true
       }
     }
+  },
+  "subject_field": "sub",
+  "email_field": "email",
+  "verified_field": "email_verified",
+  "profile": {
+    "subject": "test-user-id",
+    "email": "john.doe@example.com"
   },
   "email_verified": true
 }
