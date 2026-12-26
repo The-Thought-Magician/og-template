@@ -3,17 +3,20 @@
 The token is part of every address, so no address is ever logged or put in an error.
 """
 
+import re
 from typing import Any
 from uuid import UUID
 
 import httpx
 
-from app.assistant.channel import Event, Pressed, Said
+from app.assistant.channel import Event, Pressed, Said, Voice
 from app.platforms import PlatformError, call, read_answer
 
 # Characters in one message. Counting UTF-16 units stays under it however Telegram counts.
 LIMIT = 4096
 WAIT = 50
+# What getFile may name. Anything else could change which address is asked.
+FILE_PATH = re.compile(r"(?!.*\.\.)[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*")
 
 
 def parts(text: str) -> list[str]:
@@ -42,13 +45,18 @@ def _event(update: dict[str, Any]) -> Event:
             return None
         return Pressed(pressed["from"]["id"], action_id, answer == "y", pressed["id"])
     message = update.get("message")
-    if not message or "text" not in message or "via_bot" in message:
+    if not message or not {"text", "voice"} & message.keys() or "via_bot" in message:
         return None
     sender = message.get("from", {}).get("id")
     # Only a private chat, where the chat and the sender are one.
     if message["chat"]["type"] != "private" or message["chat"]["id"] != sender:
         return None
-    return Said(sender, message["text"], "forward_origin" in message)
+    forwarded = "forward_origin" in message
+    number = message["message_id"]
+    if voice := message.get("voice"):
+        size = voice.get("file_size", 0)
+        return Voice(sender, voice["file_id"], voice["duration"], size, forwarded, number)
+    return Said(sender, message["text"], forwarded, number)
 
 
 class Telegram:
@@ -65,6 +73,12 @@ class Telegram:
         )
         response = await call("Telegram", self.http, request)
         return read_answer("Telegram", response, "result")
+
+    async def react(self, recipient: int, message_id: int, emoji: str) -> None:
+        reaction = [{"type": "emoji", "emoji": emoji}] if emoji else []
+        body = {"chat_id": recipient, "message_id": message_id, "reaction": reaction}
+        # Short, so that a slow answer does not hold up the next reaction for long.
+        await self._call("setMessageReaction", body, 5)
 
     async def receive(self, offset: int) -> list[tuple[int, Event]]:
         body = {"offset": offset, "timeout": WAIT, "allowed_updates": ["message", "callback_query"]}
@@ -93,6 +107,33 @@ class Telegram:
                     # Sending again would repeat the parts that already arrived.
                     raise PlatformError("Telegram", code="partly_sent") from None
                 raise
+
+    async def fetch(self, file_id: str, limit: int) -> bytes:
+        found: Any = await self._call("getFile", {"file_id": file_id})
+        path = found.get("file_path") if isinstance(found, dict) else None
+        if not isinstance(path, str) or not FILE_PATH.fullmatch(path):
+            raise PlatformError("Telegram", code="unexpected_answer")
+        if found.get("file_size", 0) > limit:
+            raise PlatformError("Telegram", code="too_big")
+        url = f"https://api.telegram.org/file/bot{self.token}/{path}"
+        request = self.http.build_request("GET", url, timeout=60)
+        data = bytearray()
+        # Read in pieces, so that no file can take more memory than the limit.
+        try:
+            response = await self.http.send(request, stream=True)
+            try:
+                if not response.is_success:
+                    raise PlatformError("Telegram", response.status_code)
+                async for chunk in response.aiter_bytes():
+                    data += chunk
+                    if len(data) > limit:
+                        raise PlatformError("Telegram", code="too_big")
+            finally:
+                await response.aclose()
+        except httpx.HTTPError as error:
+            # An httpx error holds the address, so only its type is kept.
+            raise PlatformError("Telegram", code=type(error).__name__) from None
+        return bytes(data)
 
     async def answer(self, reply_id: str, text: str) -> None:
         await self._call("answerCallbackQuery", {"callback_query_id": reply_id, "text": text[:200]})

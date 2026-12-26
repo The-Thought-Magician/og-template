@@ -43,6 +43,8 @@ class Phone:
     def __init__(self) -> None:
         self.sent: list[tuple[int, str, UUID | None]] = []
         self.answers: list[str] = []
+        self.reactions: list[tuple[int, int, str]] = []
+        self.reaction_errors: list[Exception] = []
         self.updates: list[tuple[int, Event]] = []
         self.errors: list[Exception] = []
         self.offsets: list[int] = []
@@ -68,8 +70,16 @@ class Phone:
         self.sent.append((recipient, text, approval))
         self.changed.set()
 
+    async def fetch(self, file_id: str, limit: int) -> bytes:
+        return b""
+
     async def answer(self, reply_id: str, text: str) -> None:
         self.answers.append(text)
+
+    async def react(self, recipient: int, message_id: int, emoji: str) -> None:
+        if self.reaction_errors:
+            raise self.reaction_errors.pop(0)
+        self.reactions.append((recipient, message_id, emoji))
 
 
 @pytest.fixture
@@ -304,9 +314,9 @@ async def test_what_the_owner_says_is_answered(
     await link(app, owner)
     worker, model = make(gate, phone, [text("Hello.")], RuntimeError("boom"))
     await worker.handle(Said(ME, "hi", False))
-    await worker.answer(worker.asked.get_nowait())
+    await worker.think()
     await worker.handle(Said(ME, "again", False))
-    await worker.answer(worker.asked.get_nowait())
+    await worker.think()
     assert [sent for _, sent, _ in phone.sent] == ["Hello.", "The AI service could not be reached."]
 
     async def broken(owner: UUID) -> UUID:
@@ -337,7 +347,7 @@ async def test_the_buttons_work_only_for_the_linked_account(
         [text("Waiting.")],
     )
     await worker.handle(Said(ME, "email bob", False))
-    await worker.answer(worker.asked.get_nowait())
+    await worker.think()
     [(action_id)] = [approval for _, _, approval in phone.sent if approval]
     await worker.handle(Pressed(999, action_id, True, "r"))
     assert (outside.sent, phone.answers) == ([], [])

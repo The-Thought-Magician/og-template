@@ -1,0 +1,56 @@
+{
+  "docs": "https://docs.dropboxapi.com/dropbox-api/docs/oauth",
+  "settings": {
+    "DROPBOX_CLIENT_ID": "test-id",
+    "DROPBOX_CLIENT_SECRET": "test-secret"
+  },
+  "authorize_url": "https://www.dropbox.com/oauth2/authorize?response_type=code&client_id=test-id&redirect_uri=https%3A%2F%2Fapp.test%2Fcallback&scope=account_info.read&state=state-1&code_challenge=challenge-1&code_challenge_method=S256",
+  "request": {
+    "method": "POST",
+    "url": "https://api.dropboxapi.com/oauth2/token",
+    "headers": {
+      "Accept": "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Authorization": "Basic dGVzdC1pZDp0ZXN0LXNlY3JldA=="
+    },
+    "body": {
+      "grant_type": "authorization_code",
+      "code": "test-code",
+      "redirect_uri": "https://app.test/callback",
+      "code_verifier": "test-verifier"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "token_type": "Bearer",
+      "access_token": "test-access"
+    }
+  },
+  "userinfo": {
+    "request": {
+      "method": "POST",
+      "url": "https://api.dropboxapi.com/2/users/get_current_account",
+      "headers": {
+        "Authorization": "Bearer test-access"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "account_id": "test-user-id",
+        "email": "John.Doe@example.com",
+        "email_verified": true
+      }
+    }
+  },
+  "subject_field": "account_id",
+  "email_field": "email",
+  "verified_field": "email_verified",
+  "profile": {
+    "subject": "test-user-id",
+    "email": "john.doe@example.com"
+  },
+  "email_verified": true
+}

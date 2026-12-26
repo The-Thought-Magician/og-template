@@ -45,6 +45,68 @@ Only that one account is heard.
 Messages from anyone else, from groups and from other bots are ignored without a reply.
 Forwarded messages are not read, because the words in them are not yours.
 
+## Voice notes
+
+Send your bot a voice note, or press "Record a voice note" on the Assistant page.
+The words are shown first, so a wrong word is seen, and are then handled exactly as a typed message.
+Saying "yes, send it" approves nothing: only the button does.
+It is off until `TRANSCRIBE_PROVIDER` is set.
+
+A note may be up to 5 minutes and 20 MB.
+The audio is held in memory only and is never written to disk or the database.
+The words it heard are kept like any message.
+Telegram and the recording page follow the same rules as for typed text: forwarded notes are not heard.
+A caption on a voice note is not read.
+
+### Our own, on this computer
+
+It uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) with the multilingual `small` model (MIT).
+Nothing leaves the computer.
+It needs Linux with `cmake`, a C++ compiler and `ffmpeg`.
+
+```
+sudo apt install cmake g++ ffmpeg
+cd api
+uv run python -m scripts.get_whisper
+```
+
+This downloads about 500 MB to `~/.local/share/og-transcribe`, checks each file against its SHA-256 and builds the program.
+Then set `TRANSCRIBE_PROVIDER=whisper_cpp` in `api/.env` and restart the API and `app.assistant`.
+
+Each note runs `ffmpeg` and then `whisper-cli`, both ending after it.
+Each is capped at 1.5 GB of address space and 4 minutes.
+The API and `app.assistant` each do one note at a time, so both together can use twice the memory.
+`WHISPER_CPP_THREADS` (4), `WHISPER_CPP_MODEL` and `WHISPER_CPP_BIN` change the defaults.
+
+Speed, memory and accuracy in Hindi, English and mixed speech have not been measured on this program yet.
+Try a few notes before you rely on it.
+
+| | whisper.cpp | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) |
+|---|---|---|
+| Licence | MIT | MIT |
+| To install | a 3.5 MB program (measured), built from source | Python packages |
+| `small` model | 466 MiB on disk, about 852 MB of memory (its README) | 1477 MB of memory with int8 on a CPU (its README) |
+| Hindi and mixed speech | the same Whisper models | the same Whisper models |
+
+whisper.cpp was picked for the lower memory and because it adds no Python package.
+
+### A service instead
+
+Set `TRANSCRIBE_PROVIDER` and the key. The audio of each note is then sent to that service, which may charge for it.
+That cost is not counted in the daily AI limit.
+None of these has been tried with a real account.
+
+| Value | Settings |
+|---|---|
+| `openai` | `OPENAI_API_KEY` |
+| `groq` | `GROQ_API_KEY` |
+| `mistral` | `MISTRAL_API_KEY` |
+| `deepgram` | `DEEPGRAM_API_KEY` |
+| `assemblyai` | `ASSEMBLYAI_API_KEY` |
+| `elevenlabs` | `ELEVENLABS_API_KEY` |
+| `azure` | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_RESOURCE` |
+| `google` | `GOOGLE_APPLICATION_CREDENTIALS`; notes of up to 1 minute only |
+
 ## What it does alone and what it asks
 
 | It does alone | It asks first |
@@ -86,6 +148,54 @@ What a hostile email can still do:
 
 Words you paste into the chat yourself are taken as your words.
 
+## Reactions
+
+In Telegram the assistant puts one emoji on each message you send, and a later one replaces the earlier.
+
+| Moment | When | Normal emoji |
+|---|---|---|
+| seen | the message arrived, before the AI is asked | 👀 🤓 |
+| done | it was answered and nothing below applies | 👍 👌 💯 |
+| saved | a reminder or event was saved or changed | ✍ 🫡 🤝 |
+| waiting | something waits for your approval | 🤔 🙏 |
+| failed | a tool call failed or was refused, or there was no answer | 😢 💔 |
+| stopped | the daily limit is used up, or "Stop everything" is on | 😴 🥱 |
+
+One is picked from the set, not the same one twice in a row.
+The app decides the moment from what `Gate.call` recorded, never from the AI's words.
+The AI may choose an emoji that fits, such as 🎉, which replaces done or saved and nothing else.
+It uses 👎 🤬 🤮 💩 🤡 🖕 only if you added one to a set.
+
+Change them by saying so, in Telegram or on the page:
+
+- "use 🔥 when something is done"
+- "add ❤ to the ones for reminders"
+- "no reaction when you see a message"
+- "stop reacting"
+- "go back to the normal ones"
+- "which reactions do you use?"
+
+A change works at once, can be undone in the activity list, and asks for approval after the chat has read text from others.
+Only the emoji [Telegram allows bots](https://core.telegram.org/bots/api#reactiontypeemoji) can be used; the list is in `app/assistant/reactions.py`.
+
+Messages that are ignored or forwarded get no reaction.
+A reaction is sent once; if that fails, one log line says so and the reply is unaffected.
+Your own reactions on messages are not read, so they approve nothing.
+Approving later does not change the emoji on the message that asked.
+The page does not list the current sets; ask the assistant.
+
+The fixed emoji cost no AI tokens of their own, but the three reaction tools are sent with every AI call.
+A chosen emoji costs a second call only when the AI wrote no answer in the same reply.
+
+## After an update
+
+A chat only works with the model and the tools it was started with.
+When an update or a new `ASSISTANT_MODEL` changes them, your next message starts a new chat by itself, and the answer says so.
+The old messages are not carried over; your memory notes are.
+Approvals still waiting can be decided as before.
+
+To upgrade, run `uv run alembic upgrade head`, then restart both the API and `app.assistant`, so that they agree.
+
 ## Spending
 
 Before each AI call its worst possible cost is set aside, and the real cost replaces it afterwards.
@@ -123,14 +233,14 @@ Held reminders are sent late after you turn it on again.
 
 ## Not built yet
 
-Gmail, Google Calendar, a browser, voice, SMS, phone calls and payments.
+Gmail, Google Calendar, a browser, spoken replies, SMS, phone calls and payments.
 
 ## For developers
 
 Every tool call passes `Gate.call` in `app/assistant/gate.py`.
 A tool is a `Tool` in a module's `TOOLS` list, and it cannot be registered without a level.
 A small tool must also say whether text from others makes it ask.
-A new way to talk to the assistant is a file with the three methods in `app/assistant/channel.py`.
+A new way to talk to the assistant is a file with the methods in `app/assistant/channel.py`.
 
 The page uses `/api/assistant` and `/api/assistant/...`, described by the types in `web/lib/api.ts`.
 `GET /api/auth/me` also returns `assistant`, true for the owner.

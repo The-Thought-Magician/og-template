@@ -1,0 +1,89 @@
+{
+  "docs": "https://docs.weaviate.io/weaviate/manage-objects/import",
+  "settings": {
+    "WEAVIATE_URL": "https://vectors.test",
+    "WEAVIATE_API_KEY": "test-key",
+    "WEAVIATE_COLLECTION": "TestIndex"
+  },
+  "add": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/v1/batch/objects",
+      "headers": {
+        "Authorization": "Bearer test-key",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "objects": [
+          {
+            "class": "TestIndex",
+            "id": "3d85bba9-991b-5cc4-a08c-4547148da75b",
+            "vector": [
+              0.5,
+              0.25
+            ],
+            "properties": {
+              "owner": "11111111-1111-4111-8111-111111111111",
+              "vector_id": "test-item"
+            }
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": [
+        {
+          "id": "3d85bba9-991b-5cc4-a08c-4547148da75b",
+          "result": {}
+        }
+      ]
+    }
+  },
+  "remove": {
+    "request": {
+      "method": "DELETE",
+      "url": "https://vectors.test/v1/objects/TestIndex/3d85bba9-991b-5cc4-a08c-4547148da75b",
+      "headers": {
+        "Authorization": "Bearer test-key"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 204,
+      "body": null
+    }
+  },
+  "nearest": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/v1/graphql",
+      "headers": {
+        "Authorization": "Bearer test-key",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "query": "{ Get { TestIndex(nearVector: {vector: [0.5, 0.25]}, where: {path: [\"owner\"], operator: Equal, valueText: \"11111111-1111-4111-8111-111111111111\"}, limit: 5) { owner vector_id } } }"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "data": {
+          "Get": {
+            "TestIndex": [
+              {
+                "owner": "11111111-1111-4111-8111-111111111111",
+                "vector_id": "test-item"
+              },
+              {
+                "owner": "22222222-2222-4222-8222-222222222222",
+                "vector_id": "other-item"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

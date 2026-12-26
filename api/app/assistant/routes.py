@@ -13,11 +13,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import AfterValidator, BaseModel
 from sqlalchemy import select
 
-from app.assistant import budget
+from app.assistant import budget, voice
 from app.assistant.access import Owner
 from app.assistant.arguments import Body
 from app.assistant.gate import Gate, Refused
-from app.assistant.loop import Assistant, Unavailable
+from app.assistant.loop import UPDATED, Assistant, Unavailable
 from app.assistant.notes import Kind
 from app.assistant.text import clean
 from app.assistant.toolbox import toolbox
@@ -32,6 +32,7 @@ from app.models import (
     AssistantReminder,
     AssistantState,
 )
+from app.platforms.transcribe import EXTENSIONS, MAX_BYTES, Audio, Unusable
 
 router = APIRouter(prefix="/api/assistant")
 log = logging.getLogger("app.assistant")
@@ -105,6 +106,8 @@ class Notice(BaseModel):
 
 class Overview(BaseModel):
     stopped: bool
+    # The longest recording that is taken. None when voice is off.
+    voice_seconds: int | None
     telegram: Telegram
     budget: Budget
     messages: list[Said]
@@ -143,13 +146,19 @@ async def overview(user: Owner, request: Request, session: Session) -> Overview:
     settings = assistant.settings
     now = datetime.now(UTC)
     await assistant.gate.recover(user.id, now)
-    conversation = await assistant.conversation(user.id)
+    # Reading the page never starts a chat: the old one stays in view until the owner speaks.
+    chat = await assistant.latest(user.id)
     state = await session.get(AssistantState, user.id)
     messages = await session.scalars(
         select(AssistantMessage)
-        .where(AssistantMessage.conversation_id == conversation)
+        .where(AssistantMessage.conversation_id == (chat.id if chat else None))
         .order_by(AssistantMessage.position)
     )
+    shown = [said for row in messages if (said := _said(row))]
+    if chat and chat.after_update:
+        first = next((said for said in shown if said.role == "assistant"), None)
+        if first:
+            first.text = f"{UPDATED}\n\n{first.text}"
     mine = AssistantAction.user_id == user.id
     waiting = await session.scalars(
         select(AssistantAction)
@@ -183,6 +192,7 @@ async def overview(user: Owner, request: Request, session: Session) -> Overview:
     )
     return Overview(
         stopped=state is not None and state.stopped,
+        voice_seconds=getattr(request.app.state.transcriber, "max_seconds", None),
         telegram=Telegram(
             configured=settings.telegram_bot_token is not None,
             linked=state is not None and state.telegram_id is not None,
@@ -192,7 +202,7 @@ async def overview(user: Owner, request: Request, session: Session) -> Overview:
             limit_usd=float(settings.assistant_daily_limit_usd),
             timezone=settings.assistant_timezone,
         ),
-        messages=[said for row in messages if (said := _said(row))],
+        messages=shown,
         approvals=[Approval.model_validate(row, from_attributes=True) for row in waiting],
         activity=[
             Activity(
@@ -273,6 +283,33 @@ async def say(body: Question, user: Owner, request: Request) -> StreamingRespons
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )
+
+
+class Heard(BaseModel):
+    text: str
+
+
+@router.post("/voice")
+async def hear(user: Owner, request: Request) -> Heard:
+    """Only turns the recording into text. The page then sends it as a typed message."""
+    transcriber = request.app.state.transcriber
+    if transcriber is None:
+        raise HTTPException(404, "Not Found")
+    kind = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if kind not in EXTENSIONS:
+        raise HTTPException(415, "Send a recording.")
+    if await _assistant(request).gate.stopped(user.id):
+        raise HTTPException(409, "The assistant is stopped.")
+    # Kept in memory: an upload form would put a large file on disk.
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_BYTES:
+            raise HTTPException(413, voice.TOO_BIG)
+    try:
+        return Heard(text=await voice.words(transcriber, Audio(bytes(data), kind)))
+    except Unusable as error:
+        raise HTTPException(422, str(error)) from error
 
 
 @router.post("/new", status_code=204)

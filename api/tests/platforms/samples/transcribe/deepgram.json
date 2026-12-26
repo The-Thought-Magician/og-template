@@ -1,0 +1,31 @@
+{
+  "docs": "https://developers.deepgram.com/docs/pre-recorded-audio",
+  "settings": {
+    "DEEPGRAM_API_KEY": "test-key"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.deepgram.com/v1/listen?model=nova-3&language=multi&smart_format=true",
+    "headers": {
+      "Authorization": "Token test-key",
+      "Content-Type": "audio/ogg"
+    },
+    "body": "fake audio"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "results": {
+        "channels": [
+          {
+            "alternatives": [
+              {
+                "transcript": "Call the bank tomorrow."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

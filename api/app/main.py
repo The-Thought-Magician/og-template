@@ -18,10 +18,17 @@ from app.insights import routes as insights
 from app.platforms import connect, payments
 from app.platforms.alerts import Alert
 from app.platforms.captcha import Checker
+from app.platforms.contacts import Contacts
 from app.platforms.email import Sender
 from app.platforms.payments import Payments
+from app.platforms.push import Pusher
+from app.platforms.search import Search
+from app.platforms.search.postgres import PostgresSearch
 from app.platforms.sms import Texter
 from app.platforms.storage import Storage
+from app.platforms.transcribe import Transcriber
+from app.platforms.vectors import Vectors
+from app.platforms.vectors.postgres import PostgresVectors
 
 # The platforms cannot send our Origin, and their signature is checked instead.
 WEBHOOKS = {"/api/billing/webhook", *(f"/api/billing/webhook/{name}" for name in payments.NAMES)}
@@ -124,6 +131,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sms = (
         connect("sms", settings.sms_provider, http, Texter) if settings.sms_provider else None
     )
+    app.state.transcriber = (
+        connect("transcribe", settings.transcribe_provider, http, Transcriber)
+        if settings.transcribe_provider
+        else None
+    )
+    app.state.contacts = (
+        connect("contacts", settings.contacts_provider, http, Contacts)
+        if settings.contacts_provider
+        else None
+    )
+    app.state.push = (
+        connect("push", settings.push_provider, http, Pusher) if settings.push_provider else None
+    )
     if settings.storage_provider:
         app.state.storage = connect("storage", settings.storage_provider, http, Storage)
     app.state.live = live.configured(settings.realtime_provider, http)
@@ -136,6 +156,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.storage if settings.storage_provider else None, app.state.live.platform
     )
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    if settings.search_provider == "postgres":
+        # Our own is on the app's database, so it takes the sessions and no HTTP client.
+        app.state.search = PostgresSearch(app.state.sessions)
+    else:
+        app.state.search = (
+            connect("search", settings.search_provider, http, Search)
+            if settings.search_provider
+            else None
+        )
+    if settings.vectors_provider == "postgres":
+        app.state.vectors = PostgresVectors(app.state.sessions)
+    else:
+        app.state.vectors = (
+            connect("vectors", settings.vectors_provider, http, Vectors)
+            if settings.vectors_provider
+            else None
+        )
     app.state.sign_in = oauth.configured()
     app.state.alerts = alerts.configured(settings, http, app.state.sessions)
     app.state.logs = logs.install(settings)

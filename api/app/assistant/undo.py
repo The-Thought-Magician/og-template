@@ -6,12 +6,13 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AssistantEvent, AssistantNote, AssistantReminder
+from app.models import AssistantEvent, AssistantNote, AssistantReactions, AssistantReminder
 
-Row = AssistantEvent | AssistantNote | AssistantReminder
+Row = AssistantEvent | AssistantNote | AssistantReactions | AssistantReminder
 KINDS: dict[str, tuple[type[Row], tuple[str, ...]]] = {
     "event": (AssistantEvent, ("title", "starts_at", "ends_at", "details")),
     "note": (AssistantNote, ("kind", "content")),
+    "reactions": (AssistantReactions, ("moments",)),
     "reminder": (AssistantReminder, ("text", "ask_ai", "due_at", "repeat")),
 }
 

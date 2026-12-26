@@ -1,0 +1,63 @@
+{
+  "docs": "https://www.assemblyai.com/docs/pre-recorded-audio/getting-started/transcribe-an-audio-file",
+  "settings": {
+    "ASSEMBLYAI_API_KEY": "test-key"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.assemblyai.com/v2/upload",
+        "headers": {
+          "authorization": "test-key"
+        },
+        "body": "fake audio"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "upload_url": "https://cdn.assemblyai.com/upload/test"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.assemblyai.com/v2/transcript",
+        "headers": {
+          "authorization": "test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "audio_url": "https://cdn.assemblyai.com/upload/test",
+          "language_detection": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "test-id",
+          "status": "queued"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.assemblyai.com/v2/transcript/test-id",
+        "headers": {
+          "authorization": "test-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "test-id",
+          "status": "completed",
+          "text": "Call the bank tomorrow."
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 """addresses our checker watches
 
 Revision ID: a4c1f0b7d9e2
-Revises: 38e5c9cf2b40
+Revises: a7c4e19d0b52
 Create Date: 2026-12-26
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "a4c1f0b7d9e2"
-down_revision: str | Sequence[str] | None = "38e5c9cf2b40"
+down_revision: str | Sequence[str] | None = "a7c4e19d0b52"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

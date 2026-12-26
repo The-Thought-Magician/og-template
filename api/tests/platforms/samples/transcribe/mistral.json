@@ -1,0 +1,30 @@
+{
+  "docs": "https://docs.mistral.ai/api/endpoint/audio/transcriptions",
+  "settings": {
+    "MISTRAL_API_KEY": "test-key"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.mistral.ai/v1/audio/transcriptions",
+    "headers": {
+      "Authorization": "Bearer test-key",
+      "Content-Type": "multipart/form-data; boundary=*"
+    },
+    "body": {
+      "file": [
+        "note.ogg",
+        "audio/ogg",
+        "fake audio"
+      ],
+      "model": "voxtral-mini-latest"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "model": "voxtral-mini-latest",
+      "text": "Call the bank tomorrow.",
+      "language": null
+    }
+  }
+}

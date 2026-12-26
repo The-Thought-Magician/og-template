@@ -1,0 +1,33 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/fast-transcription-create",
+  "settings": {
+    "AZURE_SPEECH_KEY": "test-key",
+    "AZURE_SPEECH_RESOURCE": "my-speech"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://my-speech.cognitiveservices.azure.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15",
+    "headers": {
+      "Ocp-Apim-Subscription-Key": "test-key",
+      "Content-Type": "multipart/form-data; boundary=*"
+    },
+    "body": {
+      "audio": [
+        "note.ogg",
+        "audio/ogg",
+        "fake audio"
+      ],
+      "definition": "{\"locales\": [\"en-IN\", \"hi-IN\"]}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "combinedPhrases": [
+        {
+          "text": "Call the bank tomorrow."
+        }
+      ]
+    }
+  }
+}

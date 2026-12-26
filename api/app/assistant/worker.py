@@ -24,11 +24,11 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app import live
-from app.assistant import budget
+from app.assistant import budget, reactions, voice
 from app.assistant.access import find_owner
-from app.assistant.channel import Channel, Event, Pressed, Said
+from app.assistant.channel import Channel, Event, Pressed, Said, Voice
 from app.assistant.gate import Gate, Refused
-from app.assistant.loop import Assistant, Unavailable
+from app.assistant.loop import Assistant, Halted, Unavailable
 from app.assistant.telegram import Telegram
 from app.assistant.text import visible
 from app.assistant.toolbox import toolbox
@@ -43,6 +43,7 @@ from app.models import (
 )
 from app.platforms import PlatformError, connect
 from app.platforms.email import Sender
+from app.platforms.transcribe import MAX_BYTES, Audio, Transcriber, Unusable, too_long
 
 log = logging.getLogger("app.assistant")
 EVERY = 5.0
@@ -87,13 +88,22 @@ DECIDED = {
 
 
 class Worker:
-    def __init__(self, assistant: Assistant, channel: Channel | None) -> None:
+    def __init__(
+        self, assistant: Assistant, channel: Channel | None, transcriber: Transcriber | None = None
+    ) -> None:
+        self.transcriber = transcriber
         self.assistant = assistant
         self.channel = channel
         self.gate = assistant.gate
         self.sessions = assistant.sessions
         self.settings = assistant.settings
-        self.asked: asyncio.Queue[str] = asyncio.Queue()
+        # The words or the voice note, the message to react to, and whether "seen" was put on it.
+        self.asked: asyncio.Queue[tuple[str | Voice, tuple[int, int] | None, bool]] = (
+            asyncio.Queue()
+        )
+        # One queue, so that a later reaction never arrives before an earlier one.
+        self.reacting: asyncio.Queue[tuple[int, int, str]] = asyncio.Queue()
+        self.last_reaction: dict[str, str] = {}
         self.not_before = datetime.min.replace(tzinfo=UTC)
 
     async def owner(self) -> UUID | None:
@@ -301,21 +311,107 @@ class Worker:
         pieces = self.assistant.turn(owner, conversation, text)
         return "".join([piece async for piece in pieces])
 
-    async def answer(self, text: str) -> None:
-        """Answer one thing the owner said in the channel."""
+    async def mark(
+        self,
+        owner: UUID,
+        on: tuple[int, int] | None,
+        moment: reactions.Moment,
+        chosen: str = "",
+        seen: bool = False,
+    ) -> bool:
+        """Queue the reaction of a moment on the message `on`. True when an emoji was queued.
+        With `seen`, a moment without one takes the earlier reaction off."""
+        if on is None:
+            return False
+        try:
+            async with self.sessions() as session:
+                sets = await reactions.load(session, owner)
+            # "Stop reacting" covers the model's own choice too.
+            if not any(sets.values()):
+                chosen = ""
+            emoji = chosen or reactions.pick(sets[moment], self.last_reaction.get(moment))
+            if emoji and not chosen:
+                self.last_reaction[moment] = emoji
+            if emoji or seen:
+                self.reacting.put_nowait((*on, emoji or ""))
+            return bool(emoji)
+        except Exception as error:  # A reaction is never worth losing a message for.
+            log.warning("reaction not chosen: %s", type(error).__name__)
+            return False
+
+    async def send_reaction(self) -> None:
+        """Send one queued reaction. It is taken off the queue first, so it is tried once."""
+        try:
+            recipient, message_id, emoji = await asyncio.wait_for(self.reacting.get(), EVERY)
+        except TimeoutError:
+            return
+        assert self.channel is not None
+        try:
+            await self.channel.react(recipient, message_id, emoji)
+        except PlatformError as error:
+            log.warning("reaction not sent: %s %s", error.http_status, error.code)
+
+    async def _last_action(self, owner: UUID) -> int:
+        async with self.sessions() as session:
+            query = select(func.max(AssistantAction.position))
+            return await session.scalar(query.where(AssistantAction.user_id == owner)) or 0
+
+    async def _outcome(
+        self,
+        owner: UUID,
+        on: tuple[int, int],
+        conversation: UUID,
+        before: int,
+        error: reactions.Error | None,
+        seen: bool,
+    ) -> None:
+        try:
+            async with self.sessions() as session:
+                rows = await session.scalars(
+                    select(AssistantAction)
+                    .where(
+                        AssistantAction.user_id == owner,
+                        AssistantAction.position > before,
+                        # A refused call is stored without its conversation.
+                        or_(
+                            AssistantAction.conversation_id == conversation,
+                            AssistantAction.conversation_id.is_(None),
+                        ),
+                    )
+                    .order_by(AssistantAction.position)
+                )
+                calls = [(row.tool, row.status, row.arguments) for row in rows]
+            moment, chosen = reactions.outcome(calls, error)
+        except Exception as failure:
+            log.warning("reaction not chosen: %s", type(failure).__name__)
+            return
+        await self.mark(owner, on, moment, chosen, seen)
+
+    async def answer(
+        self, text: str, on: tuple[int, int] | None = None, seen: bool = False
+    ) -> None:
+        """Answer one thing the owner said in the channel. `on` is the chat and message."""
         owner = await self.owner()
         assert owner is not None
+        conversation: UUID | None = None
+        before = 0
+        failed: reactions.Error | None = None
         try:
             conversation = await self.assistant.conversation(owner)
+            before = await self._last_action(owner)
             said = await self._turn(owner, conversation, text)
         except budget.Spent:
-            said = USED_UP
+            said, failed = USED_UP, "stopped"
+        except Halted as error:
+            said, failed = str(error), "stopped"
         except Unavailable as error:
-            said = str(error)
+            said, failed = str(error), "failed"
         except Exception as error:
             log.error("answer: %s", type(error).__name__)
-            said = "Something went wrong. Try again."
+            said, failed = "Something went wrong. Try again.", "failed"
         await self.say(owner, said)
+        if on and conversation:
+            await self._outcome(owner, on, conversation, before, failed, seen)
 
     async def handle(self, event: Event) -> None:
         owner = await self.owner()
@@ -331,10 +427,57 @@ class Worker:
             await self._press(owner, event)
         elif event.forwarded:
             await self.say(owner, FORWARDED)
-        elif state.stopped:
-            await self._reply(state.telegram_id, STOPPED)
         else:
-            self.asked.put_nowait(event.text)
+            # A private chat, where the chat and the sender are one.
+            on = (event.sender, event.message_id) if event.message_id else None
+            if state.stopped:
+                await self._reply(state.telegram_id, STOPPED)
+                await self.mark(owner, on, "stopped")
+            elif isinstance(event, Voice) and (refusal := self._unheard(event)):
+                await self.say(owner, refusal)
+                await self.mark(owner, on, "failed")
+            else:
+                seen = await self.mark(owner, on, "seen")
+                asked = event if isinstance(event, Voice) else event.text
+                self.asked.put_nowait((asked, on, seen))
+
+    def _unheard(self, note: Voice) -> str | None:
+        """Why a note is refused without downloading it."""
+        if self.transcriber is None:
+            return voice.OFF
+        if note.seconds > self.transcriber.max_seconds:
+            return too_long(self.transcriber.max_seconds)
+        return voice.TOO_BIG if note.size > MAX_BYTES else None
+
+    async def listen(
+        self, note: Voice, on: tuple[int, int] | None = None, seen: bool = False
+    ) -> None:
+        """The audio is only held in memory, until this returns."""
+        owner = await self.owner()
+        assert owner is not None and self.channel is not None and self.transcriber is not None
+        # Things may have changed while it waited.
+        state = await self._state(owner)
+        if note.sender != state.telegram_id:
+            return
+        if state.stopped:
+            await self._reply(state.telegram_id, STOPPED)
+            await self.mark(owner, on, "stopped", seen=seen)
+            return
+        try:
+            data = await self.channel.fetch(note.file_id, MAX_BYTES)
+            text = await voice.words(self.transcriber, Audio(data, "audio/ogg"))
+        except PlatformError as error:
+            log.warning("voice note not downloaded: %s %s", error.http_status, error.code)
+            problem = voice.TOO_BIG if error.code == "too_big" else voice.NOT_FETCHED
+        except Unusable as error:
+            problem = str(error)
+        else:
+            # Shown first, so that a wrong word is seen.
+            await self.say(owner, f"I heard: {visible(text)}")
+            await self.answer(text, on, seen)
+            return
+        await self.say(owner, problem)
+        await self.mark(owner, on, "failed", seen=seen)
 
     async def _link(self, owner: UUID, said: Said) -> bool:
         code = said.text.removeprefix("/start").strip()
@@ -402,11 +545,15 @@ class Worker:
     async def think(self) -> None:
         """One piece of AI work, so that a slow model never delays a reminder."""
         try:
-            text = await asyncio.wait_for(self.asked.get(), EVERY)
+            asked = await asyncio.wait_for(self.asked.get(), EVERY)
         except TimeoutError:
             await self.scheduled(datetime.now(UTC))
         else:
-            await self.answer(text)
+            words, on, seen = asked
+            if isinstance(words, Voice):
+                await self.listen(words, on, seen)
+            else:
+                await self.answer(words, on, seen)
 
 
 async def _repeat(stop: asyncio.Event, step: Callable[[], Awaitable[None]], pause: float) -> None:
@@ -467,7 +614,9 @@ async def run(
                 )
             updates = live.configured(settings.realtime_provider, http)
             gate = Gate(sessions, settings, toolbox(), email_sender(settings, http), updates)
-            worker = Worker(Assistant(gate, client), channel)
+            name = settings.transcribe_provider
+            ears = connect("transcribe", name, http, Transcriber) if name else None
+            worker = Worker(Assistant(gate, client), channel, ears)
 
             async def tick() -> None:
                 await keep_lock(lock, stop)
@@ -478,6 +627,7 @@ async def run(
                 _repeat(stop, tick, EVERY),
                 _repeat(stop, lambda: worker.poll(stop), 0 if channel else EVERY),
                 _repeat(stop, worker.think, 0),
+                _repeat(stop, worker.send_reaction, 0),
             )
             await lock.invalidate()
             code = 0

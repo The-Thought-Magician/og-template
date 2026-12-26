@@ -1,0 +1,76 @@
+{
+  "docs": "https://docs.attio.com/rest-api/endpoint-reference/people/upsert-a-person-record",
+  "settings": {
+    "ATTIO_API_KEY": "test-key"
+  },
+  "save": [
+    {
+      "request": {
+        "method": "PUT",
+        "url": "https://api.attio.com/v2/objects/people/records?matching_attribute=email_addresses",
+        "headers": {
+          "Authorization": "Bearer test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "data": {
+            "values": {
+              "email_addresses": [
+                "reader@example.com"
+              ],
+              "name": [
+                {
+                  "first_name": "Test",
+                  "last_name": "Reader",
+                  "full_name": "Test Reader"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": {
+              "record_id": "101"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "id": "101",
+  "note": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.attio.com/v2/notes",
+        "headers": {
+          "Authorization": "Bearer test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "data": {
+            "parent_object": "people",
+            "parent_record_id": "101",
+            "title": "Note",
+            "format": "plaintext",
+            "content": "Test note"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": {
+              "note_id": "202"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

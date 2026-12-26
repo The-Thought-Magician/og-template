@@ -39,11 +39,13 @@ export class ApiError extends Error {
 
 export async function request(method: Method, path: string, body?: object, signal?: AbortSignal) {
   let response: Response;
+  // A recording is sent as it is, with its own type.
+  const file = body instanceof Blob ? body : null;
   try {
     response = await fetch(path, {
       method,
-      body: body && JSON.stringify(body),
-      headers: body && { "content-type": "application/json" },
+      body: file ?? (body && JSON.stringify(body)),
+      headers: body && { "content-type": file ? file.type : "application/json" },
       signal,
     });
   } catch {
@@ -73,6 +75,7 @@ export type Note = { id: string; kind: "memory" | "note" | "draft"; content: str
 export type Notice = { id: string; text: string; created_at: string; delivery: "waiting" | "sent" | "unconfirmed" };
 export type Overview = {
   stopped: boolean;
+  voice_seconds: number | null;
   telegram: { configured: boolean; linked: boolean };
   budget: { spent_usd: number; limit_usd: number; timezone: string };
   messages: Said[];

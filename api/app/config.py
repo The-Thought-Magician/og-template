@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     ai_model: str = "claude-haiku-5-5"
 
+    # Text from a model for `python -m app.ask`: a platform in app/platforms/ai_text/.
+    ai_text_provider: str | None = None
+
+    # Each is off until it names a platform in app/platforms/<feature>/. See docs/features.md.
+    contacts_provider: str | None = None
+    push_provider: str | None = None
+    search_provider: str | None = None
+    vectors_provider: str | None = None
+
     email_provider: str | None = None
     email_from: str = "noreply@localhost"
 
@@ -96,6 +105,8 @@ class Settings(BaseSettings):
     assistant_daily_limit_usd: Decimal = Field(default=Decimal(1), ge=0)
     assistant_timezone: Annotated[str, AfterValidator(_zone)] = "Asia/Kolkata"
     telegram_bot_token: SecretStr | None = None
+    # Voice notes are heard only when this names a file in app/platforms/transcribe.
+    transcribe_provider: str | None = None
 
     @property
     def browser_platforms(self) -> dict[str, str]:
