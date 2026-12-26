@@ -1,0 +1,20 @@
+# Collects and forwards mail. Install, with the repository in ~/api-to-ui (else edit both paths):
+#   (cd ~/api-to-ui/api && uv sync && uv run alembic upgrade head)
+#   mkdir -p ~/.config/systemd/user && cp ~/api-to-ui/deploy/og-mail.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now og-mail
+#   sudo loginctl enable-linger "$USER"   (without this it starts at your login, not at boot)
+[Unit]
+Description=Collect and forward mail
+# Keep trying while the database is still starting.
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/api-to-ui/api
+ExecStart=%h/api-to-ui/api/.venv/bin/python -m app.mail
+Restart=on-failure
+RestartSec=10
+# Lets a large mail finish sending, so it is not sent twice.
+TimeoutStopSec=15min
+
+[Install]
+WantedBy=default.target
