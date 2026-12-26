@@ -1,0 +1,85 @@
+{
+  "docs": "https://developer.zendesk.com/api-reference/widget-messaging/web/core/",
+  "settings": {
+    "PUBLIC_ZENDESK_WIDGET_KEY": "test-key"
+  },
+  "sites": {
+    "script": [
+      "https://*.zdassets.com",
+      "https://*.zendesk.com",
+      "https://*.smooch.io",
+      "https://*.zdusercontent.com"
+    ],
+    "connect": [
+      "https://*.zdassets.com",
+      "https://*.zendesk.com",
+      "https://*.smooch.io",
+      "https://*.zdusercontent.com",
+      "wss://*.zendesk.com",
+      "wss://api.smooch.io"
+    ],
+    "frame": [
+      "https://*.zdassets.com",
+      "https://*.zendesk.com",
+      "https://*.smooch.io",
+      "https://*.zdusercontent.com"
+    ],
+    "img": [
+      "https://*.zdassets.com",
+      "https://*.zendesk.com",
+      "https://*.smooch.io",
+      "https://*.zdusercontent.com"
+    ],
+    "style": [
+      "https://*.zdassets.com",
+      "https://*.zendesk.com",
+      "https://*.smooch.io",
+      "https://*.zdusercontent.com"
+    ],
+    "font": [
+      "https://*.zdassets.com",
+      "https://*.zendesk.com",
+      "https://*.smooch.io",
+      "https://*.zdusercontent.com"
+    ],
+    "media": [
+      "https://*.zdassets.com",
+      "https://*.zendesk.com",
+      "https://*.smooch.io",
+      "https://*.zdusercontent.com",
+      "blob:"
+    ]
+  },
+  "script": "https://static.zdassets.com/ekr/snippet.js?key=test-key",
+  "globals": {
+    "zE": "function"
+  },
+  "calls": {
+    "connect": [],
+    "open": [
+      [
+        "zE",
+        "messenger",
+        "open"
+      ]
+    ],
+    "close": [
+      [
+        "zE",
+        "messenger",
+        "close"
+      ]
+    ],
+    "stop": [
+      [
+        "zE",
+        "messenger:set",
+        "cookies",
+        "none"
+      ]
+    ]
+  },
+  "attributes": {
+    "id": "ze-snippet"
+  }
+}

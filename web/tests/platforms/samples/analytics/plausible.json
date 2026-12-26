@@ -1,0 +1,41 @@
+{
+  "docs": "https://plausible.io/docs/events-api",
+  "settings": {
+    "PUBLIC_PLAUSIBLE_DOMAIN": "app.test"
+  },
+  "sites": {
+    "connect": [
+      "https://plausible.io"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "POST",
+      "url": "https://plausible.io/api/event",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "domain": "app.test",
+        "name": "pageview",
+        "url": "https://app.test/files"
+      }
+    },
+    "event": {
+      "method": "POST",
+      "url": "https://plausible.io/api/event",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "domain": "app.test",
+        "name": "signed_up",
+        "url": "http://localhost:3000/",
+        "props": {
+          "method": "email",
+          "count": 2
+        }
+      }
+    }
+  }
+}

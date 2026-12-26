@@ -1,0 +1,21 @@
+{
+  "docs": "https://develop.sentry.dev/sdk/foundations/transport/envelopes/",
+  "settings": {
+    "PUBLIC_SENTRY_DSN": "https://test-key@errors.example.com/42"
+  },
+  "sites": {
+    "connect": [
+      "https://errors.example.com"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://errors.example.com/api/42/envelope/?sentry_version=7&sentry_key=test-key",
+      "headers": {
+        "Content-Type": "application/x-sentry-envelope"
+      },
+      "body": "{\"event_id\":\"0123456789abcdef0123456789abcdef\",\"sent_at\":\"2030-01-01T00:00:00.000Z\",\"dsn\":\"https://test-key@errors.example.com/42\"}\n{\"type\":\"event\"}\n{\"event_id\":\"0123456789abcdef0123456789abcdef\",\"timestamp\":\"2030-01-01T00:00:00.000Z\",\"platform\":\"javascript\",\"level\":\"error\",\"exception\":{\"values\":[{\"type\":\"TypeError\",\"value\":\"x is undefined\",\"stacktrace\":{\"frames\":[{\"function\":\"outer\",\"filename\":\"https://app.test/b.js\",\"lineno\":2,\"colno\":1,\"in_app\":true},{\"function\":\"inner\",\"filename\":\"https://app.test/a.js\",\"lineno\":10,\"colno\":5,\"in_app\":true}]}}]},\"request\":{\"url\":\"https://app.test/files\",\"headers\":{\"User-Agent\":\"test-agent\"}}}\n"
+    }
+  }
+}

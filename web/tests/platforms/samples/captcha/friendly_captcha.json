@@ -1,0 +1,49 @@
+{
+  "docs": "https://developer.friendlycaptcha.com/docs/v2/getting-started/install",
+  "settings": {
+    "PUBLIC_FRIENDLY_CAPTCHA_SITE_KEY": "test-sitekey"
+  },
+  "sites": {
+    "script": [
+      "https://cdn.jsdelivr.net"
+    ],
+    "frame": [
+      "https://*.frcapi.com"
+    ]
+  },
+  "script": "https://cdn.jsdelivr.net/npm/@friendlycaptcha/sdk@1.1.5/site.min.js",
+  "globals": {
+    "frcaptcha": [
+      "createWidget"
+    ]
+  },
+  "calls": {
+    "render": [
+      [
+        "frcaptcha.createWidget",
+        {
+          "element": "[element]",
+          "sitekey": "test-sitekey"
+        }
+      ],
+      [
+        "widget.addEventListener",
+        "frc:widget.complete",
+        "[function]"
+      ],
+      [
+        "widget.addEventListener",
+        "frc:widget.expire",
+        "[function]"
+      ]
+    ],
+    "reset": [
+      [
+        "widget.reset"
+      ]
+    ]
+  },
+  "attributes": {
+    "type": "module"
+  }
+}

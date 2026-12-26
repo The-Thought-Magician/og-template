@@ -1,0 +1,23 @@
+{
+  "docs": "https://docs.woopra.com/reference/track-ce",
+  "settings": {
+    "PUBLIC_WOOPRA_PROJECT": "app.test"
+  },
+  "sites": {
+    "connect": [
+      "https://www.woopra.com"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "GET",
+      "url": "https://www.woopra.com/track/ce/?project=app.test&cookie=11111111-2222-4333-8444-555555555555&event=pv&ce_url=%2Ffiles",
+      "headers": {}
+    },
+    "event": {
+      "method": "GET",
+      "url": "https://www.woopra.com/track/ce/?project=app.test&cookie=11111111-2222-4333-8444-555555555555&event=signed_up&ce_method=email&ce_count=2",
+      "headers": {}
+    }
+  }
+}

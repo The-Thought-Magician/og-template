@@ -1,0 +1,34 @@
+{
+  "docs": "https://exceptionless.com/docs/api/posting-events/",
+  "settings": {
+    "PUBLIC_EXCEPTIONLESS_CLIENT_TOKEN": "test-token"
+  },
+  "sites": {
+    "connect": [
+      "https://api.exceptionless.com"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://api.exceptionless.com/api/v2/events",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer test-token"
+      },
+      "body": {
+        "type": "error",
+        "date": "2030-01-01T00:00:00.000Z",
+        "@simple_error": {
+          "message": "x is undefined",
+          "type": "TypeError",
+          "stack_trace": "at inner (https://app.test/a.js:10:5)\nat outer (https://app.test/b.js:2:1)"
+        },
+        "data": {
+          "url": "https://app.test/files",
+          "userAgent": "test-agent"
+        }
+      }
+    }
+  }
+}

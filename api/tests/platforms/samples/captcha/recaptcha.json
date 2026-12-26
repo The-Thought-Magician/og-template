@@ -1,0 +1,29 @@
+{
+  "docs": "https://developers.google.com/recaptcha/docs/verify",
+  "settings": {
+    "RECAPTCHA_SECRET_KEY": "test-secret"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://www.google.com/recaptcha/api/siteverify",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "secret": "test-secret",
+      "response": "visitor-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true
+    }
+  },
+  "refusal": {
+    "success": false,
+    "error-codes": [
+      "invalid-input-response"
+    ]
+  }
+}

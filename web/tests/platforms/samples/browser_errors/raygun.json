@@ -1,0 +1,55 @@
+{
+  "docs": "https://raygun.com/documentation/product-guides/crash-reporting/api/",
+  "settings": {
+    "PUBLIC_RAYGUN_API_KEY": "test-key"
+  },
+  "sites": {
+    "connect": [
+      "https://api.raygun.com"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://api.raygun.com/entries",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-ApiKey": "test-key"
+      },
+      "body": {
+        "occurredOn": "2030-01-01T00:00:00.000Z",
+        "details": {
+          "client": {
+            "name": "app",
+            "version": "1",
+            "clientUrl": "http://localhost:3000"
+          },
+          "error": {
+            "className": "TypeError",
+            "message": "x is undefined",
+            "stackTrace": [
+              {
+                "fileName": "https://app.test/a.js",
+                "lineNumber": 10,
+                "columnNumber": 5,
+                "methodName": "inner"
+              },
+              {
+                "fileName": "https://app.test/b.js",
+                "lineNumber": 2,
+                "columnNumber": 1,
+                "methodName": "outer"
+              }
+            ]
+          },
+          "request": {
+            "url": "https://app.test/files",
+            "headers": {
+              "User-Agent": "test-agent"
+            }
+          }
+        }
+      }
+    }
+  }
+}

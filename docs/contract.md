@@ -11,7 +11,7 @@ Ids are UUID strings.
 |---|---|---|---|
 | `GET /api/health` | | `{"status": "ok"}` | |
 | `GET /api/config` | | `Config` | |
-| `POST /api/auth/signup` | `{email, password}` | 201 `User`, sets cookie | 409 email in use, 422 |
+| `POST /api/auth/signup` | `{email, password, captcha?}` | 201 `User`, sets cookie | 400 captcha missing or refused, 409 email in use, 422, 503 captcha service failing |
 | `POST /api/auth/login` | `{email, password}` | 200 `User`, sets cookie | 401, 429 too many failures |
 | `POST /api/auth/logout` | | 204, clears cookie | |
 | `GET /api/auth/me` | | `User` | 401 |
@@ -30,12 +30,13 @@ Ids are UUID strings.
 | `POST /api/billing/webhook` | Razorpay event | 204 | as above; Razorpay's first address |
 
 ```ts
-type Config = { app_name: string; insights: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] }
+type Config = { app_name: string; insights: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[]; platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] }
 type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean }
 type Invoice = { id: string; amount: number; currency: string; status: "open" | "paid" | "void"; created_at: string; url: string | null }
 ```
 
 `pro_price` is the `PRO_PRICE` setting, shown as written, such as "₹299 a month". It is null when unset, and the page then shows no price.
+`platforms`, `settings` and `connect_sites` are for the browser platforms and the security policy; every visitor can read them. See [browser-platforms.md](browser-platforms.md).
 
 - The session is an opaque token in the HttpOnly, SameSite=Lax cookie `session`; the database stores only its SHA-256 hash.
 - POST and DELETE requests with an `Origin` header other than `WEB_ORIGIN` get 403, except the two webhook addresses.

@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     # Live updates are off until this names a platform in app/platforms/realtime/.
     realtime_provider: str | None = None
 
+    # The browser platforms, each a file in web/platforms/<feature>/. See docs/browser-platforms.md.
+    analytics_provider: str | None = None
+    browser_errors_provider: str | None = None
+    chat_widget_provider: str | None = None
+    # Also the server check in app/platforms/captcha/, which sign up then asks for.
+    captcha_provider: str | None = None
+
     inbox_provider: str | None = None
     mail_addresses: str = ""
     mail_forward_to: str | None = None
@@ -71,6 +78,16 @@ class Settings(BaseSettings):
     assistant_daily_limit_usd: Decimal = Field(default=Decimal(1), ge=0)
     assistant_timezone: Annotated[str, AfterValidator(_zone)] = "Asia/Kolkata"
     telegram_bot_token: SecretStr | None = None
+
+    @property
+    def browser_platforms(self) -> dict[str, str]:
+        chosen = {
+            "analytics": self.analytics_provider,
+            "browser_errors": self.browser_errors_provider,
+            "chat_widget": self.chat_widget_provider,
+            "captcha": self.captcha_provider,
+        }
+        return {feature: name for feature, name in chosen.items() if name}
 
     @property
     def assistant_owner(self) -> str | None:
