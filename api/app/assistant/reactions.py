@@ -72,10 +72,16 @@ def outcome(calls: Sequence[Call], error: Error | None) -> tuple[Moment, str]:
     chosen = ""
     statuses: set[str] = set()
     saved = False
-    for tool, status, arguments in calls:
+    # Tools that got through later, which makes up for an earlier refused or failed call.
+    corrected: set[str] = set()
+    for tool, status, arguments in reversed(calls):
         if tool == REACT:
             if status == "done":
-                chosen = arguments["emoji"]
+                chosen = chosen or arguments["emoji"]
+            continue
+        if status in ("done", "waiting"):
+            corrected.add(tool)
+        elif status in ("failed", "refused") and tool in corrected:
             continue
         statuses.add(status)
         saved = saved or (tool in SAVES and status == "done")

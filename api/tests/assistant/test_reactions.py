@@ -51,6 +51,14 @@ def call(tool: str, status: str = "done", emoji: str = "") -> Call:
         ([call("send_email", "running")], None, ("failed", "")),
         ([call("react", emoji="x")], "failed", ("failed", "")),
         ([call("save_note", "failed")], "stopped", ("stopped", "")),
+        # A call that was corrected by a later one of the same tool is not a failure.
+        ([call("create_event", "refused"), call("create_event")], None, ("saved", "")),
+        ([call("read_mail", "failed"), call("read_mail")], None, ("done", "")),
+        ([call("create_event"), call("create_event", "refused")], None, ("failed", "")),
+        ([call("save_note", "refused"), call("create_event")], None, ("failed", "")),
+        ([call("send_email", "failed"), call("send_email", "waiting")], None, ("waiting", "")),
+        ([call("send_email", "unknown"), call("send_email")], None, ("failed", "")),
+        ([call("send_email", "running"), call("send_email")], None, ("failed", "")),
     ],
 )
 def test_the_moment_comes_from_what_the_gate_recorded(
