@@ -155,3 +155,12 @@ async def test_params_rule_that_spans_fields(
     response = await member.post("/api/insights", json={"source": "never", "params": {}})
     assert response.status_code == 422
     assert response.json() == {"detail": "params: Value error, these do not go together"}
+
+
+async def test_create_without_an_ai_key(app: FastAPI, member: AsyncClient) -> None:
+    app.state.ai = None
+    response = await create(member)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "AI is not set up yet."}
+    assert await used(app) == 0
+    assert (await create(member, city="")).status_code == 422

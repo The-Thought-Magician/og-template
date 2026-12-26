@@ -83,9 +83,12 @@ async def create_insight(
         raise RequestValidationError(
             [{**item, "loc": ("body", "params", *item["loc"])} for item in error.errors()]
         ) from error
+    ai = request.app.state.ai
+    if ai is None:
+        raise HTTPException(503, "AI is not set up yet.")
     await take(session, user, settings)
     snapshot = await source.fetch(request.app.state.http, params)
-    report = await explain(request.app.state.ai, settings.ai_model, source, snapshot)
+    report = await explain(ai, settings.ai_model, source, snapshot)
     row = Insight(
         user_id=user.id,
         source=source.id,
