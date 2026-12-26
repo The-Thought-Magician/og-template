@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select
-from test_ai import REPORT, message
+from test_ai import REPORT, failure, message
 from test_weather import answers
 
 from app.config import Settings
@@ -182,3 +182,13 @@ async def test_source_failure_gives_the_unit_back(app: FastAPI, member: AsyncCli
     assert response.status_code == 502
     assert response.json() == {"detail": "No city with that name was found."}
     assert await used(app) == 0
+
+
+async def test_ai_failure_gives_the_unit_back(app: FastAPI, member: AsyncClient) -> None:
+    use_weather(app)
+    use_ai(app, failure(529, "overloaded_error"))
+    response = await create(member)
+    assert response.status_code == 502
+    assert response.json() == {"detail": "The AI service is busy. Try again in a minute."}
+    assert await used(app) == 0
+    assert await stored(app) == []

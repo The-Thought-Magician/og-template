@@ -9,7 +9,7 @@ from pydantic import BaseModel, ValidationError
 from app.auth import CurrentUser
 from app.config import AppSettings
 from app.db import Session
-from app.insights.ai import explain
+from app.insights.ai import AIError, explain
 from app.insights.source import Field, Report, Snapshot, SourceError
 from app.insights.sources import SOURCES
 from app.models import Insight
@@ -90,7 +90,7 @@ async def create_insight(
     try:
         snapshot = await source.fetch(request.app.state.http, params)
         report = await explain(ai, settings.ai_model, source, snapshot)
-    except SourceError as error:
+    except (SourceError, AIError) as error:
         await give_back(session, user)
         raise HTTPException(502, str(error)) from error
     row = Insight(
