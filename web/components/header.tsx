@@ -29,6 +29,7 @@ export function Header() {
           {user ? (
             <>
               {config.insights && <NavLink href="/insights">Insights</NavLink>}
+              {user.assistant && <NavLink href="/assistant">Assistant</NavLink>}
               <NavLink href="/account">Account</NavLink>
             </>
           ) : (

@@ -11,7 +11,12 @@ function parse(data: string) {
 }
 
 export async function streamChat(id: string, content: string, onText: (text: string) => void, signal: AbortSignal) {
-  const response = await request("POST", `/api/insights/${id}/messages`, { content }, signal);
+  return (await streamAnswer(`/api/insights/${id}/messages`, content, onText, signal)).messages as Message[];
+}
+
+/** Reads a chat event stream. Returns what the last event, `done`, holds. */
+export async function streamAnswer(path: string, content: string, onText: (text: string) => void, signal: AbortSignal) {
+  const response = await request("POST", path, { content }, signal);
   if (!response.body) throw new ApiError(200, LOST);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -30,7 +35,7 @@ export async function streamChat(id: string, content: string, onText: (text: str
       else if (line.startsWith("data: ")) data = line.slice(6);
       else if (line === "" && event) {
         const payload = parse(data);
-        if (event === "done") return payload.messages as Message[];
+        if (event === "done") return payload;
         if (event === "error") throw new ApiError(200, payload.detail);
         onText(payload.text);
         event = "";
