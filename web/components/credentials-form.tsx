@@ -1,0 +1,83 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { api, type User } from "@/lib/api";
+import { Page } from "./page";
+import { useSession } from "./session";
+
+const MODES = {
+  signup: {
+    title: "Sign up",
+    button: "Create account",
+    autoComplete: "new-password",
+    minLength: 8,
+    other: { href: "/login", text: "I already have an account" },
+  },
+  login: {
+    title: "Log in",
+    button: "Log in",
+    autoComplete: "current-password",
+    minLength: undefined,
+    other: { href: "/signup", text: "Create an account" },
+  },
+};
+
+export function CredentialsForm({ mode }: { mode: keyof typeof MODES }) {
+  const { title, button, autoComplete, minLength, other } = MODES[mode];
+  const { user, setUser } = useSession();
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (user) router.replace("/");
+  }, [user, router]);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      setUser(await api<User>("POST", `/api/auth/${mode}`, { email, password }));
+    } catch (error) {
+      // Not fail(): a 401 here means a wrong password, not an expired session.
+      setError((error as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Page title={title}>
+      <form onSubmit={submit} className="mt-6 flex max-w-sm flex-col gap-4">
+        <label className="flex flex-col gap-1">
+          Email
+          <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1">
+          Password
+          <input
+            className="input"
+            type="password"
+            autoComplete={autoComplete}
+            required
+            minLength={minLength}
+            maxLength={128}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="button" disabled={busy}>
+          {button}
+        </button>
+        <Link href={other.href} className="link self-start">
+          {other.text}
+        </Link>
+      </form>
+    </Page>
+  );
+}

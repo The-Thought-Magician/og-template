@@ -1,0 +1,60 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+import Login from "@/app/login/page";
+import Signup from "@/app/signup/page";
+import { router } from "./navigation";
+import { json, open, signedOut, user } from "./server";
+
+async function submit(button: string, password = "secret-password") {
+  await userEvent.type(await screen.findByLabelText("Email"), "ada@example.com");
+  await userEvent.type(screen.getByLabelText("Password"), password);
+  await userEvent.click(screen.getByRole("button", { name: button }));
+}
+
+test.each([
+  [Signup, "/api/auth/signup", "Create account", "Sign up · Acme"],
+  [Login, "/api/auth/login", "Log in", "Log in · Acme"],
+])("%o signs the visitor in and leaves the form", async (Page, path, button, title) => {
+  const calls = open(<Page />, { "GET /api/auth/me": signedOut, [`POST ${path}`]: () => json(user) });
+  await submit(button);
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+  expect(calls.at(-1)).toMatchObject({ body: { email: "ada@example.com", password: "secret-password" } });
+  expect(document.title).toBe(title);
+});
+
+test("shows the server's error and lets the visitor try again", async () => {
+  open(<Signup />, {
+    "GET /api/auth/me": signedOut,
+    "POST /api/auth/signup": [() => json({ detail: "That email is already in use." }, 409), () => json(user, 201)],
+  });
+  await submit("Create account");
+  expect(await screen.findByRole("alert")).toHaveTextContent("That email is already in use.");
+  await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+});
+
+test("a wrong password stays on the form, even a short one", async () => {
+  open(<Login />, {
+    "GET /api/auth/me": signedOut,
+    "POST /api/auth/login": () => json({ detail: "Wrong email or password." }, 401),
+  });
+  await submit("Log in", "short");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Wrong email or password.");
+  expect(router.replace).not.toHaveBeenCalled();
+});
+
+test.each([
+  [Signup, "8"],
+  [Login, null],
+])("%o limits the password as the API does", async (Page, minLength) => {
+  open(<Page />, { "GET /api/auth/me": signedOut });
+  const password = await screen.findByLabelText("Password");
+  expect(password.getAttribute("minlength")).toBe(minLength);
+  expect(password).toHaveAttribute("maxlength", "128");
+});
+
+test("a signed in visitor is sent home", async () => {
+  open(<Login />);
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+});

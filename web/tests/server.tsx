@@ -1,4 +1,7 @@
+import { render } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { vi } from "vitest";
+import { SessionProvider } from "@/components/session";
 
 export const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -32,3 +35,15 @@ export function stream(...chunks: (string | Uint8Array)[]) {
     { headers: { "content-type": "text/event-stream" } },
   );
 }
+
+export const config = { app_name: "Acme", insights: true, payments: true, free_daily_limit: 5, pro_daily_limit: 50 };
+export const user = { id: "u1", email: "ada@example.com", plan: "free", used_today: 2, daily_limit: 5 };
+
+/** Renders a page inside the session, as the layout does. */
+export function open(page: ReactNode, routes: Record<string, Answer | Answer[]> = {}) {
+  const calls = serve({ "GET /api/config": () => json(config), "GET /api/auth/me": () => json(user), ...routes });
+  render(<SessionProvider>{page}</SessionProvider>);
+  return calls;
+}
+
+export const signedOut = () => json({ detail: "Log in first." }, 401);
