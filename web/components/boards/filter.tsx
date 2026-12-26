@@ -80,7 +80,7 @@ export function FilterBar({ board, filter, onChange }: { board: Board; filter: F
           {`Showing ${shown} of ${board.cards.length} cards.`}
         </p>
         <button type="button" className="button-quiet" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
-          {`Filters, ${chosen} on`}
+          {chosen === 0 ? "Filters" : `Filters, ${chosen} on`}
         </button>
         {isSet(filter) && (
           <button type="button" className="button-quiet" onClick={() => onChange(empty)}>

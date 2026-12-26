@@ -147,7 +147,7 @@ test("the labels are offered only when the board has labels", async () => {
 
 test("the labels, people and due choices start behind a Filters button that says how many are on", async () => {
   open(<Bar />);
-  const button = await screen.findByRole("button", { name: "Filters, 0 on" });
+  const button = await screen.findByRole("button", { name: "Filters" });
   expect(button).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByRole("checkbox", { name: "Urgent" })).toBeNull();
   await userEvent.click(button);
@@ -159,6 +159,16 @@ test("the labels, people and due choices start behind a Filters button that says
   expect(screen.getByRole("button", { name: "Filters, 2 on" })).toHaveAttribute("aria-expanded", "true");
   await userEvent.click(screen.getByRole("button", { name: "Filters, 2 on" }));
   expect(screen.queryByRole("checkbox", { name: "Urgent" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Filters, 2 on" })).toBeInTheDocument();
+});
+
+test("the Filters button says only Filters again when nothing is chosen", async () => {
+  open(<Bar />);
+  await openFilters();
+  await userEvent.click(screen.getByRole("checkbox", { name: "Late" }));
+  expect(screen.getByRole("button", { name: "Filters, 1 on" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("checkbox", { name: "Late" }));
+  expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
 });
 
 test("Clear shows only while something is chosen or typed", async () => {
@@ -181,7 +191,7 @@ test("the search, the count, the Filters button and Clear share one row", async 
   await userEvent.type(search, "a");
   const row = search.closest("label")!.parentElement!;
   expect(within(row).getByText("Showing 1 of 4 cards.")).toBeInTheDocument();
-  expect(within(row).getByRole("button", { name: "Filters, 0 on" })).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Filters" })).toBeInTheDocument();
   expect(within(row).getByRole("button", { name: "Clear" })).toBeInTheDocument();
 });
 
