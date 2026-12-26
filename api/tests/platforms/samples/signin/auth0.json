@@ -1,0 +1,57 @@
+{
+  "docs": "https://auth0.com/docs/api/authentication/user-profile/get-user-info.md",
+  "settings": {
+    "AUTH0_URL": "https://test-tenant.example.com",
+    "AUTH0_CLIENT_ID": "test-id",
+    "AUTH0_CLIENT_SECRET": "test-secret"
+  },
+  "authorize_url": "https://test-tenant.example.com/authorize?response_type=code&client_id=test-id&redirect_uri=https%3A%2F%2Fapp.test%2Fcallback&scope=openid+email&state=state-1",
+  "request": {
+    "method": "POST",
+    "url": "https://test-tenant.example.com/oauth/token",
+    "headers": {
+      "Accept": "application/json",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "grant_type": "authorization_code",
+      "code": "test-code",
+      "redirect_uri": "https://app.test/callback",
+      "client_id": "test-id",
+      "client_secret": "test-secret"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "token_type": "Bearer",
+      "access_token": "test-access"
+    }
+  },
+  "userinfo": {
+    "request": {
+      "method": "GET",
+      "url": "https://test-tenant.example.com/userinfo",
+      "headers": {
+        "Authorization": "Bearer test-access"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "sub": "test-user-id",
+        "email": "John.Doe@example.com",
+        "email_verified": true
+      }
+    }
+  },
+  "subject_field": "sub",
+  "email_field": "email",
+  "verified_field": "email_verified",
+  "profile": {
+    "subject": "test-user-id",
+    "email": "john.doe@example.com"
+  },
+  "email_verified": true
+}

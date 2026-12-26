@@ -1,0 +1,35 @@
+{
+  "docs": "https://developers.mailerlite.com/docs/subscribers.html",
+  "settings": {
+    "MAILERLITE_API_KEY": "test-key"
+  },
+  "save": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://connect.mailerlite.com/api/subscribers",
+        "headers": {
+          "Authorization": "Bearer test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "email": "reader@example.com",
+          "fields": {
+            "name": "Test",
+            "last_name": "Reader"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "id": "101"
+          }
+        }
+      }
+    }
+  ],
+  "id": "101",
+  "note": null
+}

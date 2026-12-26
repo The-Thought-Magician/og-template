@@ -1,0 +1,51 @@
+{
+  "docs": "https://docs.expo.dev/push-notifications/sending-notifications/",
+  "settings": {},
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://exp.host/--/api/v2/push/send",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "to": [
+            "test-recipient"
+          ],
+          "title": "Test title",
+          "body": "Test text",
+          "data": {
+            "url": "https://app.test/page"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "status": "ok",
+              "id": "1"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "refused_inside": {
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "status": "error",
+          "message": "test-recipient",
+          "details": {
+            "error": "DeviceNotRegistered"
+          }
+        }
+      ]
+    },
+    "code": "DeviceNotRegistered"
+  }
+}

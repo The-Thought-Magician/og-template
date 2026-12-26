@@ -1,0 +1,64 @@
+{
+  "docs": "https://developers.freshworks.com/crm/api/",
+  "settings": {
+    "FRESHSALES_URL": "https://test-domain.myfreshworks.com/crm/sales",
+    "FRESHSALES_API_KEY": "test-key"
+  },
+  "save": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://test-domain.myfreshworks.com/crm/sales/api/contacts/upsert",
+        "headers": {
+          "Authorization": "Token token=test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "unique_identifier": {
+            "emails": "reader@example.com"
+          },
+          "contact": {
+            "first_name": "Test",
+            "last_name": "Reader"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "contact": {
+            "id": 101
+          }
+        }
+      }
+    }
+  ],
+  "id": "101",
+  "note": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://test-domain.myfreshworks.com/crm/sales/api/notes",
+        "headers": {
+          "Authorization": "Token token=test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "note": {
+            "description": "Test note",
+            "targetable_type": "Contact",
+            "targetable_id": 101
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "note": {
+            "id": 202
+          }
+        }
+      }
+    }
+  ]
+}

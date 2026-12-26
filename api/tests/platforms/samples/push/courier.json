@@ -1,0 +1,44 @@
+{
+  "docs": "https://www.courier.com/docs/reference/send/message",
+  "settings": {
+    "COURIER_API_KEY": "test-key"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.courier.com/send",
+        "headers": {
+          "Authorization": "Bearer test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "message": {
+            "to": {
+              "user_id": "test-recipient"
+            },
+            "content": {
+              "title": "Test title",
+              "body": "Test text"
+            },
+            "data": {
+              "link": "https://app.test/page"
+            },
+            "routing": {
+              "method": "single",
+              "channels": [
+                "push"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "requestId": "1"
+        }
+      }
+    }
+  ]
+}

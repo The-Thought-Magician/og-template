@@ -1,0 +1,56 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2",
+  "settings": {
+    "LINKEDIN_CLIENT_ID": "test-id",
+    "LINKEDIN_CLIENT_SECRET": "test-secret"
+  },
+  "authorize_url": "https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=test-id&redirect_uri=https%3A%2F%2Fapp.test%2Fcallback&scope=openid+profile+email&state=state-1",
+  "request": {
+    "method": "POST",
+    "url": "https://www.linkedin.com/oauth/v2/accessToken",
+    "headers": {
+      "Accept": "application/json",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "grant_type": "authorization_code",
+      "code": "test-code",
+      "redirect_uri": "https://app.test/callback",
+      "client_id": "test-id",
+      "client_secret": "test-secret"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "token_type": "Bearer",
+      "access_token": "test-access"
+    }
+  },
+  "userinfo": {
+    "request": {
+      "method": "GET",
+      "url": "https://api.linkedin.com/v2/userinfo",
+      "headers": {
+        "Authorization": "Bearer test-access"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "sub": "test-user-id",
+        "email": "John.Doe@example.com",
+        "email_verified": true
+      }
+    }
+  },
+  "subject_field": "sub",
+  "email_field": "email",
+  "verified_field": "email_verified",
+  "profile": {
+    "subject": "test-user-id",
+    "email": "john.doe@example.com"
+  },
+  "email_verified": true
+}
