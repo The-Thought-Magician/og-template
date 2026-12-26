@@ -336,3 +336,11 @@ async def test_answer_error_event_in_the_stream(kind: str, expected: str) -> Non
 async def test_answer_connection_lost_in_the_stream(failing: Exception) -> None:
     api = Api(stream(events("No")[:-3], failing))
     assert await run_answer(api) == (["No"], UNREACHABLE)
+
+
+async def test_the_rules_ask_for_plain_text_and_a_best_suggestion() -> None:
+    api = Api(message(REPORT.model_dump_json()))
+    await explain(api.client, MODEL, weather, SNAPSHOT)
+    system = api.body()["system"]
+    assert "Write plain text without Markdown" in system
+    assert "give your best suggestion from the facts" in system

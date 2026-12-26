@@ -18,6 +18,8 @@ from app.insights.source import Report, Snapshot, Source
 
 RULES = """You explain data to a person who is not an expert. Use plain words.
 Use only the facts in the data. When the data does not hold the answer, say so.
+When a question needs judgement, give your best suggestion from the facts and say what it rests on.
+Write plain text without Markdown: no asterisks, headings or tables. Keep answers short.
 When the data block holds only a snapshot, write a report: a short summary and a few findings.
 Every finding must cite fact keys from the data as its evidence.
 When the person asks a question, answer it. Refer to facts by their label, never by key.
