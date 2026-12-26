@@ -55,3 +55,11 @@ test.each([
   await screen.findByRole("link", { name: "Acme" });
   expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(names);
 });
+
+test.each([
+  [true, "Get a short report on live data and ask questions about it."],
+  [false, "Create an account and manage your plan."],
+])("with insights %s, the home sentence matches what the app does", async (insights, sentence) => {
+  open(<Home />, { "GET /api/auth/me": signedOut, "GET /api/config": () => json({ ...config, insights }) });
+  expect(await screen.findByText(sentence)).toBeInTheDocument();
+});
