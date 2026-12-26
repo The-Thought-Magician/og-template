@@ -9,11 +9,13 @@ from pydantic import SecretStr
 
 from app.platforms import (
     Platform,
+    PlatformError,
     PlatformSettings,
     ServerAddress,
     State,
     call,
     read_answer,
+    read_text,
     state_of,
 )
 from app.platforms.deploys import Deployer, Deployment
@@ -51,21 +53,24 @@ class ArgoCd:
 
     async def state(self, id: str) -> Deployment:
         response = await self._send("GET", "")
-        operation = read_answer(PLATFORM.name, response, "status", "operationState")
-        # Only the last operation is kept. It names the commit it synced to.
-        revision = read_answer(PLATFORM.name, response, "status", "sync", "revision")
-        if revision != id or not isinstance(operation, dict):
+        # Only the last operation is kept. Its result names the commit it synced to.
+        keys = ("status", "operationState", "syncResult", "revision")
+        if read_text(PLATFORM.name, response, *keys) != id:
             return Deployment(id, "unknown")
-        return Deployment(id, state_of(STATES, str(operation.get("phase"))))
+        phase = read_text(PLATFORM.name, response, "status", "operationState", "phase")
+        return Deployment(id, state_of(STATES, phase))
 
     async def rollback(self, id: str) -> Deployment:
         """`id` is the commit to go back to. It must be in the application's history."""
         response = await self._send("GET", "")
         history = read_answer(PLATFORM.name, response, "status", "history")
-        assert isinstance(history, list)
-        found = [entry["id"] for entry in history if entry.get("revision") == id]
+        try:
+            assert isinstance(history, list)
+            found = [entry["id"] for entry in history if entry.get("revision") == id]
+        except (AssertionError, KeyError, TypeError, AttributeError):
+            raise PlatformError(PLATFORM.name, code="unexpected_answer") from None
         if not found:
-            return Deployment(id, "unknown")
+            raise PlatformError(PLATFORM.name, code="not_in_history")
         await self._send("POST", "/rollback", {"id": found[-1]})
         return Deployment(id, "pending")
 

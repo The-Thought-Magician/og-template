@@ -40,10 +40,10 @@
           "body": {
             "status": {
               "operationState": {
-                "phase": "Succeeded"
-              },
-              "sync": {
-                "revision": "abc"
+                "phase": "Succeeded",
+                "syncResult": {
+                  "revision": "abc"
+                }
               },
               "history": [
                 {
@@ -71,10 +71,10 @@
           "body": {
             "status": {
               "operationState": {
-                "phase": "Succeeded"
-              },
-              "sync": {
-                "revision": "abc"
+                "phase": "Succeeded",
+                "syncResult": {
+                  "revision": "abc"
+                }
               },
               "history": [
                 {

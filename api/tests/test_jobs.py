@@ -318,7 +318,7 @@ async def test_the_outbox_goes_in_batches_every_queue_accepts(services: Services
     assert await worker.relay(services.sessions, queue) == 2
 
 
-async def test_the_command_runs_with_alerts_and_logs_on(
+async def test_the_command_runs_with_alerts_logs_and_metrics_on(
     monkeypatch: pytest.MonkeyPatch, services: Services
 ) -> None:
     queue = FakeQueue()
@@ -328,6 +328,8 @@ async def test_the_command_runs_with_alerts_and_logs_on(
     monkeypatch.setenv("NTFY_TOPIC", "test-topic")
     monkeypatch.setenv("LOGS_PROVIDER", "victorialogs")
     monkeypatch.setenv("VICTORIALOGS_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("METRICS_PROVIDER", "victoriametrics")
+    monkeypatch.setenv("VICTORIAMETRICS_URL", "http://127.0.0.1:9")
     monkeypatch.setattr(worker, "connect", lambda *_: queue)
     handlers = list(logging.getLogger().handlers)
     running = asyncio.create_task(worker.main())

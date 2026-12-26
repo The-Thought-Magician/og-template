@@ -57,7 +57,7 @@ def google_account(empty_folder: None) -> None:
 OPERATION = "projects/my-project/locations/europe-west1/operations/op-1"
 
 
-def kubernetes(generation: int, status: dict[str, object]) -> dict[str, object]:
+def kubernetes(generation: int, status: object) -> dict[str, object]:
     return {"metadata": {"generation": generation}, "spec": {"replicas": 1}, "status": status}
 
 
@@ -68,14 +68,7 @@ def kubernetes(generation: int, status: dict[str, object]) -> dict[str, object]:
             "deploys/argo_cd",
             "state",
             "abc",
-            [{"status": {"operationState": {}, "sync": {"revision": "other"}}}],
-            Deployment("abc", "unknown"),
-        ),
-        (
-            "deploys/argo_cd",
-            "rollback",
-            "abc",
-            [{"status": {"history": []}}],
+            [{"status": {"operationState": {"syncResult": {"revision": "other"}}}}],
             Deployment("abc", "unknown"),
         ),
         (
@@ -140,6 +133,10 @@ async def test_a_state_it_cannot_vouch_for(
     ("name", "operation", "argument", "answers", "code"),
     [
         ("cdn/cloudflare", "purge", ["https://a.example/"], [{"success": False}], "refused"),
+        ("deploys/argo_cd", "rollback", "abc", [{"status": {"history": []}}], "not_in_history"),
+        ("deploys/argo_cd", "rollback", "abc", [{"status": {"history": 1}}], "unexpected_answer"),
+        ("deploys/cloud_run", "state", OPERATION, [[]], "unexpected_answer"),
+        ("deploys/kubernetes", "state", "7", [kubernetes(7, [])], "unexpected_answer"),
         ("deploys/cloud_run", "start", "app:2", [{"template": {}}], "not_one_container"),
         ("deploys/cloud_run", "state", "projects/other", [], "not_an_operation_of_this_project"),
         (

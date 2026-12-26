@@ -12,6 +12,7 @@ from pydantic import SecretStr
 
 from app.platforms import (
     Platform,
+    PlatformError,
     PlatformSettings,
     ServerAddress,
     State,
@@ -71,16 +72,19 @@ class Kubernetes:
 
 
 def _state(found: object, generation: int) -> State:
-    assert isinstance(found, dict)
-    status = found.get("status", {})
-    for condition in status.get("conditions", []):
-        if condition.get("reason") == "ProgressDeadlineExceeded":
+    try:
+        assert isinstance(found, dict)
+        status = found.get("status", {})
+        reasons = [condition.get("reason") for condition in status.get("conditions", [])]
+        if "ProgressDeadlineExceeded" in reasons:
             return "failed"
-    wanted = found.get("spec", {}).get("replicas", 1)
-    done = [status.get(name, 0) for name in ("replicas", "updatedReplicas", "availableReplicas")]
-    if status.get("observedGeneration", 0) >= generation and done == [wanted] * 3:
-        return "success"
-    return "running"
+        wanted = found.get("spec", {}).get("replicas", 1)
+        names = ("replicas", "updatedReplicas", "availableReplicas")
+        done = [status.get(name, 0) for name in names]
+        seen = status.get("observedGeneration", 0) >= generation
+    except (AssertionError, TypeError, AttributeError):
+        raise PlatformError(PLATFORM.name, code="unexpected_answer") from None
+    return "success" if seen and done == [wanted] * 3 else "running"
 
 
 def connect(http: httpx.AsyncClient) -> Deployer:

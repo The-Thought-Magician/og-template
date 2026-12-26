@@ -1,11 +1,11 @@
 """Our own checker, against the test database."""
 
+import os
 from collections.abc import AsyncIterator
 from typing import cast
 
 import httpx
 import pytest
-from conftest import TEST_DATABASE_URL
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
@@ -17,6 +17,8 @@ from app.platforms import PlatformError
 from app.platforms.alerts import Alert
 from app.platforms.uptime import Check, database
 from app.uptime_check import check_addresses
+
+TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
 
 
 class Reports:

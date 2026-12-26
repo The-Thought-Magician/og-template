@@ -6,7 +6,7 @@ A deploy is known by its operation.
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, cast
 
 import httpx
 
@@ -87,8 +87,8 @@ class CloudRun:
 
     def _read(self, response: httpx.Response) -> Deployment:
         name = read_text(PLATFORM.name, response, "name")
-        operation = read_answer(PLATFORM.name, response)
-        assert isinstance(operation, dict)
+        # Only an object has a name, so the answer is one.
+        operation = cast(dict[str, object], read_answer(PLATFORM.name, response))
         if "error" in operation:
             return Deployment(name, "failed")
         return Deployment(name, "success" if operation.get("done") else "running")
