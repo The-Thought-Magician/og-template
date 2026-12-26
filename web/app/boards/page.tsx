@@ -10,6 +10,11 @@ import { COLOURS } from "@/lib/boards";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
 
+/** The colour of a board as a small dot beside its title; the title says the name. */
+function Swatch({ colour }: { colour: BoardColour }) {
+  return <span aria-hidden="true" className={`inline-block size-3 shrink-0 rounded-full border border-border ${COLOURS[colour]}`} />;
+}
+
 export default function Boards() {
   const user = useSignedIn();
   if (!useSession().config.boards) notFound();
@@ -133,7 +138,8 @@ function TeamBoards({ team }: { team: TeamSummary }) {
           {active.length === 0 && <p className="mt-2">No boards yet.</p>}
           <ul className="mt-2 divide-y divide-border">
             {active.map((board) => (
-              <li key={board.id} className="py-2">
+              <li key={board.id} className="flex items-center gap-2 py-2">
+                <Swatch colour={board.colour} />
                 <Link href={`/boards/${board.id}`} className="link">
                   {board.title}
                 </Link>
@@ -149,9 +155,12 @@ function TeamBoards({ team }: { team: TeamSummary }) {
                 <ul className="mt-2 divide-y divide-border">
                   {archived.map((board) => (
                     <li key={board.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-                      <Link href={`/boards/${board.id}`} className="link">
-                        {board.title}
-                      </Link>
+                      <span className="flex items-center gap-2">
+                        <Swatch colour={board.colour} />
+                        <Link href={`/boards/${board.id}`} className="link">
+                          {board.title}
+                        </Link>
+                      </span>
                       {member && (
                         <button
                           className="button-quiet"

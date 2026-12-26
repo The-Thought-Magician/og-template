@@ -1,8 +1,9 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import BoardPage from "@/app/boards/[id]/page";
-import type { Board, CardSummary } from "@/lib/api";
+import type { Archived, Board, CardSummary } from "@/lib/api";
+import { COLOURS } from "@/lib/boards";
 import { router, url } from "./navigation";
 import { Boundary, config, json, notFoundDigest, open, signedOut } from "./server";
 
@@ -12,6 +13,23 @@ vi.mock("@/components/boards/card-dialog", async () => {
   return {
     CardDialog: ({ cardId, onClose }: { cardId: string; onClose: () => void }) =>
       createElement("section", { "aria-label": "Card stand-in" }, createElement("p", null, `Open card ${cardId}`), createElement("button", { onClick: onClose }, "Close the stand-in")),
+  };
+});
+
+// The table and the calendar are built elsewhere; the page only needs to pass them the cards and open one.
+vi.mock("@/components/boards/table", async () => {
+  const { createElement } = await import("react");
+  return {
+    TableView: ({ board, onOpen }: { board: Board; onOpen: (cardId: string) => void }) =>
+      createElement("section", { "aria-label": "Table stand-in" }, board.cards.map((item) => createElement("button", { key: item.id, onClick: () => onOpen(item.id) }, item.title))),
+  };
+});
+
+vi.mock("@/components/boards/calendar", async () => {
+  const { createElement } = await import("react");
+  return {
+    CalendarView: ({ board, onOpen }: { board: Board; onOpen: (cardId: string) => void }) =>
+      createElement("section", { "aria-label": "Calendar stand-in" }, board.cards.map((item) => createElement("button", { key: item.id, onClick: () => onOpen(item.id) }, item.title))),
   };
 });
 
@@ -61,7 +79,15 @@ function held() {
 }
 
 type Routes = Parameters<typeof open>[1];
-const page = (routes: Routes = {}) => open(<BoardPage />, { "GET /api/config": on, "GET /api/boards/i1": () => json(plan), "GET /api/teams/t1/boards": teamBoards, ...routes });
+const page = (routes: Routes = {}) =>
+  open(<BoardPage />, {
+    "GET /api/config": on,
+    "GET /api/boards/i1": () => json(plan),
+    "GET /api/teams/t1/boards": teamBoards,
+    "GET /api/boards/i1/archive?offset=0": () => json([]),
+    ...routes,
+  });
+const view = (name: string) => screen.findByRole("link", { name });
 
 test("is not there while boards are off", async () => {
   open(
@@ -156,4 +182,102 @@ test("a move that fails on the page says why", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
   await userEvent.click(screen.getByRole("button", { name: "Move" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The board is full.");
+});
+
+test("shows the board's colour as a swatch beside its title", async () => {
+  page();
+  const title = await screen.findByRole("heading", { level: 1, name: "Plan" });
+  expect(title.querySelector("span")).toHaveClass(COLOURS.blue);
+  expect(title.querySelector("span")).toHaveAttribute("aria-hidden", "true");
+});
+
+test("says that an archived board is archived", async () => {
+  page({ "GET /api/boards/i1": () => json({ ...plan, archived: true }) });
+  expect(await screen.findByText("This board is archived.")).toBeInTheDocument();
+});
+
+test("links to the views, and marks the one that is open", async () => {
+  page();
+  expect(await view("Lists")).toHaveAttribute("aria-current", "page");
+  expect(await view("Lists")).toHaveAttribute("href", "/boards/i1");
+  expect(await view("Table")).toHaveAttribute("href", "/boards/i1?view=table");
+  expect(await view("Table")).not.toHaveAttribute("aria-current");
+  expect(await view("Calendar")).toHaveAttribute("href", "/boards/i1?view=calendar");
+  expect(await view("Archive")).toHaveAttribute("href", "/boards/i1?view=archive");
+  expect(await view("Settings")).toHaveAttribute("href", "/boards/i1?view=settings");
+});
+
+test("the address picks the view, and a view it does not know shows the lists", async () => {
+  Object.assign(url, { search: "view=table" });
+  page();
+  expect(await screen.findByRole("region", { name: "Table stand-in" })).toHaveTextContent("Write");
+  expect(screen.queryByRole("region", { name: "To do" })).toBeNull();
+  expect(await view("Table")).toHaveAttribute("aria-current", "page");
+});
+
+test("the calendar view shows the calendar", async () => {
+  Object.assign(url, { search: "view=calendar" });
+  page();
+  expect(await screen.findByRole("region", { name: "Calendar stand-in" })).toBeInTheDocument();
+});
+
+test("a view it does not know shows the lists", async () => {
+  Object.assign(url, { search: "view=nothing" });
+  page();
+  expect(await screen.findByRole("region", { name: "To do" })).toHaveTextContent("Write");
+  expect(await view("Lists")).toHaveAttribute("aria-current", "page");
+});
+
+test("the filter stays when the view changes, and the table shows only the matching cards", async () => {
+  page();
+  await userEvent.type(await screen.findByRole("searchbox", { name: "Search titles" }), "ship");
+  expect(screen.getByRole("region", { name: "Doing" })).toHaveTextContent("Ship");
+  expect(screen.getByRole("region", { name: "To do" })).not.toHaveTextContent("Write");
+  Object.assign(url, { search: "view=table" });
+  await userEvent.type(screen.getByRole("searchbox", { name: "Search titles" }), "x{Backspace}");
+  const table = screen.getByRole("region", { name: "Table stand-in" });
+  expect(within(table).getByRole("button", { name: "Ship" })).toBeInTheDocument();
+  expect(within(table).queryByRole("button", { name: "Write" })).toBeNull();
+  expect(screen.getByRole("searchbox", { name: "Search titles" })).toHaveValue("ship");
+});
+
+test("the filter is not there for the archive or the settings", async () => {
+  Object.assign(url, { search: "view=archive" });
+  page();
+  expect(await screen.findByRole("region", { name: "Archive" })).toBeInTheDocument();
+  expect(screen.queryByRole("searchbox", { name: "Search titles" })).toBeNull();
+  Object.assign(url, { search: "view=settings" });
+  page();
+  expect(await screen.findByRole("region", { name: "Name and colour" })).toBeInTheDocument();
+  expect(screen.queryByRole("searchbox", { name: "Search titles" })).toBeNull();
+});
+
+test("the settings are there for the board's members", async () => {
+  Object.assign(url, { search: "view=settings" });
+  page();
+  expect(await screen.findByRole("textbox", { name: "Board name" })).toHaveValue("Plan");
+});
+
+test("a card opened from the archive keeps view=archive in the address, and so does closing it", async () => {
+  Object.assign(url, { search: "view=archive" });
+  const old: Archived = { kind: "card", id: "a", title: "Old note", list_id: "l1", archived_at: "2026-12-01T10:00:00Z" };
+  page({ "GET /api/boards/i1/archive?offset=0": () => json([old]) });
+  await userEvent.click(await screen.findByRole("button", { name: "Old note" }));
+  expect(router.push).toHaveBeenCalledWith("/boards/i1?view=archive&card=a");
+});
+
+test("closing a card opened from the archive keeps view=archive in the address", async () => {
+  Object.assign(url, { search: "card=a&view=archive" });
+  page({ "GET /api/boards/i1/archive?offset=0": () => json([]) });
+  await userEvent.click(await screen.findByRole("button", { name: "Close the stand-in" }));
+  expect(router.replace).toHaveBeenCalledWith("/boards/i1?view=archive");
+});
+
+test("the news and the error stay at the top of the page while it scrolls", async () => {
+  page({ "POST /api/cards/a/move": refused(409, "The board is full.") });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
+  await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  const failure = await screen.findByRole("alert");
+  expect(failure.parentElement).toHaveClass("sticky", "top-0", "bg-background");
+  expect(screen.getByRole("status").parentElement).toBe(failure.parentElement);
 });

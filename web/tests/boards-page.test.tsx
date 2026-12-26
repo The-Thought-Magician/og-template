@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import Boards from "@/app/boards/page";
+import { COLOURS } from "@/lib/boards";
 import { router } from "./navigation";
 import { Boundary, config, json, notFoundDigest, open, signedOut } from "./server";
 
@@ -105,6 +106,13 @@ test("lists each team's boards that are not archived, each a link to the board",
   expect(await within(await region("Band")).findByRole("link", { name: "Gigs" })).toHaveAttribute("href", "/boards/b4");
 });
 
+test("shows each board's colour as a swatch beside its title", async () => {
+  overview();
+  const link = await within(await region("Crew")).findByRole("link", { name: "Launch" });
+  expect(link.previousElementSibling).toHaveClass(COLOURS.green);
+  expect(link.previousElementSibling).toHaveAttribute("aria-hidden", "true");
+});
+
 test("shows how many of a free team's boards are used, without the archived ones", async () => {
   overview();
   expect(await screen.findByText("2 of 10 boards on the free plan.")).toBeInTheDocument();
@@ -164,7 +172,7 @@ test("a viewer reads the boards and sees no control that changes one", async () 
 test("makes a board in a team and opens it", async () => {
   const calls = overview({ "POST /api/teams/t1/boards": () => json({ ...plan, id: "b9", title: "Day" }, 201) });
   const crewRegion = await region("Crew");
-  await userEvent.type(within(crewRegion).getByLabelText("Board name"), "Launch day");
+  await userEvent.type(await within(crewRegion).findByLabelText("Board name"), "Launch day");
   await userEvent.selectOptions(within(crewRegion).getByLabelText("Colour"), "green");
   await userEvent.click(within(crewRegion).getByRole("button", { name: "Make the board" }));
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/boards/b9"));
@@ -174,7 +182,7 @@ test("makes a board in a team and opens it", async () => {
 test("says why a board was not made", async () => {
   overview({ "POST /api/teams/t1/boards": refused(409, "Free teams hold 10 boards. Archive one first.") });
   const crewRegion = await region("Crew");
-  await userEvent.type(within(crewRegion).getByLabelText("Board name"), "Launch day");
+  await userEvent.type(await within(crewRegion).findByLabelText("Board name"), "Launch day");
   await userEvent.click(within(crewRegion).getByRole("button", { name: "Make the board" }));
   expect(await within(crewRegion).findByRole("alert")).toHaveTextContent("Free teams hold 10 boards.");
   expect(router.push).not.toHaveBeenCalled();
