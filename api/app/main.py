@@ -9,9 +9,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import auth, billing
+from app import accounts, auth, billing, oauth
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
+
+
+class SignIn(BaseModel):
+    id: str
+    name: str
 
 
 class Config(BaseModel):
@@ -21,6 +26,7 @@ class Config(BaseModel):
     free_daily_limit: int
     pro_daily_limit: int
     pro_price: str | None
+    sign_in: list[SignIn]
 
 
 async def explain_invalid(_: Request, error: Exception) -> JSONResponse:
@@ -64,10 +70,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.http = http
     app.state.ai = ai
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    app.state.email = None
+    app.state.sign_in = oauth.configured()
     app.add_exception_handler(RequestValidationError, explain_invalid)
     app.add_exception_handler(Exception, explain_crash)
     app.add_exception_handler(billing.PaymentFailed, billing.explain_payment_failure)
     app.include_router(auth.router)
+    app.include_router(accounts.router)
+    app.include_router(oauth.router)
     app.include_router(billing.router)
     if settings.insights_enabled:
         app.include_router(insights.router)
@@ -85,6 +95,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             free_daily_limit=settings.free_daily_limit,
             pro_daily_limit=settings.pro_daily_limit,
             pro_price=settings.pro_price,
+            sign_in=[
+                SignIn(id=found.PLATFORM, name=found.NAME) for found in app.state.sign_in.values()
+            ],
         )
 
     return app
