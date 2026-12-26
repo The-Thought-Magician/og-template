@@ -340,18 +340,14 @@ async def test_two_moves_at_once_leave_no_gap_or_repeat(app: FastAPI, join: Join
 async def test_a_move_to_another_board_holds_that_board_too(app: FastAPI, join: Join) -> None:
     ada = await join("ada")
     team = await make_team(ada)
-    board, other = await make_board(ada, team), await make_board(ada, team)
+    one, two, other = [await make_board(ada, team) for _ in range(3)]
     there = (await lists_of(ada, other))[0]
-    card = await add_card(ada, (await lists_of(ada, board))[0])
-    await add_card(ada, there)
-    answers = await together(
-        app,
-        "cards",
-        move(ada, card, there),
-        ada.post(f"/api/lists/{there}/cards", json={"title": "New"}),
-    )
-    assert codes_of(answers) == [201, 204]
-    check_numbered(await positions(app), 3)
+    first = await add_card(ada, (await lists_of(ada, one))[0])
+    second = await add_card(ada, (await lists_of(ada, two))[0])
+    # Their own boards differ, so only the lock on the target makes one wait for the other.
+    answers = await together(app, "cards", move(ada, first, there), move(ada, second, there))
+    assert codes_of(answers) == [204, 204]
+    check_numbered(await positions(app), 2)
 
 
 async def test_a_card_moved_away_while_a_change_waits_is_not_changed(
