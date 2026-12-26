@@ -419,3 +419,20 @@ async def test_the_ai_gets_the_earlier_messages(app: FastAPI, member: AsyncClien
         {"role": "assistant", "content": "Answer 1"},
         {"role": "user", "content": "Two?"},
     ]
+
+
+async def test_no_database_connection_is_held_while_answering(
+    app: FastAPI, member: AsyncClient
+) -> None:
+    insight_id = (await made(app, member))["id"]
+    held = Waiting(stream(events("Yes.")))
+    use_ai(app, held)
+    async with one_connection(app):
+        asking = asyncio.create_task(ask(member, insight_id))
+        await asyncio.wait_for(held.called.wait(), 2)
+        try:
+            assert (await member.get("/api/auth/me")).status_code == 200
+        finally:
+            held.release.set()
+            response = await asking
+        assert sent(response)[-1][0] == "done"
