@@ -2,7 +2,7 @@ import type { Activity, Notice } from "@/lib/api";
 import { Time } from "../time";
 import type { Act } from "./act";
 
-const DELIVERY = { waiting: "Not sent to Telegram yet", sent: "Sent to Telegram", unconfirmed: "May not have arrived on Telegram" };
+const DELIVERY = { waiting: "Not sent to Telegram", sent: "Sent to Telegram", unconfirmed: "May not have arrived on Telegram" };
 
 export function History({ notices, activity, busy, act }: { notices: Notice[]; activity: Activity[]; busy: boolean; act: Act }) {
   return (

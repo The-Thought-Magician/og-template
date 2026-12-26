@@ -170,6 +170,8 @@ class AssistantState(Base):
     telegram_offset: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     link_hash: Mapped[str | None]
     link_expires_at: Mapped[datetime | None]
+    # Telegram gets what happened from here on, not the backlog.
+    linked_at: Mapped[datetime | None]
     budget_warned_on: Mapped[date | None]
 
 

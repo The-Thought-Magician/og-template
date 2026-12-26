@@ -1,4 +1,3 @@
-import os
 from uuid import UUID
 
 import pytest
@@ -11,16 +10,15 @@ from app.config import Settings
 
 
 @pytest.fixture
-def settings() -> Settings:
-    return Settings(
-        _env_file=None,  # pyright: ignore[reportCallIssue]
-        database_url=os.environ["TEST_DATABASE_URL"],
-        assistant_enabled=True,
-        assistant_owner_email=OWNER,
-        anthropic_api_key="test-key",
-        email_provider="outbox",
-        email_from="me@example.com",
-    )
+def settings(settings: Settings) -> Settings:
+    changes = {
+        "assistant_enabled": True,
+        "assistant_owner_email": OWNER,
+        "anthropic_api_key": "test-key",
+        "email_provider": "outbox",
+        "email_from": "me@example.com",
+    }
+    return settings.model_copy(update=changes)
 
 
 @pytest.fixture

@@ -122,7 +122,8 @@ test("loads again when the window gets the focus", async () => {
 test("posts what the owner presses", async () => {
   const ok = () => new Response(null, { status: 204 });
   const paths = ["approvals/a1/approve", "approvals/a1/refuse", "stop", "actions/x1/undo", "reminders/r1/delete", "events/e1/delete", "notes/n1/delete", "notes/n1", "telegram/unlink"];
-  const calls = show(Object.fromEntries(paths.map((path) => [`POST /api/assistant/${path}`, ok])));
+  const decided = () => json({ status: "done" });
+  const calls = show(Object.fromEntries(paths.map((path) => [`POST /api/assistant/${path}`, path.startsWith("approvals/") ? decided : ok])));
   await press("Approve");
   await press("Refuse");
   await press("Stop everything");
@@ -237,4 +238,15 @@ test("starts a new chat, or says why not", async () => {
   await press("New chat");
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   expect(posted(calls)).toHaveLength(2);
+});
+
+test.each([
+  ["approve", "done", "Done."],
+  ["refuse", "refused", "Refused. Nothing was done."],
+  ["approve", "failed", "It did not work. See Activity for why."],
+  ["approve", "unknown", "It is not known whether this happened. Check before trying again."],
+])("says how a press of %s ended: %s", async (answer, status, message) => {
+  show({ [`POST /api/assistant/approvals/a1/${answer}`]: () => json({ status }) });
+  await press(answer === "approve" ? "Approve" : "Refuse");
+  expect(await screen.findByText(message)).toHaveAttribute("role", "status");
 });

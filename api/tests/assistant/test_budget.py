@@ -35,9 +35,9 @@ def test_a_model_without_a_price_is_refused() -> None:
         budget.worst("claude-unknown", 1, 1)
 
 
-def test_the_day_is_the_owners() -> None:
+def test_the_day_is_the_owners(settings: Settings) -> None:
     late = datetime(2026, 5, 1, 19, 0, tzinfo=UTC)
-    assert budget.today(Settings(_env_file=None, database_url="x"), late) == date(2026, 5, 2)  # pyright: ignore[reportCallIssue]
+    assert budget.today(settings, late) == date(2026, 5, 2)
 
 
 async def test_calls_at_once_never_pass_the_limit(

@@ -102,6 +102,7 @@ A repeating one is then sent at its next future time; the missed times in betwee
 A message to Telegram is never sent twice.
 If the program ends while sending, the page shows "May not have arrived on Telegram".
 Without Telegram, reminders are only listed on the page.
+Linking Telegram sends approvals that are still waiting and what happens from then on, not older messages.
 
 If the program ends while a tool is running, the tool is not run again.
 You are told that it is not known whether it happened, so check before you try again.

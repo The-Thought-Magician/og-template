@@ -12,6 +12,13 @@ import { Page } from "@/components/page";
 import { useAssistantUser, useSession } from "@/components/session";
 import { api, request, type Overview } from "@/lib/api";
 
+const DECIDED: Record<string, string> = {
+  done: "Done.",
+  refused: "Refused. Nothing was done.",
+  failed: "It did not work. See Activity for why.",
+  unknown: "It is not known whether this happened. Check before trying again.",
+};
+
 export default function Assistant() {
   return useAssistantUser() && <Desk />;
 }
@@ -21,6 +28,7 @@ function Desk() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState("");
 
   const load = useCallback(
     () =>
@@ -40,9 +48,11 @@ function Desk() {
   const act: Act = async (path, body) => {
     setBusy(true);
     setError("");
+    setOutcome("");
     let worked = true;
     try {
-      await request("POST", `/api/assistant/${path}`, body);
+      const response = await request("POST", `/api/assistant/${path}`, body);
+      if (path.startsWith("approvals/")) setOutcome(DECIDED[(await response.json()).status]);
     } catch (error) {
       setError(fail(error));
       worked = false;
@@ -81,6 +91,11 @@ function Desk() {
             </p>
           )}
           <Approvals approvals={data.approvals} busy={busy} act={act} />
+          {outcome && (
+            <p role="status" className="mt-3 font-medium">
+              {outcome}
+            </p>
+          )}
           <AssistantChat messages={data.messages} stopped={data.stopped} reload={load} />
           <Schedule reminders={data.reminders} events={data.events} busy={busy} act={act} />
           <Notes notes={data.notes} busy={busy} act={act} />

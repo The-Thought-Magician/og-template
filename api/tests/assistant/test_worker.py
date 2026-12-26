@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import runpy
 import signal
 import sys
@@ -9,16 +10,16 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
-from model import Model, text, use
+from model import Answer, Model, text, use
 from pydantic import SecretStr
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import create_async_engine
-from world import OWNER, Outside, actions, add_user, rows
+from world import OWNER, Outside, actions, add_user, new_conversation, rows
 
 import app.assistant.__main__ as entry
 from app.assistant import worker as worker_module
 from app.assistant.channel import Event, Pressed, Said
-from app.assistant.gate import Gate
+from app.assistant.gate import Failed, Gate
 from app.assistant.loop import Assistant
 from app.assistant.when import next_after
 from app.assistant.worker import USED_UP, Worker, keep_lock, run
@@ -76,14 +77,18 @@ def phone() -> Phone:
     return Phone()
 
 
-def make(gate: Gate, phone: Phone | None, *answers: object) -> tuple[Worker, Model]:
-    model = Model(*answers)  # pyright: ignore[reportArgumentType]
+def make(gate: Gate, phone: Phone | None, *answers: Answer) -> tuple[Worker, Model]:
+    model = Model(*answers)
     return Worker(Assistant(gate, model.client), phone), model
 
 
 async def link(app: FastAPI, owner: UUID) -> None:
     async with app.state.sessions.begin() as session:
-        session.add(AssistantState(user_id=owner, telegram_id=ME))
+        session.add(
+            AssistantState(
+                user_id=owner, telegram_id=ME, linked_at=datetime(2000, 1, 1, tzinfo=UTC)
+            )
+        )
 
 
 async def remind(app: FastAPI, owner: UUID, due: datetime, **more: object) -> None:
@@ -457,3 +462,52 @@ async def test_short_answers_may_be_lost_and_the_limit_is_said(
     await worker.handle(Said(ME, "hi", False))
     await make(gate, None)[0].handle(Pressed(ME, uuid4(), True, "r"))
     assert len(phone.sent) == 1
+
+
+async def test_linking_late_does_not_send_what_happened_before(
+    app: FastAPI, gate: Gate, phone: Phone, owner: UUID
+) -> None:
+    chat = await new_conversation(app, owner)
+    email = {"to": "bob@example.com", "subject": "s", "body": "b"}
+    await gate.call(owner, chat, "send_email", email)
+    await gate.call(owner, chat, "send_email", email | {"subject": "decided"})
+    await gate.decide(owner, (await actions(app))[1].id, False)
+    async with app.state.sessions.begin() as session:
+        session.add(AssistantNotice(user_id=owner, text="old reminder"))
+    worker, _ = make(gate, phone)
+    code = "code"
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(AssistantState).values(
+                link_hash=hashlib.sha256(code.encode()).hexdigest(),
+                link_expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            )
+        )
+    await worker.handle(Said(ME, f"/start {code}", False))
+    async with app.state.sessions.begin() as session:
+        session.add(AssistantNotice(user_id=owner, text="new reminder"))
+    await worker.deliver(owner)
+    texts = [text for _, text, _ in phone.sent]
+    assert [text.split("\n")[0] for text in texts] == [
+        "Approve this?",
+        "Telegram is linked to your assistant.",
+        "new reminder",
+    ]
+    assert "decided" not in "".join(texts)
+
+
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [(RuntimeError(), "not known whether"), (Failed("x"), "It failed")],
+)
+async def test_a_press_says_when_the_action_did_not_clearly_work(
+    app: FastAPI, gate: Gate, outside: Outside, phone: Phone, owner: UUID,
+    error: Exception, said: str,
+) -> None:  # fmt: skip
+    await link(app, owner)
+    chat = await new_conversation(app, owner)
+    await gate.call(owner, chat, "send_email", {"to": "b@example.com", "subject": "s", "body": "b"})
+    outside.error = error
+    [action] = await actions(app)
+    await make(gate, phone)[0].handle(Pressed(ME, action.id, True, "r"))
+    assert said in phone.answers[0]

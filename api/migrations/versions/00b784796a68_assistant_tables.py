@@ -110,6 +110,7 @@ def upgrade() -> None:
         sa.Column("telegram_offset", sa.BigInteger(), server_default="0", nullable=False),
         sa.Column("link_hash", sa.String(), nullable=True),
         sa.Column("link_expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("linked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("budget_warned_on", sa.Date(), nullable=True),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_id"),

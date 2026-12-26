@@ -15,7 +15,7 @@ from uuid import UUID
 
 import httpx
 from anthropic import AsyncAnthropic
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
     AsyncSession,
@@ -75,6 +75,14 @@ async def new_link_code(gate: Gate, owner: UUID, now: datetime) -> str:
         state.link_hash = _digest(code)
         state.link_expires_at = now + CODE_LASTS
     return code
+
+
+DECIDED = {
+    "done": "Done.",
+    "refused": "Refused. Nothing was done.",
+    "failed": "It failed. See Activity in the web app for why.",
+    "unknown": "It is not known whether this happened. Check before trying again.",
+}
 
 
 class Worker:
@@ -137,11 +145,23 @@ class Worker:
         state = await self._state(owner)
         if self.channel is None or state.telegram_id is None or state.stopped:
             return
+        waiting = select(AssistantAction.id).where(AssistantAction.status == "waiting")
+        wanted = or_(
+            AssistantNotice.action_id.in_(waiting),
+            and_(
+                AssistantNotice.action_id.is_(None),
+                AssistantNotice.created_at >= state.linked_at,
+            ),
+        )
         while True:
             async with self.sessions.begin() as session:
                 notice = await session.scalar(
                     select(AssistantNotice)
-                    .where(AssistantNotice.user_id == owner, AssistantNotice.attempted_at.is_(None))
+                    .where(
+                        AssistantNotice.user_id == owner,
+                        AssistantNotice.attempted_at.is_(None),
+                        wanted,
+                    )
                     .order_by(AssistantNotice.position)
                     .limit(1)
                     .with_for_update(skip_locked=True)
@@ -314,7 +334,12 @@ class Worker:
                     AssistantState.link_hash == _digest(code),
                     AssistantState.link_expires_at > func.now(),
                 )
-                .values(telegram_id=said.sender, link_hash=None, link_expires_at=None)
+                .values(
+                    telegram_id=said.sender,
+                    linked_at=func.now(),
+                    link_hash=None,
+                    link_expires_at=None,
+                )
                 .returning(AssistantState.user_id)
             )
         if claimed is None:
@@ -328,9 +353,7 @@ class Worker:
         except Refused as error:
             said = str(error)
         else:
-            said = {"done": "Done.", "refused": "Refused. Nothing was done."}.get(
-                status, f"It is now {status}. Look in the web app."
-            )
+            said = DECIDED[status]
         await self._reply(None, said, pressed.reply_id)
         await self.deliver(owner)
 
