@@ -1,0 +1,48 @@
+{
+  "docs": "https://www.zoho.com/zeptomail/help/api/email-sending.html",
+  "settings": {
+    "ZEPTOMAIL_API_KEY": "test-key"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://cpaas.zoho.com/v1.1/email",
+    "headers": {
+      "Authorization": "Zoho-enczapikey test-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "from": {
+        "address": "sender@example.com"
+      },
+      "to": [
+        {
+          "email_address": {
+            "address": "reader@example.com"
+          }
+        }
+      ],
+      "subject": "Test subject",
+      "textbody": "Test body"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "data": [
+        {
+          "code": "EM_104",
+          "additional_info": [
+            {
+              "to": {
+                "email_address": {}
+              }
+            }
+          ],
+          "message": "OK"
+        }
+      ],
+      "message": "OK",
+      "request_id": "test-request-id"
+    }
+  }
+}

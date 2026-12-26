@@ -1,25 +1,12 @@
 """The common test every outside email platform passes. Each one has a sample in samples/email/."""
 
-import importlib
 from email import message_from_bytes
 from pathlib import Path
-from types import ModuleType
 
 import httpx
 import pytest
-from samples import (
-    FAULTS,
-    Network,
-    assert_nothing_private,
-    assert_request_matches,
-    load_sample,
-    platform_names,
-    private_settings,
-    sample_names,
-    use_settings,
-)
+from samples import FAULTS, check_failure, check_request, platform_names, sample_names
 
-from app.platforms import PlatformError
 from app.platforms.email import Email, outbox
 
 FEATURE = "email"
@@ -33,10 +20,6 @@ PRIVATE = [EMAIL.sender, EMAIL.to, EMAIL.subject, EMAIL.text]
 NAMES = platform_names(FEATURE)
 
 
-def platform(name: str) -> ModuleType:
-    return importlib.import_module(f"app.platforms.{FEATURE}.{name}")
-
-
 def test_every_platform_has_a_sample_and_every_sample_a_platform() -> None:
     assert sample_names(FEATURE) == NAMES
 
@@ -45,13 +28,7 @@ def test_every_platform_has_a_sample_and_every_sample_a_platform() -> None:
 async def test_sends_exactly_the_documented_request(
     name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sample = load_sample(FEATURE, name)
-    use_settings(monkeypatch, sample)
-    network = Network(sample, None, PRIVATE)
-    async with network.client() as http:
-        await platform(name).connect(http).send(EMAIL)
-    [request] = network.requests
-    assert_request_matches(request, sample["request"])
+    await check_request(FEATURE, name, EMAIL, PRIVATE, monkeypatch)
 
 
 @pytest.mark.parametrize("fault", FAULTS)
@@ -59,15 +36,7 @@ async def test_sends_exactly_the_documented_request(
 async def test_failure_is_a_platform_error_with_nothing_private(
     name: str, fault: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    sample = load_sample(FEATURE, name)
-    use_settings(monkeypatch, sample)
-    private = [*private_settings(sample), *PRIVATE]
-    network = Network(sample, fault, private)
-    with pytest.raises(PlatformError) as caught:
-        async with network.client() as http:
-            await platform(name).connect(http).send(EMAIL)
-    assert caught.value.platform == platform(name).PLATFORM.name
-    assert_nothing_private(caught.value, private, caplog.text)
+    await check_failure(FEATURE, name, EMAIL, fault, PRIVATE, monkeypatch, caplog)
 
 
 def written_files() -> list[Path]:

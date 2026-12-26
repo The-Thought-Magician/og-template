@@ -1,0 +1,32 @@
+{
+  "docs": "https://developers.brevo.com/reference/send-transac-email.md",
+  "settings": {
+    "BREVO_API_KEY": "test-key"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.brevo.com/v3/smtp/email",
+    "headers": {
+      "api-key": "test-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "sender": {
+        "email": "sender@example.com"
+      },
+      "to": [
+        {
+          "email": "reader@example.com"
+        }
+      ],
+      "subject": "Test subject",
+      "textContent": "Test body"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "messageId": "<test-message-id@example.com>"
+    }
+  }
+}

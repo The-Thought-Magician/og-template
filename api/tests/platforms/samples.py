@@ -9,11 +9,16 @@ import re
 import traceback
 from importlib import import_module
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from urllib.parse import parse_qs
 
 import httpx
 import pytest
+
+from app.platforms import PlatformError
+from app.platforms.email import Email
+from app.platforms.sms import Sms
 
 SAMPLES = Path(__file__).parent / "samples"
 FAULTS = ["4xx", "5xx", "timeout", "refused"]
@@ -73,6 +78,8 @@ class Network:
             return httpx.Response(400, json={"error": self.private})
         if self.fault == "5xx":
             return httpx.Response(500, json={"error": self.private})
+        if self.fault == "unreadable":
+            return httpx.Response(self.response["status"], content=b"<html>not json</html>")
         return httpx.Response(self.response["status"], json=self.response["body"])
 
 
@@ -101,3 +108,45 @@ def assert_nothing_private(error: BaseException, private: list[str], logs: str) 
     shown = " ".join([str(error), repr(error), logs, "".join(traceback.format_exception(error))])
     for value in private:
         assert value not in shown
+
+
+def platform(feature: str, name: str) -> ModuleType:
+    return import_module(f"app.platforms.{feature}.{name}")
+
+
+async def check_request(
+    feature: str,
+    name: str,
+    message: Email | Sms,
+    private: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The one request a platform makes for a message is the request in its sample."""
+    sample = load_sample(feature, name)
+    use_settings(monkeypatch, sample)
+    network = Network(sample, None, private)
+    async with network.client() as http:
+        await platform(feature, name).connect(http).send(message)
+    [request] = network.requests
+    assert_request_matches(request, sample["request"])
+
+
+async def check_failure(
+    feature: str,
+    name: str,
+    message: Email | Sms,
+    fault: str,
+    private: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A refused or broken call is a PlatformError that holds nothing private."""
+    sample = load_sample(feature, name)
+    use_settings(monkeypatch, sample)
+    private = [*private_settings(sample), *private]
+    network = Network(sample, fault, private)
+    with pytest.raises(PlatformError) as caught:
+        async with network.client() as http:
+            await platform(feature, name).connect(http).send(message)
+    assert caught.value.platform == platform(feature, name).PLATFORM.name
+    assert_nothing_private(caught.value, private, caplog.text)

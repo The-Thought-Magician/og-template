@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     email_provider: str | None = None
     email_from: str = "noreply@localhost"
 
+    sms_provider: str | None = None
+
     inbox_provider: str | None = None
     mail_addresses: str = ""
     mail_forward_to: str | None = None

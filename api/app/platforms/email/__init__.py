@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from email.message import EmailMessage
+from email.utils import parseaddr
 from typing import Protocol
 
 
@@ -26,3 +27,12 @@ def to_message(email: Email) -> EmailMessage:
     message["Subject"] = email.subject
     message.set_content(email.text)
     return message
+
+
+def mailbox(sender: str, address: str, name: str) -> dict[str, str]:
+    """Split "Name <a@b.c>" into the keys one platform uses. The name is left out when empty."""
+    display, bare = parseaddr(sender)
+    fields = {address: bare}
+    if display:
+        fields[name] = display
+    return fields
