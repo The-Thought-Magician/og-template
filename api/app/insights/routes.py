@@ -1,6 +1,7 @@
 import json
 import logging
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUser
 from app.config import AppSettings
 from app.db import Session
-from app.insights.ai import AIError, answer, explain
+from app.insights.ai import AIError, AIStopped, answer, explain
 from app.insights.source import Field, Report, Snapshot, SourceError
 from app.insights.sources import SOURCES
 from app.models import Insight, Message
@@ -151,7 +152,8 @@ async def create_insight(
         await session.commit()
     except Exception as error:
         await session.rollback()
-        await give_back(session, user)
+        if not isinstance(error, AIStopped):
+            await give_back(session, user)
         if isinstance(error, SourceError | AIError):
             raise HTTPException(502, str(error)) from error
         raise
@@ -246,13 +248,17 @@ async def ask(
         pieces: list[str] = []
         outcome: Pair | str
         try:
-            async for piece in answer(
-                ai, settings.ai_model, source, snapshot, report, earlier, body.content
-            ):
-                pieces.append(piece)
-                yield event("text", json.dumps({"text": piece}))
+            async with aclosing(
+                answer(ai, settings.ai_model, source, snapshot, report, earlier, body.content)
+            ) as reply:
+                async for piece in reply:
+                    pieces.append(piece)
+                    yield event("text", json.dumps({"text": piece}))
             async with sessions() as own:
                 outcome = await save(own, insight_id, body.content, "".join(pieces))
+        except AIStopped as error:
+            yield event("error", json.dumps({"detail": str(error)}))
+            return
         except AIError as error:
             outcome = str(error)
         except Exception:

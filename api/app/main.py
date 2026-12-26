@@ -30,6 +30,10 @@ async def explain_invalid(_: Request, error: Exception) -> JSONResponse:
     return JSONResponse({"detail": f"{field}: {first['msg']}"}, status_code=422)
 
 
+async def explain_crash(_: Request, __: Exception) -> JSONResponse:
+    return JSONResponse({"detail": "Something went wrong. Try again."}, status_code=500)
+
+
 def check_origin(request: Request, settings: AppSettings) -> None:
     if request.method != "POST" or request.url.path == "/api/billing/webhook":
         return
@@ -47,7 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     http = httpx.AsyncClient(timeout=10)
     ai = None
     if settings.anthropic_api_key:
-        ai = AsyncAnthropic(api_key=settings.anthropic_api_key)
+        ai = AsyncAnthropic(api_key=settings.anthropic_api_key, timeout=120, max_retries=1)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -65,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.ai = ai
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.add_exception_handler(RequestValidationError, explain_invalid)
+    app.add_exception_handler(Exception, explain_crash)
     app.add_exception_handler(StripeError, billing.explain_stripe_failure)
     app.include_router(auth.router)
     app.include_router(billing.router)

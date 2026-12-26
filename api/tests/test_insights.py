@@ -120,6 +120,8 @@ async def test_clients_are_closed_with_the_app(settings: Settings) -> None:
     async with app.router.lifespan_context(app):
         http, ai = app.state.http, app.state.ai
         assert http.timeout == httpx.Timeout(10)
+        assert ai.timeout == 120
+        assert ai.max_retries == 1
     assert http.is_closed
     assert ai.is_closed()
 
@@ -203,6 +205,15 @@ async def test_ai_failure_gives_the_unit_back(app: FastAPI, member: AsyncClient)
 
 def crash(_: httpx.Request) -> httpx.Response:
     raise RuntimeError("bug")
+
+
+async def test_refused_report_costs_a_unit(app: FastAPI, member: AsyncClient) -> None:
+    use_weather(app)
+    use_ai(app, message(None, "refusal"))
+    response = await create(member)
+    assert response.status_code == 502
+    assert response.json() == {"detail": "The AI service declined to answer this."}
+    assert await used(app) == 1
 
 
 async def test_unexpected_failure_gives_the_unit_back_once(
@@ -439,14 +450,16 @@ async def test_no_database_connection_is_held_while_answering(
 
 
 @pytest.mark.parametrize(
-    ("chunks", "detail"),
+    ("chunks", "detail", "cost"),
     [
-        (events("No", stop_reason="max_tokens"), "The answer was too long to finish."),
-        (events(), "The AI service did not give a usable answer. Try again."),
+        (events(), "The AI service did not give a usable answer. Try again.", 0),
+        # The AI did the work here, so giving the unit back would make such questions free.
+        (events("No", stop_reason="max_tokens"), "The answer was too long to finish.", 1),
+        (events("No", stop_reason="refusal"), "The AI service declined to answer this.", 1),
     ],
 )
-async def test_failed_answer_saves_nothing_and_costs_nothing(
-    app: FastAPI, member: AsyncClient, chunks: list[bytes], detail: str
+async def test_failed_answer_saves_nothing(
+    app: FastAPI, member: AsyncClient, chunks: list[bytes], detail: str, cost: int
 ) -> None:
     insight_id = (await made(app, member))["id"]
     use_ai(app, stream(chunks))
@@ -454,7 +467,7 @@ async def test_failed_answer_saves_nothing_and_costs_nothing(
     assert sent(response)[-1] == ("error", {"detail": detail})
     assert [name for name, _ in sent(response)].count("error") == 1
     assert await history_of(member, insight_id) == []
-    assert await used(app) == 1
+    assert await used(app) == 1 + cost
 
 
 async def history_of(client: AsyncClient, insight_id: str) -> list[dict[str, Any]]:
@@ -535,15 +548,20 @@ async def test_hanging_up_saves_nothing_but_still_costs_a_unit(
 ) -> None:
     insight_id = (await made(app, member))["id"]
     never = asyncio.Event()
+    closed: list[bool] = []
 
     async def endless() -> AsyncIterator[bytes]:
-        for chunk in events("Some")[:-3]:
-            yield chunk
-        await never.wait()
+        try:
+            for chunk in events("Some")[:-3]:
+                yield chunk
+            await never.wait()
+        finally:
+            closed.append(True)
 
     headers = {"content-type": "text/event-stream"}
     use_ai(app, lambda _: httpx2.Response(200, headers=headers, content=endless()))
     received = await disconnect_after_first_text(app, member, insight_id)
+    assert closed == [True]
     assert "Some" in received
     assert "event: done" not in received and "event: error" not in received
     assert await history_of(member, insight_id) == []
@@ -577,12 +595,15 @@ async def test_a_failed_refund_still_ends_the_stream_with_an_error(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     insight_id = (await made(app, member))["id"]
-    use_ai(app, stream(events("No", stop_reason="max_tokens")))
+    use_ai(app, stream(events()))
 
     async def broken(*_: object) -> None:
         raise RuntimeError("database gone")
 
     monkeypatch.setattr("app.insights.routes.give_back", broken)
     response = await ask(member, insight_id)
-    assert sent(response)[-1] == ("error", {"detail": "The answer was too long to finish."})
+    assert sent(response)[-1] == (
+        "error",
+        {"detail": "The AI service did not give a usable answer. Try again."},
+    )
     assert "Could not give the unit back" in caplog.text
