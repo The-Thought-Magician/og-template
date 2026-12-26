@@ -1,0 +1,59 @@
+{
+  "docs": "https://docs.locationiq.com/docs/maps",
+  "settings": {
+    "PUBLIC_LOCATIONIQ_ACCESS_TOKEN": "test-key"
+  },
+  "sites": {
+    "img": [
+      "https://*.locationiq.com"
+    ]
+  },
+  "scripts": [],
+  "styles": [],
+  "globals": [],
+  "calls": [
+    [
+      "L.map",
+      "[div]"
+    ],
+    [
+      "L.map().setView",
+      [
+        51.5,
+        -0.1
+      ],
+      12
+    ],
+    [
+      "L.tileLayer",
+      "https://{s}-tiles.locationiq.com/v3/streets/r/{z}/{x}/{y}.png?key=test-key",
+      {
+        "attribution": "<a href=\"https://locationiq.com\">&copy; LocationIQ</a> &copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors",
+        "subdomains": "abc"
+      }
+    ],
+    [
+      "L.tileLayer().addTo",
+      "[L.map().setView()]"
+    ],
+    [
+      "L.circleMarker",
+      [
+        51.51,
+        -0.11
+      ],
+      {
+        "radius": 8
+      }
+    ],
+    [
+      "L.circleMarker().bindPopup",
+      "[span: <b>Here</b>]"
+    ],
+    [
+      "L.circleMarker().bindPopup().addTo",
+      "[L.map().setView()]"
+    ]
+  ],
+  "tiles": "https://a-tiles.locationiq.com/v3"
+}
