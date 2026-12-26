@@ -67,29 +67,33 @@ def presign_s3(
     when: datetime,
     expires: int,
     session_token: str | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> str:
     """Return an S3 address that works for `expires` seconds. Treat it as a secret.
 
     GET downloads and PUT uploads. In the object's address, encode the key with `quote`.
+    A request must send every one of `headers` with the same value.
     """
     if not 1 <= expires <= 604800:
         raise ValueError("An S3 address can last from 1 second to 7 days.")
+    signed = {name.lower(): value for name, value in (headers or {}).items()}
+    signed["host"] = url.netloc.decode()
+    names = ";".join(sorted(signed))
     params = parse_qsl(url.query.decode(), keep_blank_values=True, encoding="latin-1")
     params += [
         ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
         ("X-Amz-Credential", f"{access_key}/{when:%Y%m%d}/{region}/s3/aws4_request"),
         ("X-Amz-Date", when.strftime("%Y%m%dT%H%M%SZ")),
         ("X-Amz-Expires", str(expires)),
-        ("X-Amz-SignedHeaders", "host"),
+        ("X-Amz-SignedHeaders", names),
     ]
     if session_token:
         params.append(("X-Amz-Security-Token", session_token))
     path = _path(url, "s3")
     query = _query(params)
     host = url.netloc.decode()
-    canonical_request = "\n".join(
-        [method, path, query, f"host:{host}\n", "host", "UNSIGNED-PAYLOAD"]
-    )
+    lines = "".join(f"{name}:{signed[name]}\n" for name in sorted(signed))
+    canonical_request = "\n".join([method, path, query, lines, names, "UNSIGNED-PAYLOAD"])
     signature, _ = _signature(canonical_request, secret_key, region, "s3", when)
     return f"{url.scheme}://{host}{path}?{query}&X-Amz-Signature={signature}"
 

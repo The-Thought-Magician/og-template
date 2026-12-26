@@ -189,3 +189,21 @@ async def test_ses_sends_the_session_token_and_logs_no_secret(
     assert "x-amz-security-token" in sent[0].headers["authorization"]
     for secret in ("secret-test-key", TOKEN):
         assert secret not in caplog.text + repr(ses)
+
+
+def test_an_address_can_fix_the_size_and_type_of_an_upload() -> None:
+    address = presign_s3(
+        "PUT",
+        httpx.URL(OBJECT),
+        headers={"Content-Type": "text/plain", "Content-Length": "11"},
+        access_key="AKIDEXAMPLE",
+        secret_key=KEY,
+        region="us-east-1",
+        when=WHEN,
+        expires=600,
+    )
+    query = httpx.URL(address).params
+    assert query["X-Amz-SignedHeaders"] == "content-length;content-type;host"
+    assert query["X-Amz-Signature"] == (
+        "934a4b007ebc2f13f75f27888725b4146c64c33fb646c49be6e7f04ca8dbc6a1"
+    )
