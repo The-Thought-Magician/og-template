@@ -1,0 +1,9 @@
+# Our own queue and schedule server beside the worker, for DEPLOY_CLOUD=true. See docs/jobs.md.
+services:
+  cloud:
+    image: ${API_IMAGE:?}
+    network_mode: host
+    env_file: ${APP_ENV_FILE:?}
+    restart: unless-stopped
+    command: ["python", "-m", "app.cloud"]
+    mem_limit: 512m
