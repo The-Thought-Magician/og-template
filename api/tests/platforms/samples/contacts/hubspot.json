@@ -1,0 +1,93 @@
+{
+  "docs": "https://developers.hubspot.com/docs/api-reference/latest/crm/objects/contacts/guide",
+  "settings": {
+    "HUBSPOT_ACCESS_TOKEN": "test-token"
+  },
+  "save": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/objects/2026-09/contacts/batch/upsert",
+        "headers": {
+          "Authorization": "Bearer test-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "inputs": [
+            {
+              "id": "reader@example.com",
+              "idProperty": "email",
+              "properties": {
+                "email": "reader@example.com",
+                "firstname": "Test",
+                "lastname": "Reader"
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "COMPLETE",
+          "results": [
+            {
+              "id": "101"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "id": "101",
+  "note": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/notes",
+        "headers": {
+          "Authorization": "Bearer test-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "properties": {
+            "hs_timestamp": "NOW",
+            "hs_note_body": "Test note"
+          },
+          "associations": [
+            {
+              "to": {
+                "id": "101"
+              },
+              "types": [
+                {
+                  "associationCategory": "HUBSPOT_DEFINED",
+                  "associationTypeId": 202
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "202"
+        }
+      }
+    }
+  ],
+  "refused_inside": {
+    "status": 207,
+    "body": {
+      "status": "COMPLETE",
+      "results": [],
+      "numErrors": 1,
+      "errors": [
+        {
+          "message": "reader@example.com"
+        }
+      ]
+    }
+  }
+}

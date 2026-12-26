@@ -99,7 +99,7 @@ def short_code(response: httpx.Response, *paths: tuple[str, ...]) -> str | None:
         try:
             value: Any = response.json()
             for key in path:
-                value = value[key]
+                value = value[int(key) if isinstance(value, list) else key]
         except (ValueError, LookupError, TypeError):
             continue
         if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", str(value)):

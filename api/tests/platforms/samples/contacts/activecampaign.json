@@ -1,0 +1,61 @@
+{
+  "docs": "https://developers.activecampaign.com/reference/sync-a-contacts-data",
+  "settings": {
+    "ACTIVECAMPAIGN_URL": "https://test-account.api-us1.com",
+    "ACTIVECAMPAIGN_API_KEY": "test-key"
+  },
+  "save": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://test-account.api-us1.com/api/3/contact/sync",
+        "headers": {
+          "Api-Token": "test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "contact": {
+            "email": "reader@example.com",
+            "firstName": "Test",
+            "lastName": "Reader"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "contact": {
+            "id": "101",
+            "email": "reader@example.com"
+          }
+        }
+      }
+    }
+  ],
+  "id": "101",
+  "note": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://test-account.api-us1.com/api/3/contacts/101/notes",
+        "headers": {
+          "Api-Token": "test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "note": {
+            "note": "Test note"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "note": {
+            "id": "202"
+          }
+        }
+      }
+    }
+  ]
+}

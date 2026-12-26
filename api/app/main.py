@@ -17,6 +17,7 @@ from app.config import AppSettings, Settings
 from app.insights import routes as insights
 from app.platforms import connect, payments
 from app.platforms.captcha import Checker
+from app.platforms.contacts import Contacts
 from app.platforms.email import Sender
 from app.platforms.payments import Payments
 from app.platforms.sms import Texter
@@ -100,6 +101,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         connect("payments", settings.payments_provider, http, Payments)
     app.state.sms = (
         connect("sms", settings.sms_provider, http, Texter) if settings.sms_provider else None
+    )
+    app.state.contacts = (
+        connect("contacts", settings.contacts_provider, http, Contacts)
+        if settings.contacts_provider
+        else None
     )
     if settings.storage_provider:
         app.state.storage = connect("storage", settings.storage_provider, http, Storage)

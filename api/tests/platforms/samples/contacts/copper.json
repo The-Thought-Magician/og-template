@@ -1,0 +1,137 @@
+{
+  "docs": "https://developer.copper.com/people/list-people-search.html",
+  "settings": {
+    "COPPER_ACCESS_TOKEN": "test-token",
+    "COPPER_USER_EMAIL": "owner@example.com"
+  },
+  "save": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.copper.com/developer_api/v1/people/search",
+        "headers": {
+          "X-PW-AccessToken": "test-token",
+          "X-PW-Application": "developer_api",
+          "X-PW-UserEmail": "owner@example.com",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "emails": [
+            "reader@example.com"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": []
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.copper.com/developer_api/v1/people",
+        "headers": {
+          "X-PW-AccessToken": "test-token",
+          "X-PW-Application": "developer_api",
+          "X-PW-UserEmail": "owner@example.com",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "name": "Test Reader",
+          "emails": [
+            {
+              "email": "reader@example.com",
+              "category": "work"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": 101
+        }
+      }
+    }
+  ],
+  "id": "101",
+  "note": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.copper.com/developer_api/v1/activities",
+        "headers": {
+          "X-PW-AccessToken": "test-token",
+          "X-PW-Application": "developer_api",
+          "X-PW-UserEmail": "owner@example.com",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "parent": {
+            "type": "person",
+            "id": 101
+          },
+          "type": {
+            "category": "user",
+            "id": 0
+          },
+          "details": "Test note"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": 202
+        }
+      }
+    }
+  ],
+  "update": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.copper.com/developer_api/v1/people/search",
+        "headers": {
+          "X-PW-AccessToken": "test-token",
+          "X-PW-Application": "developer_api",
+          "X-PW-UserEmail": "owner@example.com",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "emails": [
+            "reader@example.com"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 101
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "url": "https://api.copper.com/developer_api/v1/people/101",
+        "headers": {
+          "X-PW-AccessToken": "test-token",
+          "X-PW-Application": "developer_api",
+          "X-PW-UserEmail": "owner@example.com",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "name": "Test Reader"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": 101
+        }
+      }
+    }
+  ]
+}

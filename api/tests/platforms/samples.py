@@ -94,7 +94,8 @@ class Script(Network):
     """For an operation that sends several requests: each gets the next response."""
 
     def __init__(self, calls: list[dict[str, Any]], fault: str | None, private: list[str]) -> None:
-        super().__init__({"response": None}, fault, private)
+        first = calls[0]["response"] if calls else None
+        super().__init__({"response": first}, fault, private)
         self.responses = [call["response"] for call in calls]
 
     def _success(self) -> httpx.Response:
