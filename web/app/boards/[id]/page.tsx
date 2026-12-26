@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { Archive } from "@/components/boards/archive";
 import { CalendarView } from "@/components/boards/calendar";
 import { CardDialog } from "@/components/boards/card-dialog";
@@ -50,6 +50,8 @@ function Detail({ id }: { id: string }) {
   const filtering = view === "lists" || view === "table" || view === "calendar";
   // The views show only the cards the filter keeps; the card dialog and the Move form get the whole board.
   const shown = useMemo(() => board && keep(board, filter), [board, filter]);
+  // The card that this page opened with a new history entry. Closing that card goes Back, so no entry is left behind.
+  const pushed = useRef<string | null>(null);
 
   if (missing) notFound();
 
@@ -62,10 +64,16 @@ function Detail({ id }: { id: string }) {
   function open(card: string) {
     const query = new URLSearchParams(params);
     query.set("card", card);
+    pushed.current = card;
     router.push(address(query));
   }
 
   function close() {
+    // A card that came from a link has no entry of this page behind it, so closing replaces its entry.
+    if (pushed.current === cardId) {
+      router.back();
+      return;
+    }
     const query = new URLSearchParams(params);
     query.delete("card");
     router.replace(address(query));

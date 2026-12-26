@@ -1,11 +1,12 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import BoardPage from "@/app/boards/[id]/page";
 import type { Archived, Board, CardSummary } from "@/lib/api";
 import { COLOURS } from "@/lib/boards";
 import { router, url } from "./navigation";
-import { Boundary, config, json, notFoundDigest, open, signedOut } from "./server";
+import { SessionProvider } from "@/components/session";
+import { Boundary, config, json, notFoundDigest, open, serve, signedOut, user } from "./server";
 
 // The card dialog is built elsewhere; the page only needs to open it and close it.
 vi.mock("@/components/boards/card-dialog", async () => {
@@ -79,14 +80,31 @@ function held() {
 }
 
 type Routes = Parameters<typeof open>[1];
-const page = (routes: Routes = {}) =>
-  open(<BoardPage />, {
-    "GET /api/config": on,
-    "GET /api/boards/i1": () => json(plan),
-    "GET /api/teams/t1/boards": teamBoards,
-    "GET /api/boards/i1/archive?offset=0": () => json([]),
-    ...routes,
-  });
+const defaults = (routes: Routes): Routes => ({
+  "GET /api/config": on,
+  "GET /api/boards/i1": () => json(plan),
+  "GET /api/teams/t1/boards": teamBoards,
+  "GET /api/boards/i1/archive?offset=0": () => json([]),
+  ...routes,
+});
+const page = (routes: Routes = {}) => open(<BoardPage />, defaults(routes));
+/** The page as `page` renders it, but the render is kept, so that the address can change under the same page, as Back and Forward do. */
+function mounted(routes: Routes = {}) {
+  serve({ "GET /api/auth/me": () => json(user), ...defaults(routes) });
+  const shown = render(
+    <SessionProvider>
+      <BoardPage />
+    </SessionProvider>,
+  );
+  return (search: string) => {
+    Object.assign(url, { search });
+    shown.rerender(
+      <SessionProvider>
+        <BoardPage />
+      </SessionProvider>,
+    );
+  };
+}
 const view = (name: string) => screen.findByRole("link", { name });
 
 test("is not there while boards are off", async () => {
@@ -149,6 +167,37 @@ test("a card in the address opens over the board, and closing it takes the card 
   expect(await screen.findByText("Open card a")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Close the stand-in" }));
   expect(router.replace).toHaveBeenCalledWith("/boards/i1");
+});
+
+test("closing a card that this page opened goes Back, so the entry it pushed is not left behind", async () => {
+  const address = mounted();
+  await userEvent.click(await screen.findByRole("button", { name: "Write" }));
+  expect(router.push).toHaveBeenCalledWith("/boards/i1?card=a");
+  address("card=a");
+  await userEvent.click(await screen.findByRole("button", { name: "Close the stand-in" }));
+  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(router.replace).not.toHaveBeenCalled();
+});
+
+test("after Back and Forward, a card this page opened still closes Back", async () => {
+  const address = mounted();
+  await userEvent.click(await screen.findByRole("button", { name: "Write" }));
+  address("card=a");
+  expect(await screen.findByText("Open card a")).toBeInTheDocument();
+  address("");
+  expect(screen.queryByText("Open card a")).toBeNull();
+  address("card=a");
+  await userEvent.click(await screen.findByRole("button", { name: "Close the stand-in" }));
+  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(router.replace).not.toHaveBeenCalled();
+});
+
+test("a card that came from a link closes with replace, not Back", async () => {
+  Object.assign(url, { search: "card=a" });
+  page();
+  await userEvent.click(await screen.findByRole("button", { name: "Close the stand-in" }));
+  expect(router.replace).toHaveBeenCalledWith("/boards/i1");
+  expect(router.back).not.toHaveBeenCalled();
 });
 
 test("closing a card keeps the other parts of the address", async () => {
