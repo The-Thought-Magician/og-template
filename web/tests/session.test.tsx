@@ -10,7 +10,7 @@ import { config, json, open, signedOut, user } from "./server";
 
 test("the layout sets the language and shows loading first", () => {
   const html = renderToStaticMarkup(<RootLayout><p>Body</p></RootLayout>);
-  expect(html).toContain('<html lang="en">');
+  expect(html).toContain('<html lang="en" class="font-app">');
   expect(html).toContain("Loading");
   expect(html).not.toContain("Body");
 });

@@ -20,9 +20,11 @@ Ids are UUID strings.
 | `POST /api/billing/webhook` | Razorpay event | 204 | 400 bad signature, 502, 503 |
 
 ```ts
-type Config = { app_name: string; insights: boolean; payments: boolean; free_daily_limit: number; pro_daily_limit: number }
+type Config = { app_name: string; insights: boolean; payments: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null }
 type User = { id: string; email: string; plan: "free" | "pro"; used_today: number; daily_limit: number }
 ```
+
+`pro_price` is the `PRO_PRICE` setting, shown as written, such as "₹299 a month". It is null when unset, and the page then shows no price.
 
 - The session is an opaque token in the HttpOnly, SameSite=Lax cookie `session`; the database stores only its SHA-256 hash.
 - POST requests with an `Origin` header other than `WEB_ORIGIN` get 403, except the webhook.
