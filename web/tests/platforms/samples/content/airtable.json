@@ -1,0 +1,84 @@
+{
+  "docs": "https://airtable.com/developers/web/api/list-records",
+  "settings": {
+    "AIRTABLE_BASE_ID": "appTest",
+    "AIRTABLE_TOKEN": "test-token"
+  },
+  "sites": {
+    "img": [
+      "https://*.airtableusercontent.com"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://api.airtable.com/v0/appTest/Posts?maxRecords=50",
+      "headers": {
+        "Authorization": "Bearer test-token"
+      }
+    },
+    "response": {
+      "records": [
+        {
+          "id": "recAbc123",
+          "fields": {
+            "Title": "Hello",
+            "Date": "2026-12-01T10:00:00Z"
+          }
+        }
+      ]
+    },
+    "posts": [
+      {
+        "slug": "recAbc123",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "recAbc123",
+    "request": {
+      "url": "https://api.airtable.com/v0/appTest/Posts?filterByFormula=RECORD_ID()%3D'recAbc123'&maxRecords=1",
+      "headers": {
+        "Authorization": "Bearer test-token"
+      }
+    },
+    "response": {
+      "records": [
+        {
+          "id": "recAbc123",
+          "fields": {
+            "Title": "Hello",
+            "Date": "2026-12-01T10:00:00Z",
+            "Body": "Some *text*."
+          }
+        }
+      ]
+    },
+    "article": {
+      "slug": "recAbc123",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  },
+  "bare": {
+    "response": {
+      "records": [
+        {
+          "id": "recAbc123",
+          "fields": {}
+        }
+      ]
+    },
+    "article": {
+      "slug": "recAbc123",
+      "title": "recAbc123",
+      "html": ""
+    }
+  },
+  "missing": {
+    "response": {},
+    "slug": "not-a-record"
+  }
+}

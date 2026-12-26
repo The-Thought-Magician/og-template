@@ -1,0 +1,100 @@
+{
+  "docs": "https://hygraph.com/docs/api-reference/content-api/queries",
+  "settings": {
+    "HYGRAPH_ENDPOINT": "https://eu.example.hygraph.com/v2/project/master"
+  },
+  "sites": {
+    "img": [
+      "https://*.graphassets.com"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://eu.example.hygraph.com/v2/project/master",
+      "method": "POST",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      "body": {
+        "query": "{ posts(first: 50, orderBy: createdAt_DESC, stage: PUBLISHED) { slug title date } }",
+        "variables": {}
+      }
+    },
+    "response": {
+      "data": {
+        "posts": [
+          {
+            "slug": "hello",
+            "title": "Hello",
+            "date": "2026-12-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "request": {
+      "url": "https://eu.example.hygraph.com/v2/project/master",
+      "method": "POST",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      "body": {
+        "query": "query Post($slug: String!) { post(where: { slug: $slug }, stage: PUBLISHED) { slug title date body } }",
+        "variables": {
+          "slug": "hello"
+        }
+      }
+    },
+    "response": {
+      "data": {
+        "post": {
+          "slug": "hello",
+          "title": "Hello",
+          "date": "2026-12-01T10:00:00Z",
+          "body": "Some *text*."
+        }
+      }
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  },
+  "bare": {
+    "response": {
+      "data": {
+        "post": {
+          "slug": "hello",
+          "title": "Hello",
+          "date": "2026-12-01T10:00:00Z"
+        }
+      }
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    }
+  },
+  "missing": {
+    "response": {
+      "data": {
+        "post": null
+      }
+    }
+  }
+}

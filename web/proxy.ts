@@ -1,30 +1,39 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { policy, type Chosen } from "@/lib/policy";
 
 const KEPT_FOR_MS = 30_000;
 const NOTHING: Chosen = { platforms: {}, settings: {}, connect_sites: [] };
 
-let kept: { until: number; value: string } | undefined;
+let kept: { until: number; csp: string; blog: boolean } | undefined;
 
 async function current() {
-  if (kept && Date.now() < kept.until) return kept.value;
+  if (kept && Date.now() < kept.until) return kept;
   const development = process.env.NODE_ENV === "development";
   try {
     const api = process.env.API_URL ?? "http://127.0.0.1:8000";
     const response = await fetch(`${api}/api/config`, { signal: AbortSignal.timeout(2000) });
     if (!response.ok) throw new Error(`The API answered ${response.status}.`);
-    kept = { until: Date.now() + KEPT_FOR_MS, value: await policy(await response.json(), development) };
-    return kept.value;
+    const chosen = (await response.json()) as Chosen;
+    kept = { until: Date.now() + KEPT_FOR_MS, csp: await policy(chosen, development), blog: !!chosen.platforms.content };
+    return kept;
   } catch {
     // Not kept: the next page asks again.
-    return policy(NOTHING, development);
+    // Whether there is a blog is unknown, so its pages ask for themselves.
+    return { csp: await policy(NOTHING, development), blog: true };
   }
 }
 
-/** Sets the policy on every page. It is a header only, so the pages stay prerendered. */
-export async function proxy() {
-  const response = NextResponse.next();
-  response.headers.set("Content-Security-Policy", await current());
+/**
+ * Sets the policy on every page. It is a header only, so the pages stay prerendered.
+ * A page that does not exist is answered here too: the session renders pages in the browser,
+ * so notFound() in a page comes too late to set the status.
+ */
+export async function proxy(request: NextRequest) {
+  const { csp, blog } = await current();
+  const gone = !blog && /^\/blog(\/|$)/.test(request.nextUrl.pathname);
+  // Nothing is at this address, so Next.js answers 404 with its not found page.
+  const response = gone ? NextResponse.rewrite(new URL("/blog-is-off", request.url)) : NextResponse.next();
+  response.headers.set("Content-Security-Policy", csp);
   return response;
 }
 
