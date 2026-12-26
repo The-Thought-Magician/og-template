@@ -1,0 +1,37 @@
+{
+  "docs": "https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview/flags-api/code-examples",
+  "settings": {
+    "PUBLIC_FLAGSMITH_ENVIRONMENT_KEY": "test-key"
+  },
+  "sites": {
+    "connect": [
+      "https://edge.api.flagsmith.com"
+    ]
+  },
+  "flag": "button",
+  "fallback": "blue",
+  "value": "green",
+  "request": {
+    "url": "https://edge.api.flagsmith.com/api/v1/identities/",
+    "method": "POST",
+    "headers": {
+      "X-Environment-Key": "test-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "identifier": "visitor-1",
+      "traits": []
+    }
+  },
+  "response": {
+    "flags": [
+      {
+        "feature": {
+          "name": "button"
+        },
+        "enabled": true,
+        "feature_state_value": "green"
+      }
+    ]
+  }
+}

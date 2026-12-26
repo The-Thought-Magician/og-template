@@ -1,0 +1,34 @@
+{
+  "docs": "https://docs.getunleash.io/api/get-frontend-features",
+  "settings": {
+    "PUBLIC_UNLEASH_URL": "https://unleash.example.com/",
+    "PUBLIC_UNLEASH_FRONTEND_TOKEN": "test-token"
+  },
+  "sites": {
+    "connect": [
+      "https://unleash.example.com"
+    ]
+  },
+  "flag": "new-home",
+  "fallback": false,
+  "value": true,
+  "request": {
+    "url": "https://unleash.example.com/api/frontend?userId=visitor-1",
+    "method": "GET",
+    "headers": {
+      "Authorization": "test-token"
+    }
+  },
+  "response": {
+    "toggles": [
+      {
+        "name": "new-home",
+        "enabled": true,
+        "variant": {
+          "name": "disabled",
+          "enabled": false
+        }
+      }
+    ]
+  }
+}

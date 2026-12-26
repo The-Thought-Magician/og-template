@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { Feature } from "@/platforms/platform";
 
 export const KINDS = [
-  { id: "statistics", label: "Statistics", detail: "Counts visits and reports errors.", features: ["analytics", "browser_errors"] },
+  { id: "statistics", label: "Statistics", detail: "Counts visits, reports errors and tries new features.", features: ["analytics", "browser_errors", "flags"] },
   { id: "help_chat", label: "Help chat", detail: "Shows a chat with our team.", features: ["chat_widget"] },
   { id: "marketing", label: "Marketing", detail: "Measures adverts.", features: [] },
 ] as const satisfies { id: string; label: string; detail: string; features: Feature[] }[];
@@ -43,10 +43,13 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** The chosen platforms that need a yes. A captcha protects the sign up form, so it does not. */
+/**
+ * The chosen platforms that need a yes. A captcha protects the sign up form, and our own flags
+ * reach nobody else, so they do not. Embedded content asks where it is shown.
+ */
 export function optional(platforms: Record<string, string>) {
   const features: string[] = KINDS.flatMap((kind) => [...kind.features]);
-  return Object.entries(platforms).filter(([feature]) => features.includes(feature));
+  return Object.entries(platforms).filter(([feature, name]) => features.includes(feature) && !(feature === "flags" && name === "own"));
 }
 
 function stored(value: string | null, chosen: string): Answers | null {
