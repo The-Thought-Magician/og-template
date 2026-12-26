@@ -1,5 +1,7 @@
 """The owner's command that asks a model one question."""
 
+import runpy
+import sys
 from collections.abc import AsyncIterator
 
 import httpx
@@ -101,3 +103,14 @@ async def test_a_platform_that_cannot_be_connected_is_named(
     monkeypatch.setitem(load("ai_text", "groq").Settings.model_config, "env_file", None)
     assert await ask.run(["--provider", name, "What is up?"]) == 2
     assert shown in capsys.readouterr().err
+
+
+def test_it_runs_from_the_command_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.argv", ["python -m app.ask", "What is up?"])
+    monkeypatch.delitem(sys.modules, "app.ask")
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_module("app.ask", run_name="__main__")
+    assert stopped.value.code == 2
+    assert "AI_TEXT_PROVIDER" in capsys.readouterr().err
