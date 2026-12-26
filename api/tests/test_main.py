@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import text
 
-from app.config import Settings
+from app.config import AppSettings, Settings
 from app.db import Session
 from app.main import create_app
 
@@ -45,3 +45,35 @@ def test_settings_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://x@127.0.0.1/x")
     monkeypatch.setenv("APP_NAME", "Rain Check")
     assert create_app().title == "Rain Check"
+
+
+@pytest.mark.parametrize(
+    ("method", "origin", "status"),
+    [
+        ("POST", "http://evil.example", 403),
+        ("POST", "null", 403),
+        ("POST", "http://localhost:3000", 200),
+        ("POST", None, 200),
+        ("GET", "http://evil.example", 200),
+    ],
+)
+async def test_post_from_another_origin_is_refused(
+    app: FastAPI, client: AsyncClient, method: str, origin: str | None, status: int
+) -> None:
+    @app.api_route("/probe", methods=["GET", "POST"])
+    async def probe(settings: AppSettings) -> str:
+        return settings.app_name
+
+    del client.headers["Origin"]
+    headers = {} if origin is None else {"Origin": origin}
+    response = await client.request(method, "/probe", headers=headers)
+
+    assert response.status_code == status
+    if status == 403:
+        assert response.json() == {"detail": "This request came from another site."}
+
+
+async def test_origin_check_covers_included_routers(client: AsyncClient) -> None:
+    response = await client.post("/api/auth/logout", headers={"Origin": "http://evil.example"})
+    assert response.status_code == 403
+    assert response.json() == {"detail": "This request came from another site."}
