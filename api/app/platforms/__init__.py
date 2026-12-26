@@ -79,12 +79,28 @@ def read_answer(platform: str, response: httpx.Response, *path: str | int) -> ob
     return value
 
 
-async def call(platform: str, http: httpx.AsyncClient, request: httpx.Request) -> httpx.Response:
+def _error_name(response: httpx.Response, known: tuple[str, ...]) -> str | None:
+    if not known:
+        return None
+    try:
+        name = response.json()["name"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return name if name in known else None
+
+
+async def call(
+    platform: str,
+    http: httpx.AsyncClient,
+    request: httpx.Request,
+    known_codes: tuple[str, ...] = (),
+) -> httpx.Response:
+    """`known_codes` are error names to keep from a refusal. Nothing else of its body is kept."""
     try:
         response = await http.send(request)
     except httpx.HTTPError as error:
         # An httpx error can hold the address or key from the request, so only its type is kept.
         raise PlatformError(platform, code=type(error).__name__) from None
     if not response.is_success:
-        raise PlatformError(platform, response.status_code)
+        raise PlatformError(platform, response.status_code, _error_name(response, known_codes))
     return response

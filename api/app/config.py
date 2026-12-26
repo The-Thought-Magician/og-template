@@ -29,6 +29,10 @@ class Settings(BaseSettings):
 
     sms_provider: str | None = None
 
+    inbox_provider: str | None = None
+    mail_addresses: str = ""
+    mail_forward_to: str | None = None
+
     @property
     def payments_ready(self) -> bool:
         return bool(

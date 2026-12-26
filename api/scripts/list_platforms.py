@@ -34,6 +34,12 @@ def load_entries() -> list[Entry]:
 
 
 def render(entries: list[Entry]) -> str:
+    # A platform with a file in two features is one platform, and live only if all of it is.
+    by_name: dict[str, Platform] = {}
+    for entry in entries:
+        if entry.platform.name not in by_name or entry.platform.tested == "fake":
+            by_name[entry.platform.name] = entry.platform
+    platforms = by_name.values()
     lines = [
         "# Platforms",
         "",
@@ -43,11 +49,11 @@ def render(entries: list[Entry]) -> str:
         "",
         "| Kind | Count |",
         "|---|---|",
-        *(f"| {kind} | {sum(e.platform.kind == kind for e in entries)} |" for kind in KINDS),
+        *(f"| {kind} | {sum(p.kind == kind for p in platforms)} |" for kind in KINDS),
         "",
         "| Tested | Count |",
         "|---|---|",
-        *(f"| {mode} | {sum(e.platform.tested == mode for e in entries)} |" for mode in TESTED),
+        *(f"| {mode} | {sum(p.tested == mode for p in platforms)} |" for mode in TESTED),
     ]
     for feature in sorted({entry.feature for entry in entries}):
         lines += [
