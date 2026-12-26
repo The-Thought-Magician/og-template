@@ -10,6 +10,7 @@ from stripe import HTTPXClient, StripeError
 
 from app import auth, billing
 from app.config import AppSettings, Settings
+from app.insights import routes as insights
 
 
 class Config(BaseModel):
@@ -55,6 +56,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(StripeError, billing.explain_stripe_failure)
     app.include_router(auth.router)
     app.include_router(billing.router)
+    if settings.insights_enabled:
+        app.include_router(insights.router)
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:
