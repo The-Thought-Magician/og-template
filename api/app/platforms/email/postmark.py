@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import httpx
 from pydantic import SecretStr
 
-from app.platforms import Platform, PlatformError, PlatformSettings, call
+from app.platforms import Platform, PlatformError, PlatformSettings, call, read_answer
 from app.platforms.email import Email, Sender
 
 PLATFORM = Platform(
@@ -42,7 +42,7 @@ class Postmark:
         )
         response = await call(PLATFORM.name, self.http, request)
         # Postmark answers 200 with ErrorCode 0 on success, and another code when it refused.
-        if response.json()["ErrorCode"] != 0:
+        if read_answer(PLATFORM.name, response, "ErrorCode") != 0:
             raise PlatformError(PLATFORM.name, response.status_code, "error_code")
 
 

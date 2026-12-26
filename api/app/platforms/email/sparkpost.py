@@ -6,7 +6,7 @@ from typing import Literal
 import httpx
 from pydantic import SecretStr
 
-from app.platforms import Platform, PlatformError, PlatformSettings, call
+from app.platforms import Platform, PlatformError, PlatformSettings, call, read_answer
 from app.platforms.email import Email, Sender
 
 PLATFORM = Platform(
@@ -45,7 +45,7 @@ class SparkPost:
         )
         response = await call(PLATFORM.name, self.http, request)
         # SparkPost answers 200 even when it accepted no recipient, so the count decides.
-        if response.json()["results"]["total_accepted_recipients"] == 0:
+        if read_answer(PLATFORM.name, response, "results", "total_accepted_recipients") == 0:
             raise PlatformError(PLATFORM.name, response.status_code, "no_recipient")
 
 

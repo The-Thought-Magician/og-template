@@ -89,3 +89,17 @@ async def test_sparkpost_eu_region_uses_the_eu_host(monkeypatch: pytest.MonkeyPa
         await platform("sparkpost").connect(http).send(NAMED)
     [request] = network.requests
     assert str(request.url) == "https://api.eu.sparkpost.com/api/v1/transmissions"
+
+
+@pytest.mark.parametrize("name", ["mailjet", "postmark", "sparkpost"])
+async def test_an_unreadable_answer_is_a_platform_error(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sample = load_sample("email", name)
+    use_settings(monkeypatch, sample)
+    network = Network(sample, "unreadable", PRIVATE)
+    with pytest.raises(PlatformError) as caught:
+        async with network.client() as http:
+            await platform(name).connect(http).send(NAMED)
+    assert (caught.value.code, caught.value.http_status) == ("unexpected_answer", 200)
+    assert_nothing_private(caught.value, PRIVATE, "")

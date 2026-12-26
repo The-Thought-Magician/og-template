@@ -11,7 +11,7 @@ from app.platforms.email import Email, Sender, mailbox
 PLATFORM = Platform(
     name="Mailtrap",
     kind="backend",
-    docs="https://docs.mailtrap.io/developers",
+    docs="https://docs.mailtrap.io/developers/email-sending/transactional/send-transactional-email.md",
     tested="fake",
 )
 

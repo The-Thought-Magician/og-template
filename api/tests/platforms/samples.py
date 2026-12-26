@@ -73,6 +73,8 @@ class Network:
             return httpx.Response(400, json={"error": self.private})
         if self.fault == "5xx":
             return httpx.Response(500, json={"error": self.private})
+        if self.fault == "unreadable":
+            return httpx.Response(self.response["status"], content=b"<html>not json</html>")
         return httpx.Response(self.response["status"], json=self.response["body"])
 
 

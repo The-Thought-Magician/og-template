@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import httpx
 from pydantic import SecretStr
 
-from app.platforms import Platform, PlatformError, PlatformSettings, basic, call
+from app.platforms import Platform, PlatformError, PlatformSettings, basic, call, read_answer
 from app.platforms.email import Email, Sender, mailbox
 
 PLATFORM = Platform(
@@ -45,8 +45,8 @@ class Mailjet:
             headers={"Authorization": basic(key, secret)},
         )
         response = await call(PLATFORM.name, self.http, request)
-        # Mailjet answers 200 and reports each message's result in the body.
-        if any(message["Status"] != "success" for message in response.json()["Messages"]):
+        # Mailjet answers 200 and reports each message's result in the body. One message is sent.
+        if read_answer(PLATFORM.name, response, "Messages", 0, "Status") != "success":
             raise PlatformError(PLATFORM.name, response.status_code, "message_status")
 
 

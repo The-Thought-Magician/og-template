@@ -1,5 +1,5 @@
 {
-  "docs": "https://docs.mailtrap.io/developers",
+  "docs": "https://docs.mailtrap.io/developers/email-sending/transactional/send-transactional-email.md",
   "settings": {
     "MAILTRAP_API_KEY": "test-key"
   },
