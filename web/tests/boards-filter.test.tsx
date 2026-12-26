@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
@@ -68,6 +68,12 @@ function Bar({ start = board, onChange = vi.fn() }: { start?: Board; onChange?: 
 async function openFilters() {
   await userEvent.click(await screen.findByRole("button", { name: /^Filters/ }));
 }
+
+test("the panel is less high, and the count sits on the line of the search box and the buttons", () => {
+  const { container } = render(<Bar />);
+  expect(container.querySelector(".panel")).toHaveClass("p-3");
+  expect(screen.getByText(/^Showing /)).toHaveClass("min-h-11", "items-center");
+});
 
 test("shows how many cards show, and Clear shows them all again", async () => {
   open(<Bar />);
