@@ -30,6 +30,7 @@ Without `ANTHROPIC_API_KEY` or the payment settings the app runs, and says that 
 For Razorpay, create a monthly plan in its dashboard and add a webhook to `/api/billing/webhook/razorpay` with all `subscription` and `payment_link` events.
 For Stripe, set `PAYMENTS_PROVIDER=stripe`, create a monthly price, and add a webhook to `/api/billing/webhook/stripe` with all `checkout.session` and `customer.subscription` events.
 To give money back for a one-time payment, run `uv run python -m app.refund <payment id> [amount]` in `api/`.
+To let users store files, set `STORAGE_PROVIDER` and follow [docs/storage.md](docs/storage.md), which also sets up your own storage server.
 Use Test Mode keys while developing: keys that start with `rzp_live_` move real money.
 
 ## Make it your app

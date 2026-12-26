@@ -30,15 +30,15 @@ Ids are UUID strings.
 | `POST /api/billing/webhook` | Razorpay event | 204 | as above; Razorpay's first address |
 
 ```ts
-type Config = { app_name: string; insights: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] }
-type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number }
+type Config = { app_name: string; insights: boolean; files: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] }
+type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean }
 type Invoice = { id: string; amount: number; currency: string; status: "open" | "paid" | "void"; created_at: string; url: string | null }
 ```
 
 `pro_price` is the `PRO_PRICE` setting, shown as written, such as "₹299 a month". It is null when unset, and the page then shows no price.
 
 - The session is an opaque token in the HttpOnly, SameSite=Lax cookie `session`; the database stores only its SHA-256 hash.
-- POST requests with an `Origin` header other than `WEB_ORIGIN` get 403, except the two webhook addresses.
+- POST and DELETE requests with an `Origin` header other than `WEB_ORIGIN` get 403, except the two webhook addresses.
 - Login is limited by the submitted email, known or not, because behind the web proxy every visitor has the same address: 10 failures in 15 minutes give 429 until the oldest failure is 15 minutes old. A correct login or a reset clears them.
 - Emailed links are `WEB_ORIGIN/reset#token=...` (valid for 1 hour) and `WEB_ORIGIN/confirm#token=...` (24 hours). The page posts the token, so a mail scanner that opens the link does not use it up. The database stores only a hash, and a link works once.
 - A reset ends every session of the account and also confirms its email.
@@ -58,6 +58,48 @@ type Invoice = { id: string; amount: number; currency: string; status: "open" | 
 - Money is an integer in the smallest unit of its currency, with a three letter code.
 - `pay` sells the one product in `PAY_PRODUCT`, `PAY_AMOUNT` and `PAY_CURRENCY`. The browser never names an amount.
 - Refunds are the owner's command, `uv run python -m app.refund <payment id> [amount]`, run in `api/`. There is no route for them. It never refunds more than was paid.
+
+## Files
+
+Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).
+
+| Route | Body | Answer | Errors |
+|---|---|---|---|
+| `GET /api/files` | | `Files`, newest first | 401 |
+| `POST /api/files` | `{name, size, type}` | 201 `{file: StoredFile, upload: {url, headers}}` | 401, 409 no space or too many files, 413 too large, 422, 429 too much in 10 minutes, 502 |
+| `POST /api/files/{id}/finish` | | `StoredFile` | 400 not the announced file, 401, 404, 409 not arrived, 502 |
+| `GET /api/files/{id}/download` | | `{url}`, valid for 5 minutes | 401, 404, 502 |
+| `DELETE /api/files/{id}` | | 204 | 401, 404 |
+
+```ts
+type StoredFile = { id: string; name: string; size: number; type: string; created_at: string }
+type Files = { files: StoredFile[]; used_bytes: number; max_total_bytes: number; max_file_bytes: number }
+```
+
+- The browser sends the bytes with `PUT` to `upload.url`, with `upload.headers`, then calls `finish`. The file is listed only after that.
+- An upload must start within 10 minutes. `finish` compares the stored size and type with what was announced, and removes the file if they differ.
+- Another user's file answers 404.
+- Every download is an attachment, sent from the storage's own address.
+
+## Assistant
+
+Only when `ASSISTANT_ENABLED` and `ASSISTANT_OWNER_EMAIL` are set.
+Every route answers 404 to anyone but that account with a confirmed email; `user.assistant` is true for it.
+[assistant.md](assistant.md) says what it does and asks. The answer types are in `web/lib/api.ts`.
+
+| Route | Body | Answer | Errors |
+|---|---|---|---|
+| `GET /api/assistant` | | everything on the page | |
+| `POST /api/assistant/messages` | `{content}` | event stream, as for insights | 409 stopped, 422, 503 AI not set up |
+| `POST /api/assistant/new` | | 204, a new chat | |
+| `POST /api/assistant/approvals/{id}/approve` or `/refuse` | | `{status}` | 409 no longer waiting, or stopped |
+| `POST /api/assistant/actions/{id}/undo` | | 204 | 409 cannot be undone |
+| `POST /api/assistant/stop` | `{stopped}` | 204 | |
+| `POST /api/assistant/notes` | `{kind, content}` | 201 | 422 |
+| `POST /api/assistant/notes/{id}` | `{content}` | 204 | 404, 422 |
+| `POST /api/assistant/notes/{id}/delete`, also `events` and `reminders` | | 204 | 404 |
+| `POST /api/assistant/telegram/code` | | `{code}`, valid for 10 minutes | |
+| `POST /api/assistant/telegram/unlink` | | 204 | |
 
 ## Insights feature
 

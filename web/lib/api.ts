@@ -1,5 +1,8 @@
-export type Config = { app_name: string; insights: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] };
+export type Config = { app_name: string; insights: boolean; files: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] };
 export type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean };
+export type StoredFile = { id: string; name: string; size: number; type: string; created_at: string };
+export type Files = { files: StoredFile[]; used_bytes: number; max_total_bytes: number; max_file_bytes: number };
+export type Started = { file: StoredFile; upload: { url: string; headers: Record<string, string> } };
 export type Invoice = { id: string; amount: number; currency: string; status: "open" | "paid" | "void"; created_at: string; url: string | null };
 export type Field = { name: string; label: string; placeholder: string };
 export type Source = { id: string; name: string; description: string; fields: Field[]; suggestions: string[]; notice: string | null };
@@ -18,6 +21,8 @@ export type Insight = InsightSummary & {
   messages: Message[];
 };
 
+type Method = "GET" | "POST" | "DELETE";
+
 export const UNREADABLE = "The server sent an answer the app could not read. Try again.";
 
 export class ApiError extends Error {
@@ -29,7 +34,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(method: "GET" | "POST", path: string, body?: object, signal?: AbortSignal) {
+export async function request(method: Method, path: string, body?: object, signal?: AbortSignal) {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -46,7 +51,7 @@ export async function request(method: "GET" | "POST", path: string, body?: objec
   throw new ApiError(response.status, typeof error?.detail === "string" ? error.detail : UNREADABLE);
 }
 
-export async function api<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
+export async function api<T>(method: Method, path: string, body?: object): Promise<T> {
   const response = await request(method, path, body);
   if (response.status === 204) return undefined as T;
   try {

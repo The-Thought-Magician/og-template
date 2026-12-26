@@ -1,0 +1,82 @@
+{
+  "docs": "https://cloud.google.com/storage/docs/access-control/signing-urls-manually",
+  "settings": {
+    "GCS_BUCKET": "test-bucket",
+    "GOOGLE_APPLICATION_CREDENTIALS": "{key_file}"
+  },
+  "upload": {
+    "address": "https://storage.googleapis.com/test-bucket/files/a%20b%2B%C3%BC.txt",
+    "query": {
+      "X-Goog-Algorithm": "GOOG4-RSA-SHA256",
+      "X-Goog-Credential": "test@test-project.iam.gserviceaccount.com/*",
+      "X-Goog-SignedHeaders": "content-type;host;x-goog-content-length-range",
+      "X-Goog-Expires": "600",
+      "X-Goog-Date": "*",
+      "X-Goog-Signature": "*"
+    },
+    "headers": {
+      "Content-Type": "text/plain",
+      "x-goog-content-length-range": "11,11"
+    }
+  },
+  "download": {
+    "address": "https://storage.googleapis.com/test-bucket/files/a%20b%2B%C3%BC.txt",
+    "query": {
+      "X-Goog-Algorithm": "GOOG4-RSA-SHA256",
+      "X-Goog-Credential": "test@test-project.iam.gserviceaccount.com/*",
+      "X-Goog-SignedHeaders": "host",
+      "X-Goog-Expires": "600",
+      "X-Goog-Date": "*",
+      "X-Goog-Signature": "*",
+      "response-content-disposition": "attachment; filename=\"report _.txt\"; filename*=UTF-8''report%20%C3%BC.txt",
+      "response-content-type": "application/octet-stream"
+    }
+  },
+  "info": {
+    "request": {
+      "method": "GET",
+      "url": "https://storage.googleapis.com/storage/v1/b/test-bucket/o/files%2Fa%20b%2B%C3%BC.txt",
+      "headers": {
+        "Authorization": "Bearer test-token"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "size": "11",
+        "contentType": "text/plain"
+      }
+    }
+  },
+  "delete": {
+    "request": {
+      "method": "DELETE",
+      "url": "https://storage.googleapis.com/storage/v1/b/test-bucket/o/files%2Fa%20b%2B%C3%BC.txt",
+      "headers": {
+        "Authorization": "Bearer test-token"
+      }
+    },
+    "response": {
+      "status": 204
+    }
+  },
+  "list": {
+    "request": {
+      "method": "GET",
+      "url": "https://storage.googleapis.com/storage/v1/b/test-bucket/o?prefix=files%2F",
+      "headers": {
+        "Authorization": "Bearer test-token"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "name": "files/a b+ü.txt"
+          }
+        ]
+      }
+    }
+  }
+}

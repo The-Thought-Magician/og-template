@@ -99,10 +99,13 @@ def blob_sas(
     permissions: str,
     when: datetime,
     expires: timedelta,
+    content_disposition: str = "",
+    content_type: str = "",
 ) -> str:
     """Return the blob's address with a SAS. Treat it as a secret.
 
     Permissions are "r" to download and "cw" to upload.
+    The content disposition and type replace the blob's own on a download.
     An upload is a PUT with the header x-ms-blob-type: BlockBlob.
     """
     expiry = f"{(when + expires).astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
@@ -119,11 +122,17 @@ def blob_sas(
             "b",
             "",  # snapshot time
             "",  # encryption scope
-            *[""] * 5,  # response header overrides
+            "",  # Cache-Control of the response
+            content_disposition,
+            "",  # Content-Encoding
+            "",  # Content-Language
+            content_type,
         ]
     )
+    overrides = {"rscd": content_disposition, "rsct": content_type}
     query = urlencode(
         {
+            **{name: value for name, value in overrides.items() if value},
             "sv": VERSION,
             "spr": "https",
             "se": expiry,

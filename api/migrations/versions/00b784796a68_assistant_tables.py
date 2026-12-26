@@ -1,7 +1,7 @@
 """assistant tables
 
 Revision ID: 00b784796a68
-Revises: 8f2b6c1d9a34
+Revises: 2b99e8142bfd
 Create Date: 2026-12-26 07:35:26.820182
 
 """
@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "00b784796a68"
-down_revision: str | Sequence[str] | None = "8f2b6c1d9a34"
+down_revision: str | Sequence[str] | None = "2b99e8142bfd"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

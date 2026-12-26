@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import accounts, auth, billing, oauth
+from app import accounts, auth, billing, files, oauth
 from app.assistant import routes as assistant
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
@@ -18,6 +18,7 @@ from app.platforms import connect, payments
 from app.platforms.email import Sender
 from app.platforms.payments import Payments
 from app.platforms.sms import Texter
+from app.platforms.storage import Storage
 
 # The platforms cannot send our Origin, and their signature is checked instead.
 WEBHOOKS = {"/api/billing/webhook", *(f"/api/billing/webhook/{name}" for name in payments.NAMES)}
@@ -31,6 +32,7 @@ class SignIn(BaseModel):
 class Config(BaseModel):
     app_name: str
     insights: bool
+    files: bool
     payments: bool
     invoices: bool
     portal: bool
@@ -52,7 +54,7 @@ async def explain_crash(_: Request, __: Exception) -> JSONResponse:
 
 
 def check_origin(request: Request, settings: AppSettings) -> None:
-    if request.method != "POST" or request.url.path in WEBHOOKS:
+    if request.method not in ("POST", "DELETE") or request.url.path in WEBHOOKS:
         return
     if request.headers.get("origin") not in (None, settings.web_origin):
         raise HTTPException(403, "This request came from another site.")
@@ -93,6 +95,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sms = (
         connect("sms", settings.sms_provider, http, Texter) if settings.sms_provider else None
     )
+    if settings.storage_provider:
+        app.state.storage = connect("storage", settings.storage_provider, http, Storage)
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.sign_in = oauth.configured()
     app.add_exception_handler(RequestValidationError, explain_invalid)
@@ -104,6 +108,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(billing.router)
     if settings.insights_enabled:
         app.include_router(insights.router)
+    if settings.storage_provider:
+        app.include_router(files.router)
     if settings.assistant_owner:
         app.include_router(assistant.router)
 
@@ -117,6 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Config(
             app_name=settings.app_name,
             insights=settings.insights_enabled,
+            files=settings.storage_provider is not None,
             payments=offered.payments,
             invoices=offered.invoices,
             portal=offered.portal,
