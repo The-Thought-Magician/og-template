@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import AfterValidator, BaseModel
 from sqlalchemy import select
 
-from app.assistant import budget
+from app.assistant import budget, voice
 from app.assistant.access import Owner
 from app.assistant.arguments import Body
 from app.assistant.gate import Gate, Refused
@@ -32,6 +32,7 @@ from app.models import (
     AssistantReminder,
     AssistantState,
 )
+from app.platforms.transcribe import EXTENSIONS, MAX_BYTES, Audio, Unusable
 
 router = APIRouter(prefix="/api/assistant")
 log = logging.getLogger("app.assistant")
@@ -105,6 +106,8 @@ class Notice(BaseModel):
 
 class Overview(BaseModel):
     stopped: bool
+    # The longest recording that is taken. None when voice is off.
+    voice_seconds: int | None
     telegram: Telegram
     budget: Budget
     messages: list[Said]
@@ -183,6 +186,7 @@ async def overview(user: Owner, request: Request, session: Session) -> Overview:
     )
     return Overview(
         stopped=state is not None and state.stopped,
+        voice_seconds=getattr(request.app.state.transcriber, "max_seconds", None),
         telegram=Telegram(
             configured=settings.telegram_bot_token is not None,
             linked=state is not None and state.telegram_id is not None,
@@ -273,6 +277,33 @@ async def say(body: Question, user: Owner, request: Request) -> StreamingRespons
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )
+
+
+class Heard(BaseModel):
+    text: str
+
+
+@router.post("/voice")
+async def hear(user: Owner, request: Request) -> Heard:
+    """Only turns the recording into text. The page then sends it as a typed message."""
+    transcriber = request.app.state.transcriber
+    if transcriber is None:
+        raise HTTPException(404, "Not Found")
+    kind = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if kind not in EXTENSIONS:
+        raise HTTPException(415, "Send a recording.")
+    if await _assistant(request).gate.stopped(user.id):
+        raise HTTPException(409, "The assistant is stopped.")
+    # Kept in memory: an upload form would put a large file on disk.
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_BYTES:
+            raise HTTPException(413, voice.TOO_BIG)
+    try:
+        return Heard(text=await voice.words(transcriber, Audio(bytes(data), kind)))
+    except Unusable as error:
+        raise HTTPException(422, str(error)) from error
 
 
 @router.post("/new", status_code=204)

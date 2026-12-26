@@ -17,6 +17,18 @@ class Said:
 
 
 @dataclass(frozen=True)
+class Voice:
+    """A voice note. It is downloaded only after the sender is checked."""
+
+    sender: int
+    file_id: str
+    seconds: int
+    # In bytes, 0 when the channel does not say.
+    size: int
+    forwarded: bool
+
+
+@dataclass(frozen=True)
 class Pressed:
     """The Approve or Refuse button."""
 
@@ -26,7 +38,7 @@ class Pressed:
     reply_id: str
 
 
-Event = Said | Pressed | None
+Event = Said | Voice | Pressed | None
 
 
 class Channel(Protocol):
@@ -36,6 +48,10 @@ class Channel(Protocol):
 
     async def send(self, recipient: int, text: str, approval: UUID | None) -> None:
         """With `approval`, the message has Approve and Refuse buttons."""
+        ...
+
+    async def fetch(self, file_id: str, limit: int) -> bytes:
+        """The audio of a voice note. More than `limit` bytes is a PlatformError "too_big"."""
         ...
 
     async def answer(self, reply_id: str, text: str) -> None:

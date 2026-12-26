@@ -34,6 +34,7 @@ ROUTES = [
     ("POST", f"/notes/{uuid4()}/delete"),
     ("POST", f"/events/{uuid4()}/delete"),
     ("POST", f"/reminders/{uuid4()}/delete"),
+    ("POST", "/voice"),
     ("POST", "/telegram/code"),
     ("POST", "/telegram/unlink"),
 ]

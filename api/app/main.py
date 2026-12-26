@@ -22,6 +22,7 @@ from app.platforms.email import Sender
 from app.platforms.payments import Payments
 from app.platforms.sms import Texter
 from app.platforms.storage import Storage
+from app.platforms.transcribe import Transcriber
 
 # The platforms cannot send our Origin, and their signature is checked instead.
 WEBHOOKS = {"/api/billing/webhook", *(f"/api/billing/webhook/{name}" for name in payments.NAMES)}
@@ -121,6 +122,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     billing.offered(http, settings)
     app.state.sms = (
         connect("sms", settings.sms_provider, http, Texter) if settings.sms_provider else None
+    )
+    app.state.transcriber = (
+        connect("transcribe", settings.transcribe_provider, http, Transcriber)
+        if settings.transcribe_provider
+        else None
     )
     if settings.storage_provider:
         app.state.storage = connect("storage", settings.storage_provider, http, Storage)

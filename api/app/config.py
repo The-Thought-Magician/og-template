@@ -93,6 +93,8 @@ class Settings(BaseSettings):
     assistant_daily_limit_usd: Decimal = Field(default=Decimal(1), ge=0)
     assistant_timezone: Annotated[str, AfterValidator(_zone)] = "Asia/Kolkata"
     telegram_bot_token: SecretStr | None = None
+    # Voice notes are heard only when this names a file in app/platforms/transcribe.
+    transcribe_provider: str | None = None
 
     @property
     def browser_platforms(self) -> dict[str, str]:
