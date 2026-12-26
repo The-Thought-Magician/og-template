@@ -49,12 +49,22 @@ def no_payment_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def no_storage_platform(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("STORAGE_PROVIDER", raising=False)
+    for name in ("STORAGE_PROVIDER", "QUEUE_PROVIDER", "SCHEDULE_PROVIDER"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
 def no_realtime_platform(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("REALTIME_PROVIDER", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_browser_platforms(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in list(os.environ):
+        if name.startswith("PUBLIC_"):
+            monkeypatch.delenv(name)
+    for name in ("ANALYTICS", "BROWSER_ERRORS", "CHAT_WIDGET", "CAPTCHA"):
+        monkeypatch.delenv(f"{name}_PROVIDER", raising=False)
 
 
 @pytest.fixture

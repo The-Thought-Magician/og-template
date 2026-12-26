@@ -1,7 +1,8 @@
 """Each user's files. The bytes go straight between the browser and the storage.
 
 `uv run python -m app.files` removes what is left over: uploads never finished, deleted files
-and the files of deleted accounts. Run it every hour.
+and the files of deleted accounts. Run it every hour, or let the job worker do it: see
+docs/jobs.md.
 """
 
 import asyncio

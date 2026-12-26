@@ -1,0 +1,119 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/rest/api/servicebus/peek-lock-message-non-destructive-read",
+  "settings": {
+    "SERVICEBUS_NAMESPACE": "test-space",
+    "SERVICEBUS_QUEUE": "jobs",
+    "SERVICEBUS_KEY_NAME": "test-rule",
+    "SERVICEBUS_KEY": "test-secret"
+  },
+  "received": {
+    "body": "test body",
+    "receipt": "7/test-lock",
+    "attempts": 2
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://test-space.servicebus.windows.net/jobs/messages",
+          "headers": {
+            "Authorization": "SharedAccessSignature sr=https%3A%2F%2Ftest-space.servicebus.windows.net%2Fjobs&sig=*",
+            "Content-Type": "text/plain; charset=utf-8"
+          },
+          "body": null,
+          "text": "test body"
+        },
+        "response": {
+          "status": 201
+        }
+      }
+    ],
+    "send_many": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://test-space.servicebus.windows.net/jobs/messages",
+          "headers": {
+            "Authorization": "SharedAccessSignature sr=https%3A%2F%2Ftest-space.servicebus.windows.net%2Fjobs&sig=*",
+            "Content-Type": "application/vnd.microsoft.servicebus.json"
+          },
+          "body": [
+            {
+              "Body": "test body"
+            },
+            {
+              "Body": "second body"
+            }
+          ]
+        },
+        "response": {
+          "status": 201
+        }
+      }
+    ],
+    "receive": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://test-space.servicebus.windows.net/jobs/messages/head?timeout=5",
+          "headers": {
+            "Authorization": "SharedAccessSignature sr=https%3A%2F%2Ftest-space.servicebus.windows.net%2Fjobs&sig=*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 201,
+          "text": "test body",
+          "headers": {
+            "BrokerProperties": "{\"LockToken\": \"test-lock\", \"SequenceNumber\": 7, \"DeliveryCount\": 2}"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://test-space.servicebus.windows.net/jobs/messages/head?timeout=0",
+          "headers": {
+            "Authorization": "SharedAccessSignature sr=https%3A%2F%2Ftest-space.servicebus.windows.net%2Fjobs&sig=*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ],
+    "finish": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://test-space.servicebus.windows.net/jobs/messages/7/test-lock",
+          "headers": {
+            "Authorization": "SharedAccessSignature sr=https%3A%2F%2Ftest-space.servicebus.windows.net%2Fjobs&sig=*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ],
+    "retry_later": []
+  },
+  "empty": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://test-space.servicebus.windows.net/jobs/messages/head?timeout=0",
+        "headers": {
+          "Authorization": "SharedAccessSignature sr=https%3A%2F%2Ftest-space.servicebus.windows.net%2Fjobs&sig=*"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 204
+      }
+    }
+  ]
+}

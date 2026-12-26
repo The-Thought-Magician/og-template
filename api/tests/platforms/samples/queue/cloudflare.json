@@ -1,0 +1,189 @@
+{
+  "docs": "https://developers.cloudflare.com/queues/configuration/pull-consumers/",
+  "settings": {
+    "CLOUDFLARE_ACCOUNT_ID": "test-account",
+    "CLOUDFLARE_QUEUE_ID": "test-queue",
+    "CLOUDFLARE_API_TOKEN": "test-secret"
+  },
+  "received": {
+    "body": "test body",
+    "receipt": "test-lease",
+    "attempts": 2
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/test-account/queues/test-queue/messages",
+          "headers": {
+            "Authorization": "Bearer test-secret",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "body": "test body",
+            "content_type": "text"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {}
+          }
+        }
+      }
+    ],
+    "send_many": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/test-account/queues/test-queue/messages/batch",
+          "headers": {
+            "Authorization": "Bearer test-secret",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "messages": [
+              {
+                "body": "test body",
+                "content_type": "text"
+              },
+              {
+                "body": "second body",
+                "content_type": "text"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {}
+          }
+        }
+      }
+    ],
+    "receive": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/test-account/queues/test-queue/messages/pull",
+          "headers": {
+            "Authorization": "Bearer test-secret",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "batch_size": 2,
+            "visibility_timeout_ms": 300000
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "messages": [
+                {
+                  "body": "test body",
+                  "lease_id": "test-lease",
+                  "attempts": 2
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "finish": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/test-account/queues/test-queue/messages/ack",
+          "headers": {
+            "Authorization": "Bearer test-secret",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "acks": [
+              {
+                "lease_id": "test-lease"
+              }
+            ],
+            "retries": []
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {}
+          }
+        }
+      }
+    ],
+    "retry_later": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/accounts/test-account/queues/test-queue/messages/ack",
+          "headers": {
+            "Authorization": "Bearer test-secret",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "acks": [],
+            "retries": [
+              {
+                "lease_id": "test-lease",
+                "delay_seconds": 60
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {}
+          }
+        }
+      }
+    ]
+  },
+  "empty": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/accounts/test-account/queues/test-queue/messages/pull",
+        "headers": {
+          "Authorization": "Bearer test-secret",
+          "Content-Type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "messages": []
+          }
+        }
+      }
+    }
+  ]
+}

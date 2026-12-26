@@ -5,7 +5,7 @@ from typing import Literal
 import pytest
 
 from app.platforms import Platform
-from scripts.list_platforms import Entry, load_entries, main, render, web_entries
+from scripts.list_platforms import Entry, load_entries, main, one_row_each, render, web_entries
 
 
 def made_up(
@@ -112,8 +112,11 @@ def test_a_browser_file_it_cannot_read_stops_the_list(text: str, tmp_path: Path)
 
 
 def test_the_two_halves_of_a_platform_are_one_row_and_fake_if_either_is() -> None:
-    entries = load_entries()
-    pairs = [(entry.feature, entry.setting) for entry in entries]
-    assert len(pairs) == len(set(pairs))
+    live = made_up("captcha", "acme", "frontend", "live")
+    fake = made_up("captcha", "acme", "frontend", "fake")
+    assert one_row_each([live, fake]) == [fake]
+    assert one_row_each([fake, live]) == [fake]
+    assert one_row_each([live, live]) == [live]
+    pairs = [(entry.feature, entry.setting) for entry in load_entries()]
     assert ("captcha", "turnstile") in pairs
     assert ("analytics", "umami") in pairs

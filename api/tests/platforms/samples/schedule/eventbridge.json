@@ -1,0 +1,134 @@
+{
+  "docs": "https://docs.aws.amazon.com/scheduler/latest/APIReference/API_CreateSchedule.html",
+  "settings": {
+    "SCHEDULER_REGION": "us-east-1",
+    "SCHEDULER_ACCESS_KEY_ID": "test-key-id",
+    "SCHEDULER_SECRET_ACCESS_KEY": "test-secret",
+    "SCHEDULER_QUEUE_ARN": "arn:aws:sqs:us-east-1:111122223333:jobs",
+    "SCHEDULER_ROLE_ARN": "arn:aws:iam::111122223333:role/scheduler"
+  },
+  "calls": {
+    "put": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://scheduler.us-east-1.amazonaws.com/schedules/nightly",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "GroupName": "default",
+            "ScheduleExpression": "cron(30 3 * * ? *)",
+            "ScheduleExpressionTimezone": "Europe/London",
+            "FlexibleTimeWindow": {
+              "Mode": "OFF"
+            },
+            "Target": {
+              "Arn": "arn:aws:sqs:us-east-1:111122223333:jobs",
+              "RoleArn": "arn:aws:iam::111122223333:role/scheduler",
+              "Input": "test body"
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ],
+    "put_again": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://scheduler.us-east-1.amazonaws.com/schedules/nightly",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "GroupName": "default",
+            "ScheduleExpression": "cron(30 3 * * ? *)",
+            "ScheduleExpressionTimezone": "Europe/London",
+            "FlexibleTimeWindow": {
+              "Mode": "OFF"
+            },
+            "Target": {
+              "Arn": "arn:aws:sqs:us-east-1:111122223333:jobs",
+              "RoleArn": "arn:aws:iam::111122223333:role/scheduler",
+              "Input": "test body"
+            }
+          }
+        },
+        "response": {
+          "status": 409,
+          "body": {}
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://scheduler.us-east-1.amazonaws.com/schedules/nightly",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "GroupName": "default",
+            "ScheduleExpression": "cron(30 3 * * ? *)",
+            "ScheduleExpressionTimezone": "Europe/London",
+            "FlexibleTimeWindow": {
+              "Mode": "OFF"
+            },
+            "Target": {
+              "Arn": "arn:aws:sqs:us-east-1:111122223333:jobs",
+              "RoleArn": "arn:aws:iam::111122223333:role/scheduler",
+              "Input": "test body"
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ],
+    "delete": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://scheduler.us-east-1.amazonaws.com/schedules/nightly?groupName=default",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ],
+    "delete_absent": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://scheduler.us-east-1.amazonaws.com/schedules/nightly?groupName=default",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 404,
+          "body": {}
+        }
+      }
+    ]
+  }
+}

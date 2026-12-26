@@ -43,6 +43,15 @@ def web_entries(folder: Path) -> list[Entry]:
     return entries
 
 
+def one_row_each(entries: list[Entry]) -> list[Entry]:
+    """A platform with a browser and a server half is one row, and live only if both are."""
+    rows: dict[tuple[str, str], Entry] = {}
+    for entry in entries:
+        if (entry.feature, entry.setting) not in rows or entry.platform.tested == "fake":
+            rows[entry.feature, entry.setting] = entry
+    return [rows[key] for key in sorted(rows)]
+
+
 def load_entries() -> list[Entry]:
     entries = web_entries(WEB)
     for info in pkgutil.walk_packages(app.platforms.__path__, "app.platforms."):
@@ -52,12 +61,7 @@ def load_entries() -> list[Entry]:
         platform = getattr(import_module(info.name), "PLATFORM", None)
         if platform is not None:
             entries.append(Entry(parts[2], parts[3], platform))
-    # A platform with a browser and a server half is one row, and live only if both are.
-    rows: dict[tuple[str, str], Entry] = {}
-    for entry in entries:
-        if (entry.feature, entry.setting) not in rows or entry.platform.tested == "fake":
-            rows[entry.feature, entry.setting] = entry
-    return [rows[key] for key in sorted(rows)]
+    return one_row_each(entries)
 
 
 def render(entries: list[Entry]) -> str:

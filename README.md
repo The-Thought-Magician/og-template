@@ -25,13 +25,15 @@ cd web && pnpm install && pnpm dev
 ```
 
 Open http://localhost:3000.
-`API_URL` tells the web app where the API is; it is read when the web app is built.
+`API_URL` tells the web app where the API is; set it both when you build the web app and when you run it.
 Without `ANTHROPIC_API_KEY` or the payment settings the app runs, and says that AI or payments are not set up.
 For Razorpay, create a monthly plan in its dashboard and add a webhook to `/api/billing/webhook/razorpay` with all `subscription` and `payment_link` events.
 For Stripe, set `PAYMENTS_PROVIDER=stripe`, create a monthly price, and add a webhook to `/api/billing/webhook/stripe` with all `checkout.session` and `customer.subscription` events.
 To give money back for a one-time payment, run `uv run python -m app.refund <payment id> [amount]` in `api/`.
 To let users store files, set `STORAGE_PROVIDER` and follow [docs/storage.md](docs/storage.md), which also sets up your own storage server.
+To run work in the background or on a timetable, set `QUEUE_PROVIDER` and follow [docs/jobs.md](docs/jobs.md), which also has your own queue and schedule server.
 To make open pages update by themselves, set `REALTIME_PROVIDER` and follow [docs/live-updates.md](docs/live-updates.md).
+To add visitor statistics, browser error reports, a help chat or a captcha, follow [docs/browser-platforms.md](docs/browser-platforms.md), which also has your own statistics and error servers.
 Use Test Mode keys while developing: keys that start with `rzp_live_` move real money.
 
 ## Make it your app
