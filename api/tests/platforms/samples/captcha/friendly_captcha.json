@@ -1,0 +1,29 @@
+{
+  "docs": "https://developer.friendlycaptcha.com/docs/v2/getting-started/verify",
+  "settings": {
+    "FRIENDLY_CAPTCHA_API_KEY": "test-secret"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://global.frcapi.com/api/v2/captcha/siteverify",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-API-Key": "test-secret"
+    },
+    "body": {
+      "response": "visitor-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true
+    }
+  },
+  "refusal": {
+    "success": false,
+    "error": {
+      "error_code": "response_invalid"
+    }
+  }
+}

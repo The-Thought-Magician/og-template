@@ -5,7 +5,7 @@ from typing import Literal
 import pytest
 
 from app.platforms import Platform
-from scripts.list_platforms import Entry, load_entries, main, render
+from scripts.list_platforms import Entry, load_entries, main, render, web_entries
 
 
 def made_up(
@@ -77,3 +77,43 @@ def test_a_name_in_two_features_counts_once() -> None:
     assert "| live | 0 |" in text
     assert "| fake | 1 |" in text
     assert text.count("| Acme Co | acme |") == 3
+
+
+FILE = """import { x } from "../platform";
+
+export const PLATFORM = {
+  name: "Acme Co",
+  docs: "https://example.com/docs",
+  tested: "%s",
+} as const;
+"""
+
+
+def browser_file(root: Path, feature: str, name: str, text: str) -> None:
+    folder = root / feature
+    folder.mkdir(exist_ok=True)
+    (folder / f"{name}.ts").write_text(text)
+
+
+def test_reads_browser_platform_files_and_leaves_out_the_interfaces(tmp_path: Path) -> None:
+    browser_file(tmp_path, "analytics", "acme", FILE % "live")
+    browser_file(tmp_path, "analytics", "index", "export type Analytics = object;")
+    platform = Platform("Acme Co", "frontend", "https://example.com/docs", "live")
+    assert web_entries(tmp_path) == [Entry("analytics", "acme", platform)]
+
+
+@pytest.mark.parametrize(
+    "text", ["export const other = 1;", FILE % "maybe", FILE.replace('name: "Acme Co",', "name,")]
+)
+def test_a_browser_file_it_cannot_read_stops_the_list(text: str, tmp_path: Path) -> None:
+    browser_file(tmp_path, "analytics", "acme", text)
+    with pytest.raises(ValueError, match="acme.ts"):
+        web_entries(tmp_path)
+
+
+def test_the_two_halves_of_a_platform_are_one_row_and_fake_if_either_is() -> None:
+    entries = load_entries()
+    pairs = [(entry.feature, entry.setting) for entry in entries]
+    assert len(pairs) == len(set(pairs))
+    assert ("captcha", "turnstile") in pairs
+    assert ("analytics", "umami") in pairs

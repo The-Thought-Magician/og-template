@@ -1,0 +1,28 @@
+{
+  "docs": "https://docs.prosopo.io/en/basics/server-side-verification/",
+  "settings": {
+    "PROSOPO_SECRET_KEY": "test-secret"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.prosopo.io/siteverify",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "secret": "test-secret",
+      "token": "visitor-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": "ok",
+      "verified": true
+    }
+  },
+  "refusal": {
+    "status": "ok",
+    "verified": false
+  }
+}

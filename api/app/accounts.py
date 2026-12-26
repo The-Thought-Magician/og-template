@@ -24,6 +24,7 @@ from app.config import AppSettings, Settings
 from app.db import Session
 from app.models import EmailLink, LoginFailure, LoginSession, User
 from app.platforms import PlatformError
+from app.platforms.captcha import Checker
 from app.platforms.email import Email as Mail
 from app.platforms.email import Sender
 
@@ -41,6 +42,7 @@ NOT_SET_UP = "Email is not set up yet."
 class Signup(BaseModel):
     email: Email
     password: str = Field(min_length=8, max_length=128)
+    captcha: str | None = Field(default=None, max_length=8192)
 
 
 class Address(BaseModel):
@@ -147,6 +149,26 @@ async def send_reset(app: FastAPI, mailer: Sender, email: str) -> None:
     await deliver(mailer, message)
 
 
+async def check_captcha(checker: Checker | None, token: str | None) -> None:
+    """Runs before anything is stored. When the service cannot answer, nobody signs up."""
+    if checker is None:
+        return
+    if not token:
+        raise HTTPException(400, "Complete the captcha and try again.")
+    try:
+        passed = await checker.passed(token)
+    except PlatformError as error:
+        logger.warning(
+            "Captcha not checked: platform=%s status=%s code=%s",
+            error.platform,
+            error.http_status,
+            error.code,
+        )
+        raise HTTPException(503, "The captcha check is unavailable. Try again later.") from None
+    if not passed:
+        raise HTTPException(400, "The captcha was not accepted. Try again.")
+
+
 @router.post("/signup", status_code=201)
 async def signup(
     body: Signup,
@@ -156,6 +178,7 @@ async def signup(
     settings: AppSettings,
     background: BackgroundTasks,
 ) -> Account:
+    await check_captcha(request.app.state.captcha, body.captcha)
     password_hash = await asyncio.to_thread(passwords.hash, body.password)
     user = User(email=body.email, password_hash=password_hash)
     session.add(user)

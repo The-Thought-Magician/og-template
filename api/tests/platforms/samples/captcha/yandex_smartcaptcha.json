@@ -1,0 +1,28 @@
+{
+  "docs": "https://yandex.cloud/en/docs/smartcaptcha/concepts/validation",
+  "settings": {
+    "YANDEX_SMARTCAPTCHA_SERVER_KEY": "test-secret"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://smartcaptcha.cloud.yandex.ru/validate",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "secret": "test-secret",
+      "token": "visitor-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": "ok",
+      "message": ""
+    }
+  },
+  "refusal": {
+    "status": "failed",
+    "message": "Invalid or expired Token."
+  }
+}

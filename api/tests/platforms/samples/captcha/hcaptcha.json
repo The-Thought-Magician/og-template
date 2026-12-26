@@ -1,0 +1,29 @@
+{
+  "docs": "https://docs.hcaptcha.com/",
+  "settings": {
+    "HCAPTCHA_SECRET_KEY": "test-secret"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.hcaptcha.com/siteverify",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "secret": "test-secret",
+      "response": "visitor-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true
+    }
+  },
+  "refusal": {
+    "success": false,
+    "error-codes": [
+      "invalid-input-response"
+    ]
+  }
+}

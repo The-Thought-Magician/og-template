@@ -1,6 +1,7 @@
 """Write docs/platforms.md from every platform file. `--check` fails when the file is stale."""
 
 import pkgutil
+import re
 import sys
 from dataclasses import dataclass
 from importlib import import_module
@@ -10,6 +11,13 @@ import app.platforms
 from app.platforms import Platform
 
 DOC = Path(__file__).resolve().parents[2] / "docs" / "platforms.md"
+WEB = DOC.parents[1] / "web" / "platforms"
+# The browser files are TypeScript, so their PLATFORM is read as text and must be written this way.
+WEB_PLATFORM = re.compile(
+    r'^export const PLATFORM = \{\n  name: "([^"]+)",\n  docs: "([^"]+)",\n'
+    r'  tested: "(live|fake)",\n\} as const;$',
+    re.MULTILINE,
+)
 KINDS = ("frontend", "backend", "devops")
 TESTED = ("live", "fake")
 
@@ -21,8 +29,22 @@ class Entry:
     platform: Platform
 
 
-def load_entries() -> list[Entry]:
+def web_entries(folder: Path) -> list[Entry]:
     entries = []
+    for path in sorted(folder.glob("*/*.ts")):
+        if path.stem == "index":
+            continue
+        found = WEB_PLATFORM.search(path.read_text())
+        if found is None:
+            raise ValueError(f"Cannot read PLATFORM in {path}.")
+        name, docs, tested = found.groups()
+        platform = Platform(name, "frontend", docs, "live" if tested == "live" else "fake")
+        entries.append(Entry(path.parent.name, path.stem, platform))
+    return entries
+
+
+def load_entries() -> list[Entry]:
+    entries = web_entries(WEB)
     for info in pkgutil.walk_packages(app.platforms.__path__, "app.platforms."):
         parts = info.name.split(".")
         if len(parts) != 4:
@@ -30,7 +52,12 @@ def load_entries() -> list[Entry]:
         platform = getattr(import_module(info.name), "PLATFORM", None)
         if platform is not None:
             entries.append(Entry(parts[2], parts[3], platform))
-    return sorted(entries, key=lambda entry: (entry.feature, entry.setting))
+    # A platform with a browser and a server half is one row, and live only if both are.
+    rows: dict[tuple[str, str], Entry] = {}
+    for entry in entries:
+        if (entry.feature, entry.setting) not in rows or entry.platform.tested == "fake":
+            rows[entry.feature, entry.setting] = entry
+    return [rows[key] for key in sorted(rows)]
 
 
 def render(entries: list[Entry]) -> str:
