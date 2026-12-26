@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from live_fake import Silent, use
-from sqlalchemy import event, select, text, update
+from sqlalchemy import delete, event, func, select, text, update
 from test_files import FakeStorage, use_rustfs
 from test_teams import (
     Join,
@@ -27,7 +27,7 @@ from test_teams import (
 from app.boards import boards, cards
 from app.config import Settings
 from app.main import create_app
-from app.models import Board, BoardRule, Card, CardLink
+from app.models import Board, BoardLabel, BoardList, BoardRule, Card, CardLink, User
 from app.platforms.storage import Info
 
 
@@ -665,3 +665,56 @@ async def test_leaving_a_team_takes_the_rules_that_assign_that_person(
     }
     # The board that lost only a rule is still told.
     assert {data["id"] for _, _, data in platform.sent if data["kind"] == "board"} == {board}
+
+
+@pytest.mark.parametrize(
+    ("gone", "left"),
+    [
+        ("board", 0),
+        ("list", 0),
+        ("to_list", 0),
+        ("label", 0),
+        ("with_label", 0),
+        ("person", 0),
+        ("other", 1),
+    ],
+)
+async def test_a_rule_goes_with_anything_it_names(
+    app: FastAPI, join: Join, gone: str, left: int
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    await join("bob")
+    await add(app, team, "bob", "member")
+    board = await make_board(ada, team)
+    todo, doing = (await lists_of(ada, board))[:2]
+    bug, urgent = await add_label(ada, board, "Bug"), await add_label(ada, board, "Urgent")
+    spare = await add_label(ada, board, "Spare")
+    targets: dict[str, tuple[type[Board | BoardList | BoardLabel | User], str]] = {
+        "board": (Board, board),
+        "list": (BoardList, todo),
+        "to_list": (BoardList, doing),
+        "label": (BoardLabel, bug),
+        "with_label": (BoardLabel, urgent),
+        "person": (User, str(await user_id(app, "bob"))),
+        "other": (BoardLabel, spare),
+    }
+    async with app.state.sessions.begin() as session:
+        session.add(
+            BoardRule(
+                board_id=UUID(board),
+                trigger="labelled",
+                list_id=UUID(todo),
+                label_id=UUID(bug),
+                action="move",
+                to_list_id=UUID(doing),
+                with_label_id=UUID(urgent),
+                user_id=UUID(targets["person"][1]),
+                days=3,
+            )
+        )
+    model, id = targets[gone]
+    async with app.state.sessions.begin() as session:
+        await session.execute(delete(model).where(model.id == UUID(id)))
+    async with app.state.sessions() as session:
+        assert await session.scalar(select(func.count()).select_from(BoardRule)) == left
