@@ -1,7 +1,7 @@
 """the owner's choice of reactions, and what a chat was started with
 
 Revision ID: a7c4e19d0b52
-Revises: 38e5c9cf2b40
+Revises: e7c14b09a2d5
 Create Date: 2026-12-26 12:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "a7c4e19d0b52"
-down_revision: str | Sequence[str] | None = "38e5c9cf2b40"
+down_revision: str | Sequence[str] | None = "e7c14b09a2d5"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
