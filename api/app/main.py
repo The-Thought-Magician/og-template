@@ -20,6 +20,7 @@ from app.platforms.captcha import Checker
 from app.platforms.contacts import Contacts
 from app.platforms.email import Sender
 from app.platforms.payments import Payments
+from app.platforms.push import Pusher
 from app.platforms.sms import Texter
 from app.platforms.storage import Storage
 
@@ -106,6 +107,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         connect("contacts", settings.contacts_provider, http, Contacts)
         if settings.contacts_provider
         else None
+    )
+    app.state.push = (
+        connect("push", settings.push_provider, http, Pusher) if settings.push_provider else None
     )
     if settings.storage_provider:
         app.state.storage = connect("storage", settings.storage_provider, http, Storage)

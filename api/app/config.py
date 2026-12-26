@@ -39,6 +39,7 @@ class Settings(BaseSettings):
 
     # Each is off until it names a platform in app/platforms/<feature>/. See docs/features.md.
     contacts_provider: str | None = None
+    push_provider: str | None = None
 
     email_provider: str | None = None
     email_from: str = "noreply@localhost"
