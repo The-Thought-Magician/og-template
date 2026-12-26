@@ -1,0 +1,61 @@
+{
+  "docs": "https://docs.gitlab.com/api/pipelines/",
+  "settings": {
+    "GITLAB_CI_TOKEN": "test-token",
+    "GITLAB_CI_PROJECT": "group/shop"
+  },
+  "id": "46",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://gitlab.com/api/v4/projects/group%2Fshop/pipeline",
+          "headers": {
+            "PRIVATE-TOKEN": "test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "ref": "release/1"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": 47,
+            "status": "pending"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://gitlab.com/api/v4/projects/group%2Fshop/pipelines/46",
+          "headers": {
+            "PRIVATE-TOKEN": "test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": 46,
+            "status": "running"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "47",
+      "state": "pending"
+    },
+    "state": {
+      "id": "46",
+      "state": "running"
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "docs": "https://buddy.works/docs/api/pipelines/executions/run",
+  "settings": {
+    "BUDDY_TOKEN": "test-token",
+    "BUDDY_WORKSPACE": "acme",
+    "BUDDY_PROJECT": "shop",
+    "BUDDY_PIPELINE_ID": "2"
+  },
+  "id": "4",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.buddy.works/workspaces/acme/projects/shop/pipelines/2/executions",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "branch": {
+              "name": "release/1"
+            }
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": 5,
+            "status": "ENQUEUED"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.buddy.works/workspaces/acme/projects/shop/pipelines/2/executions/4",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": 4,
+            "status": "SUCCESSFUL"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "5",
+      "state": "pending"
+    },
+    "state": {
+      "id": "4",
+      "state": "success"
+    }
+  }
+}

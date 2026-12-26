@@ -1,0 +1,70 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/rest/api/azure/devops/pipelines/runs/run-pipeline",
+  "settings": {
+    "AZURE_PIPELINES_TOKEN": "test-token",
+    "AZURE_PIPELINES_ORGANIZATION": "acme",
+    "AZURE_PIPELINES_PROJECT": "shop",
+    "AZURE_PIPELINES_ID": "3"
+  },
+  "id": "11",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://dev.azure.com/acme/shop/_apis/pipelines/3/runs?api-version=7.1",
+          "headers": {
+            "Authorization": "Basic OnRlc3QtdG9rZW4=",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "resources": {
+              "repositories": {
+                "self": {
+                  "refName": "refs/heads/release/1"
+                }
+              }
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": 12,
+            "state": "inProgress"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dev.azure.com/acme/shop/_apis/pipelines/3/runs/11?api-version=7.1",
+          "headers": {
+            "Authorization": "Basic OnRlc3QtdG9rZW4="
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": 11,
+            "state": "completed",
+            "result": "succeeded"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "12",
+      "state": "running"
+    },
+    "state": {
+      "id": "11",
+      "state": "success"
+    }
+  }
+}

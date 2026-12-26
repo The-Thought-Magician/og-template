@@ -1,0 +1,73 @@
+{
+  "docs": "https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pipelines/",
+  "settings": {
+    "BITBUCKET_PIPELINES_TOKEN": "test-token",
+    "BITBUCKET_PIPELINES_WORKSPACE": "acme",
+    "BITBUCKET_PIPELINES_REPOSITORY": "shop"
+  },
+  "id": "{u1}",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bitbucket.org/2.0/repositories/acme/shop/pipelines",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "target": {
+              "type": "pipeline_ref_target",
+              "ref_type": "branch",
+              "ref_name": "release/1"
+            }
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "uuid": "{u2}",
+            "state": {
+              "name": "PENDING"
+            }
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.bitbucket.org/2.0/repositories/acme/shop/pipelines/%7Bu1%7D",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "uuid": "{u1}",
+            "state": {
+              "name": "COMPLETED",
+              "result": {
+                "name": "SUCCESSFUL"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "{u2}",
+      "state": "pending"
+    },
+    "state": {
+      "id": "{u1}",
+      "state": "success"
+    }
+  }
+}
