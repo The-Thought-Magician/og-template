@@ -1,17 +1,19 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
-from stripe import SignatureVerificationError, StripeClient
+from stripe import SignatureVerificationError, StripeClient, StripeError
 
 from app.auth import CurrentUser
-from app.config import AppSettings
+from app.config import AppSettings, Settings
 from app.db import Session
 from app.models import User
 
 router = APIRouter(prefix="/api/billing")
+logger = logging.getLogger(__name__)
 
 PLAN_EVENTS = {
     "checkout.session.completed",
@@ -31,11 +33,32 @@ def stripe_client(request: Request, settings: AppSettings) -> StripeClient:
 Stripe = Annotated[StripeClient, Depends(stripe_client)]
 
 
+ALREADY_PRO = "You are already on the pro plan."
+
+
+async def subscribed(stripe: StripeClient, customer: str, settings: Settings) -> bool:
+    assert settings.stripe_price_id
+    found = await stripe.v1.subscriptions.list_async(
+        {"customer": customer, "price": settings.stripe_price_id, "limit": 100}
+    )
+    statuses = [subscription.status async for subscription in found.auto_paging_iter()]
+    return bool({"active", "trialing"}.intersection(statuses))
+
+
 class Link(BaseModel):
     url: str
 
 
-async def explain_stripe_failure(_: Request, __: Exception) -> JSONResponse:
+async def explain_stripe_failure(_: Request, error: Exception) -> JSONResponse:
+    assert isinstance(error, StripeError)
+    # The message is left out because Stripe may quote customer data or parts of a key in it.
+    logger.error(
+        "Stripe failed: %s http_status=%s code=%s request_id=%s",
+        type(error).__name__,
+        error.http_status,
+        error.code,
+        error.request_id,
+    )
     return JSONResponse(
         {"detail": "The payment service did not answer. Try again."}, status_code=502
     )
@@ -48,12 +71,17 @@ async def checkout(
     # Locked so that a double click cannot create two customers.
     await session.refresh(user, with_for_update=True)
     if user.plan == "pro":
-        raise HTTPException(409, "You are already on the pro plan.")
+        raise HTTPException(409, ALREADY_PRO)
     if user.stripe_customer_id is None:
         customer = await stripe.v1.customers.create_async(
             {"email": user.email}, {"idempotency_key": f"customer-{user.id}"}
         )
         user.stripe_customer_id = customer.id
+    elif await subscribed(stripe, user.stripe_customer_id, settings):
+        # The webhook has not arrived yet, and a second checkout would charge twice.
+        user.plan = "pro"
+        await session.commit()
+        raise HTTPException(409, ALREADY_PRO)
     await session.commit()
     assert settings.stripe_price_id
     page = await stripe.v1.checkout.sessions.create_async(
@@ -102,10 +130,5 @@ async def webhook(
     )
     if user is None:
         return
-    assert settings.stripe_price_id
-    found = await stripe.v1.subscriptions.list_async(
-        {"customer": customer, "price": settings.stripe_price_id, "limit": 100}
-    )
-    statuses = [subscription.status async for subscription in found.auto_paging_iter()]
-    user.plan = "pro" if {"active", "trialing"}.intersection(statuses) else "free"
+    user.plan = "pro" if await subscribed(stripe, customer, settings) else "free"
     await session.commit()

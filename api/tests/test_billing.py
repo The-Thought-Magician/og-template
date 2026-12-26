@@ -30,6 +30,7 @@ class FakeStripe(HTTPClient):
         self.sent: list[tuple[str, str, dict[str, list[str]], Mapping[str, str]]] = []
         self.subscriptions: list[dict[str, str]] = []
         self.down = False
+        self.failure = 500
         self.during: Callable[[], Awaitable[None]] | None = None
 
     def paths(self) -> list[str]:
@@ -50,7 +51,12 @@ class FakeStripe(HTTPClient):
         if self.during:
             await self.during()
         if self.down:
-            return self.answer({"error": {"type": "api_error", "message": "down"}}, 500)
+            error = {
+                "type": "invalid_request_error",
+                "code": "resource_missing",
+                "message": "ada@example.com is down",
+            }
+            return self.answer({"error": error}, self.failure, {"request-id": "req_1"})
         if parts.path == "/v1/customers":
             return self.answer({"id": CUSTOMER, "object": "customer"})
         if parts.path == "/v1/checkout/sessions":
@@ -74,8 +80,10 @@ class FakeStripe(HTTPClient):
             }
         )
 
-    def answer(self, body: dict[str, Any], status: int = 200) -> tuple[bytes, int, dict[str, str]]:
-        return json.dumps(body).encode(), status, {}
+    def answer(
+        self, body: dict[str, Any], status: int = 200, headers: dict[str, str] | None = None
+    ) -> tuple[bytes, int, dict[str, str]]:
+        return json.dumps(body).encode(), status, headers or {}
 
     def sleep_async(self, secs: float) -> Awaitable[None]:
         return asyncio.sleep(0)
@@ -152,6 +160,7 @@ async def test_checkout_creates_the_customer_once(
     assert stripe.paths() == [
         "/v1/customers",
         "/v1/checkout/sessions",
+        "/v1/subscriptions",
         "/v1/checkout/sessions",
     ]
     user = await stored_user(app)
@@ -159,7 +168,7 @@ async def test_checkout_creates_the_customer_once(
     _, _, customer, headers = stripe.sent[0]
     assert customer == {"email": ["ada@example.com"]}
     assert headers["Idempotency-Key"] == f"customer-{user.id}"
-    assert stripe.sent[1][2] == {
+    assert stripe.sent[-1][2] == {
         "mode": ["subscription"],
         "customer": [CUSTOMER],
         "line_items[0][price]": [PRICE],
@@ -192,6 +201,21 @@ async def test_checkout_refuses_a_pro_account(
     assert response.status_code == 409
     assert response.json() == {"detail": "You are already on the pro plan."}
     assert stripe.sent == []
+
+
+async def test_checkout_refuses_a_subscriber_whose_webhook_is_late(
+    app: FastAPI, client: AsyncClient, stripe: FakeStripe
+) -> None:
+    await signup(client)
+    await change_user(app, stripe_customer_id=CUSTOMER)
+    stripe.subscribe("active")
+
+    response = await client.post("/api/billing/checkout")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "You are already on the pro plan."}
+    assert (await stored_user(app)).plan == "pro"
+    assert stripe.paths() == ["/v1/subscriptions"]
 
 
 async def test_portal_opens_for_a_customer(
@@ -244,6 +268,27 @@ async def test_stripe_failure(
 
     assert response.status_code == 502
     assert response.json() == {"detail": "The payment service did not answer. Try again."}
+
+
+async def test_stripe_failure_is_logged_without_private_data(
+    client: AsyncClient, stripe: FakeStripe, caplog: pytest.LogCaptureFixture
+) -> None:
+    await signup(client)
+    stripe.down = True
+    stripe.failure = 400
+
+    await client.post("/api/billing/checkout")
+
+    logged = [r for r in caplog.records if r.name == "app.billing"]
+    assert [(r.levelname, r.getMessage()) for r in logged] == [
+        (
+            "ERROR",
+            "Stripe failed: InvalidRequestError http_status=400 "
+            "code=resource_missing request_id=req_1",
+        )
+    ]
+    assert "sk_test" not in caplog.text
+    assert "ada@example.com" not in logged[0].getMessage()
 
 
 async def test_checkout_failure_keeps_the_customer(
