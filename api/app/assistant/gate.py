@@ -257,15 +257,14 @@ class Gate:
                 if tool is None:
                     raise Failed("This tool no longer exists.")
                 outside = tool.outside
-                conversation = None
-                if action.conversation_id:
-                    conversation = await session.get(AssistantConversation, action.conversation_id)
-                tainted = conversation is not None and conversation.tainted
-                done = await tool.run(self._context(session, owner, tainted), action.arguments)
+                # Only a refused call has no conversation, and it is never run.
+                conversation = await session.get_one(AssistantConversation, action.conversation_id)
+                context = self._context(session, owner, conversation.tainted)
+                done = await tool.run(context, action.arguments)
                 action.status = "done"
                 action.result = done.text[:RESULT_LIMIT]
                 action.undo = done.undo
-                if done.tainted and conversation is not None:
+                if done.tainted:
                     conversation.tainted = True
             return "done"
         except Failed as error:

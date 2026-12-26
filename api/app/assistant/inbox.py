@@ -45,6 +45,8 @@ class _Text(HTMLParser):
         self.open.append((tag, hidden))
 
     def handle_endtag(self, tag: str) -> None:
+        if tag in ("p", "div", "tr", "li"):
+            self.parts.append("\n")
         for index in range(len(self.open) - 1, -1, -1):
             if self.open[index][0] == tag:
                 del self.open[index:]

@@ -16,7 +16,12 @@ from uuid import UUID
 import httpx
 from anthropic import AsyncAnthropic
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from app.assistant import budget
 from app.assistant.access import find_owner
@@ -384,6 +389,16 @@ async def _repeat(stop: asyncio.Event, step: Callable[[], Awaitable[None]], paus
             pass
 
 
+async def keep_lock(lock: AsyncConnection, stop: asyncio.Event) -> None:
+    """A lost connection lost the lock too, and another copy may have started, so this one ends."""
+    try:
+        await lock.execute(select(1))
+        await lock.commit()
+    except Exception:
+        stop.set()
+        raise
+
+
 async def run(
     settings: Settings,
     stop: asyncio.Event,
@@ -419,13 +434,7 @@ async def run(
             worker = Worker(Assistant(gate, client), channel)
 
             async def tick() -> None:
-                # A lost connection lost the lock too, and another copy may have started.
-                try:
-                    await lock.execute(select(1))
-                    await lock.commit()
-                except Exception:
-                    stop.set()
-                    raise
+                await keep_lock(lock, stop)
                 await worker.tick(datetime.now(UTC))
 
             await worker.interrupted()

@@ -1,23 +1,27 @@
 import asyncio
 import runpy
 import signal
+import sys
 from collections.abc import Sized
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
 from model import Model, text, use
+from pydantic import SecretStr
 from sqlalchemy import update
+from sqlalchemy.ext.asyncio import create_async_engine
 from world import OWNER, Outside, actions, add_user, rows
 
+import app.assistant.__main__ as entry
 from app.assistant import worker as worker_module
 from app.assistant.channel import Event, Pressed, Said
 from app.assistant.gate import Gate
 from app.assistant.loop import Assistant
 from app.assistant.when import next_after
-from app.assistant.worker import Worker, run
+from app.assistant.worker import USED_UP, Worker, keep_lock, run
 from app.config import Settings
 from app.models import (
     AssistantConversation,
@@ -411,6 +415,45 @@ def test_the_module_runs_and_stops_on_a_signal(monkeypatch: pytest.MonkeyPatch) 
         return 0
 
     monkeypatch.setattr(worker_module, "run", fake)
+    # Run it afresh: the module imported above would make runpy warn.
+    monkeypatch.delitem(sys.modules, entry.__name__)
     with pytest.raises(SystemExit) as ended:
         runpy.run_module("app.assistant", run_name="__main__")
     assert ended.value.code == 0 and seen
+
+
+async def test_a_lost_lock_ends_the_process(settings: Settings) -> None:
+    engine = create_async_engine(settings.database_url)
+    stop = asyncio.Event()
+    async with engine.connect() as lock:
+        await keep_lock(lock, stop)
+        assert not stop.is_set()
+        await lock.close()
+        with pytest.raises(Exception, match="closed"):
+            await keep_lock(lock, stop)
+    await engine.dispose()
+    assert stop.is_set() and entry.main
+
+
+async def test_the_token_in_the_settings_makes_the_channel(
+    app: FastAPI, settings: Settings
+) -> None:
+    stop = asyncio.Event()
+    stop.set()
+    settings.telegram_bot_token = SecretStr("1:test-token")
+    assert await run(settings, stop) == 0
+
+
+async def test_short_answers_may_be_lost_and_the_limit_is_said(
+    app: FastAPI, gate: Gate, settings: Settings, phone: Phone, owner: UUID
+) -> None:
+    await link(app, owner)
+    settings.assistant_daily_limit_usd = Decimal(0)
+    worker, _ = make(gate, phone)
+    await worker.answer("hi")
+    assert phone.sent == [(ME, USED_UP, None)]
+    await gate.stop(owner, True)
+    phone.errors = [PlatformError("Telegram", 500)]
+    await worker.handle(Said(ME, "hi", False))
+    await make(gate, None)[0].handle(Pressed(ME, uuid4(), True, "r"))
+    assert len(phone.sent) == 1

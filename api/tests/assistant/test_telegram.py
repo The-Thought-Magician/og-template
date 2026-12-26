@@ -94,6 +94,7 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
         {"update_id": 6, "callback_query": {"id": "c", "from": me, "data": f"y:{action.hex}"}},
         {"update_id": 7, "callback_query": {"id": "c", "from": me, "data": "y:nonsense"}},
         {"update_id": 8, "edited_message": message},
+        {"update_id": 9, "callback_query": {"id": "c", "from": me, "data": f"x:{action.hex}"}},
     ]
     telegram, calls = bot(lambda _: ok(result))
     events = await telegram.receive(4)
@@ -106,6 +107,7 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
         (6, Pressed(7, action, True, "c")),
         (7, None),
         (8, None),
+        (9, None),
     ]
     assert calls[0][1] == {
         "offset": 4,
