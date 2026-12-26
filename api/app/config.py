@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     razorpay_key_secret: str | None = None
     razorpay_webhook_secret: str | None = None
     razorpay_plan_id: str | None = None
+    pro_price: str | None = None
 
     insights_enabled: bool = True
     anthropic_api_key: str | None = None

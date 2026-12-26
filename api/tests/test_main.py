@@ -19,7 +19,13 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "payments": False,
         "free_daily_limit": 5,
         "pro_daily_limit": 100,
+        "pro_price": None,
     }
+
+
+async def test_config_shows_pro_price(settings: Settings, client: AsyncClient) -> None:
+    settings.pro_price = "₹299 a month"
+    assert (await client.get("/api/config")).json()["pro_price"] == "₹299 a month"
 
 
 def test_default_ai_model_is_haiku() -> None:
