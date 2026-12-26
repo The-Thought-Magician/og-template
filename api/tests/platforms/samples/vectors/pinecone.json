@@ -1,0 +1,102 @@
+{
+  "docs": "https://docs.pinecone.io/reference/api/2026-10/data-plane/upsert",
+  "settings": {
+    "PINECONE_HOST": "https://vectors.test",
+    "PINECONE_API_KEY": "test-key"
+  },
+  "add": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/vectors/upsert",
+      "headers": {
+        "Api-Key": "test-key",
+        "X-Pinecone-Api-Version": "2026-10",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "vectors": [
+          {
+            "id": "3d85bba9991b5cc4a08c4547148da75b",
+            "values": [
+              0.5,
+              0.25
+            ],
+            "metadata": {
+              "owner": "11111111-1111-4111-8111-111111111111",
+              "vector_id": "test-item"
+            }
+          }
+        ],
+        "namespace": "11111111-1111-4111-8111-111111111111"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "upsertedCount": 1
+      }
+    }
+  },
+  "remove": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/vectors/delete",
+      "headers": {
+        "Api-Key": "test-key",
+        "X-Pinecone-Api-Version": "2026-10",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ids": [
+          "3d85bba9991b5cc4a08c4547148da75b"
+        ],
+        "namespace": "11111111-1111-4111-8111-111111111111"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {}
+    }
+  },
+  "nearest": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/query",
+      "headers": {
+        "Api-Key": "test-key",
+        "X-Pinecone-Api-Version": "2026-10",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "vector": [
+          0.5,
+          0.25
+        ],
+        "topK": 5,
+        "namespace": "11111111-1111-4111-8111-111111111111",
+        "includeMetadata": true
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "matches": [
+          {
+            "id": "3d85bba9991b5cc4a08c4547148da75b",
+            "metadata": {
+              "owner": "11111111-1111-4111-8111-111111111111",
+              "vector_id": "test-item"
+            }
+          },
+          {
+            "id": "3d85bba9991b5cc4a08c4547148da75b",
+            "metadata": {
+              "owner": "22222222-2222-4222-8222-222222222222",
+              "vector_id": "other-item"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

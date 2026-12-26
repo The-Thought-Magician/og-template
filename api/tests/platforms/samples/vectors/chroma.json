@@ -1,0 +1,111 @@
+{
+  "docs": "https://docs.trychroma.com/reference/chroma-api/record/upsert-records",
+  "settings": {
+    "CHROMA_URL": "https://vectors.test",
+    "CHROMA_API_KEY": "test-key",
+    "CHROMA_TENANT": "test-tenant",
+    "CHROMA_DATABASE": "test-database",
+    "CHROMA_COLLECTION_ID": "test-index"
+  },
+  "add": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/api/v2/tenants/test-tenant/databases/test-database/collections/test-index/upsert",
+      "headers": {
+        "x-chroma-token": "test-key",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ids": [
+          "3d85bba9991b5cc4a08c4547148da75b"
+        ],
+        "embeddings": [
+          [
+            0.5,
+            0.25
+          ]
+        ],
+        "metadatas": [
+          {
+            "owner": "11111111-1111-4111-8111-111111111111",
+            "vector_id": "test-item"
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {}
+    }
+  },
+  "remove": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/api/v2/tenants/test-tenant/databases/test-database/collections/test-index/delete",
+      "headers": {
+        "x-chroma-token": "test-key",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ids": [
+          "3d85bba9991b5cc4a08c4547148da75b"
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {}
+    }
+  },
+  "nearest": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/api/v2/tenants/test-tenant/databases/test-database/collections/test-index/query",
+      "headers": {
+        "x-chroma-token": "test-key",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "query_embeddings": [
+          [
+            0.5,
+            0.25
+          ]
+        ],
+        "where": {
+          "owner": "11111111-1111-4111-8111-111111111111"
+        },
+        "n_results": 5,
+        "include": [
+          "metadatas"
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "ids": [
+          [
+            "3d85bba9991b5cc4a08c4547148da75b",
+            "x"
+          ]
+        ],
+        "include": [
+          "metadatas"
+        ],
+        "metadatas": [
+          [
+            {
+              "owner": "11111111-1111-4111-8111-111111111111",
+              "vector_id": "test-item"
+            },
+            {
+              "owner": "22222222-2222-4222-8222-222222222222",
+              "vector_id": "other-item"
+            }
+          ]
+        ]
+      }
+    }
+  }
+}

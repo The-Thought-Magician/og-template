@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     contacts_provider: str | None = None
     push_provider: str | None = None
     search_provider: str | None = None
+    vectors_provider: str | None = None
 
     email_provider: str | None = None
     email_from: str = "noreply@localhost"

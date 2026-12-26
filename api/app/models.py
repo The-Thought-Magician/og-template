@@ -6,6 +6,7 @@ from sqlalchemy import (
     BigInteger,
     Computed,
     DateTime,
+    Double,
     ForeignKey,
     Identity,
     Index,
@@ -511,3 +512,15 @@ class SearchDocument(Base):
     words: Mapped[str] = mapped_column(
         TSVECTOR, Computed("to_tsvector('english', title || ' ' || text)", persisted=True)
     )
+
+
+class SearchVector(Base):
+    """One owner's vector, for our own nearest search (app/platforms/vectors/postgres.py)."""
+
+    __tablename__ = "search_vectors"
+
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    vector: Mapped[list[float]] = mapped_column(ARRAY(Double))

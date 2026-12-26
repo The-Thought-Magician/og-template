@@ -25,6 +25,8 @@ from app.platforms.search import Search
 from app.platforms.search.postgres import PostgresSearch
 from app.platforms.sms import Texter
 from app.platforms.storage import Storage
+from app.platforms.vectors import Vectors
+from app.platforms.vectors.postgres import PostgresVectors
 
 # The platforms cannot send our Origin, and their signature is checked instead.
 WEBHOOKS = {"/api/billing/webhook", *(f"/api/billing/webhook/{name}" for name in payments.NAMES)}
@@ -132,6 +134,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.search = (
             connect("search", settings.search_provider, http, Search)
             if settings.search_provider
+            else None
+        )
+    if settings.vectors_provider == "postgres":
+        app.state.vectors = PostgresVectors(app.state.sessions)
+    else:
+        app.state.vectors = (
+            connect("vectors", settings.vectors_provider, http, Vectors)
+            if settings.vectors_provider
             else None
         )
     app.state.sign_in = oauth.configured()
