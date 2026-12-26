@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.auth import CurrentUser
@@ -72,7 +72,9 @@ async def create_insight(
     session: Session,
     settings: AppSettings,
 ) -> InsightOut:
-    source = SOURCES[body.source]
+    source = SOURCES.get(body.source)
+    if source is None:
+        raise HTTPException(404, "No source with that name was found.")
     params = source.params.model_validate(body.params)
     await take(session, user, settings)
     snapshot = await source.fetch(request.app.state.http, params)

@@ -119,3 +119,10 @@ async def test_no_ai_client_without_a_key(settings: Settings) -> None:
     app = create_app(settings)
     async with app.router.lifespan_context(app):
         assert app.state.ai is None
+
+
+async def test_unknown_source(app: FastAPI, member: AsyncClient) -> None:
+    response = await create(member, source="nope")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "No source with that name was found."}
+    assert await used(app) == 0
