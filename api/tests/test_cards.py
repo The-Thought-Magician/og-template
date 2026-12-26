@@ -286,7 +286,6 @@ async def test_every_id_from_another_board_or_team_is_refused(app: FastAPI, join
     card, beside = await add_card(ada, todo), await add_card(ada, doing)
     archived = await add_card(ada, doing)
     await archive(ada, "cards", archived)
-    there = (await lists_of(ada, other))[0]
     elsewhere = (await lists_of(ada, foreign))[0]
     foreign_card = await add_card(bob, elsewhere)
 
@@ -310,7 +309,6 @@ async def test_every_id_from_another_board_or_team_is_refused(app: FastAPI, join
     await refused(move(ada, card, done), 422, NO_LIST)
     assert await order(ada, board, todo) == [card]
     assert (await board_of(ada, other))["cards"] == []
-    assert there
 
 
 async def test_twenty_moves_at_once_leave_no_gap_or_repeat(app: FastAPI, join: Join) -> None:
