@@ -1,0 +1,354 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/rest/api/dns/record-sets/create-or-update?view=rest-dns-2018-05-01",
+  "settings": {
+    "AZURE_TENANT_ID": "tenant",
+    "AZURE_CLIENT_ID": "client",
+    "AZURE_CLIENT_SECRET": "test-secret",
+    "AZURE_DNS_SUBSCRIPTION_ID": "sub-id",
+    "AZURE_DNS_RESOURCE_GROUP": "rg1"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": null,
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "test-access",
+          "expires_in": 3600
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://management.azure.com/subscriptions/sub-id/resourceGroups/rg1/providers/Microsoft.Network/dnsZones/example.com/recordsets?api-version=2018-05-01",
+        "headers": {
+          "Authorization": "Bearer test-access"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "value": [
+            {
+              "name": "www",
+              "type": "Microsoft.Network/dnszones/A",
+              "etag": "etag-1",
+              "properties": {
+                "TTL": 3600,
+                "metadata": {
+                  "team": "web"
+                },
+                "fqdn": "www.example.com.",
+                "provisioningState": "Succeeded",
+                "ARecords": [
+                  {
+                    "ipv4Address": "192.0.2.1"
+                  },
+                  {
+                    "ipv4Address": "192.0.2.2"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://management.azure.com/subscriptions/sub-id/resourceGroups/rg1/providers/Microsoft.Network/dnsZones/example.com/recordsets?api-version=2018-05-01",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "value": [
+              {
+                "name": "www",
+                "type": "Microsoft.Network/dnszones/A",
+                "etag": "etag-1",
+                "properties": {
+                  "TTL": 3600,
+                  "metadata": {
+                    "team": "web"
+                  },
+                  "fqdn": "www.example.com.",
+                  "provisioningState": "Succeeded",
+                  "ARecords": [
+                    {
+                      "ipv4Address": "192.0.2.1"
+                    },
+                    {
+                      "ipv4Address": "192.0.2.2"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://management.azure.com/subscriptions/sub-id/resourceGroups/rg1/providers/Microsoft.Network/dnsZones/example.com/A/www?api-version=2018-05-01",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "If-Match": "etag-1",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "properties": {
+              "TTL": 3600,
+              "metadata": {
+                "team": "web"
+              },
+              "ARecords": [
+                {
+                  "ipv4Address": "192.0.2.1"
+                },
+                {
+                  "ipv4Address": "192.0.2.2"
+                },
+                {
+                  "ipv4Address": "192.0.2.3"
+                }
+              ]
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://management.azure.com/subscriptions/sub-id/resourceGroups/rg1/providers/Microsoft.Network/dnsZones/example.com/recordsets?api-version=2018-05-01",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "value": [
+              {
+                "name": "www",
+                "type": "Microsoft.Network/dnszones/A",
+                "etag": "etag-1",
+                "properties": {
+                  "TTL": 3600,
+                  "metadata": {
+                    "team": "web"
+                  },
+                  "fqdn": "www.example.com.",
+                  "provisioningState": "Succeeded",
+                  "ARecords": [
+                    {
+                      "ipv4Address": "192.0.2.1"
+                    },
+                    {
+                      "ipv4Address": "192.0.2.2"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://management.azure.com/subscriptions/sub-id/resourceGroups/rg1/providers/Microsoft.Network/dnsZones/example.com/A/www?api-version=2018-05-01",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "If-Match": "etag-1",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "properties": {
+              "TTL": 3600,
+              "metadata": {
+                "team": "web"
+              },
+              "ARecords": [
+                {
+                  "ipv4Address": "192.0.2.9"
+                },
+                {
+                  "ipv4Address": "192.0.2.2"
+                }
+              ]
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://management.azure.com/subscriptions/sub-id/resourceGroups/rg1/providers/Microsoft.Network/dnsZones/example.com/recordsets?api-version=2018-05-01",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "value": [
+              {
+                "name": "www",
+                "type": "Microsoft.Network/dnszones/A",
+                "etag": "etag-1",
+                "properties": {
+                  "TTL": 3600,
+                  "metadata": {
+                    "team": "web"
+                  },
+                  "fqdn": "www.example.com.",
+                  "provisioningState": "Succeeded",
+                  "ARecords": [
+                    {
+                      "ipv4Address": "192.0.2.1"
+                    },
+                    {
+                      "ipv4Address": "192.0.2.2"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://management.azure.com/subscriptions/sub-id/resourceGroups/rg1/providers/Microsoft.Network/dnsZones/example.com/A/www?api-version=2018-05-01",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "If-Match": "etag-1",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "properties": {
+              "TTL": 3600,
+              "metadata": {
+                "team": "web"
+              },
+              "ARecords": [
+                {
+                  "ipv4Address": "192.0.2.2"
+                }
+              ]
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  }
+}

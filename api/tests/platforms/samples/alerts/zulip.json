@@ -1,0 +1,35 @@
+{
+  "docs": "https://zulip.com/api/send-message",
+  "settings": {
+    "ZULIP_SITE": "https://your-org.zulipchat.com",
+    "ZULIP_EMAIL": "alerts-bot@example.com",
+    "ZULIP_API_KEY": "test-key",
+    "ZULIP_CHANNEL": "Denmark"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://your-org.zulipchat.com/api/v1/messages",
+        "headers": {
+          "Authorization": "Basic YWxlcnRzLWJvdEBleGFtcGxlLmNvbTp0ZXN0LWtleQ==",
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "body": {
+          "type": "stream",
+          "to": "Denmark",
+          "topic": "Job failed 5 times",
+          "content": "[error] Job failed 5 times\nThe job send-welcome failed."
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": 42,
+          "msg": "",
+          "result": "success"
+        }
+      }
+    }
+  }
+}

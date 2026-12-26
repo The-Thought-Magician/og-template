@@ -1,0 +1,27 @@
+{
+  "docs": "https://discord.com/developers/docs/resources/webhook",
+  "settings": {
+    "DISCORD_WEBHOOK_URL": "https://discord.com/api/webhooks/1234567890/test-webhook-token"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://discord.com/api/webhooks/1234567890/test-webhook-token",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "content": "[error] Job failed 5 times\nThe job send-welcome failed.",
+          "allowed_mentions": {
+            "parse": []
+          }
+        }
+      },
+      "response": {
+        "status": 204,
+        "text": ""
+      }
+    }
+  }
+}

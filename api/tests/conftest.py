@@ -63,6 +63,12 @@ def no_realtime_platform(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_devops_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("ALERTS_PROVIDER", "LOGS_PROVIDER", "DNS_PROVIDER", "SECRETS_PROVIDER"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def no_browser_platforms(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.startswith("PUBLIC_"):

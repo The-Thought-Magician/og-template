@@ -1,0 +1,20 @@
+# Our own log server: VictoriaLogs (Apache-2.0). See docs/operations.md.
+name: og-logs
+
+services:
+  victorialogs:
+    # v1.57.0, pinned by digest.
+    image: victoriametrics/victoria-logs@sha256:371f181146fcf9c3797f9f0a5dbbde2acf202def80529c455b8e889875ab6e3a
+    restart: unless-stopped
+    ports:
+      # This machine only. It has no sign-in of its own.
+      - "127.0.0.1:${VICTORIALOGS_PORT:-9428}:9428"
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=${VICTORIALOGS_RETENTION:-30d}
+    volumes:
+      - data:/data
+    mem_limit: 512m
+
+volumes:
+  data:

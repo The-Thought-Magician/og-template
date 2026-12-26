@@ -1,0 +1,65 @@
+{
+  "docs": "https://axiom.co/docs/send-data/opentelemetry",
+  "settings": {
+    "AXIOM_TOKEN": "test-token",
+    "AXIOM_DATASET": "app-logs"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.axiom.co/v1/logs",
+        "headers": {
+          "Authorization": "Bearer test-token",
+          "X-Axiom-Dataset": "app-logs",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "resourceLogs": [
+            {
+              "resource": {
+                "attributes": [
+                  {
+                    "key": "service.name",
+                    "value": {
+                      "stringValue": "og-template"
+                    }
+                  }
+                ]
+              },
+              "scopeLogs": [
+                {
+                  "scope": {
+                    "name": "app.worker"
+                  },
+                  "logRecords": [
+                    {
+                      "timeUnixNano": "1767323045000000000",
+                      "severityNumber": 17,
+                      "severityText": "ERROR",
+                      "body": {
+                        "stringValue": "job send-welcome failed"
+                      },
+                      "attributes": [
+                        {
+                          "key": "job",
+                          "value": {
+                            "stringValue": "send-welcome"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  ]
+}

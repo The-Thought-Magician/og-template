@@ -1,0 +1,24 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/connectors-using",
+  "settings": {
+    "TEAMS_WEBHOOK_URL": "https://example.com/workflows/test-webhook"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://example.com/workflows/test-webhook",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "text": "[error] Job failed 5 times\nThe job send-welcome failed."
+        }
+      },
+      "response": {
+        "status": 200,
+        "text": "1"
+      }
+    }
+  }
+}

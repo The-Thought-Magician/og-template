@@ -1,0 +1,38 @@
+{
+  "docs": "https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/9.4/get-data-with-http-event-collector/format-events-for-http-event-collector",
+  "settings": {
+    "SPLUNK_HEC_URL": "https://mysplunkserver.example.com:8088",
+    "SPLUNK_HEC_TOKEN": "12345678-1234-1234-1234-1234567890AB"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://mysplunkserver.example.com:8088/services/collector/event",
+        "headers": {
+          "Authorization": "Splunk 12345678-1234-1234-1234-1234567890AB",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "time": 1767323045.0,
+          "source": "og-template",
+          "sourcetype": "_json",
+          "event": {
+            "message": "job send-welcome failed",
+            "service": "og-template",
+            "level": "error",
+            "logger": "app.worker",
+            "job": "send-welcome"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "text": "Success",
+          "code": 0
+        }
+      }
+    }
+  ]
+}

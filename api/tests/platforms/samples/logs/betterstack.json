@@ -1,0 +1,33 @@
+{
+  "docs": "https://betterstack.com/docs/logs/ingesting-data/http/logs/",
+  "settings": {
+    "BETTERSTACK_INGESTING_HOST": "in.logs.example.com",
+    "BETTERSTACK_SOURCE_TOKEN": "test-token"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://in.logs.example.com",
+        "headers": {
+          "Authorization": "Bearer test-token",
+          "Content-Type": "application/json"
+        },
+        "body": [
+          {
+            "dt": "2026-01-02T03:04:05+00:00",
+            "message": "job send-welcome failed",
+            "service": "og-template",
+            "level": "error",
+            "logger": "app.worker",
+            "job": "send-welcome"
+          }
+        ]
+      },
+      "response": {
+        "status": 202,
+        "body": {}
+      }
+    }
+  ]
+}

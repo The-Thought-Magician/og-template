@@ -1,0 +1,24 @@
+{
+  "docs": "https://developers.google.com/workspace/chat/quickstart/webhooks",
+  "settings": {
+    "GOOGLE_CHAT_WEBHOOK_URL": "https://chat.googleapis.com/v1/spaces/SPACE_ID/messages?key=KEY&token=TOKEN"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://chat.googleapis.com/v1/spaces/SPACE_ID/messages?key=KEY&token=TOKEN",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "text": "[error] Job failed 5 times\nThe job send-welcome failed."
+        }
+      },
+      "response": {
+        "status": 200,
+        "text": "ok"
+      }
+    }
+  }
+}

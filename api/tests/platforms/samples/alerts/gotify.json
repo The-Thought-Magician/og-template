@@ -1,0 +1,28 @@
+{
+  "docs": "https://gotify.net/docs/pushmsg",
+  "settings": {
+    "GOTIFY_URL": "https://push.example.de",
+    "GOTIFY_APP_TOKEN": "test-token"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://push.example.de/message",
+        "headers": {
+          "X-Gotify-Key": "test-token",
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "body": {
+          "title": "Job failed 5 times",
+          "message": "The job send-welcome failed.",
+          "priority": "8"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  }
+}

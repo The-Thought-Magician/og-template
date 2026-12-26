@@ -1,0 +1,47 @@
+{
+  "docs": "https://api.ilert.com/api-docs/",
+  "settings": {
+    "ILERT_INTEGRATION_KEY": "test-key"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.ilert.com/api/events",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "integrationKey": "test-key",
+          "eventType": "ALERT",
+          "alertKey": "job:send-welcome",
+          "summary": "Job failed 5 times",
+          "details": "The job send-welcome failed."
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {}
+      }
+    },
+    "resolve": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.ilert.com/api/events",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "integrationKey": "test-key",
+          "eventType": "RESOLVE",
+          "alertKey": "job:send-welcome",
+          "summary": "Resolved"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {}
+      }
+    }
+  }
+}

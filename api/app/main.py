@@ -10,12 +10,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import accounts, auth, billing, files, live, oauth
+from app import accounts, alerts, auth, billing, files, live, logs, oauth
 from app.assistant import routes as assistant
 from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
 from app.platforms import connect, payments
+from app.platforms.alerts import Alert
 from app.platforms.captcha import Checker
 from app.platforms.email import Sender
 from app.platforms.payments import Payments
@@ -55,8 +56,22 @@ async def explain_invalid(_: Request, error: Exception) -> JSONResponse:
     return JSONResponse({"detail": f"{field}: {first['msg']}"}, status_code=422)
 
 
-async def explain_crash(_: Request, __: Exception) -> JSONResponse:
+async def explain_crash(request: Request, error: Exception) -> JSONResponse:
+    if request.app.state.alerts:
+        request.app.state.alerts.report(crash_alert(request, error))
     return JSONResponse({"detail": "Something went wrong. Try again."}, status_code=500)
+
+
+def crash_alert(request: Request, error: Exception) -> Alert:
+    # The route's template and the error's type only: a path, a query or a message can hold
+    # user data.
+    path = getattr(request.scope.get("route"), "path", "unmatched route")
+    name = type(error).__name__
+    return Alert(
+        key=f"api:{name}:{path}",
+        title="Unhandled API error",
+        text=f"{request.method} {path} raised {name}.",
+    )
 
 
 def check_origin(request: Request, settings: AppSettings) -> None:
@@ -81,6 +96,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         # An answer whose page was closed is still being written.
         await asyncio.gather(*app.state.turns)
+        if app.state.alerts:
+            await app.state.alerts.drain()
+        if app.state.logs:
+            logs.remove(app.state.logs)
         await app.state.http.aclose()
         if app.state.ai:
             await app.state.ai.close()
@@ -98,6 +117,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.payments_provider:
         # A chosen platform that cannot be connected stops the start, as for email.
         connect("payments", settings.payments_provider, http, Payments)
+    # Reads the other payment platforms' secret:// settings now, so no request waits for them.
+    billing.offered(http, settings)
     app.state.sms = (
         connect("sms", settings.sms_provider, http, Texter) if settings.sms_provider else None
     )
@@ -114,6 +135,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.sign_in = oauth.configured()
+    app.state.alerts = alerts.configured(settings, http, app.state.sessions)
+    app.state.logs = logs.install(settings)
     app.add_exception_handler(RequestValidationError, explain_invalid)
     app.add_exception_handler(Exception, explain_crash)
     app.add_exception_handler(billing.PaymentFailed, billing.explain_payment_failure)

@@ -96,6 +96,15 @@ class LoginFailure(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class AlertSent(Base):
+    """When each alert key was last sent, so all processes send it once an hour."""
+
+    __tablename__ = "alerts_sent"
+
+    key: Mapped[str] = mapped_column(primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class ProviderIdentity(Base):
     __tablename__ = "identities"
 
