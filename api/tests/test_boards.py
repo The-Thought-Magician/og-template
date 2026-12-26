@@ -9,7 +9,8 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import event, text, update
+from live_fake import Silent, use
+from sqlalchemy import event, select, text, update
 from test_files import FakeStorage, use_rustfs
 from test_teams import (
     Join,
@@ -26,7 +27,7 @@ from test_teams import (
 from app.boards import boards, cards
 from app.config import Settings
 from app.main import create_app
-from app.models import Board, Card, CardLink
+from app.models import Board, BoardRule, Card, CardLink
 from app.platforms.storage import Info
 
 
@@ -605,3 +606,62 @@ async def test_a_board_holds_a_limited_number_of_cards(
     await refused(
         ada.post(f"/api/cards/{card}/move", json={"list_id": there, "before": None}), 409, full
     )
+
+
+async def test_leaving_a_team_takes_the_rules_that_assign_that_person(
+    app: FastAPI, join: Join
+) -> None:
+    ada, bob = await join("ada"), await join("bob")
+    await join("cyd")
+    team, other = await make_team(ada), await make_team(ada, "Other")
+    await add(app, team, "bob", "member")
+    await add(app, team, "cyd", "member")
+    await add(app, other, "bob", "member")
+    board, elsewhere = await make_board(ada, team), await make_board(ada, other)
+    todo, there = (await lists_of(ada, board))[0], (await lists_of(ada, elsewhere))[0]
+    bob_id, cyd_id = await user_id(app, "bob"), await user_id(app, "cyd")
+    async with app.state.sessions.begin() as session:
+        session.add_all(
+            [
+                BoardRule(
+                    board_id=UUID(board),
+                    trigger="created",
+                    list_id=UUID(todo),
+                    action="assign",
+                    user_id=bob_id,
+                ),
+                BoardRule(
+                    board_id=UUID(board),
+                    trigger="created",
+                    list_id=UUID(todo),
+                    action="assign",
+                    user_id=cyd_id,
+                ),
+                BoardRule(
+                    board_id=UUID(board), trigger="created", list_id=UUID(todo), action="tick"
+                ),
+                BoardRule(
+                    board_id=UUID(elsewhere),
+                    trigger="created",
+                    list_id=UUID(there),
+                    action="assign",
+                    user_id=bob_id,
+                ),
+            ]
+        )
+    platform = use(app, Silent())
+
+    await ok(bob.delete(f"/api/teams/{team}/people/{bob_id}"))
+
+    async with app.state.sessions() as session:
+        rows = await session.execute(
+            select(BoardRule.board_id, BoardRule.action, BoardRule.user_id)
+        )
+    kept = {(str(row.board_id), row.action, row.user_id and str(row.user_id)) for row in rows}
+    assert kept == {
+        (board, "assign", str(cyd_id)),
+        (board, "tick", None),
+        (elsewhere, "assign", str(bob_id)),
+    }
+    # The board that lost only a rule is still told.
+    assert {data["id"] for _, _, data in platform.sent if data["kind"] == "board"} == {board}
