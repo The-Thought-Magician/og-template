@@ -1,3 +1,6 @@
+from typing import Annotated
+
+from fastapi import Depends, Request
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,3 +25,10 @@ class Settings(BaseSettings):
     @property
     def payments_ready(self) -> bool:
         return bool(self.stripe_secret_key and self.stripe_webhook_secret and self.stripe_price_id)
+
+
+def get_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+AppSettings = Annotated[Settings, Depends(get_settings)]

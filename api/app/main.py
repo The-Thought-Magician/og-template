@@ -1,13 +1,13 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.config import Settings
+from app.config import AppSettings, Settings
 
 
 class Config(BaseModel):
@@ -25,6 +25,13 @@ async def explain_invalid(_: Request, error: Exception) -> JSONResponse:
     return JSONResponse({"detail": f"{field}: {first['msg']}"}, status_code=422)
 
 
+def check_origin(request: Request, settings: AppSettings) -> None:
+    if request.method != "POST" or request.url.path == "/api/billing/webhook":
+        return
+    if request.headers.get("origin") not in (None, settings.web_origin):
+        raise HTTPException(403, "This request came from another site.")
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()  # pyright: ignore[reportCallIssue]  (values come from the environment)
     engine = create_async_engine(settings.database_url)
@@ -34,7 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         await engine.dispose()
 
-    app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    app = FastAPI(title=settings.app_name, lifespan=lifespan, dependencies=[Depends(check_origin)])
     app.state.settings = settings
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.add_exception_handler(RequestValidationError, explain_invalid)
