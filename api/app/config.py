@@ -14,9 +14,10 @@ class Settings(BaseSettings):
     free_daily_limit: int = 5
     pro_daily_limit: int = 100
 
-    stripe_secret_key: str | None = None
-    stripe_webhook_secret: str | None = None
-    stripe_price_id: str | None = None
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: str | None = None
+    razorpay_webhook_secret: str | None = None
+    razorpay_plan_id: str | None = None
 
     insights_enabled: bool = True
     anthropic_api_key: str | None = None
@@ -24,7 +25,12 @@ class Settings(BaseSettings):
 
     @property
     def payments_ready(self) -> bool:
-        return bool(self.stripe_secret_key and self.stripe_webhook_secret and self.stripe_price_id)
+        return bool(
+            self.razorpay_key_id
+            and self.razorpay_key_secret
+            and self.razorpay_webhook_secret
+            and self.razorpay_plan_id
+        )
 
 
 def get_settings(request: Request) -> Settings:

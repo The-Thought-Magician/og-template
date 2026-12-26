@@ -1,106 +1,110 @@
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
-import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from sqlalchemy import select, update
 from sqlalchemy.exc import OperationalError
-from stripe import HTTPClient
 
 from app.config import Settings
 from app.models import User
 
 SECRET = "whsec_test"
-PRICE = "price_pro"
-CUSTOMER = "cus_1"
+KEY_ID = "rzp_test_key"
+KEY_SECRET = "rzp_test_secret"
+PLAN = "plan_pro"
+SUB = "sub_1"
+CURRENT_END = 1_900_000_000
+ENDS_AT = "2030-03-17T17:46:40Z"
+ENDED = ["cancelled", "completed", "expired"]
+OPEN = ["created", "authenticated", "pending", "halted", "paused"]
+AUTH = "Basic " + base64.b64encode(f"{KEY_ID}:{KEY_SECRET}".encode()).decode()
 
 
-class FakeStripe(HTTPClient):
-    name = "fake"
-
+class FakeRazorpay:
     def __init__(self) -> None:
-        super().__init__()
-        self.sent: list[tuple[str, str, dict[str, list[str]], Mapping[str, str]]] = []
-        self.subscriptions: list[dict[str, str]] = []
-        self.down = False
+        self.sent: list[tuple[str, str, Any]] = []
+        self.subscriptions: dict[str, dict[str, Any]] = {}
+        self.fault: str | None = None
         self.failure = 500
+        self.no_end = False
         self.during: Callable[[], Awaitable[None]] | None = None
 
     def paths(self) -> list[str]:
-        return [path for _, path, _, _ in self.sent]
+        return [f"{method} {path}" for method, path, _ in self.sent]
 
-    def subscribe(self, status: str, price: str = PRICE) -> None:
-        number = len(self.subscriptions)
-        self.subscriptions.append(
-            {"id": f"sub_{number}", "object": "subscription", "status": status, "price": price}
-        )
+    def add(self, status: str, subscription_id: str = SUB) -> None:
+        self.subscriptions[subscription_id] = {
+            "id": subscription_id,
+            "status": status,
+            "short_url": f"https://rzp.test/{subscription_id}",
+            "current_end": None,
+            "notes": {},
+        }
 
-    async def request_async(
-        self, method: str, url: str, headers: Mapping[str, str], post_data: str | None = None
-    ) -> tuple[bytes, int, Mapping[str, str]]:
-        parts = urlsplit(url)
-        params = parse_qs(parts.query if method == "get" else post_data or "")
-        self.sent.append((method, parts.path, params, headers))
+    async def handle(self, request: httpx.Request) -> httpx.Response:
+        if request.headers.get("Authorization") != AUTH:
+            return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED_ACCESS"}})
+        body = json.loads(request.content) if request.content else {}
+        self.sent.append((request.method, request.url.path, body))
         if self.during:
             await self.during()
-        if self.down:
-            error = {
-                "type": "invalid_request_error",
-                "code": "resource_missing",
-                "message": "ada@example.com is down",
-            }
-            return self.answer({"error": error}, self.failure, {"request-id": "req_1"})
-        if parts.path == "/v1/customers":
-            return self.answer({"id": CUSTOMER, "object": "customer"})
-        if parts.path == "/v1/checkout/sessions":
-            return self.answer({"object": "checkout.session", "url": "https://stripe.test/pay"})
-        if parts.path == "/v1/billing_portal/sessions":
-            return self.answer(
-                {"object": "billing_portal.session", "url": "https://stripe.test/portal"}
-            )
-        assert parts.path == "/v1/subscriptions"
-        found = [s for s in self.subscriptions if s["price"] == params["price"][0]]
-        after = params.get("starting_after")
-        start = 0 if after is None else [s["id"] for s in found].index(after[0]) + 1
-        # One per page, so that every longer list has to be paged through.
-        page = found[start : start + 1]
-        return self.answer(
-            {
-                "object": "list",
-                "url": "/v1/subscriptions",
-                "data": page,
-                "has_more": start + 1 < len(found),
-            }
-        )
+        if self.fault == "timeout":
+            raise httpx.ReadTimeout("too slow", request=request)
+        if self.fault == "garbled":
+            return httpx.Response(200, content=b"<html>")
+        if self.fault == "html":
+            return httpx.Response(502, content=b"<html>")
+        if self.fault == "http":
+            error = {"code": "SERVER_ERROR", "description": f"{KEY_SECRET} for ada@example.com"}
+            return httpx.Response(self.failure, json={"error": error})
+        if request.url.path == "/v1/subscriptions":
+            subscription_id = f"sub_{len(self.subscriptions) + 1}"
+            self.add("created", subscription_id)
+            self.subscriptions[subscription_id]["notes"] = body["notes"]
+            return httpx.Response(200, json=self.subscriptions[subscription_id])
+        parts = request.url.path.split("/")
+        subscription = self.subscriptions[parts[3]]
+        if parts[-1] == "cancel":
+            subscription["current_end"] = None if self.no_end else CURRENT_END
+        return httpx.Response(200, json=subscription)
 
-    def answer(
-        self, body: dict[str, Any], status: int = 200, headers: dict[str, str] | None = None
-    ) -> tuple[bytes, int, dict[str, str]]:
-        return json.dumps(body).encode(), status, headers or {}
 
-    def sleep_async(self, secs: float) -> Awaitable[None]:
-        return asyncio.sleep(0)
+HALTED = '{"event": "subscription.halted", "payload": {}}'
+SIGNATURE_ERROR = "The webhook signature is not valid."
+BODY_ERROR = "The webhook body is not valid."
+
+
+def sign(body: str, secret: str = SECRET) -> str:
+    return hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()
+
+
+def webhook_body(event: str, subscription_id: str = SUB) -> str:
+    entity = {"id": subscription_id, "status": "active"}
+    return json.dumps({"event": event, "payload": {"subscription": {"entity": entity}}})
 
 
 @pytest.fixture
 def settings(settings: Settings) -> Settings:
-    settings.stripe_secret_key = "sk_test"
-    settings.stripe_webhook_secret = SECRET
-    settings.stripe_price_id = PRICE
+    settings.razorpay_key_id = KEY_ID
+    settings.razorpay_key_secret = KEY_SECRET
+    settings.razorpay_webhook_secret = SECRET
+    settings.razorpay_plan_id = PLAN
     return settings
 
 
 @pytest.fixture
-def stripe(app: FastAPI) -> FakeStripe:
-    app.state.stripe_http = FakeStripe()
-    return app.state.stripe_http
+def razorpay(app: FastAPI) -> FakeRazorpay:
+    fake = FakeRazorpay()
+    app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(fake.handle), timeout=10)
+    return fake
 
 
 async def signup(client: AsyncClient) -> None:
@@ -119,36 +123,20 @@ async def stored_user(app: FastAPI) -> User:
 
 
 async def deliver(
-    client: AsyncClient,
-    kind: str = "customer.subscription.updated",
-    customer: str | None = CUSTOMER,
-    status: str = "active",
-    secret: str = SECRET,
-    payload: str | None = None,
+    client: AsyncClient, event: str = "subscription.activated", subscription_id: str = SUB
 ) -> Response:
-    if payload is None:
-        payload = json.dumps(
-            {
-                "id": "evt_1",
-                "object": "event",
-                "type": kind,
-                "data": {"object": {"customer": customer, "status": status}},
-            }
-        )
-    stamp = int(time.time())
-    signature = hmac.new(secret.encode(), f"{stamp}.{payload}".encode(), hashlib.sha256)
+    body = webhook_body(event, subscription_id)
+    return await post_webhook(client, body, sign(body))
+
+
+async def post_webhook(client: AsyncClient, body: str, signature: str) -> Response:
     return await client.post(
-        "/api/billing/webhook",
-        content=payload,
-        headers={
-            "Stripe-Signature": f"t={stamp},v1={signature.hexdigest()}",
-            "Origin": "https://stripe.com",
-        },
+        "/api/billing/webhook", content=body, headers={"X-Razorpay-Signature": signature}
     )
 
 
-async def test_checkout_creates_the_customer_once(
-    app: FastAPI, client: AsyncClient, stripe: FakeStripe
+async def test_checkout_creates_one_subscription(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
 ) -> None:
     await signup(client)
 
@@ -156,42 +144,33 @@ async def test_checkout_creates_the_customer_once(
     second = await client.post("/api/billing/checkout")
 
     assert first.status_code == 200
-    assert first.json() == second.json() == {"url": "https://stripe.test/pay"}
-    assert stripe.paths() == [
-        "/v1/customers",
-        "/v1/checkout/sessions",
-        "/v1/subscriptions",
-        "/v1/checkout/sessions",
-    ]
+    assert first.json() == second.json() == {"url": "https://rzp.test/sub_1"}
+    assert razorpay.paths() == ["POST /v1/subscriptions", "GET /v1/subscriptions/sub_1"]
+    _, _, body = razorpay.sent[0]
     user = await stored_user(app)
-    assert user.stripe_customer_id == CUSTOMER
-    _, _, customer, headers = stripe.sent[0]
-    assert customer == {"email": ["ada@example.com"]}
-    assert headers["Idempotency-Key"] == f"customer-{user.id}"
-    assert stripe.sent[-1][2] == {
-        "mode": ["subscription"],
-        "customer": [CUSTOMER],
-        "line_items[0][price]": [PRICE],
-        "line_items[0][quantity]": ["1"],
-        "success_url": ["http://localhost:3000/account?checkout=success"],
-        "cancel_url": ["http://localhost:3000/account"],
+    assert body == {
+        "plan_id": PLAN,
+        "total_count": 120,
+        "customer_notify": True,
+        "notes": {"user_id": str(user.id)},
     }
+    assert user.razorpay_subscription_id == SUB
     assert user.plan == "free"
 
 
-async def test_concurrent_checkouts_create_one_customer(
-    client: AsyncClient, stripe: FakeStripe
+async def test_concurrent_checkouts_create_one_subscription(
+    client: AsyncClient, razorpay: FakeRazorpay
 ) -> None:
     await signup(client)
-    stripe.during = lambda: asyncio.sleep(0.1)
+    razorpay.during = lambda: asyncio.sleep(0.1)
 
     await asyncio.gather(client.post("/api/billing/checkout"), client.post("/api/billing/checkout"))
 
-    assert stripe.paths().count("/v1/customers") == 1
+    assert razorpay.paths().count("POST /v1/subscriptions") == 1
 
 
 async def test_checkout_refuses_a_pro_account(
-    app: FastAPI, client: AsyncClient, stripe: FakeStripe
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
 ) -> None:
     await signup(client)
     await change_user(app, plan="pro")
@@ -200,51 +179,111 @@ async def test_checkout_refuses_a_pro_account(
 
     assert response.status_code == 409
     assert response.json() == {"detail": "You are already on the pro plan."}
-    assert stripe.sent == []
+    assert razorpay.sent == []
 
 
 async def test_checkout_refuses_a_subscriber_whose_webhook_is_late(
-    app: FastAPI, client: AsyncClient, stripe: FakeStripe
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
 ) -> None:
     await signup(client)
-    await change_user(app, stripe_customer_id=CUSTOMER)
-    stripe.subscribe("active")
+    await change_user(app, razorpay_subscription_id=SUB)
+    razorpay.add("active")
 
     response = await client.post("/api/billing/checkout")
 
     assert response.status_code == 409
     assert response.json() == {"detail": "You are already on the pro plan."}
     assert (await stored_user(app)).plan == "pro"
-    assert stripe.paths() == ["/v1/subscriptions"]
+    assert razorpay.paths() == ["GET /v1/subscriptions/sub_1"]
 
 
-async def test_portal_opens_for_a_customer(
-    app: FastAPI, client: AsyncClient, stripe: FakeStripe
+@pytest.mark.parametrize("status", OPEN)
+async def test_checkout_gives_the_open_subscription_again(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay, status: str
 ) -> None:
     await signup(client)
-    refused = await client.post("/api/billing/portal")
-    assert refused.status_code == 409
-    assert refused.json() == {"detail": "There is no billing account yet."}
-    await change_user(app, stripe_customer_id=CUSTOMER)
+    await change_user(app, razorpay_subscription_id=SUB)
+    razorpay.add(status)
 
-    response = await client.post("/api/billing/portal")
+    response = await client.post("/api/billing/checkout")
 
-    assert response.json() == {"url": "https://stripe.test/portal"}
-    assert stripe.sent[0][2] == {
-        "customer": [CUSTOMER],
-        "return_url": ["http://localhost:3000/account"],
-    }
+    assert response.json() == {"url": "https://rzp.test/sub_1"}
+    assert razorpay.paths() == ["GET /v1/subscriptions/sub_1"]
+    assert (await stored_user(app)).razorpay_subscription_id == SUB
 
 
-@pytest.mark.parametrize("path", ["checkout", "portal"])
+@pytest.mark.parametrize("status", ENDED)
+async def test_checkout_starts_again_after_an_ended_subscription(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay, status: str
+) -> None:
+    await signup(client)
+    await change_user(app, razorpay_subscription_id=SUB)
+    razorpay.add(status)
+
+    response = await client.post("/api/billing/checkout")
+
+    assert response.json() == {"url": "https://rzp.test/sub_2"}
+    assert razorpay.paths() == ["GET /v1/subscriptions/sub_1", "POST /v1/subscriptions"]
+    assert (await stored_user(app)).razorpay_subscription_id == "sub_2"
+
+
+async def test_cancel_keeps_pro_until_the_period_ends(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
+) -> None:
+    await signup(client)
+    await change_user(app, razorpay_subscription_id=SUB, plan="pro")
+    razorpay.add("active")
+
+    response = await client.post("/api/billing/cancel")
+
+    assert response.status_code == 200
+    assert response.json() == {"ends_at": ENDS_AT}
+    assert razorpay.sent[-1] == (
+        "POST",
+        "/v1/subscriptions/sub_1/cancel",
+        {"cancel_at_cycle_end": True},
+    )
+    assert (await stored_user(app)).plan == "pro"
+
+
+@pytest.mark.parametrize("state", ["no subscription", "free plan"])
+async def test_cancel_needs_a_pro_subscription(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay, state: str
+) -> None:
+    await signup(client)
+    if state == "free plan":
+        await change_user(app, razorpay_subscription_id=SUB)
+
+    response = await client.post("/api/billing/cancel")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "There is no active subscription."}
+    assert razorpay.sent == []
+
+
+async def test_cancel_without_an_end_time_is_a_failure(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
+) -> None:
+    await signup(client)
+    await change_user(app, razorpay_subscription_id=SUB, plan="pro")
+    razorpay.add("active")
+    razorpay.no_end = True
+
+    response = await client.post("/api/billing/cancel")
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "The payment service did not answer. Try again."}
+
+
+@pytest.mark.parametrize("path", ["checkout", "cancel"])
 async def test_billing_needs_an_account(client: AsyncClient, path: str) -> None:
     assert (await client.post(f"/api/billing/{path}")).status_code == 401
 
 
-@pytest.mark.parametrize("path", ["checkout", "portal", "webhook"])
+@pytest.mark.parametrize("path", ["checkout", "cancel", "webhook"])
 async def test_payments_not_set_up(client: AsyncClient, settings: Settings, path: str) -> None:
     await signup(client)
-    settings.stripe_price_id = None
+    settings.razorpay_plan_id = None
 
     response = await client.post(f"/api/billing/{path}")
 
@@ -252,14 +291,16 @@ async def test_payments_not_set_up(client: AsyncClient, settings: Settings, path
     assert response.json() == {"detail": "Payments are not set up yet."}
 
 
-@pytest.mark.parametrize("path", ["checkout", "portal", "webhook"])
-async def test_stripe_failure(
-    app: FastAPI, client: AsyncClient, stripe: FakeStripe, path: str
+@pytest.mark.parametrize("path", ["checkout", "cancel", "webhook"])
+@pytest.mark.parametrize("mode", ["http", "timeout", "garbled", "html"])
+async def test_razorpay_failure(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay, path: str, mode: str
 ) -> None:
     await signup(client)
     if path != "checkout":
-        await change_user(app, stripe_customer_id=CUSTOMER)
-    stripe.down = True
+        await change_user(app, razorpay_subscription_id=SUB, plan="pro")
+        razorpay.add("active")
+    razorpay.fault = mode
 
     if path == "webhook":
         response = await deliver(client)
@@ -270,85 +311,78 @@ async def test_stripe_failure(
     assert response.json() == {"detail": "The payment service did not answer. Try again."}
 
 
-async def test_stripe_failure_is_logged_without_private_data(
-    client: AsyncClient, stripe: FakeStripe, caplog: pytest.LogCaptureFixture
+async def test_razorpay_failure_is_logged_without_private_data(
+    client: AsyncClient, razorpay: FakeRazorpay, caplog: pytest.LogCaptureFixture
 ) -> None:
     await signup(client)
-    stripe.down = True
-    stripe.failure = 400
+    razorpay.fault = "http"
+    razorpay.failure = 400
 
     await client.post("/api/billing/checkout")
 
     logged = [r for r in caplog.records if r.name == "app.billing"]
     assert [(r.levelname, r.getMessage()) for r in logged] == [
-        (
-            "ERROR",
-            "Stripe failed: InvalidRequestError http_status=400 "
-            "code=resource_missing request_id=req_1",
-        )
+        ("ERROR", "Razorpay failed: http_status=400 code=SERVER_ERROR")
     ]
-    assert "sk_test" not in caplog.text
-    assert "ada@example.com" not in logged[0].getMessage()
+    assert KEY_SECRET not in caplog.text
+    assert "ada@example.com" not in caplog.text
 
 
-async def test_checkout_failure_keeps_the_customer(
-    app: FastAPI, client: AsyncClient, stripe: FakeStripe
+async def test_failure_without_a_json_code_is_logged_without_one(
+    client: AsyncClient, razorpay: FakeRazorpay, caplog: pytest.LogCaptureFixture
 ) -> None:
     await signup(client)
+    razorpay.fault = "html"
 
-    async def fail_after_customer() -> None:
-        stripe.down = stripe.paths()[-1] == "/v1/checkout/sessions"
+    await client.post("/api/billing/checkout")
 
-    stripe.during = fail_after_customer
+    assert "Razorpay failed: http_status=502 code=None" in caplog.text
+
+
+async def test_checkout_failure_keeps_nothing_half_done(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
+) -> None:
+    await signup(client)
+    razorpay.fault = "http"
 
     assert (await client.post("/api/billing/checkout")).status_code == 502
-    assert (await stored_user(app)).stripe_customer_id == CUSTOMER
+    assert (await stored_user(app)).razorpay_subscription_id is None
 
 
 @pytest.mark.parametrize(
-    "kind",
+    "event",
     [
-        "checkout.session.completed",
-        "customer.subscription.created",
-        "customer.subscription.updated",
-        "customer.subscription.deleted",
+        "subscription.activated",
+        "subscription.charged",
+        "subscription.cancelled",
+        "subscription.completed",
+        "subscription.halted",
     ],
 )
-async def test_webhook_reads_the_plan_from_stripe(
-    app: FastAPI, client: AsyncClient, stripe: FakeStripe, kind: str
+async def test_webhook_reads_the_status_from_razorpay(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay, event: str
 ) -> None:
     await signup(client)
-    await change_user(app, stripe_customer_id=CUSTOMER)
-    stripe.subscribe("canceled")
-    stripe.subscribe("trialing")
+    await change_user(app, razorpay_subscription_id=SUB)
+    razorpay.add("active")
 
-    response = await deliver(client, kind)
+    response = await deliver(client, event)
 
     assert response.status_code == 204
     assert (await stored_user(app)).plan == "pro"
-    assert stripe.sent[0][2]["customer"] == [CUSTOMER]
+    assert razorpay.paths() == ["GET /v1/subscriptions/sub_1"]
 
 
 @pytest.mark.parametrize(
-    ("status", "price", "plan"),
-    [
-        ("active", PRICE, "pro"),
-        ("past_due", PRICE, "free"),
-        ("canceled", PRICE, "free"),
-        ("active", "price_other", "free"),
-    ],
+    ("status", "plan"),
+    [("active", "pro"), ("halted", "free"), ("cancelled", "free"), ("pending", "free")],
 )
-async def test_only_a_live_subscription_on_the_price_is_pro(
-    app: FastAPI,
-    client: AsyncClient,
-    stripe: FakeStripe,
-    status: str,
-    price: str,
-    plan: str,
+async def test_only_an_active_subscription_is_pro(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay, status: str, plan: str
 ) -> None:
     await signup(client)
-    await change_user(app, stripe_customer_id=CUSTOMER, plan="pro")
-    stripe.subscribe(status, price)
+    await change_user(app, razorpay_subscription_id=SUB, plan="pro")
+    razorpay.add(status)
 
     await deliver(client)
 
@@ -356,29 +390,41 @@ async def test_only_a_live_subscription_on_the_price_is_pro(
 
 
 async def test_repeated_and_late_events_are_harmless(
-    app: FastAPI, client: AsyncClient, stripe: FakeStripe
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
 ) -> None:
     await signup(client)
-    await change_user(app, stripe_customer_id=CUSTOMER)
-    stripe.subscribe("active")
+    await change_user(app, razorpay_subscription_id=SUB)
+    razorpay.add("active")
 
     for _ in range(2):
-        assert (await deliver(client)).status_code == 204
+        assert (await deliver(client, "subscription.activated")).status_code == 204
         assert (await stored_user(app)).plan == "pro"
-    await deliver(client, "customer.subscription.deleted", status="canceled")
-    assert (await stored_user(app)).plan == "pro"
 
-    stripe.subscriptions[0]["status"] = "canceled"
-    await deliver(client, "customer.subscription.deleted", status="canceled")
-    await deliver(client, "customer.subscription.created", status="active")
+    razorpay.subscriptions[SUB]["status"] = "cancelled"
+    await deliver(client, "subscription.activated")
     assert (await stored_user(app)).plan == "free"
 
 
-async def test_webhook_locks_the_user_while_asking_stripe(
-    app: FastAPI, client: AsyncClient, stripe: FakeStripe
+async def test_event_for_an_old_subscription_leaves_the_plan_alone(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
 ) -> None:
     await signup(client)
-    await change_user(app, stripe_customer_id=CUSTOMER)
+    await change_user(app, razorpay_subscription_id="sub_2", plan="pro")
+    razorpay.add("cancelled", SUB)
+
+    response = await deliver(client, "subscription.cancelled", SUB)
+
+    assert response.status_code == 204
+    assert (await stored_user(app)).plan == "pro"
+    assert razorpay.sent == []
+
+
+async def test_webhook_locks_the_user_while_asking_razorpay(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
+) -> None:
+    await signup(client)
+    await change_user(app, razorpay_subscription_id=SUB)
+    razorpay.add("active")
     blocked: list[bool] = []
 
     async def try_to_lock() -> None:
@@ -389,45 +435,53 @@ async def test_webhook_locks_the_user_while_asking_stripe(
             except OperationalError:
                 blocked.append(True)
 
-    stripe.during = try_to_lock
+    razorpay.during = try_to_lock
 
     await deliver(client)
 
     assert blocked == [True]
 
 
-@pytest.mark.parametrize(
-    ("kind", "customer"),
-    [
-        ("invoice.paid", CUSTOMER),
-        ("customer.subscription.updated", "cus_unknown"),
-        ("checkout.session.completed", None),
-    ],
-)
-async def test_webhook_ignores(
-    app: FastAPI,
-    client: AsyncClient,
-    stripe: FakeStripe,
-    kind: str,
-    customer: str | None,
+async def test_webhook_ignores_other_events_and_unknown_subscriptions(
+    app: FastAPI, client: AsyncClient, razorpay: FakeRazorpay
 ) -> None:
     await signup(client)
+    body = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": {}}}})
 
-    response = await deliver(client, kind, customer)
+    other = await post_webhook(client, body, sign(body))
+    unknown = await deliver(client, "subscription.activated", "sub_unknown")
 
-    assert response.status_code == 204
-    assert stripe.sent == []
+    assert other.status_code == unknown.status_code == 204
+    assert razorpay.sent == []
     assert (await stored_user(app)).plan == "free"
 
 
-async def test_webhook_refuses_a_bad_request(client: AsyncClient, stripe: FakeStripe) -> None:
-    bad = [
-        await deliver(client, secret="whsec_wrong"),
-        await client.post("/api/billing/webhook", content="{}"),
-        await deliver(client, payload="not json"),
-    ]
+@pytest.mark.parametrize(
+    ("body", "signature", "detail"),
+    [
+        (
+            webhook_body("subscription.activated"),
+            sign(webhook_body("subscription.activated"), "whsec_wrong").encode(),
+            SIGNATURE_ERROR,
+        ),
+        (webhook_body("subscription.activated"), "sig\u00e9".encode(), SIGNATURE_ERROR),
+        (webhook_body("subscription.activated"), None, SIGNATURE_ERROR),
+        ("not json", sign("not json").encode(), BODY_ERROR),
+        ("{}", sign("{}").encode(), BODY_ERROR),
+        (HALTED, sign(HALTED).encode(), BODY_ERROR),
+    ],
+)
+async def test_webhook_refuses_a_bad_request(
+    client: AsyncClient,
+    razorpay: FakeRazorpay,
+    body: str,
+    signature: bytes | None,
+    detail: str,
+) -> None:
+    headers = [] if signature is None else [(b"X-Razorpay-Signature", signature)]
 
-    for response in bad:
-        assert response.status_code == 400
-        assert response.json() == {"detail": "The webhook signature is not valid."}
-    assert stripe.sent == []
+    response = await client.post("/api/billing/webhook", content=body, headers=headers)
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": detail}
+    assert razorpay.sent == []

@@ -26,11 +26,12 @@ def test_default_ai_model_is_haiku() -> None:
     assert Settings.model_fields["ai_model"].default == "claude-haiku-5-5"
 
 
-def test_payments_need_all_three_values(settings: Settings) -> None:
-    settings.stripe_secret_key = "sk_test"
-    settings.stripe_webhook_secret = "whsec"
+def test_payments_need_all_four_values(settings: Settings) -> None:
+    settings.razorpay_key_id = "rzp_test_key"
+    settings.razorpay_key_secret = "rzp_test_secret"
+    settings.razorpay_webhook_secret = "whsec"
     assert not settings.payments_ready
-    settings.stripe_price_id = "price_1"
+    settings.razorpay_plan_id = "plan_1"
     assert settings.payments_ready
 
 

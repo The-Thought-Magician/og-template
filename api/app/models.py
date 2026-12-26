@@ -18,7 +18,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
     plan: Mapped[str] = mapped_column(default="free", server_default="free")
-    stripe_customer_id: Mapped[str | None] = mapped_column(unique=True)
+    razorpay_subscription_id: Mapped[str | None] = mapped_column(unique=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

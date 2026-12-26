@@ -8,7 +8,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from stripe import HTTPXClient, StripeError
 
 from app import auth, billing
 from app.config import AppSettings, Settings
@@ -45,9 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()  # pyright: ignore[reportCallIssue]  (values come from the environment)
     engine = create_async_engine(settings.database_url)
 
-    # The default timeout of 80 seconds is too long to hold a locked user row.
-    stripe_http = HTTPXClient(timeout=10)
-
+    # The timeout is short because the webhook and checkout hold a locked user row while they wait.
     http = httpx.AsyncClient(timeout=10)
     ai = None
     if settings.anthropic_api_key:
@@ -59,18 +56,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await app.state.http.aclose()
         if app.state.ai:
             await app.state.ai.close()
-        await stripe_http.close_async()
         await engine.dispose()
 
     app = FastAPI(title=settings.app_name, lifespan=lifespan, dependencies=[Depends(check_origin)])
     app.state.settings = settings
-    app.state.stripe_http = stripe_http
     app.state.http = http
     app.state.ai = ai
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.add_exception_handler(RequestValidationError, explain_invalid)
     app.add_exception_handler(Exception, explain_crash)
-    app.add_exception_handler(StripeError, billing.explain_stripe_failure)
+    app.add_exception_handler(billing.PaymentFailed, billing.explain_payment_failure)
     app.include_router(auth.router)
     app.include_router(billing.router)
     if settings.insights_enabled:

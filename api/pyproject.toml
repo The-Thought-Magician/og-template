@@ -12,7 +12,6 @@ dependencies = [
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",
-    "stripe>=17.2.0",
     "uvicorn>=0.58.0",
 ]
 
