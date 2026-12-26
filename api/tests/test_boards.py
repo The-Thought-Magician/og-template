@@ -116,6 +116,8 @@ async def test_a_new_board_has_three_lists(app: FastAPI, join: Join) -> None:
         "team_id": team,
         "role": "owner",
         "lists": shown["lists"],
+        "template": False,
+        "shared": False,
         "labels": [],
         "people": [
             {
@@ -127,6 +129,23 @@ async def test_a_new_board_has_three_lists(app: FastAPI, join: Join) -> None:
         ],
         "cards": [],
     }
+
+
+async def test_a_board_says_if_it_is_a_template_or_shared_and_never_shows_the_share_hash(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    board, model = await make_board(ada, team), await make_board(ada, team, "Model")
+    await make_template(app, model)
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(Board).where(Board.id == UUID(board)).values(share_hash="test-share-hash")
+        )
+    shared = await ok(ada.get(f"/api/boards/{board}"))
+    assert (shared.json()["template"], shared.json()["shared"]) == (False, True)
+    assert "test-share-hash" not in shared.text
+    assert (await board_of(ada, model))["template"] is True
 
 
 @pytest.mark.parametrize("title", ["", "  ", "a" * 201, "a\nb", "a\x00b"], ids=repr)

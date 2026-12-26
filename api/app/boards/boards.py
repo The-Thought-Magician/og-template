@@ -84,6 +84,9 @@ class Label(BaseModel):
 class Shown(BoardSummary):
     team_id: UUID
     role: str
+    template: bool
+    # Whether a share link is on. The link itself is never shown here.
+    shared: bool
     lists: list[Column]
     labels: list[Label]
     people: list[Person]
@@ -192,6 +195,8 @@ async def show_board(board_id: UUID, user: CurrentUser, session: Session) -> Sho
         **summary(board).model_dump(),
         team_id=board.team_id,
         role=role,
+        template=board.is_template,
+        shared=board.share_hash is not None,
         lists=[Column(id=row.id, title=row.title) for row in lists],
         labels=[Label(id=row.id, name=row.name, colour=row.colour) for row in labels],
         people=[
