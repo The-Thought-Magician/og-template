@@ -1,4 +1,6 @@
-from collections.abc import Callable
+import asyncio
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any
 
@@ -233,15 +235,15 @@ async def one_connection(app: FastAPI) -> AsyncIterator[None]:
         await engine.dispose()
 
 
-class Waiting:
+class Waiting[Q, A]:
     """A fake service that holds its answer until the test releases it."""
 
-    def __init__(self, handler: Callable[..., Any]) -> None:
+    def __init__(self, handler: Callable[[Q], A]) -> None:
         self.handler = handler
         self.called = asyncio.Event()
         self.release = asyncio.Event()
 
-    async def __call__(self, request: Any) -> Any:
+    async def __call__(self, request: Q) -> A:
         self.called.set()
         await self.release.wait()
         return self.handler(request)
@@ -260,6 +262,9 @@ async def test_no_database_connection_is_held_while_creating(
     async with one_connection(app):
         creating = asyncio.create_task(create(member))
         await asyncio.wait_for(held.called.wait(), 2)
-        assert (await member.get("/api/auth/me")).status_code == 200
-        held.release.set()
-        assert (await creating).status_code == 201
+        try:
+            assert (await member.get("/api/auth/me")).status_code == 200
+        finally:
+            held.release.set()
+            response = await creating
+        assert response.status_code == 201
