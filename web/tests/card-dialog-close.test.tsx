@@ -104,24 +104,53 @@ test("gives focus back once: after a close, going away later does not take the f
   other.remove();
 });
 
-test("does nothing about focus when the card that opened the dialog is no longer on the page", async () => {
+/** The title button of a card on the board, as the lists show it. */
+function titleButton(cardId: string) {
+  const made = document.createElement("button");
+  made.setAttribute("data-card-title", cardId);
+  document.body.append(made);
+  return made;
+}
+
+test("when the card that opened the dialog is gone, focus goes to the card's title button where it is now", async () => {
   const opener = element("button");
   opener.focus();
   const { onClose } = mount();
   await dialog();
   opener.remove();
+  const title = titleButton("c1");
   await userEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(onClose).toHaveBeenCalledTimes(1);
+  expect(title).toHaveFocus();
+  title.remove();
 });
 
-test("does nothing about focus when the going-away card is no longer on the page", async () => {
+test("when the card is gone too, focus goes to the page's heading on closing", async () => {
   const opener = element("button");
   opener.focus();
+  const heading = document.createElement("h1");
+  heading.tabIndex = -1;
+  document.body.append(heading);
+  mount();
+  await dialog();
+  opener.remove();
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(heading).toHaveFocus();
+  heading.remove();
+});
+
+test("when the going-away card is no longer on the page, focus goes to the page's heading", async () => {
+  const opener = element("button");
+  opener.focus();
+  const heading = document.createElement("h1");
+  heading.tabIndex = -1;
+  document.body.append(heading);
   const { unmount } = mount();
   await dialog();
   opener.remove();
   unmount();
-  expect(document.activeElement).toBe(document.body);
+  expect(heading).toHaveFocus();
+  heading.remove();
 });
 
 test("asks once about every unsaved part and names all of them", async () => {

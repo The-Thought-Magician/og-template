@@ -48,7 +48,7 @@ export function CardItem({
       onPointerDown={(event) => onStart(event, card.id)}
       className={`select-none rounded-md border border-border bg-background p-3 ${dragging ? "opacity-50" : ""}`}
     >
-      <button type="button" className="break-words text-left font-medium" onClick={onOpen}>
+      <button type="button" data-card-title={card.id} className="break-words text-left font-medium" onClick={onOpen}>
         {card.title}
       </button>
       {labels.length > 0 && (

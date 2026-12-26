@@ -40,6 +40,8 @@ export function CardDialog({
   const shell = useRef<HTMLDialogElement>(null);
   // The element that had focus when the dialog opened. Focus goes back to it once, when the dialog goes away.
   const opener = useRef<HTMLElement | null>(null);
+  // The card now open, for the title button that takes the focus when the opener is gone.
+  const current = useRef(cardId);
   const back = useRef(false);
   const titleId = useId();
   const questionId = useId();
@@ -51,11 +53,21 @@ export function CardDialog({
   const [news, setNews] = useState("");
   const [error, setError] = useState("");
 
+  // When the opener is gone, the focus goes to the card's title button where it is now, else to the page's heading.
   const giveBack = useCallback(() => {
     if (back.current) return;
     back.current = true;
-    if (opener.current!.isConnected) opener.current!.focus();
+    if (opener.current!.isConnected) {
+      opener.current!.focus();
+      return;
+    }
+    const title = document.querySelector<HTMLElement>(`[data-card-title="${current.current}"]`);
+    (title ?? document.querySelector<HTMLElement>("h1"))!.focus();
   }, []);
+
+  useEffect(() => {
+    current.current = cardId;
+  }, [cardId]);
 
   useEffect(() => {
     back.current = false;

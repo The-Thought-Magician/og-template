@@ -92,7 +92,7 @@ function Detail({ id }: { id: string }) {
           </p>
         )}
       </div>
-      <h1 className="flex items-center gap-3">
+      <h1 tabIndex={-1} className="flex items-center gap-3">
         {board && <Swatch colour={board.colour} large />}
         {board ? board.title : "Board"}
       </h1>
