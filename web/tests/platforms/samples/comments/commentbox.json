@@ -1,0 +1,28 @@
+{
+  "docs": "https://www.commentbox.io/docs",
+  "settings": {
+    "PUBLIC_COMMENTBOX_PROJECT_ID": "my-project-id"
+  },
+  "sites": {
+    "script": [
+      "https://unpkg.com"
+    ],
+    "frame": [
+      "https://commentbox.io"
+    ]
+  },
+  "id": "post-1",
+  "html": "<div class=\"commentbox\"></div>",
+  "head": [
+    "https://unpkg.com/commentbox.io/dist/commentBox.min.js"
+  ],
+  "globals": [
+    "commentBox"
+  ],
+  "calls": [
+    [
+      "commentBox",
+      "my-project-id"
+    ]
+  ]
+}

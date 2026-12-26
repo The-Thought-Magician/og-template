@@ -1,0 +1,16 @@
+{
+  "docs": "https://raw.githubusercontent.com/utterance/utterances/master/src/configuration-component.ts",
+  "settings": {
+    "PUBLIC_UTTERANCES_REPO": "acme/site"
+  },
+  "sites": {
+    "script": [
+      "https://utteranc.es"
+    ],
+    "frame": [
+      "https://utteranc.es"
+    ]
+  },
+  "id": "post-1",
+  "html": "<script src=\"https://utteranc.es/client.js\" async=\"\" repo=\"acme/site\" issue-term=\"post-1\" crossorigin=\"anonymous\"></script>"
+}

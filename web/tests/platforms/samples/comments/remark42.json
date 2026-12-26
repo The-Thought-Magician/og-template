@@ -1,0 +1,31 @@
+{
+  "docs": "https://remark42.com/docs/configuration/frontend/",
+  "settings": {
+    "PUBLIC_REMARK42_URL": "https://remark42.example.com",
+    "PUBLIC_REMARK42_SITE_ID": "my_site"
+  },
+  "sites": {
+    "script": [
+      "https://remark42.example.com"
+    ],
+    "frame": [
+      "https://remark42.example.com"
+    ],
+    "connect": [
+      "https://remark42.example.com"
+    ]
+  },
+  "id": "post-1",
+  "html": "<div id=\"remark42\"></div><script src=\"https://remark42.example.com/web/embed.mjs\" async=\"\" type=\"module\"></script>",
+  "window": {
+    "remark_config": {
+      "host": "https://remark42.example.com",
+      "site_id": "my_site",
+      "url": "http://localhost:3000/",
+      "components": [
+        "embed"
+      ]
+    }
+  },
+  "from": "remark42.example.com"
+}

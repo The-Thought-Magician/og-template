@@ -1,0 +1,23 @@
+{
+  "docs": "https://docs.comentario.app/en/configuration/embedding/",
+  "settings": {
+    "PUBLIC_COMENTARIO_URL": "https://example.com"
+  },
+  "sites": {
+    "script": [
+      "https://example.com"
+    ],
+    "connect": [
+      "https://example.com"
+    ],
+    "style": [
+      "https://example.com"
+    ],
+    "img": [
+      "https://example.com"
+    ]
+  },
+  "id": "post-1",
+  "html": "<comentario-comments></comentario-comments><script src=\"https://example.com/comentario.js\" async=\"\"></script>",
+  "from": "example.com"
+}

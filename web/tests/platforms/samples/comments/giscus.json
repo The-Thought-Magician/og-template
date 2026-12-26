@@ -1,0 +1,22 @@
+{
+  "docs": "https://giscus.app/",
+  "settings": {
+    "PUBLIC_GISCUS_REPO": "acme/site",
+    "PUBLIC_GISCUS_REPO_ID": "test-repo-id",
+    "PUBLIC_GISCUS_CATEGORY": "General",
+    "PUBLIC_GISCUS_CATEGORY_ID": "test-category-id"
+  },
+  "sites": {
+    "script": [
+      "https://giscus.app"
+    ],
+    "frame": [
+      "https://giscus.app"
+    ],
+    "style": [
+      "https://giscus.app"
+    ]
+  },
+  "id": "post-1",
+  "html": "<script src=\"https://giscus.app/client.js\" async=\"\" data-repo=\"acme/site\" data-repo-id=\"test-repo-id\" data-category=\"General\" data-category-id=\"test-category-id\" data-mapping=\"pathname\" data-theme=\"preferred_color_scheme\" crossorigin=\"anonymous\"></script>"
+}
