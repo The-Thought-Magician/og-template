@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { request, type Said } from "@/lib/api";
 import { streamAnswer } from "@/lib/stream";
 import { useSession } from "../session";
+import { VoiceNote } from "./voice";
 
 // Plain text only: a link or an image made by the model could carry private words away.
 function Line({ role, text }: { role: Said["role"]; text: string }) {
@@ -16,7 +17,9 @@ function Line({ role, text }: { role: Said["role"]; text: string }) {
   );
 }
 
-export function AssistantChat({ messages, stopped, reload }: { messages: Said[]; stopped: boolean; reload: () => Promise<void> }) {
+type Props = { messages: Said[]; stopped: boolean; voiceSeconds: number | null; reload: () => Promise<void> };
+
+export function AssistantChat({ messages, stopped, voiceSeconds, reload }: Props) {
   const { fail } = useSession();
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<{ question: string; answer: string; before: Said[] } | null>(null);
@@ -25,12 +28,14 @@ export function AssistantChat({ messages, stopped, reload }: { messages: Said[];
 
   useEffect(() => () => current.current?.abort(), []);
 
-  async function send() {
-    const question = draft.trim();
+  async function send(spoken?: string) {
+    const question = spoken ?? draft.trim();
     if (!question) return;
+    // An answer is still being written, so the spoken words wait in the box.
+    if (pending) return setDraft(question);
     const controller = new AbortController();
     current.current = controller;
-    setDraft("");
+    if (spoken === undefined) setDraft("");
     setError("");
     setPending({ question, answer: "", before: messages });
     try {
@@ -102,6 +107,7 @@ export function AssistantChat({ messages, stopped, reload }: { messages: Said[];
           Send
         </button>
       </form>
+      {voiceSeconds !== null && <VoiceNote limit={voiceSeconds} disabled={pending !== null || stopped} onHeard={send} />}
     </section>
   );
 }
