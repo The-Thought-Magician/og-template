@@ -289,3 +289,18 @@ def test_the_module_runs_the_command(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(sys.modules, "app.worker")
     with pytest.raises(SystemExit, match="QUEUE_PROVIDER"):
         runpy.run_module("app.worker", run_name="__main__")
+
+
+async def test_a_job_too_large_for_a_queue_fails_the_request(services: Services) -> None:
+    async with services.sessions() as session:
+        with pytest.raises(ValueError, match="10 KB"):
+            enqueue(session, "test-note", {"text": "é" * 2000})
+    assert await outbox(services) == 0
+
+
+async def test_the_outbox_goes_in_batches_every_queue_accepts(services: Services) -> None:
+    for _ in range(12):
+        await queue_job(services, "test-note", text="x")
+    queue = FakeQueue()
+    assert await worker.relay(services.sessions, queue) == 10
+    assert await worker.relay(services.sessions, queue) == 2

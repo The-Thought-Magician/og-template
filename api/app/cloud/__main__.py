@@ -11,5 +11,4 @@ import sys
 
 from app.cloud.commands import main
 
-if __name__ == "__main__":
-    sys.exit(asyncio.run(main(sys.argv[1:])))
+sys.exit(asyncio.run(main(sys.argv[1:])))

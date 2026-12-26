@@ -657,7 +657,7 @@ def kill_in_the_middle() -> str:
                 return
             sent.append(str(i))
             i += 1
-            if len(sent) >= 300 and len(done) >= 100:
+            if len(sent) >= 1300 and len(done) >= 100:
                 busy.set()
 
     def consume() -> None:
@@ -671,18 +671,23 @@ def kill_in_the_middle() -> str:
             except Exception:
                 return
 
+    for first in range(0, 1000, 10):
+        bodies = [f"waiting-{first + j}" for j in range(10)]
+        entries = [{"Id": str(j), "MessageBody": body} for j, body in enumerate(bodies)]
+        sqs.send_message_batch(QueueUrl=url, Entries=entries)
+        sent.extend(bodies)
     threads = [threading.Thread(target=produce)]
     threads += [threading.Thread(target=consume) for _ in range(4)]
     for thread in threads:
         thread.start()
     assert busy.wait(60), f"only {len(sent)} sent and {len(done)} finished in a minute"
     command("KILL")
+    unfinished = len(sent) - len(done)
     stop.set()
     for thread in threads:
         thread.join(40)
     command("START")
     come_back()
-    before = len(done)
     end, empty = time.time() + 120, 0
     # A message taken just before the kill shows again only when its 5 seconds end.
     while (set(sent) - done - asked) and empty < 10 and time.time() < end:
@@ -694,7 +699,7 @@ def kill_in_the_middle() -> str:
     lost = set(sent) - done - asked
     assert sent and not lost, f"{len(sent)} acknowledged, {len(lost)} lost"
     return (
-        f"{len(sent)} acknowledged sends, {before} finished before the kill, "
+        f"{len(sent)} acknowledged sends, {unfinished} still queued or in flight at the kill, "
         f"{len(asked - done)} deletes without an answer, 0 lost"
     )
 

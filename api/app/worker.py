@@ -29,6 +29,8 @@ log = logging.getLogger("app.worker")
 WAIT = 10
 # Between two looks at the outbox, and after an empty answer from a queue that cannot wait.
 PAUSE = 1.0
+# Jobs sent to the queue at once, small enough for every platform, see MAX_BODY in app/jobs.py.
+BATCH = 10
 
 
 def later(attempts: int) -> int:
@@ -50,7 +52,7 @@ async def relay(sessions: async_sessionmaker[AsyncSession], queue: Queue) -> int
             await session.scalars(
                 select(JobOutbox)
                 .order_by(JobOutbox.id)
-                .limit(100)
+                .limit(BATCH)
                 .with_for_update(skip_locked=True)
             )
         )

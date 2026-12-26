@@ -31,7 +31,7 @@ This happens when a worker dies, when a job takes longer than its hiding time, o
 For example, record "welcome sent" with the user and check it first.
 
 Keep the data small, such as ids.
-Some queues take no more than 128 KB.
+A job and its data are 10 KB at most, and `enqueue` refuses more.
 
 ## Run the worker
 
