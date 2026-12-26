@@ -143,6 +143,21 @@ test("Escape with unsaved text asks, and every Escape in a row asks again withou
   expect(onClose).not.toHaveBeenCalled();
 });
 
+test("Escape a moment after the last typed letter still asks, before the page has drawn the new text", async () => {
+  const { onClose } = mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the description" }));
+  const field = screen.getByRole("textbox", { name: "Description" }) as HTMLTextAreaElement;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  // The letter arrives outside act, so only the page's own microtasks run before Escape.
+  setValue.call(field, "Write more");
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  for (let step = 0; step < 5; step++) await Promise.resolve();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(await dialog()).toHaveAttribute("open");
+  expect(screen.getByText("Leave without saving the description?")).toBeInTheDocument();
+});
+
 test("one Escape without unsaved text closes the card at once", async () => {
   const { onClose } = mount();
   await dialog();
