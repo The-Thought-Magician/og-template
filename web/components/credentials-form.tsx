@@ -24,9 +24,9 @@ const MODES = {
   },
 };
 
-export function CredentialsForm({ mode }: { mode: keyof typeof MODES }) {
+export function CredentialsForm({ mode, children }: { mode: keyof typeof MODES; children?: React.ReactNode }) {
   const { title, button, autoComplete, minLength, other } = MODES[mode];
-  const { user, setUser } = useSession();
+  const { config, user, setUser } = useSession();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,6 +52,17 @@ export function CredentialsForm({ mode }: { mode: keyof typeof MODES }) {
 
   return (
     <Page title={title}>
+      {children}
+      {config.sign_in.length > 0 && (
+        <div className="mt-6 flex max-w-sm flex-col gap-3">
+          {config.sign_in.map((provider) => (
+            <a key={provider.id} href={`/api/auth/oauth/${provider.id}`} className="button-quiet w-full">
+              Continue with {provider.name}
+            </a>
+          ))}
+          <p className="text-center text-sm text-muted">or use your email</p>
+        </div>
+      )}
       <form onSubmit={submit} className="panel mt-6 flex max-w-sm flex-col gap-4">
         <label className="flex flex-col gap-1">
           Email
@@ -82,6 +93,11 @@ export function CredentialsForm({ mode }: { mode: keyof typeof MODES }) {
         <button className="button" disabled={busy}>
           {button}
         </button>
+        {mode === "login" && (
+          <Link href="/forgot" className="link self-start">
+            Forgot your password?
+          </Link>
+        )}
         <Link href={other.href} className="link self-start">
           {other.text}
         </Link>
