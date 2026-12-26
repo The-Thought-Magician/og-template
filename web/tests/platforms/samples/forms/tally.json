@@ -1,0 +1,25 @@
+{
+  "docs": "https://developers.tally.so/widgets/embeds.md",
+  "settings": {},
+  "sites": {
+    "script": [
+      "https://tally.so"
+    ],
+    "frame": [
+      "https://tally.so"
+    ]
+  },
+  "id": "mRoDv3",
+  "html": "<iframe data-tally-src=\"https://tally.so/embed/mRoDv3?dynamicHeight=1\" width=\"100%\" height=\"500\" title=\"A title\" sandbox=\"allow-scripts allow-same-origin allow-forms allow-popups\" referrerpolicy=\"strict-origin-when-cross-origin\"></iframe>",
+  "head": [
+    "https://tally.so/widgets/embed.js"
+  ],
+  "globals": [
+    "Tally"
+  ],
+  "calls": [
+    [
+      "Tally.loadEmbeds"
+    ]
+  ]
+}

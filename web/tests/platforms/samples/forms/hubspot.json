@@ -1,0 +1,42 @@
+{
+  "docs": "https://developers.hubspot.com/docs/cms/start-building/features/forms/legacy-forms",
+  "settings": {
+    "PUBLIC_HUBSPOT_PORTAL_ID": "123456"
+  },
+  "sites": {
+    "script": [
+      "https://js.hsforms.net"
+    ],
+    "connect": [
+      "https://*.hsforms.com",
+      "https://*.hsforms.net"
+    ],
+    "frame": [
+      "https://*.hsforms.com",
+      "https://*.hsforms.net"
+    ],
+    "img": [
+      "https://*.hsforms.com",
+      "https://*.hsforms.net"
+    ]
+  },
+  "id": "df93f0c1",
+  "html": "<div id=\"hubspot-11111111-2222-4333-8444-555555555555\"></div>",
+  "head": [
+    "https://js.hsforms.net/forms/embed/v2.js"
+  ],
+  "globals": [
+    "hbspt"
+  ],
+  "calls": [
+    [
+      "hbspt.forms.create",
+      {
+        "region": "na1",
+        "portalId": "123456",
+        "formId": "df93f0c1",
+        "target": "#hubspot-11111111-2222-4333-8444-555555555555"
+      }
+    ]
+  ]
+}
