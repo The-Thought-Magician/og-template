@@ -1,0 +1,86 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+import Account from "@/app/account/page";
+import { router, url } from "./navigation";
+import { config, json, open, signedOut, user } from "./server";
+
+const me = (changes: object) => () => json({ ...user, ...changes });
+const gone = () => json({ detail: "Log in first." }, 401);
+
+test("sends a signed out visitor to log in", async () => {
+  open(<Account />, { "GET /api/auth/me": signedOut });
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+  expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+});
+
+test("shows the email, plan and fresh usage", async () => {
+  open(<Account />, { "GET /api/auth/me": [me({}), me({ used_today: 3 })] });
+  expect(await screen.findByText("3 of 5")).toBeInTheDocument();
+  expect(screen.getByText("ada@example.com")).toBeInTheDocument();
+  expect(screen.getByText("Free")).toBeInTheDocument();
+  expect(document.title).toBe("Account · Acme");
+});
+
+test.each([
+  ["free", "Upgrade to Pro", "/api/billing/checkout"],
+  ["pro", "Manage subscription", "/api/billing/portal"],
+])("on the %s plan, %s goes to the payment page", async (plan, button, path) => {
+  open(<Account />, {
+    "GET /api/auth/me": me({ plan }),
+    [`POST ${path}`]: () => json({ url: "https://pay.example.com/s1" }),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: button }));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith("https://pay.example.com/s1"));
+});
+
+test("shows why the payment page could not open", async () => {
+  open(<Account />, { "POST /api/billing/checkout": () => json({ detail: "You are already on Pro." }, 409) });
+  await userEvent.click(await screen.findByRole("button", { name: "Upgrade to Pro" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("You are already on Pro.");
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+test("shows the new plan when checkout finds that it is already Pro", async () => {
+  open(<Account />, {
+    "GET /api/auth/me": [me({}), me({}), me({ plan: "pro" })],
+    "POST /api/billing/checkout": () => json({ detail: "You are already on Pro." }, 409),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Upgrade to Pro" }));
+  expect(await screen.findByRole("button", { name: "Manage subscription" })).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("You are already on Pro.");
+});
+
+test("says when payments are not set up and offers no button for them", async () => {
+  open(<Account />, { "GET /api/config": () => json({ ...config, payments: false }) });
+  expect(await screen.findByText("Payments are not set up.")).toBeInTheDocument();
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Sign out"]);
+});
+
+test("after checkout, waits for the plan to change before saying Pro", async () => {
+  url.query = "checkout=success";
+  open(<Account />, { "GET /api/auth/me": [me({}), me({}), me({ plan: "pro" })] });
+  expect(await screen.findByText("Your payment is being confirmed.")).toBeInTheDocument();
+  expect(screen.getByText("Free")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText("Pro")).toBeInTheDocument();
+  expect(screen.queryByText("Your payment is being confirmed.")).not.toBeInTheDocument();
+});
+
+test("shows why the account could not be refreshed", async () => {
+  open(<Account />, { "GET /api/auth/me": [me({}), () => json({ detail: "The database is down." }, 500)] });
+  expect(await screen.findByRole("alert")).toHaveTextContent("The database is down.");
+});
+
+test("signs out", async () => {
+  const calls = open(<Account />, { "POST /api/auth/logout": () => new Response(null, { status: 204 }) });
+  await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+  expect(calls.map((call) => call.route)).toContain("POST /api/auth/logout");
+});
+
+test("an expired session goes to log in", async () => {
+  open(<Account />, { "POST /api/billing/checkout": gone });
+  await userEvent.click(await screen.findByRole("button", { name: "Upgrade to Pro" }));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+});

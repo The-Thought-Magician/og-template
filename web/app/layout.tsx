@@ -1,15 +1,16 @@
-import type { Metadata } from "next";
+import { Header } from "@/components/header";
+import { SessionProvider } from "@/components/session";
 import "./globals.css";
-
-export const metadata: Metadata = {
-  title: "OG Template",
-  description: "Accounts, payments and AI insights in one app.",
-};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <SessionProvider>
+          <Header />
+          <main className="mx-auto max-w-2xl px-4 py-8">{children}</main>
+        </SessionProvider>
+      </body>
     </html>
   );
 }

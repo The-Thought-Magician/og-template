@@ -1,0 +1,61 @@
+import { render } from "@testing-library/react";
+import { Component, type ReactNode } from "react";
+import { vi } from "vitest";
+import { SessionProvider } from "@/components/session";
+
+export const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+type Answer = () => Response | Promise<Response>;
+
+/** Answers fetch by "METHOD /path". A list is used in order and its last answer repeats. */
+export function serve(routes: Record<string, Answer | Answer[]>) {
+  const calls: { route: string; body: unknown; signal?: AbortSignal | null }[] = [];
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    const route = `${init.method} ${path}`;
+    calls.push({ route, body: init.body && JSON.parse(init.body as string), signal: init.signal });
+    const answers = [routes[route]].flat();
+    const used = calls.filter((call) => call.route === route).length;
+    const answer = answers[Math.min(used, answers.length) - 1];
+    if (!answer) throw new Error(`no answer for ${route}`);
+    return answer();
+  });
+  return calls;
+}
+
+export function stream(...chunks: (string | Uint8Array)[]) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk);
+        }
+        controller.close();
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
+export const config = { app_name: "Acme", insights: true, payments: true, free_daily_limit: 5, pro_daily_limit: 50 };
+export const user = { id: "u1", email: "ada@example.com", plan: "free", used_today: 2, daily_limit: 5 };
+
+/** Renders a page inside the session, as the layout does. */
+export function open(page: ReactNode, routes: Record<string, Answer | Answer[]> = {}) {
+  const calls = serve({ "GET /api/config": () => json(config), "GET /api/auth/me": () => json(user), ...routes });
+  render(<SessionProvider>{page}</SessionProvider>);
+  return calls;
+}
+
+export const signedOut = () => json({ detail: "Log in first." }, 401);
+
+export class Boundary extends Component<{ children: ReactNode }, { digest?: string }> {
+  state: { digest?: string } = {};
+  static getDerivedStateFromError(error: { digest?: string }) {
+    return { digest: error.digest };
+  }
+  render() {
+    return this.state.digest ?? this.props.children;
+  }
+}
+
+export const notFoundDigest = "NEXT_HTTP_ERROR_FALLBACK;404";
