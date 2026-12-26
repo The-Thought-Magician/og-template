@@ -232,3 +232,77 @@ async def test_redirects_stay_on_the_api_host_and_end(location: str) -> None:
             await github.fetch(client, Repository(repository="fastapi/fastapi"))
     assert all((url.scheme, url.host) == ("https", "api.github.com") for url in urls)
     assert len(urls) <= 4
+
+
+def failing_at(path: str, response: httpx.Response) -> Handler:
+    def handle(request: httpx.Request) -> httpx.Response:
+        return response if request.url.path.endswith(path) else answers()(request)
+
+    return handle
+
+
+async def fails_with(handler: Handler, message: str) -> None:
+    with pytest.raises(SourceError) as raised:
+        await fetch(handler)
+    assert str(raised.value) == message
+
+
+@pytest.mark.parametrize("path", ["/fastapi", "/languages"])
+@pytest.mark.parametrize("status", [403, 429])
+async def test_rate_limit(path: str, status: int) -> None:
+    response = httpx.Response(status, headers={"x-ratelimit-remaining": "0"})
+    await fails_with(
+        failing_at(path, response), "GitHub's request limit is used up. Try again later."
+    )
+
+
+async def test_missing_or_private_repository() -> None:
+    await fails_with(
+        failing_at("/fastapi", httpx.Response(404)),
+        "No public repository with that name was found. It may be private or misspelled.",
+    )
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(403),
+        httpx.Response(403, headers={"x-ratelimit-remaining": "59"}),
+        httpx.Response(429),
+        httpx.Response(500, headers={"x-ratelimit-remaining": "0"}),
+        httpx.Response(302),
+    ],
+)
+async def test_other_status(response: httpx.Response) -> None:
+    await fails_with(failing_at("/fastapi", response), "GitHub could not be reached.")
+
+
+@pytest.mark.parametrize(
+    "error, message",
+    [
+        (httpx.ReadTimeout, "GitHub took too long to answer."),
+        (httpx.ConnectError, "GitHub could not be reached."),
+    ],
+)
+async def test_no_answer(error: type[httpx.RequestError], message: str) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        raise error("failed", request=request)
+
+    await fails_with(handle, message)
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        lambda _: httpx.Response(200, content="<html>"),
+        answers({"full_name": "fastapi/fastapi"}),
+        answers(REPOSITORY | {"full_name": "../.."}),
+        answers(REPOSITORY | {"full_name": "a/b/../../users"}),
+        answers(REPOSITORY | {"pushed_at": "2026-12-25T15:26:02"}),
+        answers(languages=[]),
+        answers(languages={"Python": "many"}),
+        answers(languages={"Python": 0}),
+    ],
+)
+async def test_malformed_answer(handler: Handler) -> None:
+    await fails_with(handler, "GitHub sent an answer we could not read.")

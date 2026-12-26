@@ -78,6 +78,13 @@ async def get[T: BaseModel](client: httpx.AsyncClient, path: str, answer: type[T
         if following.url.host != "api.github.com":
             break
         request = following
+    if response.status_code == 404:
+        raise SourceError(
+            "No public repository with that name was found. It may be private or misspelled."
+        )
+    limited = response.status_code in (403, 429)
+    if limited and response.headers.get("x-ratelimit-remaining") == "0":
+        raise SourceError("GitHub's request limit is used up. Try again later.")
     response.raise_for_status()
     return answer.model_validate_json(response.content)
 
@@ -123,8 +130,12 @@ async def fetch(client: httpx.AsyncClient, params: Repository) -> Snapshot:
             fetched_at=now,
             facts=facts_from(details, languages.root, now),
         )
+    except httpx.TimeoutException as error:
+        raise SourceError("GitHub took too long to answer.") from error
     except httpx.HTTPError as error:
         raise SourceError("GitHub could not be reached.") from error
+    except ValueError as error:
+        raise SourceError("GitHub sent an answer we could not read.") from error
 
 
 github = Source(
