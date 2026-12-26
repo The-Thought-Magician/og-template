@@ -306,3 +306,9 @@ async def test_no_answer(error: type[httpx.RequestError], message: str) -> None:
 )
 async def test_malformed_answer(handler: Handler) -> None:
     await fails_with(handler, "GitHub sent an answer we could not read.")
+
+
+def test_form_field() -> None:
+    assert [field.model_dump() for field in github.fields] == [
+        {"name": "repository", "label": "Repository", "placeholder": "fastapi/fastapi"}
+    ]

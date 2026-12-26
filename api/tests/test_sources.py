@@ -6,6 +6,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 from pydantic import Field as Param
 
+from app.insights.github import github
 from app.insights.source import Fact, Field, Snapshot, Source
 from app.insights.sources import SOURCES
 from app.insights.weather import weather
@@ -57,5 +58,5 @@ def test_fact_keys_are_unique_in_a_snapshot() -> None:
 
 
 def test_sources_are_listed_by_id() -> None:
-    assert SOURCES["weather"] is weather
+    assert SOURCES == {"weather": weather, "github": github}
     assert all(key == source.id for key, source in SOURCES.items())
