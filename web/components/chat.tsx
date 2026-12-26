@@ -31,7 +31,6 @@ export function Chat({ insight }: { insight: Insight }) {
     if (!question) return;
     const controller = new AbortController();
     request.current = controller;
-    setDraft("");
     setError("");
     setPending({ question, answer: "" });
     try {
@@ -44,7 +43,7 @@ export function Chat({ insight }: { insight: Insight }) {
       setMessages((now) => [...now, ...saved]);
     } catch (error) {
       if (controller.signal.aborted) return;
-      setDraft(question);
+      setDraft((now) => now || question);
       setError(fail(error));
     }
     setPending(null);
@@ -82,6 +81,7 @@ export function Chat({ insight }: { insight: Insight }) {
         className="mt-4 flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
+          setDraft("");
           send(draft);
         }}
       >

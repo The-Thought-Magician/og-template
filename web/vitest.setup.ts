@@ -17,5 +17,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   Object.assign(url, { id: "i1", query: "" });
 });

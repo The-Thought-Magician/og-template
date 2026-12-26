@@ -181,3 +181,14 @@ test("shows why the insight could not load", async () => {
   show({ "GET /api/insights/i1": () => json({ detail: "The database is down." }, 500) });
   expect(await screen.findByRole("alert")).toHaveTextContent("The database is down.");
 });
+
+test.each([
+  ["answered", answered("Who wrote it?", "Herbert.")],
+  ["refused", () => json({ detail: "You reached today's limit." }, 429)],
+])("keeps the typed draft when a suggestion is %s", async (_name, reply) => {
+  show({ [chat]: reply });
+  await userEvent.type(await input(), "My own question");
+  await userEvent.click(screen.getByRole("button", { name: "Who wrote it?" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  expect(await input()).toHaveValue("My own question");
+});
