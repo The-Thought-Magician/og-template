@@ -181,6 +181,32 @@ test("removes a person after asking, and moves focus to the list", async () => {
   expect(screen.getByRole("heading", { name: "People" })).toHaveFocus();
 });
 
+test("a removal that fails says why and returns to its button", async () => {
+  team({ "DELETE /api/teams/i1/people/u2": refused(500, "Something went wrong. Try again.") });
+  await click("Remove Bob B");
+  await click("Yes, remove");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Remove Bob B" })).toHaveFocus());
+});
+
+test("an invite that cannot be removed stays, with the reason", async () => {
+  team({ "DELETE /api/teams/i1/invites/v1": refused(500, "Something went wrong. Try again.") });
+  await click("Remove the invite for cyd@example.com");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+  expect(screen.getByText("cyd@example.com")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Invites" })).not.toHaveFocus();
+});
+
+test("a role changed elsewhere shows after the next read", async () => {
+  team({
+    "GET /api/teams/i1": [shown(), shown({ people: [ada, { ...bob, role: "viewer" }] })],
+    "DELETE /api/teams/i1/invites/v1": empty,
+  });
+  await click("Remove the invite for cyd@example.com");
+  await waitFor(() => expect(screen.getByLabelText("Role of Bob B")).toHaveValue("viewer"));
+  expect(screen.getByRole("button", { name: "Save role of Bob B" })).toBeDisabled();
+});
+
 test("invites by email, shows the link once and copies it", async () => {
   const link = "http://localhost:3000/invite#token=abc";
   const calls = team({
@@ -195,6 +221,10 @@ test("invites by email, shows the link once and copies it", async () => {
   await click("Make an invite link");
   expect(await screen.findByLabelText("Invite link")).toHaveValue(link);
   expect(screen.getByText("We emailed the link to cyd@example.com.")).toBeInTheDocument();
+  const box = screen.getByLabelText<HTMLInputElement>("Invite link");
+  await person.click(box);
+  // Selected, so that it can be copied by hand.
+  expect([box.selectionStart, box.selectionEnd]).toEqual([0, link.length]);
   expect(screen.getByLabelText("Email")).toHaveValue("");
   expect(sent(calls)[0]).toMatchObject({ body: { email: "cyd@example.com", role: "viewer" } });
   await person.click(screen.getByRole("button", { name: "Copy the link" }));

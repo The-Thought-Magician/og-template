@@ -65,7 +65,7 @@ function Overview() {
         <ul className="mt-6 divide-y divide-border">
           {teams.map((team) => (
             <li key={team.id} className="flex flex-wrap items-center justify-between gap-x-6 py-2">
-              <Link href={`/teams/${team.id}`} className="link inline-flex min-h-11 min-w-0 items-center break-words">
+              <Link href={`/teams/${team.id}`} className="link inline-flex min-h-11 min-w-0 items-center">
                 {team.name}
               </Link>
               <span className="text-sm text-muted">

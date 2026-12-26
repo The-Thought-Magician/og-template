@@ -34,7 +34,8 @@ export function Ask({
         disabled={disabled}
         // Focus comes back here after the question.
         ref={(button) => {
-          if (button && asked.current) {
+          // While the change runs the button cannot take focus, so this waits for it.
+          if (button && !button.disabled && asked.current) {
             button.focus();
             asked.current = false;
           }

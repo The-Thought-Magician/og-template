@@ -160,7 +160,7 @@ function People({ team, userId, busy, act }: { team: Team; userId: string; busy:
       <ul className="mt-2 divide-y divide-border">
         {team.people.map((person) => (
           <Row
-            key={person.user_id}
+            key={`${person.user_id} ${person.role}`}
             team={team}
             person={person}
             self={person.user_id === userId}
@@ -196,7 +196,7 @@ function Row({
 
   return (
     <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <div className="min-w-0 break-words">
+      <div className="min-w-0">
         <p className="font-medium">{who}</p>
         {person.name && <p className="text-sm text-muted">{person.email}</p>}
       </div>
@@ -305,7 +305,7 @@ function Invites({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
       <ul className="mt-2 divide-y divide-border">
         {team.invites.map((invite) => (
           <li key={invite.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-            <div className="min-w-0 break-words">
+            <div className="min-w-0">
               <p className="font-medium">{invite.email}</p>
               <p className="text-sm text-muted">
                 {roleName(invite.role)}, ends <Time at={invite.expires_at} />
