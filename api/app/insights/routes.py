@@ -1,4 +1,5 @@
 import json
+import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
@@ -22,6 +23,7 @@ from app.models import Insight, Message
 from app.usage import give_back, take
 
 router = APIRouter(prefix="/api/insights")
+logger = logging.getLogger(__name__)
 
 
 class SourceInfo(BaseModel):
@@ -222,6 +224,7 @@ async def ask(
 
     async def events() -> AsyncIterator[str]:
         pieces: list[str] = []
+        failure = None
         try:
             async for piece in answer(
                 ai, settings.ai_model, source, snapshot, report, earlier, body.content
@@ -231,11 +234,16 @@ async def ask(
             async with sessions() as own:
                 pair = await save(own, insight_id, body.content, "".join(pieces))
         except AIError as error:
+            failure = str(error)
+        except Exception:
+            logger.exception("Could not answer a question on insight %s", insight_id)
+            failure = "Something went wrong. Try again."
+        if failure is None:
+            yield event("done", pair.model_dump_json())
+        else:
             async with sessions() as own:
                 await give_back(own, user)
-            yield event("error", json.dumps({"detail": str(error)}))
-        else:
-            yield event("done", pair.model_dump_json())
+            yield event("error", json.dumps({"detail": failure}))
 
     return StreamingResponse(
         events(),

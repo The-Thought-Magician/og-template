@@ -459,3 +459,20 @@ async def test_failed_answer_saves_nothing_and_costs_nothing(
 
 async def history_of(client: AsyncClient, insight_id: str) -> list[dict[str, Any]]:
     return (await client.get(f"/api/insights/{insight_id}")).json()["messages"]
+
+
+@pytest.mark.parametrize("failing", ["answer", "save"])
+async def test_unexpected_error_while_answering(
+    app: FastAPI, member: AsyncClient, caplog: pytest.LogCaptureFixture, failing: str
+) -> None:
+    insight_id = (await made(app, member))["id"]
+    if failing == "answer":
+        use_ai(app, stream(events("No")[:-3], RuntimeError("secret bug")))
+    else:
+        # The database cannot store a NUL character, so the save fails.
+        use_ai(app, stream(events("No\x00")))
+    response = await ask(member, insight_id)
+    assert sent(response)[-1] == ("error", {"detail": "Something went wrong. Try again."})
+    assert "Could not answer" in caplog.text
+    assert await history_of(member, insight_id) == []
+    assert await used(app) == 1
