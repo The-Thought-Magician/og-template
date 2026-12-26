@@ -164,3 +164,21 @@ async def test_create_without_an_ai_key(app: FastAPI, member: AsyncClient) -> No
     assert response.json() == {"detail": "AI is not set up yet."}
     assert await used(app) == 0
     assert (await create(member, city="")).status_code == 422
+
+
+async def test_daily_limit(app: FastAPI, member: AsyncClient, settings: Settings) -> None:
+    settings.free_daily_limit = 0
+    assert (await create(member)).status_code == 429
+    assert await stored(app) == []
+
+
+def no_city(_: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={})
+
+
+async def test_source_failure_gives_the_unit_back(app: FastAPI, member: AsyncClient) -> None:
+    use_weather(app, no_city)
+    response = await create(member)
+    assert response.status_code == 502
+    assert response.json() == {"detail": "No city with that name was found."}
+    assert await used(app) == 0

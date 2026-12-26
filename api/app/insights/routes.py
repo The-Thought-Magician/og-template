@@ -10,10 +10,10 @@ from app.auth import CurrentUser
 from app.config import AppSettings
 from app.db import Session
 from app.insights.ai import explain
-from app.insights.source import Field, Report, Snapshot
+from app.insights.source import Field, Report, Snapshot, SourceError
 from app.insights.sources import SOURCES
 from app.models import Insight
-from app.usage import take
+from app.usage import give_back, take
 
 router = APIRouter(prefix="/api/insights")
 
@@ -87,8 +87,12 @@ async def create_insight(
     if ai is None:
         raise HTTPException(503, "AI is not set up yet.")
     await take(session, user, settings)
-    snapshot = await source.fetch(request.app.state.http, params)
-    report = await explain(ai, settings.ai_model, source, snapshot)
+    try:
+        snapshot = await source.fetch(request.app.state.http, params)
+        report = await explain(ai, settings.ai_model, source, snapshot)
+    except SourceError as error:
+        await give_back(session, user)
+        raise HTTPException(502, str(error)) from error
     row = Insight(
         user_id=user.id,
         source=source.id,
