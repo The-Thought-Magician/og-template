@@ -1,9 +1,21 @@
+import json
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+import httpx2
 import pytest
-from httpx import ASGITransport, AsyncClient
+from anthropic import AsyncAnthropic
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient, Response
+from sqlalchemy import select
+from test_ai import REPORT, message
+from test_weather import answers
 
 from app.config import Settings
 from app.insights.weather import weather
 from app.main import create_app
+from app.models import Insight, Usage
 
 
 async def test_routes_exist_only_when_insights_are_enabled(
@@ -24,6 +36,38 @@ async def test_routes_exist_only_when_insights_are_enabled(
 
 
 @pytest.fixture
+def settings(settings: Settings) -> Settings:
+    settings.anthropic_api_key = "test"
+    return settings
+
+
+def use_weather(app: FastAPI, handler: Callable[..., Any] = answers()) -> None:
+    app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+def use_ai(app: FastAPI, handler: Callable[..., Any]) -> None:
+    app.state.ai = AsyncAnthropic(
+        api_key="test",
+        max_retries=0,
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+    )
+
+
+async def used(app: FastAPI) -> int:
+    async with app.state.sessions() as session:
+        return await session.scalar(select(Usage.used)) or 0
+
+
+async def stored(app: FastAPI) -> list[Insight]:
+    async with app.state.sessions() as session:
+        return list(await session.scalars(select(Insight)))
+
+
+async def create(client: AsyncClient, city: str = "Mumbai", source: str = "weather") -> Response:
+    return await client.post("/api/insights", json={"source": source, "params": {"city": city}})
+
+
+@pytest.fixture
 async def member(client: AsyncClient) -> AsyncClient:
     body = {"email": "a@example.com", "password": "password1"}
     assert (await client.post("/api/auth/signup", json=body)).status_code == 201
@@ -40,3 +84,23 @@ async def test_sources_are_described_for_the_form(member: AsyncClient) -> None:
         "suggestions": weather.suggestions,
         "notice": weather.notice,
     } in listed
+
+
+async def test_create_an_insight(app: FastAPI, member: AsyncClient) -> None:
+    use_weather(app)
+    use_ai(app, message(REPORT.model_dump_json()))
+    response = await create(member)
+    assert response.status_code == 201
+    body = response.json()
+    [row] = await stored(app)
+    assert body["id"] == str(row.id)
+    assert body["source"] == "weather"
+    assert body["title"] == "Weather in Mumbai, India"
+    assert body["created_at"].endswith("Z")
+    assert body["snapshot"] == row.snapshot
+    assert len(body["snapshot"]["facts"]) == 42
+    assert body["report"] == REPORT.model_dump()
+    assert body["suggestions"] == weather.suggestions
+    assert body["notice"] == weather.notice
+    assert body["messages"] == []
+    assert await used(app) == 1

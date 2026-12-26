@@ -1,6 +1,8 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
+from anthropic import AsyncAnthropic
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -42,6 +44,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The default timeout of 80 seconds is too long to hold a locked user row.
     stripe_http = HTTPXClient(timeout=10)
 
+    http = httpx.AsyncClient(timeout=10)
+    ai = None
+    if settings.anthropic_api_key:
+        ai = AsyncAnthropic(api_key=settings.anthropic_api_key)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
@@ -51,6 +58,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title=settings.app_name, lifespan=lifespan, dependencies=[Depends(check_origin)])
     app.state.settings = settings
     app.state.stripe_http = stripe_http
+    app.state.http = http
+    app.state.ai = ai
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.add_exception_handler(RequestValidationError, explain_invalid)
     app.add_exception_handler(StripeError, billing.explain_stripe_failure)

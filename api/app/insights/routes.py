@@ -1,9 +1,18 @@
-from fastapi import APIRouter
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from app.auth import CurrentUser
-from app.insights.source import Field
+from app.config import AppSettings
+from app.db import Session
+from app.insights.ai import explain
+from app.insights.source import Field, Report, Snapshot
 from app.insights.sources import SOURCES
+from app.models import Insight
+from app.usage import take
 
 router = APIRouter(prefix="/api/insights")
 
@@ -20,3 +29,60 @@ class SourceInfo(BaseModel):
 @router.get("/sources")
 async def list_sources(user: CurrentUser) -> list[SourceInfo]:
     return [SourceInfo.model_validate(source, from_attributes=True) for source in SOURCES.values()]
+
+
+class NewInsight(BaseModel):
+    source: str
+    params: dict[str, Any]
+
+
+class InsightOut(BaseModel):
+    id: UUID
+    source: str
+    title: str
+    created_at: datetime
+    snapshot: Snapshot
+    report: Report
+    suggestions: list[str]
+    notice: str | None
+    messages: list[str]
+
+
+def full(row: Insight) -> InsightOut:
+    snapshot = Snapshot.model_validate(row.snapshot)
+    source = SOURCES[row.source]
+    return InsightOut(
+        id=row.id,
+        source=row.source,
+        title=snapshot.title,
+        created_at=row.created_at,
+        snapshot=snapshot,
+        report=Report.model_validate(row.report),
+        suggestions=source.suggestions,
+        notice=source.notice,
+        messages=[],
+    )
+
+
+@router.post("", status_code=201)
+async def create_insight(
+    body: NewInsight,
+    request: Request,
+    user: CurrentUser,
+    session: Session,
+    settings: AppSettings,
+) -> InsightOut:
+    source = SOURCES[body.source]
+    params = source.params.model_validate(body.params)
+    await take(session, user, settings)
+    snapshot = await source.fetch(request.app.state.http, params)
+    report = await explain(request.app.state.ai, settings.ai_model, source, snapshot)
+    row = Insight(
+        user_id=user.id,
+        source=source.id,
+        snapshot=snapshot.model_dump(mode="json"),
+        report=report.model_dump(mode="json"),
+    )
+    session.add(row)
+    await session.commit()
+    return full(row)
