@@ -1,0 +1,29 @@
+{
+  "docs": "https://developer.calendly.com/api-docs/overview/embedding/getting-started",
+  "settings": {},
+  "sites": {
+    "script": [
+      "https://assets.calendly.com"
+    ],
+    "frame": [
+      "https://calendly.com"
+    ]
+  },
+  "id": "acme/30min",
+  "html": "",
+  "head": [
+    "https://assets.calendly.com/assets/external/widget.js"
+  ],
+  "globals": [
+    "Calendly"
+  ],
+  "calls": [
+    [
+      "Calendly.initInlineWidget",
+      {
+        "url": "https://calendly.com/acme/30min",
+        "parentElement": "[div]"
+      }
+    ]
+  ]
+}

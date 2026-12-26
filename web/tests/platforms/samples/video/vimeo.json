@@ -1,0 +1,11 @@
+{
+  "docs": "https://github.com/vimeo/player.js",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://player.vimeo.com"
+    ]
+  },
+  "id": "76979871",
+  "frame": "https://player.vimeo.com/video/76979871"
+}

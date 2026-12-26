@@ -11,7 +11,8 @@ function useNames(platforms: Record<string, string>) {
   const [names, setNames] = useState<Partial<Record<string, string>>>({});
   useEffect(() => {
     Promise.all(
-      Object.entries(platforms).map(async ([feature, name]) => {
+      // Our own flags reach nobody else, so they are not one of the optional services.
+      Object.entries(platforms).filter(([feature, name]) => !(feature === "flags" && name === "own")).map(async ([feature, name]) => {
         const found = await load(feature as Feature, name).catch(() => null);
         return [feature, found?.PLATFORM.name ?? name];
       }),

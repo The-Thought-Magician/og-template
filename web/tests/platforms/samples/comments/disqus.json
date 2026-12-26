@@ -1,0 +1,27 @@
+{
+  "docs": "https://help.disqus.com/en/articles/1717112-universal-embed-code",
+  "settings": {
+    "PUBLIC_DISQUS_SHORTNAME": "example"
+  },
+  "sites": {
+    "script": [
+      "https://example.disqus.com",
+      "https://*.disquscdn.com"
+    ],
+    "style": [
+      "https://*.disquscdn.com"
+    ],
+    "frame": [
+      "https://disqus.com"
+    ],
+    "img": [
+      "https://*.disquscdn.com",
+      "https://referrer.disqus.com"
+    ],
+    "connect": [
+      "https://links.services.disqus.com"
+    ]
+  },
+  "id": "post-1",
+  "html": "<div id=\"disqus_thread\"></div><script src=\"https://example.disqus.com/embed.js\" async=\"\" data-timestamp=\"0\"></script>"
+}

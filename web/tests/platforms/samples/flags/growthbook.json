@@ -1,0 +1,44 @@
+{
+  "docs": "https://docs.growthbook.io/lib/script-tag",
+  "settings": {
+    "PUBLIC_GROWTHBOOK_CLIENT_KEY": "sdk-test"
+  },
+  "sites": {
+    "script": [
+      "https://cdn.jsdelivr.net"
+    ],
+    "connect": [
+      "https://cdn.growthbook.io"
+    ]
+  },
+  "flag": "new-home",
+  "fallback": false,
+  "value": true,
+  "scripts": [
+    {
+      "src": "https://cdn.jsdelivr.net/npm/@growthbook/growthbook/dist/bundles/auto.min.js",
+      "data-client-key": "sdk-test",
+      "data-api-host": "https://cdn.growthbook.io",
+      "async": ""
+    }
+  ],
+  "window": {
+    "growthbook_config": {
+      "attributes": {
+        "id": "visitor-1"
+      }
+    }
+  },
+  "queue": "growthbook_queue",
+  "returns": {
+    "book.getFeatureValue()": true
+  },
+  "calls": [
+    [
+      "book.getFeatureValue",
+      "new-home",
+      false
+    ]
+  ],
+  "stored": "gbuuid"
+}

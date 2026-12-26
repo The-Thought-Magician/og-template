@@ -1,0 +1,23 @@
+{
+  "docs": "https://isso-comments.de/docs/reference/client-config/",
+  "settings": {
+    "PUBLIC_ISSO_URL": "https://comments.example.com/isso/"
+  },
+  "sites": {
+    "script": [
+      "https://comments.example.com"
+    ],
+    "connect": [
+      "https://comments.example.com"
+    ],
+    "style": [
+      "https://comments.example.com"
+    ],
+    "img": [
+      "https://comments.example.com"
+    ]
+  },
+  "id": "post-1",
+  "html": "<section id=\"isso-thread\" data-title=\"A title\" data-isso-id=\"post-1\"></section><script src=\"https://comments.example.com/isso/js/embed.js\" async=\"\" data-isso=\"https://comments.example.com/isso/\"></script>",
+  "from": "comments.example.com"
+}

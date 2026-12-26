@@ -1,0 +1,86 @@
+{
+  "docs": "https://payloadcms.com/docs/rest-api/overview",
+  "settings": {
+    "PUBLIC_PAYLOAD_URL": "https://cms.example.com",
+    "PAYLOAD_API_KEY": "test-key"
+  },
+  "sites": {
+    "img": [
+      "https://cms.example.com"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://cms.example.com/api/posts?sort=-publishedAt&limit=50",
+      "headers": {
+        "Authorization": "users API-Key test-key"
+      }
+    },
+    "response": {
+      "docs": [
+        {
+          "slug": "hello",
+          "title": "Hello",
+          "publishedAt": "2026-12-01T10:00:00Z"
+        }
+      ]
+    },
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "request": {
+      "url": "https://cms.example.com/api/posts?where[slug][equals]=hello&limit=1",
+      "headers": {
+        "Authorization": "users API-Key test-key"
+      }
+    },
+    "response": {
+      "docs": [
+        {
+          "slug": "hello",
+          "title": "Hello",
+          "publishedAt": "2026-12-01T10:00:00Z",
+          "content": "Some *text*."
+        }
+      ]
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  },
+  "bare": {
+    "response": {
+      "docs": [
+        {
+          "slug": "hello",
+          "title": "Hello",
+          "publishedAt": "2026-12-01T10:00:00Z"
+        }
+      ]
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    },
+    "settings": {
+      "PUBLIC_PAYLOAD_URL": "https://cms.example.com"
+    }
+  },
+  "missing": {
+    "response": {
+      "docs": []
+    }
+  }
+}

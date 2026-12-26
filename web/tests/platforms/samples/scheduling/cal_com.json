@@ -1,0 +1,35 @@
+{
+  "docs": "https://raw.githubusercontent.com/calcom/cal.com/main/packages/embeds/embed-snippet/src/index.ts",
+  "settings": {},
+  "sites": {
+    "script": [
+      "https://app.cal.com"
+    ],
+    "frame": [
+      "https://app.cal.com",
+      "https://cal.com"
+    ]
+  },
+  "id": "acme/intro",
+  "html": "",
+  "head": [
+    "https://app.cal.com/embed/embed.js"
+  ],
+  "window": {
+    "Cal.q": [
+      [
+        "init",
+        {
+          "origin": "https://cal.com"
+        }
+      ],
+      [
+        "inline",
+        {
+          "elementOrSelector": "[div]",
+          "calLink": "acme/intro"
+        }
+      ]
+    ]
+  }
+}

@@ -73,6 +73,14 @@ class Settings(BaseSettings):
     chat_widget_provider: str | None = None
     # Also the server check in app/platforms/captcha/, which sign up then asks for.
     captcha_provider: str | None = None
+    video_provider: str | None = None
+    maps_provider: str | None = None
+    flags_provider: str | None = None
+    # The web server reads the posts itself, with its own environment's keys.
+    content_provider: str | None = None
+    scheduling_provider: str | None = None
+    forms_provider: str | None = None
+    comments_provider: str | None = None
 
     inbox_provider: str | None = None
     mail_addresses: str = ""
@@ -93,6 +101,13 @@ class Settings(BaseSettings):
             "browser_errors": self.browser_errors_provider,
             "chat_widget": self.chat_widget_provider,
             "captcha": self.captcha_provider,
+            "video": self.video_provider,
+            "maps": self.maps_provider,
+            "flags": self.flags_provider,
+            "content": self.content_provider,
+            "scheduling": self.scheduling_provider,
+            "forms": self.forms_provider,
+            "comments": self.comments_provider,
         }
         return {feature: name for feature, name in chosen.items() if name}
 

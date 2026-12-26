@@ -1,0 +1,14 @@
+{
+  "docs": "https://docs.joinpeertube.org/support/doc/api/embeds",
+  "settings": {
+    "PUBLIC_PEERTUBE_URL": "https://videos.example.com"
+  },
+  "sites": {
+    "frame": [
+      "https://videos.example.com"
+    ]
+  },
+  "id": "52a10666-3a18-4e73-93da-e8d3c12c305a",
+  "frame": "https://videos.example.com/videos/embed/52a10666-3a18-4e73-93da-e8d3c12c305a",
+  "from": "videos.example.com"
+}

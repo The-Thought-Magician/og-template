@@ -1,0 +1,13 @@
+{
+  "docs": "https://developers.cloudflare.com/stream/viewing-videos/using-the-stream-player/",
+  "settings": {
+    "PUBLIC_CLOUDFLARE_STREAM_CUSTOMER_CODE": "testcode"
+  },
+  "sites": {
+    "frame": [
+      "https://customer-testcode.cloudflarestream.com"
+    ]
+  },
+  "id": "abc123",
+  "frame": "https://customer-testcode.cloudflarestream.com/abc123/iframe"
+}

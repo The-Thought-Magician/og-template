@@ -1,0 +1,79 @@
+{
+  "docs": "https://developer.wordpress.org/rest-api/reference/posts/",
+  "settings": {
+    "PUBLIC_WORDPRESS_URL": "https://blog.example.com/"
+  },
+  "sites": {
+    "img": [
+      "https://blog.example.com"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://blog.example.com/wp-json/wp/v2/posts?per_page=50&_fields=slug,date,title"
+    },
+    "response": [
+      {
+        "slug": "hello",
+        "date": "2026-12-01T10:00:00Z",
+        "title": {
+          "rendered": "Hello"
+        }
+      }
+    ],
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "request": {
+      "url": "https://blog.example.com/wp-json/wp/v2/posts?slug=hello&_fields=slug,date,title,content"
+    },
+    "response": [
+      {
+        "slug": "hello",
+        "date": "2026-12-01T10:00:00Z",
+        "title": {
+          "rendered": "Hello"
+        },
+        "content": {
+          "rendered": "<p>Some text.</p>"
+        }
+      }
+    ],
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some text.</p>"
+    }
+  },
+  "bare": {
+    "response": [
+      {
+        "slug": "hello",
+        "date": "2026-12-01T10:00:00Z",
+        "title": {
+          "rendered": "Tom&#8217;s &amp; Ann"
+        },
+        "content": {
+          "rendered": ""
+        }
+      }
+    ],
+    "article": {
+      "slug": "hello",
+      "title": "Tom\u2019s & Ann",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    }
+  },
+  "missing": {
+    "response": []
+  }
+}

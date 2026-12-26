@@ -1,0 +1,47 @@
+{
+  "docs": "https://configcat.com/docs/sdk-reference/js/",
+  "settings": {
+    "PUBLIC_CONFIGCAT_SDK_KEY": "test-key"
+  },
+  "sites": {
+    "script": [
+      "https://cdn.jsdelivr.net"
+    ],
+    "connect": [
+      "https://cdn-global.configcat.com",
+      "https://cdn-eu.configcat.com"
+    ]
+  },
+  "flag": "new-home",
+  "fallback": false,
+  "value": true,
+  "scripts": [
+    {
+      "src": "https://cdn.jsdelivr.net/npm/configcat-js@latest/dist/configcat.min.js",
+      "async": ""
+    }
+  ],
+  "globals": [
+    "configcat"
+  ],
+  "returns": {
+    "configcat.getClient().getValueAsync()": true
+  },
+  "calls": [
+    [
+      "configcat.getClient",
+      "test-key"
+    ],
+    [
+      "configcat.User",
+      "visitor-1"
+    ],
+    [
+      "configcat.getClient().getValueAsync",
+      "new-home",
+      false,
+      "[configcat.User()]"
+    ]
+  ],
+  "stored": "configcat-cache"
+}

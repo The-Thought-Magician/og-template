@@ -1,0 +1,11 @@
+{
+  "docs": "https://developers.acuityscheduling.com/docs/embed",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://*.acuityscheduling.com"
+    ]
+  },
+  "id": "example",
+  "frame": "https://example.acuityscheduling.com"
+}

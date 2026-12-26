@@ -1,0 +1,73 @@
+{
+  "docs": "https://docs.mapbox.com/mapbox-gl-js/guides/install/",
+  "settings": {
+    "PUBLIC_MAPBOX_ACCESS_TOKEN": "pk.test-key"
+  },
+  "sites": {
+    "script": [
+      "https://api.mapbox.com"
+    ],
+    "style": [
+      "https://api.mapbox.com"
+    ],
+    "connect": [
+      "https://api.mapbox.com",
+      "https://events.mapbox.com"
+    ],
+    "img": [
+      "blob:"
+    ],
+    "worker": [
+      "blob:"
+    ]
+  },
+  "scripts": [
+    "https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.js"
+  ],
+  "styles": [
+    "https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.css"
+  ],
+  "globals": [
+    "mapboxgl"
+  ],
+  "calls": [
+    [
+      "mapboxgl.Map",
+      {
+        "accessToken": "pk.test-key",
+        "style": "mapbox://styles/mapbox/streets-v12",
+        "container": "[div]",
+        "center": [
+          -0.1,
+          51.5
+        ],
+        "zoom": 12
+      }
+    ],
+    [
+      "mapboxgl.Marker"
+    ],
+    [
+      "mapboxgl.Marker().setLngLat",
+      [
+        -0.11,
+        51.51
+      ]
+    ],
+    [
+      "mapboxgl.Popup"
+    ],
+    [
+      "mapboxgl.Popup().setText",
+      "<b>Here</b>"
+    ],
+    [
+      "mapboxgl.Marker().setLngLat().setPopup",
+      "[mapboxgl.Popup().setText()]"
+    ],
+    [
+      "mapboxgl.Marker().setLngLat().setPopup().addTo",
+      "[mapboxgl.Map()]"
+    ]
+  ]
+}

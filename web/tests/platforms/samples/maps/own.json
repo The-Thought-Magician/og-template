@@ -1,0 +1,60 @@
+{
+  "docs": "https://leafletjs.com/reference.html",
+  "settings": {
+    "PUBLIC_MAP_TILE_URL": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "PUBLIC_MAP_ATTRIBUTION": "(c) OpenStreetMap contributors"
+  },
+  "sites": {
+    "img": [
+      "https://tile.openstreetmap.org"
+    ]
+  },
+  "scripts": [],
+  "styles": [],
+  "globals": [],
+  "calls": [
+    [
+      "L.map",
+      "[div]"
+    ],
+    [
+      "L.map().setView",
+      [
+        51.5,
+        -0.1
+      ],
+      12
+    ],
+    [
+      "L.tileLayer",
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        "attribution": "(c) OpenStreetMap contributors"
+      }
+    ],
+    [
+      "L.tileLayer().addTo",
+      "[L.map().setView()]"
+    ],
+    [
+      "L.circleMarker",
+      [
+        51.51,
+        -0.11
+      ],
+      {
+        "radius": 8
+      }
+    ],
+    [
+      "L.circleMarker().bindPopup",
+      "[span: <b>Here</b>]"
+    ],
+    [
+      "L.circleMarker().bindPopup().addTo",
+      "[L.map().setView()]"
+    ]
+  ],
+  "tiles": "https://tile.openstreetmap.org/1",
+  "from": "tile.openstreetmap.org"
+}

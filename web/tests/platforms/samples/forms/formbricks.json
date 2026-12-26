@@ -1,0 +1,12 @@
+{
+  "docs": "https://formbricks.com/docs/surveys/link-surveys/embed-surveys",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://app.formbricks.com"
+    ]
+  },
+  "id": "testsurvey",
+  "frame": "https://app.formbricks.com/s/testsurvey?embed=true",
+  "from": "app.formbricks.com"
+}

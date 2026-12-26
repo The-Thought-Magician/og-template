@@ -1,0 +1,89 @@
+{
+  "docs": "https://www.contentful.com/developers/docs/references/content-delivery-api/",
+  "settings": {
+    "CONTENTFUL_SPACE_ID": "testspace",
+    "CONTENTFUL_DELIVERY_TOKEN": "test-token"
+  },
+  "sites": {
+    "img": [
+      "https://images.ctfassets.net"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://cdn.contentful.com/spaces/testspace/environments/master/entries?content_type=post&limit=50",
+      "headers": {
+        "Authorization": "Bearer test-token"
+      }
+    },
+    "response": {
+      "items": [
+        {
+          "fields": {
+            "slug": "hello",
+            "title": "Hello",
+            "date": "2026-12-01T10:00:00Z"
+          }
+        }
+      ]
+    },
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "request": {
+      "url": "https://cdn.contentful.com/spaces/testspace/environments/master/entries?content_type=post&fields.slug=hello&limit=1",
+      "headers": {
+        "Authorization": "Bearer test-token"
+      }
+    },
+    "response": {
+      "items": [
+        {
+          "fields": {
+            "slug": "hello",
+            "title": "Hello",
+            "date": "2026-12-01T10:00:00Z",
+            "body": "Some *text*."
+          }
+        }
+      ]
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  },
+  "bare": {
+    "response": {
+      "items": [
+        {
+          "fields": {
+            "slug": "hello",
+            "title": "Hello",
+            "date": "2026-12-01T10:00:00Z"
+          }
+        }
+      ]
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    }
+  },
+  "missing": {
+    "response": {
+      "items": []
+    }
+  }
+}

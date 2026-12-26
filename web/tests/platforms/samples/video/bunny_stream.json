@@ -1,0 +1,13 @@
+{
+  "docs": "https://docs.bunny.net/docs/stream-embedding-videos",
+  "settings": {
+    "PUBLIC_BUNNY_STREAM_LIBRARY_ID": "test-library"
+  },
+  "sites": {
+    "frame": [
+      "https://player.mediadelivery.net"
+    ]
+  },
+  "id": "abc123",
+  "frame": "https://player.mediadelivery.net/embed/test-library/abc123"
+}

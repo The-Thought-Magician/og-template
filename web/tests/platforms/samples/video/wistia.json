@@ -1,0 +1,11 @@
+{
+  "docs": "https://wistia.com/support/developers/embed-options",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://fast.wistia.net"
+    ]
+  },
+  "id": "abcde12345",
+  "frame": "https://fast.wistia.net/embed/iframe/abcde12345"
+}

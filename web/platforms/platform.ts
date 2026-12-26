@@ -3,7 +3,14 @@
 export type Settings = Readonly<Record<string, string>>;
 export type Directive = "script" | "connect" | "frame" | "img" | "style" | "font" | "worker" | "media";
 export type Sites = Partial<Record<Directive, string[]>>;
-export type Feature = "analytics" | "browser_errors" | "chat_widget" | "captcha";
+export type Feature =
+  "analytics" | "browser_errors" | "chat_widget" | "captcha" | "video" | "maps" | "flags" | "content" | "scheduling" | "forms" | "comments";
+
+/** What a page shows in one place: the vendor's iframe, or something drawn into an element. */
+export type Shown = {
+  /** Who the content comes from, when it is not the platform's name. null: our own site. */
+  from?: string | null;
+} & ({ frame: string; allow?: string } | { render(element: HTMLElement): void | Promise<void | (() => void)> });
 
 export type PlatformFile<T> = {
   PLATFORM: { name: string; docs: string; tested: "live" | "fake" };
@@ -30,15 +37,31 @@ export function origin(address: string) {
   return new URL(address).origin;
 }
 
-/** Adds the vendor's documented script. */
-export function addScript(src: string, attributes: Record<string, string> = {}, onLoad?: () => void) {
+/** The host of an address that is not on our own site. */
+export function outside(address: string) {
+  const url = new URL(address, location.href);
+  return url.origin === location.origin ? null : url.host;
+}
+
+export function addElement<Added extends HTMLElement>(parent: Element, name: string, attributes: Record<string, string> = {}) {
+  const element = document.createElement(name) as Added;
+  for (const [attribute, value] of Object.entries(attributes)) element.setAttribute(attribute, value);
+  return parent.appendChild(element);
+}
+
+/** Adds the vendor's documented script, in the head unless the vendor wants it at the widget's place. */
+export function addScript(src: string, attributes: Record<string, string> = {}, onLoad?: () => void, parent: Element = document.head) {
   const element = document.createElement("script");
   element.src = src;
   element.async = true;
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
   if (onLoad) element.addEventListener("load", onLoad);
-  document.head.append(element);
+  parent.append(element);
   return element;
+}
+
+export function addStyle(href: string) {
+  if (!document.head.querySelector(`link[href="${href}"]`)) addElement(document.head, "link", { rel: "stylesheet", href });
 }
 
 /** A call to a documented HTTP address. A failure is dropped: tracking must never break a page. */

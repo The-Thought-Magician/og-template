@@ -1,0 +1,13 @@
+{
+  "docs": "https://cloudinary.com/documentation/video_player_how_to_embed",
+  "settings": {
+    "PUBLIC_CLOUDINARY_CLOUD_NAME": "demo"
+  },
+  "sites": {
+    "frame": [
+      "https://player.cloudinary.com"
+    ]
+  },
+  "id": "elephants",
+  "frame": "https://player.cloudinary.com/embed/?cloud_name=demo&public_id=elephants"
+}

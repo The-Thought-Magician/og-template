@@ -1,0 +1,10 @@
+{
+  "docs": "docs/browser-platforms.md",
+  "settings": {
+    "PUBLIC_FLAGS": "{\"new-home\": true}"
+  },
+  "sites": {},
+  "flag": "new-home",
+  "fallback": false,
+  "value": true
+}
