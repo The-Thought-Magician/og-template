@@ -1,10 +1,11 @@
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ValidationError
+from sqlalchemy import select
 
 from app.auth import CurrentUser
 from app.config import AppSettings
@@ -104,4 +105,26 @@ async def create_insight(
         if isinstance(error, SourceError | AIError):
             raise HTTPException(502, str(error)) from error
         raise
+    return full(row)
+
+
+async def owned_insight(insight_id: str, user: CurrentUser, session: Session) -> Insight:
+    try:
+        wanted = UUID(insight_id)
+    except ValueError:
+        row = None
+    else:
+        row = await session.scalar(
+            select(Insight).where(Insight.id == wanted, Insight.user_id == user.id)
+        )
+    if row is None:
+        raise HTTPException(404, "No insight with that id was found.")
+    return row
+
+
+Owned = Annotated[Insight, Depends(owned_insight)]
+
+
+@router.get("/{insight_id}")
+async def open_insight(row: Owned) -> InsightOut:
     return full(row)

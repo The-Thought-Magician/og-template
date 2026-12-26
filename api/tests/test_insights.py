@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import httpx2
@@ -268,3 +269,28 @@ async def test_no_database_connection_is_held_while_creating(
             held.release.set()
             response = await creating
         assert response.status_code == 201
+
+
+async def made(app: FastAPI, client: AsyncClient) -> dict[str, Any]:
+    use_weather(app)
+    use_ai(app, message(REPORT.model_dump_json()))
+    response = await create(client)
+    assert response.status_code == 201
+    return response.json()
+
+
+async def test_open_an_insight(app: FastAPI, member: AsyncClient) -> None:
+    insight = await made(app, member)
+    response = await member.get(f"/api/insights/{insight['id']}")
+    assert response.status_code == 200
+    assert response.json() == insight
+
+
+async def test_only_the_owner_can_open_an_insight(app: FastAPI, member: AsyncClient) -> None:
+    insight = await made(app, member)
+    other = {"email": "b@example.com", "password": "password1"}
+    assert (await member.post("/api/auth/signup", json=other)).status_code == 201
+    for insight_id in (insight["id"], str(uuid4()), "nonsense"):
+        response = await member.get(f"/api/insights/{insight_id}")
+        assert response.status_code == 404
+        assert response.json() == {"detail": "No insight with that id was found."}
