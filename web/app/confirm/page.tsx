@@ -48,15 +48,13 @@ function ConfirmForm() {
           </Link>
         </>
       ) : (
-        token && (
-          <div className="panel mt-6 flex max-w-sm flex-col gap-4">
-            {error && <p role="alert">{error.message}</p>}
-            {error?.status === 400 && <p>If you are signed in, you can ask for a new one on the account page.</p>}
-            <button className="button self-start" disabled={busy} onClick={confirm}>
-              Confirm my email
-            </button>
-          </div>
-        )
+        <div className="panel mt-6 flex max-w-sm flex-col gap-4">
+          {error && <p role="alert">{error.message}</p>}
+          {error?.status === 400 && <p>If you are signed in, you can ask for a new one on the account page.</p>}
+          <button className="button self-start" disabled={busy} onClick={confirm}>
+            Confirm my email
+          </button>
+        </div>
       )}
     </>
   );

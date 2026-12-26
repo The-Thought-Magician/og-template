@@ -15,7 +15,7 @@ export function useIsClient() {
  * Only use it in a component that renders after useIsClient is true.
  */
 export function useFragmentToken() {
-  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("token"));
+  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("token") || null);
   useEffect(() => {
     if (token) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
   }, [token]);

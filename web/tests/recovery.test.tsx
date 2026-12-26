@@ -36,8 +36,8 @@ test("forgot shows why the link was not sent", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Email is not set up here.");
 });
 
-test("reset without a token asks for a new link", async () => {
-  openAt("");
+test.each(["", "#token="])("reset with the fragment %j asks for a new link", async (fragment) => {
+  openAt(fragment);
   open(<Reset />, { "GET /api/auth/me": signedOut });
   expect(await screen.findByText(/This link is not complete/)).toHaveTextContent("This link is not complete. Ask for a new one.");
   expect(screen.getByRole("link", { name: "Ask for a new one" })).toHaveAttribute("href", "/forgot");

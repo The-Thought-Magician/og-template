@@ -46,33 +46,31 @@ function ResetForm() {
           Your password is changed. <Link href="/login" className="link">Log in</Link> with the new one.
         </p>
       ) : (
-        token && (
-          <form onSubmit={save} className="panel mt-6 flex max-w-sm flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <label className="flex flex-col gap-1">
-                New password
-                <input
-                  className="input"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  maxLength={128}
-                  aria-describedby="password-hint"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
-              <p id="password-hint" className="text-sm text-muted">
-                At least 8 characters
-              </p>
-            </div>
-            {error && <p role="alert">{error}</p>}
-            <button className="button" disabled={busy}>
-              Save the password
-            </button>
-          </form>
-        )
+        <form onSubmit={save} className="panel mt-6 flex max-w-sm flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1">
+              New password
+              <input
+                className="input"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={8}
+                maxLength={128}
+                aria-describedby="password-hint"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <p id="password-hint" className="text-sm text-muted">
+              At least 8 characters
+            </p>
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <button className="button" disabled={busy}>
+            Save the password
+          </button>
+        </form>
       )}
     </>
   );
