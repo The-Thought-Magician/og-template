@@ -7,6 +7,7 @@ import os
 import runpy
 import time
 from collections.abc import Awaitable, Callable, Mapping
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl
 
@@ -21,6 +22,7 @@ from app import refund
 from app.config import Settings
 from app.main import create_app
 from app.models import Payment, Subscription, User
+from app.platforms.payments import available
 from app.platforms.payments import razorpay as razorpay_platform
 
 SECRET = "whsec_test"
@@ -529,6 +531,7 @@ class FakeStripe:
         self.subscription: str | None = None
         self.payment_status = "unpaid"
         self.customer: str | None = None
+        self.unpaid: set[str] = set()
         self.invoice_url: str | None = None
         self.refund_status = "succeeded"
         self.keys: list[str] = []
@@ -580,7 +583,10 @@ class FakeStripe:
         if path == "/checkout/sessions":
             return httpx.Response(200, json={"data": [self.session(False)]})
         if path.startswith("/checkout/sessions/"):
-            return httpx.Response(200, json=self.session("expand[]" in request.url.params))
+            found = self.session("expand[]" in request.url.params)
+            if path.rsplit("/", 1)[1] in self.unpaid:
+                found["customer"] = None
+            return httpx.Response(200, json=found)
         if path.startswith("/subscriptions/"):
             return httpx.Response(200, json=self.subscription_body())
         if path == "/refunds":
@@ -960,6 +966,20 @@ async def test_the_portal_is_found_behind_a_platform_without_one(
     assert response.json() == {"url": "https://stripe.test/portal"}
 
 
+async def test_the_portal_looks_past_a_checkout_that_was_never_paid(
+    app: FastAPI, client: AsyncClient, stripe: FakeStripe
+) -> None:
+    await signup(client)
+    await subscribe(app, "cs_paid", "ended", provider="stripe")
+    await subscribe(app, "cs_abandoned", provider="stripe")
+    stripe.pay()
+    stripe.unpaid = {"cs_abandoned"}
+
+    response = await client.post("/api/billing/portal")
+
+    assert response.json() == {"url": "https://stripe.test/portal"}
+
+
 async def test_a_webhook_to_a_platform_without_one_time_payments(
     client: AsyncClient, bare: None
 ) -> None:
@@ -1109,3 +1129,15 @@ def test_refund_runs_as_a_command(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SystemExit) as caught:
         runpy.run_module("app.refund", run_name="__main__")
     assert caught.value.code == 2
+
+
+async def test_the_developers_env_file_does_not_reach_the_tests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    names = ("KEY_ID", "KEY_SECRET", "WEBHOOK_SECRET", "PLAN_ID")
+    (tmp_path / ".env").write_text("".join(f"RAZORPAY_{name}=real\n" for name in names))
+    monkeypatch.chdir(tmp_path)
+    for name in names:
+        monkeypatch.delenv(f"RAZORPAY_{name}", raising=False)
+    async with httpx.AsyncClient() as http:
+        assert available("razorpay", http) is None

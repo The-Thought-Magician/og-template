@@ -285,6 +285,27 @@ async def test_stripe_signed_webhook_that_cannot_be_read(
             await strp(monkeypatch, http).check_webhook(b"{}", signed("{}", NOW))
 
 
+@pytest.mark.parametrize(
+    "kind", ["balance.available", "invoice.upcoming", "checkout.session.completed"]
+)
+async def test_stripe_event_about_an_object_without_an_id(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = {"object": "balance"}
+    if kind.startswith("checkout."):
+        found = {"object": "checkout.session", "mode": "subscription"}
+    body = json.dumps({"type": kind, "data": {"object": found}})
+    monkeypatch.setattr("time.time", lambda: NOW)
+    async with httpx.AsyncClient() as http:
+        provider = strp(monkeypatch, http)
+        if kind.startswith("checkout."):
+            with pytest.raises(WebhookBodyError):
+                await provider.check_webhook(body.encode(), signed(body, NOW))
+        else:
+            assert await provider.check_webhook(body.encode(), signed(body, NOW)) is None
+            assert provider.payment_in_webhook(body.encode()) is None
+
+
 def test_razorpay_declares_what_it_lacks() -> None:
     assert issubclass(razorpay.Razorpay, OneTimePayments)
     assert issubclass(razorpay.Razorpay, Refunds)

@@ -246,17 +246,19 @@ async def portal(
     request: Request, user: CurrentUser, session: Session, settings: AppSettings
 ) -> Link:
     rows = await subscriptions(session, user)
-    missing = HTTPException(501, "This payment service has no page to manage payment.")
-    for row in rows:
-        provider = provider_for(request, row.provider)
+    names = [row.provider for row in rows] or [current_name(settings)]
+    found = [platforms.available(name, request.app.state.http) for name in names]
+    if not any(found):
+        raise HTTPException(503, NOT_SET_UP)
+    if not any(isinstance(provider, Portal) for provider in found):
+        raise HTTPException(501, "This payment service has no page to manage payment.")
+    # The newest may be a checkout that was never paid, while an older one has an account.
+    for row, provider in zip(rows, found, strict=False):
         if isinstance(provider, Portal):
             url = await provider.portal(row.external_id, f"{settings.web_origin}/account")
-            if url is None:
-                raise HTTPException(409, NO_ACCOUNT)
-            return Link(url=url)
-    if not rows and isinstance(provider_for(request, current_name(settings)), Portal):
-        raise HTTPException(409, NO_ACCOUNT)
-    raise missing
+            if url is not None:
+                return Link(url=url)
+    raise HTTPException(409, NO_ACCOUNT)
 
 
 async def settle_subscription(

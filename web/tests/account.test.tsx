@@ -183,10 +183,13 @@ test("says why the invoices could not be loaded", async () => {
   expect(screen.getByText("ada@example.com")).toBeInTheDocument();
 });
 
-test("says nothing when this account's payment service has no invoices", async () => {
+test.each([
+  ["has no invoices", 501],
+  ["is not set up", 503],
+])("says nothing when this account's payment service %s", async (_, status) => {
   const calls = open(<Account />, {
     "GET /api/config": withParts({ invoices: true }),
-    "GET /api/billing/invoices": () => json({ detail: "This payment service has no invoices." }, 501),
+    "GET /api/billing/invoices": () => json({ detail: "No invoices here." }, status),
   });
   await waitFor(() => expect(calls.map((call) => call.route)).toContain("GET /api/billing/invoices"));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();

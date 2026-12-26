@@ -49,6 +49,7 @@ type Invoice = { id: string; amount: number; currency: string; status: "open" | 
 - `PAYMENTS_PROVIDER` picks the platform for new checkouts only; unset means `razorpay`. A stored subscription or payment always uses the platform that made it.
 - `config.payments` is about new checkouts. `config.invoices` and `config.portal` are true when any set-up platform has that part.
 - The plan follows the subscription's status read from the platform, never what the browser says: `active` is pro, anything else is free.
+- Razorpay's webhook needs all `subscription` and `payment_link` events. Stripe's needs snapshot events for `checkout.session` and `customer.subscription`.
 - On a webhook, the subscription or payment is read again from the platform, so late or repeated events are harmless.
 - An ended subscription is final, so events about it change nothing.
 - An account has at most one open or active subscription. Checkout gives the same payment page again until that subscription has ended.

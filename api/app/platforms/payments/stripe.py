@@ -111,7 +111,8 @@ class InvoiceList(BaseModel):
 
 
 class EventObject(BaseModel):
-    id: str
+    # Some objects, such as a balance, have none.
+    id: str | None = None
     mode: str | None = None
 
 
@@ -129,6 +130,12 @@ def read_event(body: bytes) -> Event:
         return Event.model_validate_json(body)
     except ValidationError:
         raise WebhookBodyError from None
+
+
+def id_in(event: Event) -> str:
+    if event.data.object.id is None:
+        raise WebhookBodyError
+    return event.data.object.id
 
 
 def as_subscription(answer: SubscriptionAnswer) -> Subscription:
@@ -243,13 +250,12 @@ class Stripe:
     async def check_webhook(self, body: bytes, headers: Mapping[str, str]) -> str | None:
         self._verify(body, headers.get("Stripe-Signature", ""))
         event = read_event(body)
-        found = event.data.object
         if event.type.startswith("checkout.session."):
-            return found.id if found.mode == "subscription" else None
+            return id_in(event) if event.data.object.mode == "subscription" else None
         if not event.type.startswith("customer.subscription."):
             return None
         sessions = await self._ask(
-            "GET", "/checkout/sessions", SessionList, params={"subscription": found.id}
+            "GET", "/checkout/sessions", SessionList, params={"subscription": id_in(event)}
         )
         return sessions.data[0].id if sessions.data else None
 
@@ -291,9 +297,8 @@ class Stripe:
 
     def payment_in_webhook(self, body: bytes) -> str | None:
         event = read_event(body)
-        found = event.data.object
-        if event.type.startswith("checkout.session.") and found.mode == "payment":
-            return found.id
+        if event.type.startswith("checkout.session.") and event.data.object.mode == "payment":
+            return id_in(event)
         return None
 
     async def refund(self, reference: str, amount: int, key: str) -> None:

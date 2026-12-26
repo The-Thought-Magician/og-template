@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.config import Settings
 from app.main import create_app
 from app.models import Base
-from app.platforms import PlatformSettings
+from app.platforms import load, payments
 from app.platforms.email import Email
 
 TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
@@ -36,11 +36,15 @@ async def tables() -> AsyncIterator[None]:
 
 @pytest.fixture(autouse=True)
 def no_payment_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The payment platforms read their own settings, so the developer's must not reach them."""
-    monkeypatch.setitem(PlatformSettings.model_config, "env_file", None)
-    for name in [*os.environ]:
-        if name.startswith(("RAZORPAY_", "STRIPE_")):
-            monkeypatch.delenv(name)
+    """The developer's payment settings, in the environment or in .env, must not reach a test."""
+    names = [name for name in Settings.model_fields if name.startswith(("pay", "pro_price"))]
+    for platform in payments.NAMES:
+        settings = load("payments", platform).Settings
+        # Each class has its own copy of the config, so the base class's would not be enough.
+        monkeypatch.setitem(settings.model_config, "env_file", None)
+        names += settings.model_fields
+    for name in names:
+        monkeypatch.delenv(name.upper(), raising=False)
 
 
 @pytest.fixture

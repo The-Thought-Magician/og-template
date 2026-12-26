@@ -53,8 +53,8 @@ function Details({ user }: { user: User }) {
   useEffect(() => {
     if (!config.invoices) return;
     api<Invoice[]>("GET", "/api/billing/invoices").then(setInvoices, (error: ApiError) => {
-      // Another service may have invoices while this account's has none.
-      if (error.status !== 501) setError(fail(error));
+      // Another service may have invoices while this account has none to show.
+      if (![501, 503].includes(error.status)) setError(fail(error));
     });
   }, [config.invoices, fail]);
 
