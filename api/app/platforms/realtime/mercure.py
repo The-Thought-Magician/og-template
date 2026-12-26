@@ -19,7 +19,7 @@ from app.platforms import Platform, PlatformSettings, call, hs256
 from app.platforms.realtime import Message, Realtime
 
 PLATFORM = Platform(
-    name="Mercure", kind="backend", docs="https://mercure.rocks/spec", tested="fake"
+    name="Mercure", kind="backend", docs="https://mercure.rocks/spec", tested="live"
 )
 TOKEN_SECONDS = 3600
 

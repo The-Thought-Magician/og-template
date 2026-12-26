@@ -21,7 +21,7 @@ PLATFORM = Platform(
     name="Centrifugo",
     kind="backend",
     docs="https://centrifugal.dev/docs/server/server_api",
-    tested="fake",
+    tested="live",
 )
 TOKEN_SECONDS = 3600
 
