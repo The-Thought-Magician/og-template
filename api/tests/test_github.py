@@ -122,7 +122,12 @@ async def test_snapshot_of_a_repository() -> None:
         ("licence", "Licence", "MIT License", None),
         ("created", "Created", "2018-12-08", None),
         ("last_push", "Last push", "2026-12-25", None),
-        ("days_since_push", "Days since the last push", (snapshot.fetched_at - pushed).days, "days"),
+        (
+            "days_since_push",
+            "Days since the last push",
+            (snapshot.fetched_at - pushed).days,
+            "days",
+        ),
         ("archived", "Archived", "no", None),
         ("description", "Description", REPOSITORY["description"], None),
         ("topics", "Topics", "api, async, fastapi", None),

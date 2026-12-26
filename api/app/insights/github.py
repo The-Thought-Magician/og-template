@@ -66,18 +66,16 @@ HEADERS = {"Accept": "application/vnd.github+json", "User-Agent": "og-template"}
 
 
 async def get[T: BaseModel](client: httpx.AsyncClient, path: str, answer: type[T]) -> T:
-    request = client.build_request(
-        "GET", f"https://api.github.com/repos/{path}", headers=HEADERS
-    )
+    request = client.build_request("GET", f"https://api.github.com/repos/{path}", headers=HEADERS)
+    response = await client.send(request, follow_redirects=False)
     # Renamed repositories redirect. Each hop is checked so no request leaves the API host.
-    for _ in range(4):
-        response = await client.send(request, follow_redirects=False)
+    for _ in range(3):
         following = response.next_request
         if following is None or following.url.scheme != "https":
             break
         if following.url.host != "api.github.com":
             break
-        request = following
+        response = await client.send(following, follow_redirects=False)
     if response.status_code == 404:
         raise SourceError(
             "No public repository with that name was found. It may be private or misspelled."
