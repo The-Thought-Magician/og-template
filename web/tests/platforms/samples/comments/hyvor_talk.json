@@ -1,0 +1,22 @@
+{
+  "docs": "https://talk.hyvor.com/docs/install/html",
+  "settings": {
+    "PUBLIC_HYVOR_TALK_WEBSITE_ID": "test-website"
+  },
+  "sites": {
+    "script": [
+      "https://talk.hyvor.com"
+    ],
+    "frame": [
+      "https://talk.hyvor.com"
+    ],
+    "connect": [
+      "https://talk.hyvor.com"
+    ]
+  },
+  "id": "post-1",
+  "html": "<hyvor-talk-comments website-id=\"test-website\" page-id=\"post-1\"></hyvor-talk-comments>",
+  "head": [
+    "https://talk.hyvor.com/embed/embed.js"
+  ]
+}

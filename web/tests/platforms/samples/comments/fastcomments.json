@@ -1,0 +1,26 @@
+{
+  "docs": "https://docs.fastcomments.com/guide-installation.html",
+  "settings": {
+    "PUBLIC_FASTCOMMENTS_TENANT_ID": "demo"
+  },
+  "sites": {
+    "script": [
+      "https://cdn.fastcomments.com"
+    ],
+    "frame": [
+      "https://fastcomments.com"
+    ]
+  },
+  "id": "post-1",
+  "html": "<div id=\"fastcomments-11111111-2222-4333-8444-555555555555\"></div><script src=\"https://cdn.fastcomments.com/js/embed-v2-async.min.js\" async=\"\"></script>",
+  "window": {
+    "fcConfigs": [
+      {
+        "target": "#fastcomments-11111111-2222-4333-8444-555555555555",
+        "tenantId": "demo",
+        "urlId": "post-1",
+        "url": "http://localhost:3000/"
+      }
+    ]
+  }
+}

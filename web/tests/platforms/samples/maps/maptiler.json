@@ -1,0 +1,78 @@
+{
+  "docs": "https://raw.githubusercontent.com/maptiler/maptiler-sdk-js/main/README.md",
+  "settings": {
+    "PUBLIC_MAPTILER_API_KEY": "test-key"
+  },
+  "sites": {
+    "script": [
+      "https://cdn.maptiler.com"
+    ],
+    "style": [
+      "https://cdn.maptiler.com"
+    ],
+    "connect": [
+      "https://api.maptiler.com",
+      "https://cdn.maptiler.com"
+    ],
+    "img": [
+      "https://api.maptiler.com",
+      "blob:"
+    ],
+    "worker": [
+      "blob:",
+      "https://cdn.maptiler.com"
+    ]
+  },
+  "scripts": [
+    "https://cdn.maptiler.com/maptiler-sdk-js/v5.1.0/maptiler-sdk.umd.min.js"
+  ],
+  "styles": [
+    "https://cdn.maptiler.com/maptiler-sdk-js/v5.1.0/maptiler-sdk.css"
+  ],
+  "globals": [
+    "maptilersdk"
+  ],
+  "calls": [
+    [
+      "maptilersdk.config.apiKey =",
+      "test-key"
+    ],
+    [
+      "maptilersdk.Map",
+      {
+        "style": "[maptilersdk.MapStyle.STREETS]",
+        "container": "[div]",
+        "center": [
+          -0.1,
+          51.5
+        ],
+        "zoom": 12
+      }
+    ],
+    [
+      "maptilersdk.Marker"
+    ],
+    [
+      "maptilersdk.Marker().setLngLat",
+      [
+        -0.11,
+        51.51
+      ]
+    ],
+    [
+      "maptilersdk.Popup"
+    ],
+    [
+      "maptilersdk.Popup().setText",
+      "<b>Here</b>"
+    ],
+    [
+      "maptilersdk.Marker().setLngLat().setPopup",
+      "[maptilersdk.Popup().setText()]"
+    ],
+    [
+      "maptilersdk.Marker().setLngLat().setPopup().addTo",
+      "[maptilersdk.Map()]"
+    ]
+  ]
+}

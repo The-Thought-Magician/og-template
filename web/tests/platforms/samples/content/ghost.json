@@ -1,0 +1,82 @@
+{
+  "docs": "https://docs.ghost.org/content-api",
+  "settings": {
+    "PUBLIC_GHOST_URL": "https://ghost.example.com",
+    "GHOST_CONTENT_KEY": "test-key"
+  },
+  "sites": {
+    "img": [
+      "https://ghost.example.com"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://ghost.example.com/ghost/api/content/posts/?key=test-key&limit=50&fields=slug,title,published_at",
+      "headers": {
+        "Accept-Version": "v6.0"
+      }
+    },
+    "response": {
+      "posts": [
+        {
+          "slug": "hello",
+          "title": "Hello",
+          "published_at": "2026-12-01T10:00:00Z"
+        }
+      ]
+    },
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "request": {
+      "url": "https://ghost.example.com/ghost/api/content/posts/slug/hello/?key=test-key",
+      "headers": {
+        "Accept-Version": "v6.0"
+      }
+    },
+    "response": {
+      "posts": [
+        {
+          "slug": "hello",
+          "title": "Hello",
+          "published_at": "2026-12-01T10:00:00Z",
+          "html": "<p>Some text.</p>"
+        }
+      ]
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some text.</p>"
+    }
+  },
+  "bare": {
+    "response": {
+      "posts": [
+        {
+          "slug": "hello",
+          "title": "Hello",
+          "published_at": "2026-12-01T10:00:00Z"
+        }
+      ]
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    }
+  },
+  "missing": {
+    "response": {},
+    "status": 404
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "docs": "https://document.microcms.io/content-api/get-list-contents",
+  "settings": {
+    "MICROCMS_SERVICE_DOMAIN": "testservice",
+    "MICROCMS_API_KEY": "test-key"
+  },
+  "sites": {
+    "img": [
+      "https://images.microcms-assets.io"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://testservice.microcms.io/api/v1/blog?limit=50",
+      "headers": {
+        "X-MICROCMS-API-KEY": "test-key"
+      }
+    },
+    "response": {
+      "contents": [
+        {
+          "id": "hello",
+          "title": "Hello",
+          "publishedAt": "2026-12-01T10:00:00Z"
+        }
+      ]
+    },
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "request": {
+      "url": "https://testservice.microcms.io/api/v1/blog/hello",
+      "headers": {
+        "X-MICROCMS-API-KEY": "test-key"
+      }
+    },
+    "response": {
+      "id": "hello",
+      "title": "Hello",
+      "publishedAt": "2026-12-01T10:00:00Z",
+      "body": "<p>Some text.</p>"
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some text.</p>"
+    }
+  },
+  "bare": {
+    "response": {
+      "id": "hello",
+      "title": "Hello",
+      "publishedAt": "2026-12-01T10:00:00Z"
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    }
+  },
+  "missing": {
+    "response": {},
+    "status": 404
+  }
+}

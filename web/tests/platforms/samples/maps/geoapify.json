@@ -1,0 +1,58 @@
+{
+  "docs": "https://apidocs.geoapify.com/docs/maps/map-tiles/",
+  "settings": {
+    "PUBLIC_GEOAPIFY_API_KEY": "test-key"
+  },
+  "sites": {
+    "img": [
+      "https://maps.geoapify.com"
+    ]
+  },
+  "scripts": [],
+  "styles": [],
+  "globals": [],
+  "calls": [
+    [
+      "L.map",
+      "[div]"
+    ],
+    [
+      "L.map().setView",
+      [
+        51.5,
+        -0.1
+      ],
+      12
+    ],
+    [
+      "L.tileLayer",
+      "https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=test-key",
+      {
+        "attribution": "Powered by <a href=\"https://www.geoapify.com/\">Geoapify</a> | <a href=\"https://openmaptiles.org/\">&copy; OpenMapTiles</a> <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>"
+      }
+    ],
+    [
+      "L.tileLayer().addTo",
+      "[L.map().setView()]"
+    ],
+    [
+      "L.circleMarker",
+      [
+        51.51,
+        -0.11
+      ],
+      {
+        "radius": 8
+      }
+    ],
+    [
+      "L.circleMarker().bindPopup",
+      "[span: <b>Here</b>]"
+    ],
+    [
+      "L.circleMarker().bindPopup().addTo",
+      "[L.map().setView()]"
+    ]
+  ],
+  "tiles": "https://maps.geoapify.com/v1"
+}

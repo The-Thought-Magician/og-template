@@ -1,0 +1,44 @@
+{
+  "docs": "https://launchdarkly.com/docs/sdk/client-side/javascript",
+  "settings": {
+    "PUBLIC_LAUNCHDARKLY_CLIENT_SIDE_ID": "test-id"
+  },
+  "sites": {
+    "connect": [
+      "https://clientsdk.launchdarkly.com",
+      "https://clientstream.launchdarkly.com",
+      "https://events.launchdarkly.com"
+    ]
+  },
+  "flag": "new-home",
+  "fallback": false,
+  "value": true,
+  "returns": {
+    "createClient().variation()": true
+  },
+  "calls": [
+    [
+      "createClient",
+      "test-id",
+      {
+        "kind": "user",
+        "key": "visitor-1"
+      }
+    ],
+    [
+      "createClient().start"
+    ],
+    [
+      "createClient().waitForInitialization",
+      {
+        "timeout": 2
+      }
+    ],
+    [
+      "createClient().variation",
+      "new-home",
+      false
+    ]
+  ],
+  "stored": "ld:test"
+}

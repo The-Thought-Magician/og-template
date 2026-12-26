@@ -1,0 +1,72 @@
+{
+  "docs": "https://www.sanity.io/docs/http-api/query",
+  "settings": {
+    "SANITY_PROJECT_ID": "testproject"
+  },
+  "sites": {
+    "img": [
+      "https://cdn.sanity.io"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://testproject.apicdn.sanity.io/v2025-02-19/data/query/production?query=*%5B_type+%3D%3D+%22post%22%5D+%7C+order%28publishedAt+desc%29%5B0...50%5D%7B%22slug%22%3A+slug.current%2C+title%2C+%22date%22%3A+publishedAt%7D"
+    },
+    "response": {
+      "result": [
+        {
+          "slug": "hello",
+          "title": "Hello",
+          "date": "2026-12-01T10:00:00Z"
+        }
+      ]
+    },
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "request": {
+      "url": "https://testproject.apicdn.sanity.io/v2025-02-19/data/query/production?query=*%5B_type+%3D%3D+%22post%22+%26%26+slug.current+%3D%3D+%24slug%5D%5B0%5D%7B%22slug%22%3A+slug.current%2C+title%2C+%22date%22%3A+publishedAt%2C+body%7D&%24slug=%22hello%22"
+    },
+    "response": {
+      "result": {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z",
+        "body": "Some *text*."
+      }
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  },
+  "bare": {
+    "response": {
+      "result": {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    }
+  },
+  "missing": {
+    "response": {
+      "result": null
+    }
+  }
+}

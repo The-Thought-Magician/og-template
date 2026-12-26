@@ -1,0 +1,33 @@
+{
+  "docs": "https://docs.flipt.io/v2/reference/evaluation/boolean-evaluation.md",
+  "settings": {
+    "PUBLIC_FLIPT_URL": "https://flipt.example.com",
+    "PUBLIC_FLIPT_CLIENT_TOKEN": "test-token"
+  },
+  "sites": {
+    "connect": [
+      "https://flipt.example.com"
+    ]
+  },
+  "flag": "new-home",
+  "fallback": false,
+  "value": true,
+  "request": {
+    "url": "https://flipt.example.com/evaluate/v1/boolean",
+    "method": "POST",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Content-Type": "application/json",
+      "Accept": "application/json"
+    },
+    "body": {
+      "namespaceKey": "default",
+      "flagKey": "new-home",
+      "entityId": "visitor-1",
+      "context": {}
+    }
+  },
+  "response": {
+    "enabled": true
+  }
+}

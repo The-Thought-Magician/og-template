@@ -1,0 +1,76 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/azure/azure-maps/how-to-use-map-control",
+  "settings": {
+    "PUBLIC_AZURE_MAPS_KEY": "test-key"
+  },
+  "sites": {
+    "script": [
+      "https://atlas.microsoft.com"
+    ],
+    "style": [
+      "https://atlas.microsoft.com"
+    ],
+    "connect": [
+      "https://atlas.microsoft.com"
+    ],
+    "img": [
+      "https://atlas.microsoft.com",
+      "blob:"
+    ],
+    "worker": [
+      "blob:"
+    ]
+  },
+  "scripts": [
+    "https://atlas.microsoft.com/sdk/javascript/mapcontrol/3/atlas.min.js"
+  ],
+  "styles": [
+    "https://atlas.microsoft.com/sdk/javascript/mapcontrol/3/atlas.min.css"
+  ],
+  "globals": [
+    "atlas"
+  ],
+  "calls": [
+    [
+      "atlas.Map",
+      "[div]",
+      {
+        "center": [
+          -0.1,
+          51.5
+        ],
+        "zoom": 12,
+        "authOptions": {
+          "authType": "subscriptionKey",
+          "subscriptionKey": "test-key"
+        }
+      }
+    ],
+    [
+      "atlas.Popup",
+      {
+        "content": "[span: <b>Here</b>]"
+      }
+    ],
+    [
+      "atlas.HtmlMarker",
+      {
+        "position": [
+          -0.11,
+          51.51
+        ],
+        "popup": "[atlas.Popup()]"
+      }
+    ],
+    [
+      "atlas.Map().events.add",
+      "click",
+      "[atlas.HtmlMarker()]",
+      "[function]"
+    ],
+    [
+      "atlas.Map().markers.add",
+      "[atlas.HtmlMarker()]"
+    ]
+  ]
+}

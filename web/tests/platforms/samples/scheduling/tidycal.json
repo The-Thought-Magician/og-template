@@ -1,0 +1,14 @@
+{
+  "docs": "https://help.tidycal.com/article/141-embeding-tidycal-on-your-site",
+  "settings": {},
+  "sites": {
+    "script": [
+      "https://asset-tidycal.b-cdn.net"
+    ],
+    "frame": [
+      "https://tidycal.com"
+    ]
+  },
+  "id": "yourusername/consultation",
+  "html": "<div class=\"tidycal-embed\" data-path=\"yourusername/consultation\"></div><script src=\"https://asset-tidycal.b-cdn.net/js/embed.js\" async=\"\"></script>"
+}

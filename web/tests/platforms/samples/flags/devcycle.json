@@ -1,0 +1,49 @@
+{
+  "docs": "https://docs.devcycle.com/sdk/client-side-sdks/javascript/javascript-gettingstarted/",
+  "settings": {
+    "PUBLIC_DEVCYCLE_CLIENT_KEY": "dvc_client_test"
+  },
+  "sites": {
+    "script": [
+      "https://js.devcycle.com"
+    ],
+    "connect": [
+      "https://sdk-api.devcycle.com",
+      "https://config-cdn.devcycle.com",
+      "https://events.devcycle.com"
+    ]
+  },
+  "flag": "new-home",
+  "fallback": false,
+  "value": true,
+  "scripts": [
+    {
+      "src": "https://js.devcycle.com/devcycle.min.js",
+      "async": ""
+    }
+  ],
+  "globals": [
+    "DevCycle"
+  ],
+  "returns": {
+    "DevCycle.initializeDevCycle().variableValue()": true
+  },
+  "calls": [
+    [
+      "DevCycle.initializeDevCycle",
+      "dvc_client_test",
+      {
+        "user_id": "visitor-1"
+      }
+    ],
+    [
+      "DevCycle.initializeDevCycle().onClientInitialized"
+    ],
+    [
+      "DevCycle.initializeDevCycle().variableValue",
+      "new-home",
+      false
+    ]
+  ],
+  "stored": "dvc:user_config"
+}

@@ -1,0 +1,11 @@
+{
+  "docs": "https://dev.twitch.tv/docs/embed/video-and-clips/",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://player.twitch.tv"
+    ]
+  },
+  "id": "v40464143",
+  "frame": "https://player.twitch.tv/?video=v40464143&parent=localhost&autoplay=false"
+}

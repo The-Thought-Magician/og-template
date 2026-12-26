@@ -1,0 +1,50 @@
+{
+  "docs": "docs/browser-platforms.md",
+  "settings": {},
+  "sites": {},
+  "files": {
+    "older": "---\ntitle: Older\ndate: 2026-01-01\n---\nFirst.",
+    "hello": "---\r\ntitle: Hello\r\ndate: 2026-12-01\r\n---\r\nSome *text*.",
+    "bare": "No head."
+  },
+  "list": {
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01"
+      },
+      {
+        "slug": "older",
+        "title": "Older",
+        "date": "2026-01-01"
+      },
+      {
+        "slug": "bare",
+        "title": "bare"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  },
+  "missing": {
+    "response": {},
+    "slug": "nope"
+  },
+  "bare": {
+    "response": {},
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  }
+}

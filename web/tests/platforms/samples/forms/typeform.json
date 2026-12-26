@@ -1,0 +1,17 @@
+{
+  "docs": "https://www.typeform.com/developers/embed/vanilla/",
+  "settings": {},
+  "sites": {
+    "script": [
+      "https://embed.typeform.com"
+    ],
+    "style": [
+      "https://embed.typeform.com"
+    ],
+    "frame": [
+      "https://form.typeform.com"
+    ]
+  },
+  "id": "testform",
+  "html": "<div data-tf-widget=\"testform\" style=\"height:100%\"></div><script src=\"https://embed.typeform.com/next/embed.js\" async=\"\"></script>"
+}

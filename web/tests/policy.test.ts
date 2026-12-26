@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 // @vitest-environment node
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -60,9 +61,13 @@ test.each(["https://x.test; script-src *", "javascript:alert(1)", "*"])("refuses
   expect((await policy({ connect_sites: [site] }))["connect-src"]).toEqual(["'self'"]);
 });
 
-async function answer() {
+async function visit(path: string) {
   const { proxy } = await import("@/proxy");
-  return directives((await proxy()).headers.get("content-security-policy")!);
+  return proxy(new NextRequest(`http://app.test${path}`));
+}
+
+async function answer() {
+  return directives((await visit("/")).headers.get("content-security-policy")!);
 }
 
 const chosen = { ...none, platforms: { analytics: "plausible" }, settings: { PUBLIC_PLAUSIBLE_DOMAIN: "app.test" } };
@@ -91,6 +96,21 @@ test.each([
   await answer();
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:8000/api/config", expect.anything());
+});
+
+test("the blog is not found while no content system is chosen", async () => {
+  vi.stubGlobal("fetch", async () => Response.json(chosen));
+  for (const path of ["/blog", "/blog/hello"]) {
+    const response = await visit(path);
+    expect(response.headers.get("x-middleware-rewrite")).toBe("http://app.test/blog-is-off");
+    expect(response.headers.get("content-security-policy")).toContain("plausible.io");
+  }
+  expect((await visit("/blogging")).headers.get("x-middleware-rewrite")).toBeNull();
+});
+
+test("the blog is served while a content system is chosen", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ ...chosen, platforms: { content: "own" } }));
+  expect((await visit("/blog")).headers.get("x-middleware-rewrite")).toBeNull();
 });
 
 test("the proxy leaves the API and built files alone", async () => {
