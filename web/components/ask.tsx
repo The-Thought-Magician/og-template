@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 /** A button that asks once before it acts. */
 export function Ask({
@@ -19,31 +19,34 @@ export function Ask({
   yes: string;
   no: string;
   disabled: boolean;
-  onYes: () => void;
+  /** Starts the change. When it returns a promise, focus goes back after that promise settles. */
+  onYes: () => unknown;
 }) {
   const [asking, setAsking] = useState(false);
-  const asked = useRef(false);
+  const [, setSettled] = useState(0);
+  const button = useRef<HTMLButtonElement>(null);
+  // Set when a question is answered and focus has not gone back yet.
+  const back = useRef(false);
   const id = useId();
+
+  // Runs after every render. Focus goes back only when the change is done, the button can take it,
+  // and nothing else has the focus; then it is not asked for again.
+  useEffect(() => {
+    // A question is answered only when the button is shown, so it is there whenever focus is asked for.
+    if (!back.current || button.current!.disabled) return;
+    back.current = false;
+    if (document.activeElement === document.body) button.current!.focus();
+  });
 
   if (!asking)
     return (
       <button
+        ref={button}
         type="button"
         className="button-quiet self-start"
         aria-label={name}
         disabled={disabled}
-        // Focus comes back here after the question.
-        ref={(button) => {
-          // While the change runs the button cannot take focus, so this waits for it.
-          if (button && !button.disabled && asked.current) {
-            button.focus();
-            asked.current = false;
-          }
-        }}
-        onClick={() => {
-          asked.current = true;
-          setAsking(true);
-        }}
+        onClick={() => setAsking(true)}
       >
         {label}
       </button>
@@ -56,14 +59,24 @@ export function Ask({
           type="button"
           className="button"
           disabled={disabled}
-          onClick={() => {
+          onClick={async () => {
             setAsking(false);
-            onYes();
+            await onYes();
+            back.current = true;
+            setSettled((count) => count + 1);
           }}
         >
           {yes}
         </button>
-        <button type="button" className="button-quiet" autoFocus onClick={() => setAsking(false)}>
+        <button
+          type="button"
+          className="button-quiet"
+          autoFocus
+          onClick={() => {
+            back.current = true;
+            setAsking(false);
+          }}
+        >
           {no}
         </button>
       </div>

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Account from "@/app/account/page";
 import Assistant from "@/app/assistant/page";
 import Files from "@/app/files/page";
+import { useLive } from "@/components/live";
 import { listen } from "@/lib/live";
 import { config, json, open, serve, signedOut, user } from "./server";
 import { Fake, useFakeSockets } from "./sockets";
@@ -233,4 +234,24 @@ test("the assistant page reads again, and a chat that is being answered is not s
   await act(async () => release());
   await waitFor(() => expect(screen.queryByText("Writing")).not.toBeInTheDocument());
   expect(screen.getByText("Remind me")).toBeVisible();
+});
+
+function Watch({ id, load }: { id: string; load: () => Promise<unknown> }) {
+  useLive("board", load, id);
+  return null;
+}
+
+const changedBoard = (id: string) => ({ event: "changed", channel: grant.channel, data: JSON.stringify({ kind: "board", id }) });
+
+test("a board listener reads again only for changes to its own board", async () => {
+  const load = vi.fn(async () => {});
+  open(<Watch id="b1" load={load} />, on);
+  const opened = await subscribed();
+  expect(load).toHaveBeenCalledTimes(1);
+  await opened.says(changedBoard("b2"));
+  expect(load).toHaveBeenCalledTimes(1);
+  await opened.says(changedBoard("b1"));
+  expect(load).toHaveBeenCalledTimes(2);
+  await opened.says(changed("files"));
+  expect(load).toHaveBeenCalledTimes(2);
 });

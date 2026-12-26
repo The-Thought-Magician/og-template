@@ -41,10 +41,11 @@ test.each([Teams, TeamPage])("%o sends a signed out visitor to log in", async (P
 });
 
 test.each([
-  [true, ["Acme", "Insights", "Teams", "Account"]],
-  [false, ["Acme", "Insights", "Account"]],
-])("with teams %s the header links are right", async (teams, names) => {
-  open(<Header />, { "GET /api/config": () => json({ ...config, teams }) });
+  [false, false, ["Acme", "Insights", "Account"]],
+  [true, false, ["Acme", "Insights", "Teams", "Account"]],
+  [true, true, ["Acme", "Insights", "Boards", "Teams", "Account"]],
+])("with teams %s and boards %s the header links are right", async (teams, boards, names) => {
+  open(<Header />, { "GET /api/config": () => json({ ...config, teams, boards }) });
   await screen.findByRole("link", { name: "Acme" });
   expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(names);
 });
