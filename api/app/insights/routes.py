@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import AfterValidator, BaseModel, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.auth import CurrentUser
 from app.config import AppSettings
@@ -42,11 +42,14 @@ class NewInsight(BaseModel):
     params: dict[str, Any]
 
 
-class InsightOut(BaseModel):
+class InsightSummary(BaseModel):
     id: UUID
     source: str
     title: str
     created_at: UtcTime
+
+
+class InsightOut(InsightSummary):
     snapshot: Snapshot
     report: Report
     suggestions: list[str]
@@ -69,6 +72,18 @@ def full(row: Insight) -> InsightOut:
         notice=source.notice if source else None,
         messages=[],
     )
+
+
+@router.get("")
+async def list_insights(user: CurrentUser, session: Session) -> list[InsightSummary]:
+    title = func.jsonb_extract_path_text(Insight.snapshot, "title").label("title")
+    rows = await session.execute(
+        select(Insight.id, Insight.source, title, Insight.created_at)
+        .where(Insight.user_id == user.id)
+        .order_by(Insight.created_at.desc())
+        .limit(50)
+    )
+    return [InsightSummary.model_validate(row, from_attributes=True) for row in rows]
 
 
 @router.post("", status_code=201)

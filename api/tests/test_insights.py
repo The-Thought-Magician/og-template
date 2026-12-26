@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -22,7 +23,7 @@ from app.config import Settings
 from app.insights.sources import SOURCES
 from app.insights.weather import weather
 from app.main import create_app
-from app.models import Insight, Usage
+from app.models import Insight, Usage, User
 
 
 async def test_routes_exist_only_when_insights_are_enabled(
@@ -316,3 +317,28 @@ async def test_times_are_utc_whatever_the_database_uses(app: FastAPI, member: As
     await engine.dispose()
     assert insight["created_at"].endswith("Z")
     assert opened["created_at"] == insight["created_at"]
+
+
+async def test_list_is_newest_first_and_only_mine(app: FastAPI, member: AsyncClient) -> None:
+    mine = [await made(app, member), await made(app, member)]
+    async with app.state.sessions.begin() as session:
+        owner = await session.scalar(select(User.id))
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        session.add_all(
+            Insight(
+                user_id=owner,
+                source="weather",
+                snapshot={"title": f"Old {day}"},
+                report={},
+                created_at=start + timedelta(days=day),
+            )
+            for day in range(50)
+        )
+    listed = (await member.get("/api/insights")).json()
+    assert len(listed) == 50
+    summary = ("id", "source", "title", "created_at")
+    assert listed[:2] == [{key: one[key] for key in summary} for one in reversed(mine)]
+    assert [one["title"] for one in listed[2:4]] == ["Old 49", "Old 48"]
+    other = {"email": "b@example.com", "password": "password1"}
+    assert (await member.post("/api/auth/signup", json=other)).status_code == 201
+    assert (await member.get("/api/insights")).json() == []
