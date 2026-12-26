@@ -8,8 +8,8 @@ email_verified: "True if the user's email address (Okta primary email) has been 
 
 from pydantic import field_validator
 
-from app.platforms import Platform, PlatformSettings
-from app.platforms.oidc import Oidc, Service, https_base
+from app.platforms import Platform, PlatformSettings, secure_address
+from app.platforms.oidc import Oidc, Service
 
 PLATFORM = Platform(
     name="Okta",
@@ -27,7 +27,7 @@ class Settings(PlatformSettings):
     @field_validator("okta_url")
     @classmethod
     def secure(cls, value: str | None) -> str | None:
-        return None if value is None else https_base(value)
+        return None if value is None else secure_address(value)
 
 
 def connect(id: str) -> Oidc | None:

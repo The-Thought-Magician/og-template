@@ -1,0 +1,96 @@
+{
+  "docs": "https://typesense.org/docs/28.0/api/documents.html",
+  "settings": {
+    "TYPESENSE_URL": "https://search.test",
+    "TYPESENSE_API_KEY": "test-key",
+    "TYPESENSE_COLLECTION": "test-index"
+  },
+  "add": {
+    "request": {
+      "method": "POST",
+      "url": "https://search.test/collections/test-index/documents?action=upsert",
+      "headers": {
+        "X-TYPESENSE-API-KEY": "test-key",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "id": "dee4f9c8a68c52eaac3b00ef24660d00",
+        "owner": "11111111-1111-4111-8111-111111111111",
+        "document_id": "test-doc",
+        "title": "Test title",
+        "text": "Test text"
+      }
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "dee4f9c8a68c52eaac3b00ef24660d00"
+      }
+    }
+  },
+  "remove": {
+    "request": {
+      "method": "DELETE",
+      "url": "https://search.test/collections/test-index/documents/dee4f9c8a68c52eaac3b00ef24660d00?ignore_not_found=true",
+      "headers": {
+        "X-TYPESENSE-API-KEY": "test-key"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dee4f9c8a68c52eaac3b00ef24660d00"
+      }
+    }
+  },
+  "find": {
+    "request": {
+      "method": "POST",
+      "url": "https://search.test/multi_search",
+      "headers": {
+        "X-TYPESENSE-API-KEY": "test-key",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "searches": [
+          {
+            "collection": "test-index",
+            "q": "test words",
+            "query_by": "title,text",
+            "filter_by": "owner:=11111111-1111-4111-8111-111111111111",
+            "per_page": 5
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "results": [
+          {
+            "found": 2,
+            "hits": [
+              {
+                "document": {
+                  "owner": "11111111-1111-4111-8111-111111111111",
+                  "document_id": "test-doc",
+                  "title": "Test title",
+                  "text": "Test text"
+                }
+              },
+              {
+                "document": {
+                  "owner": "22222222-2222-4222-8222-222222222222",
+                  "document_id": "other-doc",
+                  "title": "Test title",
+                  "text": "Test text"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

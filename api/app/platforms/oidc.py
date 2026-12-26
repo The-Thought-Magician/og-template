@@ -1,16 +1,18 @@
-"""Sign-in over OpenID Connect: the code exchange with PKCE, then the userinfo claims.
+"""Sign-in with OAuth 2 and a userinfo answer, as in OpenID Connect: the code exchange, then claims.
 
 Platform files in app/platforms/signin/ give their addresses and login style. The file is
 outside that folder so the sign-in loader never takes it for a provider.
 """
 
-from dataclasses import dataclass
-from urllib.parse import urlencode, urlsplit
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlencode
 
 import httpx
-from pydantic import BaseModel, StrictBool, TypeAdapter
+from pydantic import BaseModel, StrictBool, StrictInt, StrictStr, TypeAdapter, ValidationError
 
-from app.platforms import Platform, basic, call
+from app.platforms import Platform, PlatformError, basic, call
 from app.platforms.signin import Profile, parse
 
 
@@ -23,6 +25,19 @@ class Service:
     scope: str
     # Some servers take the client login as HTTP Basic, others as fields of the form.
     basic_login: bool
+    # Only where the provider documents it. The state in our cookie protects the callback anyway.
+    pkce: bool = True
+    # Other parameters the provider wants on the authorize address.
+    extra: Mapping[str, str] = field(default_factory=dict[str, str])
+    # For a provider that requires a nonce. Its ID token is not read, so the state serves.
+    nonce: bool = False
+    userinfo_method: str = "GET"
+    # Where the claims are in the userinfo answer, as keys separated by dots.
+    subject: str = "sub"
+    email: str = "email"
+    verified: str = "email_verified"
+    # A second field that must also be true, for a provider that can withdraw an address.
+    valid: str | None = None
 
 
 class Tokens(BaseModel):
@@ -30,24 +45,15 @@ class Tokens(BaseModel):
 
 
 class Claims(BaseModel):
-    sub: str
+    sub: StrictStr | StrictInt
     email: str | None = None
     # Only a real true counts. A missing claim is not a verified email.
     email_verified: StrictBool | None = None
+    valid: StrictBool | None = None
 
 
 TOKENS: TypeAdapter[Tokens] = TypeAdapter(Tokens)
-CLAIMS: TypeAdapter[Claims] = TypeAdapter(Claims)
-
-
-def https_base(value: str) -> str:
-    """A server address that is https, or http on localhost only. The value is never echoed."""
-    url = urlsplit(value)
-    if url.hostname and (
-        url.scheme == "https" or (url.scheme, url.hostname) == ("http", "localhost")
-    ):
-        return value.rstrip("/")
-    raise ValueError("The sign-in server address must use https, except localhost.")
+ANSWER: TypeAdapter[dict[str, Any]] = TypeAdapter(dict[str, Any])
 
 
 class Oidc:
@@ -59,24 +65,26 @@ class Oidc:
         self.client_secret = client_secret
 
     def authorize_url(self, state: str, challenge: str, redirect_uri: str) -> str:
-        query = urlencode(
-            {
-                "response_type": "code",
-                "client_id": self.client_id,
-                "redirect_uri": redirect_uri,
-                "scope": self.service.scope,
-                "state": state,
-                "code_challenge": challenge,
-                "code_challenge_method": "S256",
-            }
-        )
-        return f"{self.service.authorize_url}?{query}"
+        query = {
+            "response_type": "code",
+            "client_id": self.client_id,
+            "redirect_uri": redirect_uri,
+            "scope": self.service.scope,
+            "state": state,
+            **self.service.extra,
+        }
+        if self.service.nonce:
+            query["nonce"] = state
+        if self.service.pkce:
+            query |= {"code_challenge": challenge, "code_challenge_method": "S256"}
+        return f"{self.service.authorize_url}?{urlencode(query)}"
 
     async def profile(
         self, http: httpx.AsyncClient, code: str, verifier: str, redirect_uri: str
     ) -> Profile:
         form = {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri}
-        form["code_verifier"] = verifier
+        if self.service.pkce:
+            form["code_verifier"] = verifier
         headers = {"Accept": "application/json"}
         if self.service.basic_login:
             headers["Authorization"] = basic(self.client_id, self.client_secret)
@@ -87,11 +95,37 @@ class Oidc:
         )
         tokens = parse(self.id, TOKENS, await call(self.id, http, tokens_request))
         userinfo_request = http.build_request(
-            "GET",
+            self.service.userinfo_method,
             self.service.userinfo_url,
             headers={"Authorization": f"Bearer {tokens.access_token}"},
         )
-        claims = parse(self.id, CLAIMS, await call(self.id, http, userinfo_request))
+        answer = parse(self.id, ANSWER, await call(self.id, http, userinfo_request))
+        claims = self._claims(answer)
         verified = claims.email_verified is True
+        if self.service.valid is not None:
+            verified = verified and claims.valid is True
         email = claims.email.lower() if verified and claims.email else ""
-        return Profile(subject=claims.sub, email=email, email_verified=verified)
+        return Profile(subject=str(claims.sub), email=email, email_verified=verified)
+
+    def _claims(self, answer: dict[str, Any]) -> Claims:
+        paths = {
+            "sub": self.service.subject,
+            "email": self.service.email,
+            "email_verified": self.service.verified,
+        }
+        if self.service.valid is not None:
+            paths["valid"] = self.service.valid
+        try:
+            return Claims.model_validate({name: _at(answer, path) for name, path in paths.items()})
+        except (ValidationError, TypeError, AttributeError):
+            # The answer is left out of the error on purpose: it holds personal data.
+            raise PlatformError(self.id, None, "unexpected_answer") from None
+
+
+def _at(answer: dict[str, Any], path: str) -> object:
+    value: Any = answer
+    for key in path.split("."):
+        value = value.get(key)
+        if value is None:
+            break
+    return value

@@ -1,0 +1,52 @@
+{
+  "docs": "https://docs.suprsend.com/reference/trigger-workflow-api",
+  "settings": {
+    "SUPRSEND_API_KEY": "test-key",
+    "SUPRSEND_WORKFLOW": "test-workflow"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://hub.suprsend.com/trigger/",
+        "headers": {
+          "Authorization": "Bearer test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "workflow": "test-workflow",
+          "recipients": [
+            {
+              "distinct_id": "test-recipient"
+            }
+          ],
+          "data": {
+            "title": "Test title",
+            "text": "Test text",
+            "link": "https://app.test/page"
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "message_id": "1",
+          "status": "success"
+        }
+      }
+    }
+  ],
+  "refused_inside": {
+    "status": 207,
+    "body": {
+      "records": [
+        {
+          "status": "error",
+          "error": {
+            "message": "test-recipient"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "docs": "https://pushover.net/api",
+  "settings": {
+    "PUSHOVER_API_TOKEN": "test-token"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.pushover.net/1/messages.json",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "token": "test-token",
+          "user": "test-recipient",
+          "title": "Test title",
+          "message": "Test text",
+          "url": "https://app.test/page"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": 1,
+          "request": "1"
+        }
+      }
+    }
+  ],
+  "refused_inside": {
+    "status": 200,
+    "body": {
+      "status": 0,
+      "errors": [
+        "test-recipient"
+      ]
+    }
+  }
+}

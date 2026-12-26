@@ -14,6 +14,8 @@ class Said:
     text: str
     # Words written by someone else and passed on, which are not the owner's.
     forwarded: bool
+    # The message's number in the channel, 0 when there is none to react to.
+    message_id: int = 0
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,8 @@ class Voice:
     # In bytes, 0 when the channel does not say.
     size: int
     forwarded: bool
+    # As in Said.
+    message_id: int = 0
 
 
 @dataclass(frozen=True)
@@ -56,4 +60,8 @@ class Channel(Protocol):
 
     async def answer(self, reply_id: str, text: str) -> None:
         """Tells the one who pressed a button what happened."""
+        ...
+
+    async def react(self, recipient: int, message_id: int, emoji: str) -> None:
+        """One emoji on a message, replacing the earlier one. An empty one removes it."""
         ...

@@ -4,7 +4,9 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     BigInteger,
+    Computed,
     DateTime,
+    Double,
     ForeignKey,
     Identity,
     Index,
@@ -14,7 +16,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -186,7 +188,9 @@ class AssistantState(Base):
 
 class AssistantConversation(Base):
     """`system` is fixed when the conversation starts, so later turns replay the same bytes.
-    `tainted` means text written by someone else has reached it."""
+    `tainted` means text written by someone else has reached it.
+    `built_with` marks the model and tools it was started with: its thinking blocks hold only for
+    those. `after_update` means it replaced a chat started with others, which the owner is told."""
 
     __tablename__ = "assistant_conversations"
 
@@ -196,6 +200,8 @@ class AssistantConversation(Base):
     scheduled: Mapped[bool] = mapped_column(default=False)
     system: Mapped[str]
     tainted: Mapped[bool] = mapped_column(default=False)
+    built_with: Mapped[str] = mapped_column(default="", server_default="")
+    after_update: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
 
 class AssistantMessage(Base):
@@ -284,6 +290,16 @@ class AssistantNote(Base):
     content: Mapped[str]
     tainted: Mapped[bool] = mapped_column(default=False)
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AssistantReactions(Base):
+    """The owner's own emoji per moment. A moment that is not listed keeps the normal ones."""
+
+    __tablename__ = "assistant_reactions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    moments: Mapped[dict[str, Any]]
 
 
 class AssistantNotice(Base):
@@ -502,3 +518,32 @@ class JobOutbox(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     body: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SearchDocument(Base):
+    """One owner's document, for our own search (app/platforms/search/postgres.py)."""
+
+    __tablename__ = "search_documents"
+    __table_args__ = (Index("ix_search_documents_words", "words", postgresql_using="gin"),)
+
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    text: Mapped[str]
+    words: Mapped[str] = mapped_column(
+        TSVECTOR, Computed("to_tsvector('english', title || ' ' || text)", persisted=True)
+    )
+
+
+class SearchVector(Base):
+    """One owner's vector, for our own nearest search (app/platforms/vectors/postgres.py)."""
+
+    __tablename__ = "search_vectors"
+
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    vector: Mapped[list[float]] = mapped_column(ARRAY(Double))

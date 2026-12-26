@@ -12,6 +12,7 @@ from world import Outside, actions, new_conversation
 
 from app.assistant.channel import Voice
 from app.assistant.gate import Gate
+from app.assistant.reactions import DEFAULTS
 from app.assistant.worker import FORWARDED, STOPPED, Worker, new_link_code
 from app.platforms import PlatformError
 
@@ -168,3 +169,28 @@ async def test_a_spoken_link_code_links_nothing(
     async with app.state.sessions.begin() as session:
         assert (await gate.state(session, owner)).telegram_id is None
     assert phone.fetched == []
+
+
+@pytest.mark.parametrize("case", ["heard", "silent", "too long", "stopped"])
+async def test_a_voice_note_gets_reactions_like_a_typed_message(
+    app: FastAPI, gate: Gate, phone: VoicePhone, owner: UUID, case: str
+) -> None:
+    await link(app, owner)
+    worker, _ = make(gate, phone)
+    worker.transcriber = Ears("" if case == "silent" else "Call the bank.")
+    await worker.handle(Voice(ME, "f1", 301 if case == "too long" else 4, 900, False, 41))
+    if case == "stopped":
+        await gate.stop(owner, True)
+    if case != "too long":
+        await worker.think()
+    while not worker.reacting.empty():
+        await worker.send_reaction()
+    moments = {
+        "heard": ["seen", "done"],
+        "silent": ["seen", "failed"],
+        "too long": ["failed"],
+        "stopped": ["seen", "stopped"],
+    }[case]
+    assert [message for _, message, _ in phone.reactions] == [41] * len(moments)
+    for (_, _, emoji), moment in zip(phone.reactions, moments, strict=True):
+        assert emoji in DEFAULTS[moment]

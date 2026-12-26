@@ -1,0 +1,50 @@
+{
+  "docs": "https://documentation.onesignal.com/reference/push-notification",
+  "settings": {
+    "ONESIGNAL_APP_ID": "test-app",
+    "ONESIGNAL_API_KEY": "test-key"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.onesignal.com/notifications",
+        "headers": {
+          "Authorization": "Key test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "app_id": "test-app",
+          "include_aliases": {
+            "external_id": [
+              "test-recipient"
+            ]
+          },
+          "target_channel": "push",
+          "headings": {
+            "en": "Test title"
+          },
+          "contents": {
+            "en": "Test text"
+          },
+          "url": "https://app.test/page"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "1"
+        }
+      }
+    }
+  ],
+  "refused_inside": {
+    "status": 200,
+    "body": {
+      "id": "",
+      "errors": [
+        "test-recipient"
+      ]
+    }
+  }
+}

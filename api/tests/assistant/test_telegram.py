@@ -89,7 +89,7 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
     action = uuid4()
     me = {"id": 7}
     private = {"id": 7, "type": "private"}
-    message = {"from": me, "chat": private, "text": "hi"}
+    message = {"message_id": 41, "from": me, "chat": private, "text": "hi"}
     result = [
         {"update_id": 1, "message": message},
         {"update_id": 2, "message": message | {"forward_origin": {"type": "user"}}},
@@ -100,12 +100,14 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
         {"update_id": 7, "callback_query": {"id": "c", "from": me, "data": "y:nonsense"}},
         {"update_id": 8, "edited_message": message},
         {"update_id": 9, "callback_query": {"id": "c", "from": me, "data": f"x:{action.hex}"}},
+        # A reaction of the owner is nothing: it never approves anything.
+        {"update_id": 10, "message_reaction": {"chat": private, "message_id": 41, "user": me}},
     ]
     telegram, calls = bot(lambda _: ok(result))
     events = await telegram.receive(4)
     assert events == [
-        (1, Said(7, "hi", False)),
-        (2, Said(7, "hi", True)),
+        (1, Said(7, "hi", False, 41)),
+        (2, Said(7, "hi", True, 41)),
         (3, None),
         (4, None),
         (5, None),
@@ -113,6 +115,7 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
         (7, None),
         (8, None),
         (9, None),
+        (10, None),
     ]
     assert calls[0][1] == {
         "offset": 4,
@@ -126,7 +129,7 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
 async def test_a_voice_note_is_taken_only_as_text_would_be() -> None:
     private = {"id": 7, "type": "private"}
     voice = {"file_id": "f1", "duration": 4, "file_size": 900, "mime_type": "audio/ogg"}
-    message = {"from": {"id": 7}, "chat": private, "voice": voice}
+    message = {"message_id": 3, "from": {"id": 7}, "chat": private, "voice": voice}
     result = [
         {"update_id": 1, "message": message},
         {"update_id": 2, "message": message | {"forward_origin": {"type": "user"}}},
@@ -136,11 +139,11 @@ async def test_a_voice_note_is_taken_only_as_text_would_be() -> None:
     ]
     telegram, _ = bot(lambda _: ok(result))
     assert await telegram.receive(0) == [
-        (1, Voice(7, "f1", 4, 900, False)),
-        (2, Voice(7, "f1", 4, 900, True)),
+        (1, Voice(7, "f1", 4, 900, False, 3)),
+        (2, Voice(7, "f1", 4, 900, True, 3)),
         (3, None),
         (4, None),
-        (5, Voice(7, "f2", 9, 0, False)),
+        (5, Voice(7, "f2", 9, 0, False, 3)),
     ]
 
 
@@ -218,3 +221,17 @@ async def test_a_download_that_fails_never_holds_the_token(
     assert caught.value.code == code
     shown = "".join(traceback.format_exception(caught.value))
     assert TOKEN not in f"{caught.value!r} {caught.value.__dict__} {shown} {caplog.text}"
+
+
+async def test_a_reaction_replaces_the_earlier_one_or_removes_it() -> None:
+    telegram, calls = bot(lambda _: ok(True))
+    await telegram.react(7, 41, "\U0001f44d")
+    await telegram.react(7, 41, "")
+    [(url, first), (_, last)] = calls
+    assert url == f"https://api.telegram.org/bot{TOKEN}/setMessageReaction"
+    assert first == {
+        "chat_id": 7,
+        "message_id": 41,
+        "reaction": [{"type": "emoji", "emoji": "\U0001f44d"}],
+    }
+    assert last == {"chat_id": 7, "message_id": 41, "reaction": []}

@@ -1,0 +1,40 @@
+{
+  "docs": "https://developers.klaviyo.com/en/reference/create_or_update_profile",
+  "settings": {
+    "KLAVIYO_API_KEY": "test-key"
+  },
+  "save": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://a.klaviyo.com/api/profile-import",
+        "headers": {
+          "Authorization": "Klaviyo-API-Key test-key",
+          "revision": "2026-10-15",
+          "Content-Type": "application/vnd.api+json"
+        },
+        "body": {
+          "data": {
+            "type": "profile",
+            "attributes": {
+              "email": "reader@example.com",
+              "first_name": "Test",
+              "last_name": "Reader"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "type": "profile",
+            "id": "101"
+          }
+        }
+      }
+    }
+  ],
+  "id": "101",
+  "note": null
+}

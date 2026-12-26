@@ -43,6 +43,8 @@ class Phone:
     def __init__(self) -> None:
         self.sent: list[tuple[int, str, UUID | None]] = []
         self.answers: list[str] = []
+        self.reactions: list[tuple[int, int, str]] = []
+        self.reaction_errors: list[Exception] = []
         self.updates: list[tuple[int, Event]] = []
         self.errors: list[Exception] = []
         self.offsets: list[int] = []
@@ -73,6 +75,11 @@ class Phone:
 
     async def answer(self, reply_id: str, text: str) -> None:
         self.answers.append(text)
+
+    async def react(self, recipient: int, message_id: int, emoji: str) -> None:
+        if self.reaction_errors:
+            raise self.reaction_errors.pop(0)
+        self.reactions.append((recipient, message_id, emoji))
 
 
 @pytest.fixture

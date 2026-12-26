@@ -1,0 +1,46 @@
+{
+  "docs": "https://docs.novu.co/api-reference/events/trigger-event",
+  "settings": {
+    "NOVU_API_KEY": "test-key",
+    "NOVU_WORKFLOW_ID": "test-workflow"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.novu.co/v1/events/trigger",
+        "headers": {
+          "Authorization": "ApiKey test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "name": "test-workflow",
+          "to": "test-recipient",
+          "payload": {
+            "title": "Test title",
+            "text": "Test text",
+            "link": "https://app.test/page"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "acknowledged": true,
+          "status": "processed"
+        }
+      }
+    }
+  ],
+  "refused_inside": {
+    "status": 201,
+    "body": {
+      "acknowledged": false,
+      "status": "invalid_recipients",
+      "error": [
+        "test-recipient"
+      ]
+    },
+    "code": "invalid_recipients"
+  }
+}

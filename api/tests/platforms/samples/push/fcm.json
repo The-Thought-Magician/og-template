@@ -1,0 +1,62 @@
+{
+  "docs": "https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages/send",
+  "settings": {
+    "FCM_PROJECT_ID": "test-project",
+    "GOOGLE_APPLICATION_CREDENTIALS": "test-account.json"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/token",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "body": {
+          "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          "assertion": "*"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "test-access",
+          "expires_in": 3600
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://fcm.googleapis.com/v1/projects/test-project/messages:send",
+        "headers": {
+          "Authorization": "Bearer test-access",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "message": {
+            "token": "test-recipient",
+            "notification": {
+              "title": "Test title",
+              "body": "Test text"
+            },
+            "data": {
+              "link": "https://app.test/page"
+            },
+            "webpush": {
+              "fcm_options": {
+                "link": "https://app.test/page"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "name": "projects/test-project/messages/1"
+        }
+      }
+    }
+  ]
+}
