@@ -78,7 +78,7 @@ function ListMenu({ list, lists, index, act, onArchived }: { list: BoardList; li
     <div>
       <button
         type="button"
-        className="button-quiet"
+        className="button-quiet min-h-8 px-2 py-1 text-sm"
         aria-label={`Actions for ${list.title}`}
         aria-expanded={open}
         aria-controls={panel}

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import BoardPage from "@/app/boards/[id]/page";
 import type { Archived, Board, CardSummary } from "@/lib/api";
-import { COLOURS } from "@/lib/boards";
+import { DOTS } from "@/lib/boards";
 import { router, url } from "./navigation";
 import { SessionProvider } from "@/components/session";
 import { Boundary, config, json, notFoundDigest, open, serve, signedOut, user } from "./server";
@@ -236,7 +236,7 @@ test("a move that fails on the page says why", async () => {
 test("shows the board's colour as a swatch beside its title", async () => {
   page();
   const title = await screen.findByRole("heading", { level: 1, name: "Plan" });
-  expect(title.querySelector("span")).toHaveClass(COLOURS.blue);
+  expect(title.querySelector("span")).toHaveClass(DOTS.blue);
   expect(title.querySelector("span")).toHaveAttribute("aria-hidden", "true");
 });
 
@@ -248,6 +248,7 @@ test("says that an archived board is archived", async () => {
 test("links to the views, and marks the one that is open", async () => {
   page();
   expect(await view("Lists")).toHaveAttribute("aria-current", "page");
+  expect(await view("Lists")).toHaveClass("aria-[current=page]:font-medium", "aria-[current=page]:text-foreground", "aria-[current=page]:no-underline");
   expect(await view("Lists")).toHaveAttribute("href", "/boards/i1");
   expect(await view("Table")).toHaveAttribute("href", "/boards/i1?view=table");
   expect(await view("Table")).not.toHaveAttribute("aria-current");

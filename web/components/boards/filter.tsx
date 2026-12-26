@@ -70,13 +70,13 @@ export function FilterBar({ board, filter, onChange }: { board: Board; filter: F
   const chosen = filter.labels.length + filter.people.length + filter.due.length;
 
   return (
-    <div className="panel flex flex-col gap-4">
+    <div className="panel flex flex-col gap-4 p-3 sm:p-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex min-w-48 flex-1 flex-col gap-1">
           Search titles
           <input type="search" className="input" value={filter.text} onChange={(event) => set({ text: event.target.value })} />
         </label>
-        <p aria-live="polite" className="text-sm">
+        <p aria-live="polite" className="flex min-h-11 items-center text-sm">
           {`Showing ${shown} of ${board.cards.length} cards.`}
         </p>
         <button type="button" className="button-quiet" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>

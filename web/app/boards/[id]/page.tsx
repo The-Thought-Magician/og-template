@@ -100,7 +100,7 @@ function Detail({ id }: { id: string }) {
       <div className="mt-4 flex flex-col gap-4">
         <nav aria-label="Views" className="flex flex-wrap gap-4">
           {views.map((name) => (
-            <Link key={name} href={name === "lists" ? `/boards/${id}` : `/boards/${id}?view=${name}`} className="link" aria-current={view === name ? "page" : undefined}>
+            <Link key={name} href={name === "lists" ? `/boards/${id}` : `/boards/${id}?view=${name}`} className="link aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:no-underline" aria-current={view === name ? "page" : undefined}>
               {names[name]}
             </Link>
           ))}

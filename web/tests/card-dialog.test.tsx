@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { expect, test, vi } from "vitest";
@@ -120,10 +120,68 @@ test("closes with Close, tells the page, and gives focus back to the card that o
   opener.remove();
 });
 
+test("the status line stays for screen readers, and leaves no gap while it is empty", async () => {
+  mount();
+  expect(within(await dialog()).getByRole("status")).toHaveClass("empty:-mt-6");
+});
+
 test("closes with Escape", async () => {
   const { onClose } = mount();
   cancel(await dialog());
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("Escape with unsaved text asks, and every Escape in a row asks again without closing", async () => {
+  const { onClose } = mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the description" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Description" }), " more");
+  await userEvent.keyboard("{Escape}");
+  await userEvent.keyboard("{Escape}");
+  await userEvent.keyboard("{Escape}");
+  expect(screen.getByText("Leave without saving the description?")).toBeInTheDocument();
+  expect(await dialog()).toHaveAttribute("open");
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("Escape a moment after the last typed letter still asks, before the page has drawn the new text", async () => {
+  const { onClose } = mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the description" }));
+  const field = screen.getByRole("textbox", { name: "Description" }) as HTMLTextAreaElement;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  // The letter arrives outside act, so only the page's own microtasks run before Escape.
+  setValue.call(field, "Write more");
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  for (let step = 0; step < 5; step++) await Promise.resolve();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(await dialog()).toHaveAttribute("open");
+  expect(screen.getByText("Leave without saving the description?")).toBeInTheDocument();
+});
+
+test("one Escape without unsaved text closes the card at once", async () => {
+  const { onClose } = mount();
+  await dialog();
+  await userEvent.keyboard("{Escape}");
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("Escape while text is being composed does nothing", async () => {
+  const { onClose } = mount();
+  await dialog();
+  fireEvent.keyDown(document, { key: "Escape", isComposing: true });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(await dialog()).toHaveAttribute("open");
+});
+
+test("Escape that another handler already prevented does nothing", async () => {
+  const took = (event: KeyboardEvent) => event.preventDefault();
+  document.addEventListener("keydown", took);
+  const { onClose } = mount();
+  await dialog();
+  fireEvent.keyDown(document, { key: "Escape" });
+  document.removeEventListener("keydown", took);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(await dialog()).toHaveAttribute("open");
 });
 
 test("closes on a click on the backdrop, but not on a click on the card", async () => {

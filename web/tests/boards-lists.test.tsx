@@ -217,6 +217,12 @@ test("a list that cannot be added says why", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("A board holds 100 lists.");
 });
 
+test("the Actions button of a list and the Move button of a card are small", async () => {
+  board(plan());
+  expect(await screen.findByRole("button", { name: "Actions for To do" })).toHaveClass("min-h-8", "px-2", "py-1", "text-sm");
+  expect(within(cardOf("Write")).getByRole("button", { name: "Move Write" })).toHaveClass("ml-auto", "min-h-8", "text-sm");
+});
+
 test("renames a list from its menu", async () => {
   const { calls } = board(plan(), { "POST /api/lists/l1": () => empty() });
   await userEvent.click(await screen.findByRole("button", { name: "Actions for To do" }));
