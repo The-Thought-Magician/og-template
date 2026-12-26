@@ -40,9 +40,9 @@ SMTP_PASSWORD=...
 The key must be allowed to read received mail, so a send-only key is not enough.
 Any SMTP server with STARTTLS works, if it lets you send as your own addresses.
 
-Before you rely on it with Resend SMTP, send one test mail that also has a second address in To or Cc.
-Check that only `MAIL_FORWARD_TO` gets the forwarded copy.
-Resend does not document whether it follows the SMTP envelope or those headers.
+Only `MAIL_FORWARD_TO` gets the forwarded copy, also when the mail had other addresses in To or Cc.
+Resend does not document this, so it was checked with a real mail on 2026-12-26.
+With another SMTP server, send one such test mail first.
 
 ## What a forwarded mail looks like
 

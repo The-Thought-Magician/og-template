@@ -16,7 +16,7 @@ PLATFORM = Platform(
     name="Resend",
     kind="backend",
     docs="https://resend.com/docs/api-reference/emails/retrieve-received-email",
-    tested="fake",
+    tested="live",
 )
 API = "https://api.resend.com/emails/receiving"
 MAX_RAW = 40 * 1024 * 1024
