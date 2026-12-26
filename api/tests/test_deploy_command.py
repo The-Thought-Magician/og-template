@@ -34,16 +34,16 @@ class Full(Plain):
         return Deployment(id, "success")
 
 
-async def run(
-    argv: list[str], deployer: Plain, monkeypatch: pytest.MonkeyPatch
-) -> int:
+async def run(argv: list[str], deployer: Plain, monkeypatch: pytest.MonkeyPatch) -> int:
     monkeypatch.setenv("DEPLOYS_PROVIDER", "some")
     monkeypatch.setattr(deploy, "platform", lambda *_: deployer)
     async with httpx.AsyncClient() as http:
         return await deploy.run(argv, http)
 
 
-@pytest.mark.parametrize(("argv", "does"), [(["start", "abc"], "start abc"), (["rollback", "d-1"], "rollback d-1")])
+@pytest.mark.parametrize(
+    ("argv", "does"), [(["start", "abc"], "start abc"), (["rollback", "d-1"], "rollback d-1")]
+)
 async def test_nothing_happens_without_yes(
     argv: list[str], does: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -59,12 +59,16 @@ async def test_the_plan_says_what_the_platform_takes_and_would_do(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     await run(["start", "abc"], Full(), monkeypatch)
-    assert "Plan: deploy the commit abc on some.\nLive now: nothing. abc\n" in capsys.readouterr().out
+    assert (
+        "Plan: deploy the commit abc on some.\nLive now: nothing. abc\n" in capsys.readouterr().out
+    )
     await run(["start", "app:2"], Plain(), monkeypatch)
     assert "Plan: deploy the image app:2 on some." in capsys.readouterr().out
 
 
-async def test_one_way_is_passed_to_a_platform_that_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_one_way_is_passed_to_a_platform_that_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     deployer = Full()
     await run(["start", "abc", "--one-way", "--yes"], deployer, monkeypatch)
     assert deployer.one_way

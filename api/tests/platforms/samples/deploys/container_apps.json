@@ -1,0 +1,117 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps/update",
+  "settings": {
+    "AZURE_TENANT_ID": "tenant",
+    "AZURE_CLIENT_ID": "client",
+    "AZURE_CLIENT_SECRET": "test-secret",
+    "AZURE_SUBSCRIPTION_ID": "sub-1",
+    "CONTAINER_APPS_RESOURCE_GROUP": "rg",
+    "CONTAINER_APPS_NAME": "shop"
+  },
+  "id": "shop",
+  "calls": {
+    "start": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://management.azure.com/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.App/containerApps/shop?api-version=2025-01-01",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "properties": {
+              "template": {
+                "revisionSuffix": "v1",
+                "containers": [
+                  {
+                    "name": "app",
+                    "image": "old"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://management.azure.com/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.App/containerApps/shop?api-version=2025-01-01",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "properties": {
+              "template": {
+                "containers": [
+                  {
+                    "name": "app",
+                    "image": "registry.example.com/team/app:2"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "response": {
+          "status": 202
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://management.azure.com/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.App/containerApps/shop?api-version=2025-01-01",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "properties": {
+              "provisioningState": "Succeeded"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "shop",
+      "state": "pending"
+    },
+    "state": {
+      "id": "shop",
+      "state": "success"
+    }
+  }
+}

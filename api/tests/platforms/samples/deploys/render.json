@@ -1,0 +1,87 @@
+{
+  "docs": "https://api-docs.render.com/reference/create-deploy",
+  "settings": {
+    "RENDER_API_KEY": "test-key",
+    "RENDER_SERVICE_ID": "srv-1"
+  },
+  "id": "dep-1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.render.com/v1/services/srv-1/deploys",
+          "headers": {
+            "Authorization": "Bearer test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "commitId": "0123456789abcdef0123456789abcdef01234567"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": "dep-2",
+            "status": "created"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.render.com/v1/services/srv-1/deploys/dep-1",
+          "headers": {
+            "Authorization": "Bearer test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": "dep-1",
+            "status": "live"
+          }
+        }
+      }
+    ],
+    "rollback": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.render.com/v1/services/srv-1/rollback",
+          "headers": {
+            "Authorization": "Bearer test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "deployId": "dep-1"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": "dep-3",
+            "status": "build_in_progress"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "dep-2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "dep-1",
+      "state": "success"
+    },
+    "rollback": {
+      "id": "dep-3",
+      "state": "running"
+    }
+  }
+}

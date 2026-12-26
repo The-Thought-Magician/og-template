@@ -20,7 +20,7 @@ from typing import ClassVar, Literal, TypedDict
 import httpx
 
 from app.owner import Refused
-from app.platforms import PlatformError, PlatformSettings
+from app.platforms import PlatformError, PlatformSettings, State, state_of
 from app.platforms.deploys import Deployment
 
 NAME = "Docker Compose"
@@ -56,7 +56,14 @@ class Entry(TypedDict):
     one_way: bool
 
 
-class State(TypedDict):
+def _absolute(path: str) -> Path:
+    return Path(path).resolve()
+
+
+STATES: dict[str, State] = {"pending": "pending", "success": "success", "failed": "failed"}
+
+
+class Record(TypedDict):
     current: str | None
     history: list[Entry]
 
@@ -128,7 +135,8 @@ class Compose:
             )
             if code:
                 raise Refused(
-                    f"The migrations failed, so nothing was switched. Live: {previous or 'nothing'}."
+                    "The migrations failed, so nothing was switched."
+                    f" Live: {previous or 'nothing'}."
                     " To go back to an older commit use rollback."
                 )
             if await self._switch(tag):
@@ -157,7 +165,9 @@ class Compose:
             if any(entry["one_way"] for entry in history[good[-1] + 1 :]):
                 raise Refused(f"A later migration cannot go back, so {id} cannot run again.")
             for service in ("api", "web"):
-                code, _ = await self.run(["docker", "image", "inspect", self._image(service, id)], {}, None)
+                code, _ = await self.run(
+                    ["docker", "image", "inspect", self._image(service, id)], {}, None
+                )
                 if code:
                     raise Refused(f"The {service} image of {id} was removed. Deploy that commit.")
             previous = state["current"]
@@ -173,7 +183,8 @@ class Compose:
         if id == state["current"]:
             return Deployment(id, "success" if await self._healthy(id) else "failed")
         found = [entry["state"] for entry in state["history"] if entry["id"] == id]
-        return Deployment(id, found[-1] if found else "unknown")
+        # The file is ours, but it is only ever trusted to hold a state we know.
+        return Deployment(id, state_of(STATES, found[-1] if found else ""))
 
     async def _return(self, tag: str, previous: str) -> str:
         if await self._switch(previous):
@@ -206,7 +217,7 @@ class Compose:
 
     async def _compose(self, tag: str, *arguments: str) -> tuple[int, str]:
         settings = self.settings
-        files = Path(settings.deploy_repository).resolve() / FILES
+        files = _absolute(settings.deploy_repository) / FILES
         command = ["docker", "compose", "-p", settings.deploy_project]
         command += ["-f", str(files / "compose.yaml")]
         if settings.deploy_cloud:
@@ -218,23 +229,23 @@ class Compose:
             "WEB_IMAGE": self._image("web", tag),
             "API_PORT": str(settings.deploy_api_port),
             "WEB_PORT": str(settings.deploy_web_port),
-            "APP_ENV_FILE": str(Path(settings.deploy_env_file).resolve()),
+            "APP_ENV_FILE": str(_absolute(settings.deploy_env_file)),
         }
         return await self.run([*command, *arguments], env, None)
 
     async def _git(self, *arguments: str) -> tuple[int, str]:
-        return await self.run(
-            ["git", "-C", self.settings.deploy_repository, *arguments], {}, None
-        )
+        return await self.run(["git", "-C", self.settings.deploy_repository, *arguments], {}, None)
 
     async def _sha(self, ref: str) -> str:
-        code, found = await self._git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+        code, found = await self._git(
+            "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"
+        )
         if code:
             raise Refused(f"There is no commit {ref!r} in this repository.")
         return found.strip()
 
     async def _migrations(
-        self, previous: str | None, state: State, sha: str
+        self, previous: str | None, state: Record, sha: str
     ) -> tuple[list[str], bool]:
         """The migrations the live version does not have, and whether one cannot go back."""
         if not previous:
@@ -273,13 +284,13 @@ class Compose:
         finally:
             source.unlink(missing_ok=True)
 
-    def _read(self) -> State:
+    def _read(self) -> Record:
         path = Path(self.settings.deploy_state).expanduser()
         if not path.exists():
-            return State(current=None, history=[])
+            return Record(current=None, history=[])
         return json.loads(path.read_text())
 
-    def _write(self, state: State) -> None:
+    def _write(self, state: Record) -> None:
         path = Path(self.settings.deploy_state).expanduser()
         # Written whole or not at all: it is what a return to the version before relies on.
         temporary = path.with_suffix(".new")

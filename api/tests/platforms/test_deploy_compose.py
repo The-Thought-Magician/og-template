@@ -10,8 +10,13 @@ from app.platforms import PlatformError
 from app.platforms.deploys import OneWay, Planner, Rollbacker, compose
 
 SHA = {"one": "1" * 40, "two": "2" * 40, "three": "3" * 40}
-ADD_TABLE = 'def upgrade() -> None:\n    op.create_table("x")\n\ndef downgrade() -> None:\n    op.drop_table("x")\n'
-DROP_TABLE = 'def upgrade() -> None:\n    op.drop_table("x")\n\ndef downgrade() -> None:\n    pass\n'
+ADD_TABLE = (
+    'def upgrade() -> None:\n    op.create_table("x")\n\n'
+    'def downgrade() -> None:\n    op.drop_table("x")\n'
+)
+DROP_TABLE = (
+    'def upgrade() -> None:\n    op.drop_table("x")\n\ndef downgrade() -> None:\n    pass\n'
+)
 
 
 class Machine:

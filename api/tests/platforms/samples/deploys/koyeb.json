@@ -1,0 +1,65 @@
+{
+  "docs": "https://github.com/koyeb/koyeb-api-client-go/blob/master/api/v1/koyeb/api/openapi.yaml",
+  "settings": {
+    "KOYEB_TOKEN": "test-token",
+    "KOYEB_SERVICE_ID": "svc"
+  },
+  "id": "d-1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.koyeb.com/v1/services/svc/redeploy",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "sha": "0123456789abcdef0123456789abcdef01234567"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "deployment": {
+              "id": "d-2",
+              "status": "PENDING"
+            }
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.koyeb.com/v1/deployments/d-1",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "deployment": {
+              "id": "d-1",
+              "status": "HEALTHY"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "d-2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "d-1",
+      "state": "success"
+    }
+  }
+}

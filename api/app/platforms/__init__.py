@@ -6,7 +6,7 @@ A setting picks the file by name, such as EMAIL_PROVIDER=resend, and only that f
 import base64
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib import import_module
 from importlib.util import find_spec
@@ -114,6 +114,19 @@ def read_answer(platform: str, response: httpx.Response, *path: str | int) -> ob
     except (ValueError, LookupError, TypeError):
         raise PlatformError(platform, response.status_code, "unexpected_answer") from None
     return value
+
+
+def read_text(platform: str, response: httpx.Response, *path: str | int) -> str:
+    """Read an id or a name from a JSON answer. Anything else there is a PlatformError."""
+    value = read_answer(platform, response, *path)
+    if isinstance(value, bool) or not isinstance(value, str | int) or value == "":
+        raise PlatformError(platform, response.status_code, "unexpected_answer")
+    return str(value)
+
+
+def state_of(states: Mapping[str, State], value: str) -> State:
+    """A platform's own word for where a run stands. One we do not know is never a success."""
+    return states.get(value, "unknown")
 
 
 async def call(

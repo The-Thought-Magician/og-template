@@ -1,0 +1,78 @@
+{
+  "docs": "https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_CreateDeployment.html",
+  "settings": {
+    "CODEDEPLOY_REGION": "eu-west-1",
+    "CODEDEPLOY_APPLICATION": "shop",
+    "CODEDEPLOY_GROUP": "live",
+    "CODEDEPLOY_REPOSITORY": "acme/shop",
+    "CODEDEPLOY_ACCESS_KEY_ID": "test-key-id",
+    "CODEDEPLOY_SECRET_ACCESS_KEY": "test-secret"
+  },
+  "id": "d-1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://codedeploy.eu-west-1.amazonaws.com/",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "X-Amz-Target": "CodeDeploy_20141006.CreateDeployment",
+            "Content-Type": "application/x-amz-json-1.1"
+          },
+          "body": {
+            "applicationName": "shop",
+            "deploymentGroupName": "live",
+            "revision": {
+              "revisionType": "GitHub",
+              "gitHubLocation": {
+                "repository": "acme/shop",
+                "commitId": "0123456789abcdef0123456789abcdef01234567"
+              }
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "deploymentId": "d-2"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://codedeploy.eu-west-1.amazonaws.com/",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "X-Amz-Target": "CodeDeploy_20141006.GetDeployment",
+            "Content-Type": "application/x-amz-json-1.1"
+          },
+          "body": {
+            "deploymentId": "d-1"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "deploymentInfo": {
+              "status": "Succeeded"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "d-2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "d-1",
+      "state": "success"
+    }
+  }
+}
