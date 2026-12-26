@@ -1,8 +1,15 @@
+from decimal import Decimal
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
-from pydantic import Field, PositiveInt
+from pydantic import AfterValidator, Field, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _zone(name: str) -> str:
+    ZoneInfo(name)
+    return name
 
 
 class Settings(BaseSettings):
@@ -35,6 +42,21 @@ class Settings(BaseSettings):
     inbox_provider: str | None = None
     mail_addresses: str = ""
     mail_forward_to: str | None = None
+
+    # The personal assistant. Off unless both of the first two are set.
+    assistant_enabled: bool = False
+    assistant_owner_email: str | None = None
+    assistant_model: str = "claude-haiku-5-5"
+    assistant_daily_limit_usd: Decimal = Field(default=Decimal(1), ge=0)
+    assistant_timezone: Annotated[str, AfterValidator(_zone)] = "Asia/Kolkata"
+    telegram_bot_token: SecretStr | None = None
+
+    @property
+    def assistant_owner(self) -> str | None:
+        """The owner's email when the assistant is on."""
+        if self.assistant_enabled and self.assistant_owner_email:
+            return self.assistant_owner_email.strip().lower()
+        return None
 
 
 def get_settings(request: Request) -> Settings:
