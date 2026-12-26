@@ -118,7 +118,9 @@ async def check_board_room(session: AsyncSession, team_id: UUID, settings: Setti
         return
     limit = settings.free_team_boards
     held = await session.scalar(
-        select(func.count()).where(Board.team_id == team_id, Board.archived_at.is_(None))
+        select(func.count()).where(
+            Board.team_id == team_id, Board.archived_at.is_(None), Board.is_template.is_(False)
+        )
     )
     if (held or 0) >= limit:
         raise HTTPException(
@@ -130,7 +132,9 @@ async def check_board_room(session: AsyncSession, team_id: UUID, settings: Setti
 async def list_boards(team_id: UUID, user: CurrentUser, session: Session) -> list[BoardSummary]:
     await find_team(session, team_id, user.id, "viewer")
     boards = await session.scalars(
-        select(Board).where(Board.team_id == team_id).order_by(Board.created_at, Board.id)
+        select(Board)
+        .where(Board.team_id == team_id, Board.is_template.is_(False))
+        .order_by(Board.created_at, Board.id)
     )
     return [summary(board) for board in boards]
 
@@ -213,7 +217,8 @@ async def change_board(
         _, board, _ = await find(session, Board, board_id, user.id, "member")
         await session.execute(select(Team.id).where(Team.id == board.team_id).with_for_update())
     _, board, _ = await find(session, Board, board_id, user.id, "member", lock=True)
-    if restoring and board.archived_at is not None:
+    # A template does not count against the free limit, so it can always come back.
+    if restoring and board.archived_at is not None and not board.is_template:
         await check_board_room(session, board.team_id, settings)
         board.archived_at = None
     elif body.archived:
@@ -279,6 +284,7 @@ async def search(
         session,
         Board.team_id == team_id,
         Board.archived_at.is_(None),
+        Board.is_template.is_(False),
         BoardList.archived_at.is_(None),
         Card.archived_at.is_(None),
         or_(Card.title.ilike(pattern, escape="\\"), Card.description.ilike(pattern, escape="\\")),

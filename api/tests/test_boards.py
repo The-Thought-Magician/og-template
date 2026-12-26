@@ -26,7 +26,7 @@ from test_teams import (
 from app.boards import boards, cards
 from app.config import Settings
 from app.main import create_app
-from app.models import Card
+from app.models import Board, Card
 from app.platforms.storage import Info
 
 
@@ -95,6 +95,11 @@ async def upload(app: FastAPI, client: AsyncClient, name: str = "notes.txt") -> 
     app.state.storage.objects[f"files/{owner}/{file}"] = Info(5, "text/plain")
     await ok(client.post(f"/api/files/{file}/finish"))
     return file
+
+
+async def make_template(app: FastAPI, board: str) -> None:
+    async with app.state.sessions.begin() as session:
+        await session.execute(update(Board).where(Board.id == UUID(board)).values(is_template=True))
 
 
 async def test_a_new_board_has_three_lists(app: FastAPI, join: Join) -> None:
@@ -169,6 +174,30 @@ async def test_a_free_team_holds_a_limited_number_of_boards(
     await make_pro(app, "ada")
     await ok(ada.post(f"/api/boards/{first}", json={"archived": False}))
     await make_board(ada, team, "Fourth")
+
+
+async def test_a_template_is_left_out_of_the_list_the_search_and_the_free_limit(
+    app: FastAPI, settings: Settings, join: Join
+) -> None:
+    settings.free_team_boards = 2
+    ada = await join("ada")
+    team = await make_team(ada)
+    plan = await make_board(ada, team, "Plan")
+    model = await make_board(ada, team, "Model")
+    await make_template(app, model)
+    await add_card(ada, (await lists_of(ada, model))[0], "fence in template")
+    await add_card(ada, (await lists_of(ada, plan))[0], "fence in plan")
+    assert [row["title"] for row in (await ok(ada.get(f"/api/teams/{team}/boards"))).json()] == [
+        "Plan"
+    ]
+    assert await found(ada, team, "fence") == ["fence in plan"]
+    # The template does not use a place, so a second board fits.
+    await make_board(ada, team, "Second")
+    limit = "A free team holds 2 boards. Upgrade to Pro, or archive a board."
+    await refused(ada.post(f"/api/teams/{team}/boards", json=BOARD), 409, limit)
+    # A template can be archived and brought back even when the team is full.
+    await ok(ada.post(f"/api/boards/{model}", json={"archived": True}))
+    await ok(ada.post(f"/api/boards/{model}", json={"archived": False}))
 
 
 async def test_two_boards_made_at_once_for_the_last_place_give_one(
