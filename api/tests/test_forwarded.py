@@ -1,4 +1,5 @@
 from email import message_from_bytes, policy
+from email.header import decode_header, make_header
 from email.message import EmailMessage
 
 import pytest
@@ -195,9 +196,13 @@ def test_a_long_name_that_needs_encoding_is_folded_once() -> None:
     result = rewrite(f"From: {name} <a@example.com>\r\n\r\nx".encode(), OUR, OURS)
     assert result is not None
     assert max(len(line) for line in result.split(b"\r\n")) <= 998
-    message = parsed(result)
-    assert message["From"].addresses[0].display_name == "😀" * 200 + f" via {OUR}"
-    assert message["Reply-To"].addresses[0].display_name == "😀" * 200
+    # Python 3.14's newer parser puts spaces between the folded parts of a name, so it is not used.
+    message = message_from_bytes(result, policy=policy.compat32)
+    names = [
+        str(make_header(decode_header(message[header].rpartition(" <")[0])))
+        for header in ("From", "Reply-To")
+    ]
+    assert names == ["😀" * 200 + f" via {OUR}", "😀" * 200]
 
 
 def test_an_address_that_is_not_ascii_is_not_used_to_reply() -> None:
