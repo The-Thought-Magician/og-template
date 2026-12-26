@@ -17,6 +17,34 @@ function money(amount: number, currency: string) {
   return format.format(amount / 10 ** format.resolvedOptions().maximumFractionDigits!);
 }
 
+function NameForm({ user, busy, press }: { user: User; busy: boolean; press: (action: () => Promise<void>) => void }) {
+  const { setUser } = useSession();
+  const [name, setName] = useState(user.name ?? "");
+  const [saved, setSaved] = useState(false);
+
+  function save(event: React.FormEvent) {
+    event.preventDefault();
+    setSaved(false);
+    press(async () => {
+      setUser(await api<User>("POST", "/api/auth/name", { name }));
+      setSaved(true);
+    });
+  }
+
+  return (
+    <form onSubmit={save} className="mt-6 flex max-w-sm flex-col gap-2">
+      <label className="flex flex-col gap-1">
+        Your name
+        <input className="input" autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <button className="button-quiet self-start" disabled={busy}>
+        Save the name
+      </button>
+      {saved && <p role="status">Saved.</p>}
+    </form>
+  );
+}
+
 export default function Account() {
   const user = useSignedIn();
   return user && <Details user={user} />;
@@ -106,6 +134,7 @@ function Details({ user }: { user: User }) {
           {user.used_today} of {user.daily_limit}
         </dd>
       </dl>
+      <NameForm user={user} busy={busy} press={press} />
       {!user.email_confirmed && (
         <div className="mt-6">
           <p className="mb-2">Your email is not confirmed yet.</p>

@@ -48,7 +48,7 @@ test("shows the new plan when checkout finds that it is already Pro", async () =
 test("says when payments are not set up and offers no button for them", async () => {
   open(<Account />, { "GET /api/config": () => json({ ...config, payments: false }) });
   expect(await screen.findByText("Payments are not set up.")).toBeInTheDocument();
-  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Sign out"]);
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Save the name", "Sign out"]);
 });
 
 test("after paying, Refresh reloads the account until it shows Pro", async () => {
@@ -220,4 +220,29 @@ test.each([
   open(<Account />, { "GET /api/config": withParts(parts), "GET /api/auth/me": me(changes) });
   await screen.findByText("ada@example.com");
   expect(screen.queryByRole("button", { name: "Manage payment" })).not.toBeInTheDocument();
+});
+
+test("saves the name and clears it", async () => {
+  const calls = open(<Account />, {
+    "GET /api/auth/me": me({ name: "Ada" }),
+    "POST /api/auth/name": [me({ name: "Ada L" }), me({ name: null })],
+  });
+  const name = await screen.findByLabelText("Your name");
+  expect(name).toHaveValue("Ada");
+  expect(name).toHaveAttribute("maxlength", "80");
+  await userEvent.type(name, " L");
+  await userEvent.click(screen.getByRole("button", { name: "Save the name" }));
+  expect(await screen.findByText("Saved.")).toBeInTheDocument();
+  expect(calls.at(-1)).toMatchObject({ route: "POST /api/auth/name", body: { name: "Ada L" } });
+  await userEvent.clear(name);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save the name" })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "Save the name" }));
+  await waitFor(() => expect(calls.at(-1)).toMatchObject({ body: { name: "" } }));
+});
+
+test("shows why the name was not saved", async () => {
+  open(<Account />, { "POST /api/auth/name": () => json({ detail: "name: Use at most 80 characters." }, 422) });
+  await userEvent.click(await screen.findByRole("button", { name: "Save the name" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Use at most 80 characters.");
+  expect(screen.queryByText("Saved.")).toBeNull();
 });

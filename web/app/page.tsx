@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { home } from "@/content/home";
 import { useSession } from "@/components/session";
+import { afterSignIn } from "@/lib/invite";
 
 export default function Home() {
   const { config, user } = useSession();
   const router = useRouter();
 
   useEffect(() => {
-    if (user) router.replace(config.insights ? "/insights" : "/account");
+    if (user) router.replace(afterSignIn(config) ?? (config.insights ? "/insights" : "/account"));
   }, [user, config, router]);
 
   if (user) return null;

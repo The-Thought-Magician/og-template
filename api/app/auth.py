@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import secrets
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
@@ -26,6 +27,35 @@ router = APIRouter(prefix="/api/auth")
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Token = Annotated[str | None, Cookie(alias="session")]
+# These turn the reading order around, so a name could show as something else. Joiners such as
+# U+200D stay allowed: Indian languages and emoji need them.
+OVERRIDES = frozenset(map(chr, (*range(0x202A, 0x202F), *range(0x2066, 0x206A))))
+
+
+def readable(name: str) -> str:
+    if not name.strip() or any(unicodedata.category(c) in ("Cc", "Cs") for c in name):
+        raise ValueError("Use a name made of ordinary characters.")
+    return name
+
+
+def trimmed(name: str) -> str:
+    """A name of a person or a team. Empty stays empty."""
+    name = name.strip()
+    if len(name) > 80:
+        raise ValueError("Use at most 80 characters.")
+    # Only spaces and invisible characters would show as nothing.
+    if name and all(unicodedata.category(c)[0] in "CZ" for c in name):
+        raise ValueError("Use a name made of ordinary characters.")
+    if OVERRIDES.intersection(name):
+        raise ValueError("Use a name made of ordinary characters.")
+    return readable(name) if name else name
+
+
+Name = Annotated[str, AfterValidator(trimmed)]
+
+
+class Naming(BaseModel):
+    name: Name
 
 
 class Login(BaseModel):
@@ -36,6 +66,7 @@ class Login(BaseModel):
 class Account(BaseModel):
     id: UUID
     email: str
+    name: str | None
     email_confirmed: bool
     plan: str
     used_today: int
@@ -100,6 +131,7 @@ async def account(session: AsyncSession, user: User, settings: Settings) -> Acco
     return Account(
         id=user.id,
         email=user.email,
+        name=user.name,
         email_confirmed=user.email_confirmed_at is not None,
         plan=user.plan,
         used_today=await used_today(session, user),
@@ -156,6 +188,15 @@ async def login(
 
 @router.get("/me")
 async def me(user: CurrentUser, session: Session, settings: AppSettings) -> Account:
+    return await account(session, user, settings)
+
+
+@router.post("/name")
+async def set_name(
+    body: Naming, user: CurrentUser, session: Session, settings: AppSettings
+) -> Account:
+    user.name = body.name or None
+    await session.commit()
     return await account(session, user, settings)
 
 

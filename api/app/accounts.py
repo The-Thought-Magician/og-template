@@ -73,7 +73,8 @@ def link_mail(settings: Settings, to: str, purpose: str, token: str) -> Mail:
     )
 
 
-async def deliver(mailer: Sender, message: Mail) -> None:
+async def deliver(mailer: Sender, message: Mail) -> bool:
+    """False when the sender would not take the email."""
     try:
         await mailer.send(message)
     except PlatformError as error:
@@ -84,6 +85,8 @@ async def deliver(mailer: Sender, message: Mail) -> None:
             error.http_status,
             error.code,
         )
+        return False
+    return True
 
 
 async def new_link(session: AsyncSession, user_id: UUID, purpose: str) -> str:

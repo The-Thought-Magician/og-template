@@ -113,6 +113,22 @@ test("the blog is served while a content system is chosen", async () => {
   expect((await visit("/blog")).headers.get("x-middleware-rewrite")).toBeNull();
 });
 
+test("the team pages are not found while teams are off", async () => {
+  vi.stubGlobal("fetch", async () => Response.json(chosen));
+  for (const path of ["/teams", "/teams/i1", "/invite"]) {
+    expect((await visit(path)).headers.get("x-middleware-rewrite")).toBe("http://app.test/blog-is-off");
+  }
+  expect((await visit("/invited")).headers.get("x-middleware-rewrite")).toBeNull();
+});
+
+test.each([
+  ["on", () => Response.json({ ...chosen, teams: true })],
+  ["unknown", () => new Response(null, { status: 500 })],
+])("the team pages are served while teams are %s", async (_, answer) => {
+  vi.stubGlobal("fetch", async () => answer());
+  for (const path of ["/teams", "/invite"]) expect((await visit(path)).headers.get("x-middleware-rewrite")).toBeNull();
+});
+
 test("the proxy leaves the API and built files alone", async () => {
   const { config } = await import("@/proxy");
   const matcher = new RegExp(`^${config.matcher[0]}$`);

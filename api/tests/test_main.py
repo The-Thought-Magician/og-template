@@ -16,6 +16,8 @@ async def test_config_without_keys(client: AsyncClient) -> None:
     assert (await client.get("/api/config")).json() == {
         "app_name": "OG Template",
         "insights": True,
+        "boards": False,
+        "teams": False,
         "files": False,
         "payments": False,
         "invoices": False,

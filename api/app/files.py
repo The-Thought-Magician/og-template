@@ -9,7 +9,6 @@ import asyncio
 import logging
 import re
 import sys
-import unicodedata
 from collections.abc import Awaitable
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -21,7 +20,7 @@ from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.auth import CurrentUser, lock_user
+from app.auth import CurrentUser, lock_user, readable
 from app.config import AppSettings, Settings
 from app.db import Session
 from app.models import File, User
@@ -39,12 +38,6 @@ KEPT = timedelta(days=1)
 
 NOT_FOUND = "That file does not exist."
 PLAIN_TYPE = re.compile(r"[a-z0-9.+_-]+/[a-z0-9.+_-]+", re.ASCII)
-
-
-def readable(name: str) -> str:
-    if not name.strip() or any(unicodedata.category(c) in ("Cc", "Cs") for c in name):
-        raise ValueError("Use a name made of ordinary characters.")
-    return name
 
 
 class NewFile(BaseModel):

@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import accounts, alerts, auth, billing, files, live, logs, metrics, oauth
+from app import accounts, alerts, auth, billing, files, live, logs, metrics, oauth, teams
 from app.assistant import routes as assistant
 from app.browser import Browser
 from app.config import AppSettings, Settings
@@ -42,6 +42,8 @@ class SignIn(BaseModel):
 class Config(BaseModel):
     app_name: str
     insights: bool
+    boards: bool
+    teams: bool
     files: bool
     realtime: bool
     payments: bool
@@ -188,6 +190,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(billing.router)
     if settings.insights_enabled:
         app.include_router(insights.router)
+    if settings.teams:
+        app.include_router(teams.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.assistant_owner:
@@ -205,6 +209,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Config(
             app_name=settings.app_name,
             insights=settings.insights_enabled,
+            boards=settings.boards_enabled,
+            teams=settings.teams,
             files=settings.storage_provider is not None,
             realtime=settings.realtime_provider is not None,
             payments=offered.payments,

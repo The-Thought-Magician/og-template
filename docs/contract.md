@@ -15,6 +15,7 @@ Ids are UUID strings.
 | `POST /api/auth/login` | `{email, password}` | 200 `User`, sets cookie | 401, 429 too many failures |
 | `POST /api/auth/logout` | | 204, clears cookie | |
 | `GET /api/auth/me` | | `User` | 401 |
+| `POST /api/auth/name` | `{name}`, empty clears it | `User` | 401, 422 |
 | `POST /api/auth/forgot` | `{email}` | 202, the same for unknown emails | 422, 503 email not set up |
 | `POST /api/auth/reset` | `{token, password}` | 204 | 400 link used or expired, 422 |
 | `POST /api/auth/confirm` | `{token}` | 204 | 400 link used or expired |
@@ -30,8 +31,8 @@ Ids are UUID strings.
 | `POST /api/billing/webhook` | Razorpay event | 204 | as above; Razorpay's first address |
 
 ```ts
-type Config = { app_name: string; insights: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[]; platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] }
-type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean }
+type Config = { app_name: string; insights: boolean; boards: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[]; platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] }
+type User = { id: string; email: string; name: string | null; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean }
 type Invoice = { id: string; amount: number; currency: string; status: "open" | "paid" | "void"; created_at: string; url: string | null }
 ```
 
@@ -59,6 +60,39 @@ type Invoice = { id: string; amount: number; currency: string; status: "open" | 
 - Money is an integer in the smallest unit of its currency, with a three letter code.
 - `pay` sells the one product in `PAY_PRODUCT`, `PAY_AMOUNT` and `PAY_CURRENCY`. The browser never names an amount.
 - Refunds are the owner's command, `uv run python -m app.refund <payment id> [amount]`, run in `api/`. There is no route for them. It never refunds more than was paid.
+
+## Teams
+
+Only when a feature that uses teams is on, which today means `BOARDS_ENABLED=true`; `config.teams` is then true.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams` | signed in | | `TeamSummary[]`, oldest first | 401 |
+| `POST /api/teams` | signed in | `{name}` | 201 `TeamSummary`, the caller is owner | 401, 422 |
+| `GET /api/teams/{id}` | viewer | | `Team` | 401, 404 |
+| `POST /api/teams/{id}` | owner | `{name}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/teams/{id}` | owner | | 204 | 401, 403, 404 |
+| `POST /api/teams/{id}/invites` | owner | `{email, role}` | 201 `{link, emailed}` | 401, 403, 404, 409 already a member or team full, 422 |
+| `DELETE /api/teams/{id}/invites/{invite_id}` | owner | | 204 | 401, 403, 404 |
+| `POST /api/teams/invites/accept` | signed in | `{token}` | `TeamSummary` | 400 used or expired, 401, 403 another address, 409 team full |
+| `POST /api/teams/{id}/people/{user_id}` | owner | `{role}` | 204 | 401, 403, 404, 409 last owner, 422 |
+| `DELETE /api/teams/{id}/people/{user_id}` | owner, or the person | | 204 | 401, 403, 404, 409 last owner |
+
+```ts
+type Role = "owner" | "member" | "viewer"
+type TeamSummary = { id: string; name: string; role: Role; pro: boolean }
+type Team = TeamSummary & { limits: { people: number; boards: number } | null; people: { user_id: string; name: string | null; email: string; role: Role }[]; invites: { id: string; email: string; role: Role; expires_at: string }[] }
+```
+
+- A team that the caller is not in answers 404, the same as one that does not exist. A role that is too low answers 403.
+- Names of people and teams are 1 to 80 readable characters after trimming. The direction override characters U+202A to U+202E and U+2066 to U+2069 are refused; joiners such as U+200D are allowed.
+- `invites` holds the unexpired invites, and only owners get them.
+- A team is pro while one of its owners is on the pro plan; `limits` is then null. A free team has at most `FREE_TEAM_PEOPLE` people. Inviting counts members and unexpired invites; accepting counts members only. `FREE_TEAM_BOARDS` limits its boards. Falling back to free removes nobody and only stops adding.
+- An invite link is `WEB_ORIGIN/invite#token=...`, valid for 7 days, and works once, for the invited email address. The database stores only a hash. Inviting the address again replaces the link.
+- An invite is emailed only when the inviter's own address is confirmed, at most `INVITE_EMAILS_A_DAY` (20) times per inviter in 24 hours, over all their teams and repeats included. A send the platform refused counts too. Otherwise the invite is still made and the link returned.
+- The email names the inviter by their address and leaves out the team's name.
+- `emailed` is true when a real email sender took the message, which does not prove that it arrived. A failure to send does not fail the invite.
+- Accepting an invite does not confirm the email address.
 
 ## Files
 
