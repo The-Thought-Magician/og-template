@@ -24,7 +24,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.auth import CurrentUser, lock_user
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.jobs import Services, job
 from app.models import File, User
 from app.platforms import PlatformError, connect
 from app.platforms.storage import Storage
@@ -39,8 +38,6 @@ DOWNLOAD_LIFETIME = timedelta(minutes=5)
 KEPT = timedelta(days=1)
 
 NOT_FOUND = "That file does not exist."
-# The name of the cleanup as a background job.
-CLEAN = "clean-files"
 PLAIN_TYPE = re.compile(r"[a-z0-9.+_-]+/[a-z0-9.+_-]+", re.ASCII)
 
 
@@ -280,14 +277,6 @@ async def clean(sessions: async_sessionmaker[AsyncSession], storage: Storage) ->
             elif is_old:
                 await session.delete(row)
     return failed
-
-
-@job(CLEAN)
-async def clean_job(services: Services, data: dict[str, object]) -> None:
-    name = services.settings.storage_provider or ""
-    storage = connect("storage", name, services.http, Storage)
-    if await clean(services.sessions, storage):
-        raise RuntimeError("Some objects could not be deleted.")
 
 
 async def main() -> int:

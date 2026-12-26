@@ -256,8 +256,8 @@ async def test_the_cleanup_job_is_retried_when_a_file_stayed(
     async def clean(*_: object) -> int:
         return failed
 
-    monkeypatch.setattr("app.files.clean", clean)
-    monkeypatch.setattr("app.files.connect", lambda *_: None)
+    monkeypatch.setattr("app.cleanup.clean", clean)
+    monkeypatch.setattr("app.cleanup.connect", lambda *_: None)
     services.settings.storage_provider = "s3"
     queue = FakeQueue()
     body = jobs.message("clean-files", {})

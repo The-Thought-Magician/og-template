@@ -9,7 +9,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from app.cloud import __main__, commands
+from app.cloud import commands
 
 from .conftest import SECRET, Aws, arn
 
@@ -105,7 +105,7 @@ def test_the_module_runs_the_command_line(monkeypatch: pytest.MonkeyPatch) -> No
     async def fake(argv: list[str]) -> int:
         return len(argv)
 
-    assert __main__.main
+    monkeypatch.delitem(sys.modules, "app.cloud.__main__", raising=False)
     monkeypatch.setattr(commands, "main", fake)
     monkeypatch.setattr(sys, "argv", ["app.cloud", "queues"])
     with pytest.raises(SystemExit) as ended:

@@ -15,7 +15,7 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app import files
+from app.cleanup import CLEAN
 from app.config import Settings
 from app.jobs import JOBS, Services, message
 from app.models import JobOutbox
@@ -124,7 +124,7 @@ async def schedule(services: Services) -> None:
     if not (settings.schedule_provider and settings.storage_provider):
         return
     scheduler = connect("schedule", settings.schedule_provider, services.http, Scheduler)
-    await scheduler.put(files.CLEAN, "17 * * * *", "UTC", message(files.CLEAN, {}))
+    await scheduler.put(CLEAN, "17 * * * *", "UTC", message(CLEAN, {}))
 
 
 async def main() -> int:

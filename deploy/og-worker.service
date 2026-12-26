@@ -1,0 +1,23 @@
+# Runs the app's background jobs, see docs/jobs.md. It needs QUEUE_PROVIDER in api/.env.
+# Install, with the repository in ~/api-to-ui (else edit both paths):
+#   (cd ~/api-to-ui/api && uv sync && uv run alembic upgrade head)
+#   mkdir -p ~/.config/systemd/user && cp ~/api-to-ui/deploy/og-worker.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now og-worker
+#   sudo loginctl enable-linger "$USER"   (without this it starts at your login, not at boot)
+[Unit]
+Description=Background jobs
+# Our own queue server, when this machine runs it, starts first.
+After=og-cloud.service
+# Keep trying while the queue or the database is still starting.
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/api-to-ui/api
+ExecStart=%h/api-to-ui/api/.venv/bin/python -m app.worker
+Restart=on-failure
+RestartSec=10
+# Lets a running job end. Keep it longer than JOBS_TIMEOUT_SECONDS.
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=default.target

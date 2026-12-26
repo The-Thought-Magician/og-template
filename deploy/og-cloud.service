@@ -1,0 +1,19 @@
+# Our own queue and schedule server, see docs/jobs.md. It listens on 127.0.0.1 only.
+# Install, with the repository in ~/api-to-ui (else edit both paths) and CLOUD_SECRET in api/.env:
+#   (cd ~/api-to-ui/api && uv sync && uv run alembic upgrade head)
+#   mkdir -p ~/.config/systemd/user && cp ~/api-to-ui/deploy/og-cloud.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now og-cloud
+#   sudo loginctl enable-linger "$USER"   (without this it starts at your login, not at boot)
+[Unit]
+Description=Queue and schedule server
+# Keep trying while the database is still starting.
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/api-to-ui/api
+ExecStart=%h/api-to-ui/api/.venv/bin/python -m app.cloud
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

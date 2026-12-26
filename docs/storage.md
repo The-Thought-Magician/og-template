@@ -81,6 +81,7 @@ Run this every hour, from `api/`:
 uv run python -m app.files
 ```
 
+With background jobs on and `SCHEDULE_PROVIDER` set, the worker schedules this every hour instead: see [jobs.md](jobs.md).
 It removes uploads that were not finished within a day, objects of deleted files, and the files of deleted accounts.
 The app has no button to delete an account yet.
 However an account is removed from the database, its files go at the next run.
