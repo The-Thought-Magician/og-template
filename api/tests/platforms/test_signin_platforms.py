@@ -1,5 +1,7 @@
 """The common test of the sign-in platforms that have a sample in samples/signin/."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from samples import (
     FAULTS,
@@ -53,6 +55,24 @@ async def test_sends_the_documented_requests_and_reads_the_verified_flag(
     assert_request_matches(token_request, sample["request"])
     assert_request_matches(userinfo_request, sample["userinfo"]["request"])
     assert profile.email_verified is sample["email_verified"]
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_authorize_url_asks_for_openid_email_with_pkce(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = urlsplit(provider(name, monkeypatch).authorize_url("state-1", "challenge-1", REDIRECT))
+    assert url.path.endswith("/authorize")
+    query = {key: values[0] for key, values in parse_qs(url.query).items()}
+    assert query == {
+        "response_type": "code",
+        "client_id": "test-id",
+        "redirect_uri": REDIRECT,
+        "scope": "openid email",
+        "state": "state-1",
+        "code_challenge": "challenge-1",
+        "code_challenge_method": "S256",
+    }
 
 
 @pytest.mark.parametrize("fault", FAULTS)
