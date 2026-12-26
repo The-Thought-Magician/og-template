@@ -9,7 +9,6 @@ vi.mock("next/navigation", async (original) => {
     ...(await original<typeof import("next/navigation")>()),
     useRouter: () => router,
     useParams: () => ({ id: url.id }),
-    useSearchParams: () => new URLSearchParams(url.query),
   };
 });
 
@@ -18,5 +17,5 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.restoreAllMocks();
-  Object.assign(url, { id: "i1", query: "" });
+  Object.assign(url, { id: "i1" });
 });
