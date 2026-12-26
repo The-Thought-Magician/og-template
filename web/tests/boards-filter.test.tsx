@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
@@ -64,6 +64,11 @@ function Bar({ start = board, onChange = vi.fn() }: { start?: Board; onChange?: 
   );
 }
 
+/** Opens the Filters button, as a person does to reach the choices. */
+async function openFilters() {
+  await userEvent.click(await screen.findByRole("button", { name: /^Filters/ }));
+}
+
 test("shows how many cards show, and Clear shows them all again", async () => {
   open(<Bar />);
   expect(await screen.findByText("Showing 4 of 4 cards.")).toBeInTheDocument();
@@ -82,11 +87,13 @@ test("finds titles whatever the case, and ignores spaces around the text", async
 
 test("says that descriptions are searched on the boards page, with a link there", async () => {
   open(<Bar />);
+  await openFilters();
   expect(await screen.findByRole("link", { name: "boards page" })).toHaveAttribute("href", "/boards");
 });
 
 test("a card with any one of the chosen labels shows", async () => {
   open(<Bar />);
+  await openFilters();
   await userEvent.click(await screen.findByRole("checkbox", { name: "Urgent" }));
   expect(screen.getByText("Showing 2 of 4 cards.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("checkbox", { name: "Later" }));
@@ -97,6 +104,7 @@ test("a card with any one of the chosen labels shows", async () => {
 
 test("a card with any one of the chosen people shows, and Nobody is the cards with nobody on them", async () => {
   open(<Bar />);
+  await openFilters();
   await userEvent.click(await screen.findByRole("checkbox", { name: "bob@example.com" }));
   expect(screen.getByText("Showing 2 of 4 cards.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("checkbox", { name: "Nobody" }));
@@ -107,6 +115,7 @@ test("a card with any one of the chosen people shows, and Nobody is the cards wi
 
 test("a card shows only when it has the text, a chosen label and a chosen person", async () => {
   open(<Bar />);
+  await openFilters();
   const text = await screen.findByRole("searchbox", { name: "Search titles" });
   await userEvent.type(text, "test");
   await userEvent.click(screen.getByRole("checkbox", { name: "Later" }));
@@ -119,6 +128,7 @@ test("a card shows only when it has the text, a chosen label and a chosen person
 
 test("a due choice shows the cards that are late, due soon or have no date, any of them", async () => {
   open(<Bar />);
+  await openFilters();
   await userEvent.click(await screen.findByRole("checkbox", { name: "Late" }));
   expect(screen.getByText("Showing 1 of 4 cards.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("checkbox", { name: "Due soon" }));
@@ -129,9 +139,50 @@ test("a due choice shows the cards that are late, due soon or have no date, any 
 
 test("the labels are offered only when the board has labels", async () => {
   open(<Bar start={{ ...board, labels: [] }} />);
+  await openFilters();
   await screen.findByRole("checkbox", { name: "Late" });
   expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
   expect(screen.queryByRole("checkbox", { name: "Urgent" })).toBeNull();
+});
+
+test("the labels, people and due choices start behind a Filters button that says how many are on", async () => {
+  open(<Bar />);
+  const button = await screen.findByRole("button", { name: "Filters, 0 on" });
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("checkbox", { name: "Urgent" })).toBeNull();
+  await userEvent.click(button);
+  expect(button).toHaveAttribute("aria-expanded", "true");
+  const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
+  expect(panel).toContainElement(screen.getByRole("checkbox", { name: "Urgent" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Urgent" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Late" }));
+  expect(screen.getByRole("button", { name: "Filters, 2 on" })).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(screen.getByRole("button", { name: "Filters, 2 on" }));
+  expect(screen.queryByRole("checkbox", { name: "Urgent" })).toBeNull();
+});
+
+test("Clear shows only while something is chosen or typed", async () => {
+  open(<Bar />);
+  const search = await screen.findByRole("searchbox", { name: "Search titles" });
+  const row = search.closest("label")!.parentElement!;
+  expect(within(row).queryByRole("button", { name: "Clear" })).toBeNull();
+  await openFilters();
+  await userEvent.click(screen.getByRole("checkbox", { name: "Late" }));
+  expect(within(row).getByRole("button", { name: "Clear" })).toBeInTheDocument();
+  await userEvent.click(within(row).getByRole("button", { name: "Clear" }));
+  expect(within(row).queryByRole("button", { name: "Clear" })).toBeNull();
+  await userEvent.type(search, "a");
+  expect(within(row).getByRole("button", { name: "Clear" })).toBeInTheDocument();
+});
+
+test("the search, the count, the Filters button and Clear share one row", async () => {
+  open(<Bar />);
+  const search = await screen.findByRole("searchbox", { name: "Search titles" });
+  await userEvent.type(search, "a");
+  const row = search.closest("label")!.parentElement!;
+  expect(within(row).getByText("Showing 1 of 4 cards.")).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Filters, 0 on" })).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Clear" })).toBeInTheDocument();
 });
 
 test("each change of the filter is passed on as the whole new filter", async () => {
@@ -139,6 +190,7 @@ test("each change of the filter is passed on as the whole new filter", async () 
   open(<Bar onChange={onChange} />);
   await userEvent.type(await screen.findByRole("searchbox", { name: "Search titles" }), "a");
   expect(onChange).toHaveBeenLastCalledWith({ ...empty, text: "a" });
+  await openFilters();
   await userEvent.click(screen.getByRole("checkbox", { name: "Late" }));
   expect(onChange).toHaveBeenLastCalledWith({ ...empty, text: "a", due: ["late"] });
 });
