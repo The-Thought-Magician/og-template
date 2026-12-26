@@ -77,6 +77,9 @@ def test_the_levels_of_the_tools() -> None:
         "save_note": ("small", False),
         "change_note": ("small", False),
         "delete_note": ("ask", None),
+        "react": ("read", None),
+        "show_reactions": ("read", None),
+        "change_reactions": ("small", True),
     }
 
 

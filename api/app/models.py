@@ -188,7 +188,9 @@ class AssistantState(Base):
 
 class AssistantConversation(Base):
     """`system` is fixed when the conversation starts, so later turns replay the same bytes.
-    `tainted` means text written by someone else has reached it."""
+    `tainted` means text written by someone else has reached it.
+    `built_with` marks the model and tools it was started with: its thinking blocks hold only for
+    those. `after_update` means it replaced a chat started with others, which the owner is told."""
 
     __tablename__ = "assistant_conversations"
 
@@ -198,6 +200,8 @@ class AssistantConversation(Base):
     scheduled: Mapped[bool] = mapped_column(default=False)
     system: Mapped[str]
     tainted: Mapped[bool] = mapped_column(default=False)
+    built_with: Mapped[str] = mapped_column(default="", server_default="")
+    after_update: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
 
 class AssistantMessage(Base):
@@ -286,6 +290,16 @@ class AssistantNote(Base):
     content: Mapped[str]
     tainted: Mapped[bool] = mapped_column(default=False)
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AssistantReactions(Base):
+    """The owner's own emoji per moment. A moment that is not listed keeps the normal ones."""
+
+    __tablename__ = "assistant_reactions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    moments: Mapped[dict[str, Any]]
 
 
 class AssistantNotice(Base):

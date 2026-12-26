@@ -48,7 +48,8 @@ def _event(update: dict[str, Any]) -> Event:
     # Only a private chat, where the chat and the sender are one.
     if message["chat"]["type"] != "private" or message["chat"]["id"] != sender:
         return None
-    return Said(sender, message["text"], "forward_origin" in message)
+    forwarded = "forward_origin" in message
+    return Said(sender, message["text"], forwarded, message["message_id"])
 
 
 class Telegram:
@@ -65,6 +66,12 @@ class Telegram:
         )
         response = await call("Telegram", self.http, request)
         return read_answer("Telegram", response, "result")
+
+    async def react(self, recipient: int, message_id: int, emoji: str) -> None:
+        reaction = [{"type": "emoji", "emoji": emoji}] if emoji else []
+        body = {"chat_id": recipient, "message_id": message_id, "reaction": reaction}
+        # Short, so that a slow answer does not hold up the next reaction for long.
+        await self._call("setMessageReaction", body, 5)
 
     async def receive(self, offset: int) -> list[tuple[int, Event]]:
         body = {"offset": offset, "timeout": WAIT, "allowed_updates": ["message", "callback_query"]}
