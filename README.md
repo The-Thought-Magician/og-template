@@ -33,7 +33,8 @@ Use Test Mode keys while developing: keys that start with `rzp_live_` move real 
 ## Make it your app
 
 - Name: `APP_NAME` in `api/.env`, and the title and description in `web/app/layout.tsx`.
-- Colours: the variables at the top of `web/app/globals.css`.
+- Home page: all its words and the example report are in `web/content/home.ts`. Set `PRO_PRICE` to show a price.
+- Look: the colours at the top of `web/app/globals.css`, and the font in `web/app/layout.tsx`.
 - No AI feature: `INSIGHTS_ENABLED=false`.
 - New data source: copy `api/app/insights/weather.py`, change the fields, the fetch function and the guidance for the AI, and add it to `api/app/insights/sources.py`. The web app picks it up by itself.
 - Different stack: the skill in `.claude/skills/api-to-app` carries the same design to any UI, backend and database.

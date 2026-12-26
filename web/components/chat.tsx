@@ -16,10 +16,11 @@ function Line({ role, content, muted }: { role: keyof typeof SPEAKERS; content: 
       </li>
     );
   }
+  // The AI is told to write plain text, but sometimes still marks words as bold.
   return (
     <li className="max-w-prose">
       <span className="sr-only">{SPEAKERS.assistant}: </span>
-      <span className={`whitespace-pre-wrap ${muted ? "text-muted" : ""}`}>{content}</span>
+      <span className={`whitespace-pre-wrap ${muted ? "text-muted" : ""}`}>{content.replaceAll("**", "")}</span>
     </li>
   );
 }

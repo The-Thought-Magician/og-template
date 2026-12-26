@@ -65,7 +65,7 @@ test.each([
 });
 
 test.each([
-  [true, "Pick a source and get a short report in plain words. Every finding shows the numbers it came from, and you can ask questions about it."],
+  [true, "Pick a source and get a short report in plain words. Findings show the numbers they came from, and you can ask questions about it."],
   [false, "Create an account and manage your plan."],
 ])("with insights %s, the home sentence matches what the app does", async (insights, sentence) => {
   open(<Home />, { "GET /api/auth/me": signedOut, "GET /api/config": () => json({ ...config, insights }) });

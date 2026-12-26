@@ -82,6 +82,6 @@
   }
   /* A value from the data. Used wherever a claim meets its evidence, and nowhere else. */
   .figure {
-    @apply text-lg leading-snug font-medium text-accent tabular-nums;
+    @apply text-lg leading-snug font-medium text-accent;
   }
 }

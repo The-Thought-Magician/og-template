@@ -6,7 +6,7 @@ type Finding = { title: string; detail: string; evidence: Evidence[] };
 export const home = {
   hero: {
     title: "Reports you can check, on live data",
-    text: "Pick a source and get a short report in plain words. Every finding shows the numbers it came from, and you can ask questions about it.",
+    text: "Pick a source and get a short report in plain words. Findings show the numbers they came from, and you can ask questions about it.",
     example: {
       caption: "Example report",
       source: "Mumbai, India. Forecast from Open-Meteo, fetched 26 December 2026",
@@ -23,8 +23,8 @@ export const home = {
           title: "The last day is the hottest",
           detail: "Friday 1 January is forecast at 34.2 °C. It is also the furthest day ahead, so the least certain.",
           evidence: [
-            { label: "Highest temperature", value: "34.2 °C" },
-            { label: "Lowest temperature", value: "22.9 °C" },
+            { label: "High on 1 January", value: "34.2 °C" },
+            { label: "Low on 1 January", value: "22.9 °C" },
           ],
         },
       ] satisfies Finding[],
@@ -49,7 +49,7 @@ export const home = {
   },
   followUp: {
     title: "Ask about what you read",
-    text: "Follow-up answers stay with the facts in your report.",
+    text: "Follow-up answers are based on the facts in your report.",
     caption: "Example",
     question: "Which day is best for a trek?",
     answer:
@@ -59,6 +59,7 @@ export const home = {
     title: "Plans",
     free: "Free",
     pro: "Pro",
+    freeNote: "No card needed",
     cancel: "Cancel any time and keep Pro until the end of the period you paid for",
     limit: {
       reports: (count: number) => `${count} reports or questions a day`,
@@ -71,7 +72,7 @@ export const home = {
       {
         question: "Can a report be wrong?",
         answer:
-          "Yes. AI can misread data, and forecasts can be wrong. That is why each finding shows its numbers, and the full data is under every report.",
+          "Yes. AI can misread data, and forecasts can be wrong. That is why findings show their numbers, and the full data is under every report.",
       },
       {
         question: "Where does the data come from?",
@@ -80,7 +81,8 @@ export const home = {
       },
       {
         question: "Who can see my reports?",
-        answer: "Only you, when you are signed in.",
+        answer:
+          "Other users cannot. Whoever runs this app can, and the AI provider that writes a report receives its data and your questions.",
       },
     ],
   },

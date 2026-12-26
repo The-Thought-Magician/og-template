@@ -1,7 +1,23 @@
 import type { Fact, Insight } from "@/lib/api";
 import { Time } from "./time";
 
+// More numbers than this beside one finding hide the point it makes.
+const SHOWN = 4;
+
 const measure = ({ value, unit }: Fact) => (unit ? `${value} ${unit}` : value);
+
+function Evidence({ facts }: { facts: Fact[] }) {
+  return (
+    <dl className="flex flex-col gap-3">
+      {facts.map((fact) => (
+        <div key={fact.key} className="flex flex-col gap-1">
+          <dt className="text-sm text-muted">{fact.label}</dt>
+          <dd className="figure">{measure(fact)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 export function Finding({ title, detail, evidence }: { title: string; detail: string; evidence: Fact[] }) {
   return (
@@ -11,14 +27,15 @@ export function Finding({ title, detail, evidence }: { title: string; detail: st
         <p className="mt-1 whitespace-pre-wrap">{detail}</p>
       </div>
       {evidence.length > 0 && (
-        <dl className="mt-4 flex flex-col gap-3 md:mt-0">
-          {evidence.map((fact) => (
-            <div key={fact.key} className="flex flex-col gap-1">
-              <dt className="text-sm text-muted">{fact.label}</dt>
-              <dd className="figure">{measure(fact)}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-4 md:mt-0">
+          <Evidence facts={evidence.slice(0, SHOWN)} />
+          {evidence.length > SHOWN && (
+            <details className="mt-2">
+              <summary className="min-h-11 cursor-pointer content-center text-sm text-muted">{evidence.length - SHOWN} more</summary>
+              <Evidence facts={evidence.slice(SHOWN)} />
+            </details>
+          )}
+        </div>
       )}
     </li>
   );
@@ -30,7 +47,7 @@ export function Report({ insight }: { insight: Insight }) {
     <>
       <p className="mt-2 text-sm text-muted">
         Source:{" "}
-        <a href={snapshot.source_url} className="link" rel="noreferrer">
+        <a href={snapshot.source_url} className="text-accent underline underline-offset-4" rel="noreferrer">
           {snapshot.source_name}
         </a>
         . Fetched <Time at={snapshot.fetched_at} />.

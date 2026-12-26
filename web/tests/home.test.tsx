@@ -21,7 +21,7 @@ test("with insights on, the hero, the example report and every example value are
   for (const value of ["0 %", "0.0 mm", "34.2 °C", "22.9 °C"]) {
     expect(screen.getByText(value)).toHaveClass("figure");
   }
-  for (const label of ["Highest chance of rain", "Total rain", "Highest temperature", "Lowest temperature"]) {
+  for (const label of ["Highest chance of rain", "Total rain", "High on 1 January", "Low on 1 January"]) {
     expect(screen.getByText(label)).toBeInTheDocument();
   }
 });
@@ -100,4 +100,11 @@ test("a signed in visitor is sent to the app and sees no home page", async () =>
   open(<Home />, { "GET /api/auth/me": () => json(user) });
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/insights"));
   expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+});
+
+test("the plans come before the questions and the closing row", async () => {
+  open(<Home />, { "GET /api/auth/me": signedOut, "GET /api/config": () => json({ ...config, insights: true, payments: true }) });
+  await screen.findByRole("heading", { name: "Plans" });
+  const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+  expect(titles.slice(-3)).toEqual(["Plans", "Questions", "Make your first report"]);
 });

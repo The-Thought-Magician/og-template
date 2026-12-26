@@ -203,3 +203,23 @@ test("a finding without evidence has no evidence list", () => {
   expect(screen.getByRole("heading", { name: "Quiet" })).toBeInTheDocument();
   expect(container.querySelector("dl")).toBeNull();
 });
+
+test("a finding with many facts shows four and folds the rest away", async () => {
+  const evidence = Array.from({ length: 6 }, (_, n) => ({ key: `k${n}`, label: `Fact ${n}`, value: `${n}`, unit: null }));
+  render(
+    <ul>
+      <Finding title="Long" detail="Many numbers." evidence={evidence} />
+    </ul>,
+  );
+  expect(screen.getByText("Fact 3")).toBeVisible();
+  expect(screen.getByText("Fact 4")).not.toBeVisible();
+  await userEvent.click(screen.getByText("2 more"));
+  expect(screen.getByText("Fact 5")).toBeVisible();
+});
+
+test("an answer never shows the marks of bold text", async () => {
+  open(<Detail />, {
+    "GET /api/insights/i1": () => json({ ...insight, messages: [message("m1", "assistant", "Go on **Tuesday**.")] }),
+  });
+  expect(await screen.findByText("Go on Tuesday.")).toBeInTheDocument();
+});

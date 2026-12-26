@@ -108,7 +108,7 @@ async def test_explain_returns_the_report_and_sends_the_request() -> None:
     assert body["output_config"]["format"]["type"] == "json_schema"
     assert set(body["output_config"]["format"]["schema"]["properties"]) == {"summary", "findings"}
     assert weather.instructions in body["system"]
-    assert "cite fact keys" in body["system"]
+    assert "one to four fact keys" in body["system"]
     assert "write a report" in body["system"]
     assert "never by key" in body["system"]
     [first] = body["messages"]
@@ -343,4 +343,5 @@ async def test_the_rules_ask_for_plain_text_and_a_best_suggestion() -> None:
     await explain(api.client, MODEL, weather, SNAPSHOT)
     system = api.body()["system"]
     assert "Write plain text without Markdown" in system
+    assert "one to four fact keys" in system
     assert "give your best suggestion from the facts" in system

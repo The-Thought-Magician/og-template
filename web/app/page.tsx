@@ -15,29 +15,36 @@ export default function Home() {
   }, [user, config, router]);
 
   if (user) return null;
+  const plans = config.payments && (
+    <Plans
+      proPrice={config.pro_price}
+      insights={config.insights}
+      freeLimit={config.free_daily_limit}
+      proLimit={config.pro_daily_limit}
+    />
+  );
   return (
     <div className="mx-auto max-w-6xl px-4">
       <title>{config.app_name}</title>
-      {config.insights ? <Insights /> : <Plain name={config.app_name} />}
-      {config.payments && (
-        <Plans
-          proPrice={config.pro_price}
-          insights={config.insights}
-          freeLimit={config.free_daily_limit}
-          proLimit={config.pro_daily_limit}
-        />
+      {config.insights ? (
+        <Insights>{plans}</Insights>
+      ) : (
+        <>
+          <Plain name={config.app_name} />
+          {plans}
+        </>
       )}
     </div>
   );
 }
 
-function Insights() {
+function Insights({ children }: { children: React.ReactNode }) {
   const { hero, howItWorks, followUp, questions, closing, actions } = home;
   return (
     <>
       <section className="grid gap-12 py-16 md:py-24 lg:grid-cols-12 lg:items-center lg:gap-12">
         <div className="lg:col-span-5">
-          <h1>{hero.title}</h1>
+          <h1 className="text-4xl md:text-5xl">{hero.title}</h1>
           <p className="mt-4 max-w-prose">{hero.text}</p>
           <div className="mt-6 flex flex-wrap items-center gap-4">
             <Link href="/signup" className="button">
@@ -101,6 +108,8 @@ function Insights() {
         </div>
       </section>
 
+      {children}
+
       <section className="border-t border-border py-16 md:py-24">
         <h2>{questions.title}</h2>
         <div className="mt-6 divide-y divide-border border-y border-border">
@@ -161,12 +170,13 @@ function Plans({
         <div className="panel">
           <h3>{plans.free}</h3>
           <p className="mt-2">{limit(freeLimit)}</p>
+          <p className="mt-4 text-muted">{plans.freeNote}</p>
         </div>
         <div className="panel">
           <h3>{plans.pro}</h3>
           <p className="mt-2">{limit(proLimit)}</p>
           {proPrice && <p className="mt-4 text-2xl font-medium">{proPrice}</p>}
-          <p className="mt-4 text-muted">{plans.cancel}</p>
+          <p className="mt-4 text-pretty text-muted">{plans.cancel}</p>
         </div>
       </div>
       <Link href="/signup" className="button mt-8">
