@@ -384,7 +384,7 @@ class CloudMessage(Base):
 
 
 class CloudGroup(Base):
-    """One row per FIFO message group, locked so that a group is handled by one request at a time."""
+    """One row per FIFO message group, locked so one request at a time handles the group."""
 
     __tablename__ = "cloud_groups"
 

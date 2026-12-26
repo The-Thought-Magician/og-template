@@ -150,8 +150,6 @@ def read_config(context: Context, request: Params) -> dict[str, Any]:
         raise validation("EndDate must be after StartDate.")
     target = params.mapping(request, "Target")
     targets.check(context, target)
-    if "\0" in json.dumps([description, target], ensure_ascii=False):
-        raise validation("A NUL character is not allowed.")
     config: dict[str, Any] = {
         "ScheduleExpression": expression,
         "ScheduleExpressionTimezone": zone,

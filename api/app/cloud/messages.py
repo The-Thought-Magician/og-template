@@ -472,7 +472,8 @@ async def _standard(context: Context, receive: Receive) -> list[CloudMessage]:
     queue = receive.queue
     dead, most = await _dead_queue(context, queue)
     taken: list[CloudMessage] = []
-    while len(taken) < receive.count:
+    # Again after a move to the dead letter queue, to fill the request.
+    while True:
         rows = list(
             await context.session.scalars(
                 select(CloudMessage)

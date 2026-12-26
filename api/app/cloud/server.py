@@ -16,12 +16,13 @@ from uuid import uuid4
 import psycopg
 from fastapi import FastAPI, Request, Response
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.cloud import delivery, messages, moves, query, queues, schedules
 from app.cloud.auth import Caller, authenticate
 from app.cloud.context import WORK_CHANNEL, Context
-from app.cloud.errors import CloudError, validation
+from app.cloud.errors import CloudError, invalid, validation
 from app.cloud.params import Params
 from app.config import Settings
 from app.models import CloudQueue
@@ -353,6 +354,11 @@ def create_app(settings: Settings) -> FastAPI:
             response = await work(request, request_id)
         except CloudError as error:
             response = _refusal(protocol, error, request_id)
+        except DataError:
+            # Postgres takes no NUL character in a name or a schedule.
+            message = "A value holds a character that cannot be stored."
+            refused = validation(message) if protocol == "rest" else invalid(message)
+            response = _refusal(protocol, refused, request_id)
         except Exception as error:
             # Only the type: a database error can quote a message body.
             log.error("request failed: %s", type(error).__name__)
