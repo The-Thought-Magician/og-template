@@ -436,3 +436,26 @@ async def test_no_database_connection_is_held_while_answering(
             held.release.set()
             response = await asking
         assert sent(response)[-1][0] == "done"
+
+
+@pytest.mark.parametrize(
+    ("chunks", "detail"),
+    [
+        (events("No", stop_reason="max_tokens"), "The answer was too long to finish."),
+        (events(), "The AI service did not give a usable answer. Try again."),
+    ],
+)
+async def test_failed_answer_saves_nothing_and_costs_nothing(
+    app: FastAPI, member: AsyncClient, chunks: list[bytes], detail: str
+) -> None:
+    insight_id = (await made(app, member))["id"]
+    use_ai(app, stream(chunks))
+    response = await ask(member, insight_id)
+    assert sent(response)[-1] == ("error", {"detail": detail})
+    assert [name for name, _ in sent(response)].count("error") == 1
+    assert await history_of(member, insight_id) == []
+    assert await used(app) == 1
+
+
+async def history_of(client: AsyncClient, insight_id: str) -> list[dict[str, Any]]:
+    return (await client.get(f"/api/insights/{insight_id}")).json()["messages"]

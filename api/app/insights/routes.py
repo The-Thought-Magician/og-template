@@ -222,14 +222,20 @@ async def ask(
 
     async def events() -> AsyncIterator[str]:
         pieces: list[str] = []
-        async for piece in answer(
-            ai, settings.ai_model, source, snapshot, report, earlier, body.content
-        ):
-            pieces.append(piece)
-            yield event("text", json.dumps({"text": piece}))
-        async with sessions() as own:
-            pair = await save(own, insight_id, body.content, "".join(pieces))
-        yield event("done", pair.model_dump_json())
+        try:
+            async for piece in answer(
+                ai, settings.ai_model, source, snapshot, report, earlier, body.content
+            ):
+                pieces.append(piece)
+                yield event("text", json.dumps({"text": piece}))
+            async with sessions() as own:
+                pair = await save(own, insight_id, body.content, "".join(pieces))
+        except AIError as error:
+            async with sessions() as own:
+                await give_back(own, user)
+            yield event("error", json.dumps({"detail": str(error)}))
+        else:
+            yield event("done", pair.model_dump_json())
 
     return StreamingResponse(
         events(),
