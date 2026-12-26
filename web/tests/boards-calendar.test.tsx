@@ -77,6 +77,14 @@ test("a month that starts on a Sunday puts its 1st in the Sunday column and its 
   expect(cell(2).cellIndex).toBe(0);
 });
 
+test("the days outside the month are shaded softly, and the days in it are not", () => {
+  // 1 March 2026 is a Sunday, so 23 to 28 February are in the first row, before the 1st.
+  open("UTC", "2026-03-15T12:00:00Z");
+  expect(cell(1).cellIndex).toBe(6);
+  expect(cell(1).parentElement!.children[0]).toHaveClass("bg-border/40");
+  expect(cell(1)).not.toHaveClass("bg-border/40");
+});
+
 test("a month that starts on a Monday puts its 1st in the Monday column", () => {
   // 1 June 2026 is a Monday.
   open("UTC", "2026-06-10T12:00:00Z");

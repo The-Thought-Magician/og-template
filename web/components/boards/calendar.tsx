@@ -114,7 +114,7 @@ export function CalendarView({ board, onOpen }: { board: Board; onOpen: (cardId:
             {weeks.map((week) => (
               <tr key={week[0].key}>
                 {week.map((cell) => (
-                  <td key={cell.key} className={`h-28 border border-border p-1 align-top ${cell.inMonth ? "" : "bg-control"}`}>
+                  <td key={cell.key} className={`h-28 border border-border p-1 align-top ${cell.inMonth ? "" : "bg-border/40"}`}>
                     {cell.inMonth && (
                       <>
                         <time dateTime={cell.key} className="font-medium">
