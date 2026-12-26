@@ -46,6 +46,7 @@ async def test_signup_creates_the_account_and_signs_in(app: FastAPI, client: Asy
     assert body == {
         "id": body["id"],
         "email": "ada@example.com",
+        "name": None,
         "email_confirmed": False,
         "plan": "free",
         "used_today": 0,
