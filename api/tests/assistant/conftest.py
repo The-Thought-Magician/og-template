@@ -1,16 +1,13 @@
 import os
-from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from world import OWNER, Outside, add_user, new_conversation
 
-from app.auth import digest
+from app.assistant.gate import Gate
+from app.assistant.toolbox import toolbox
 from app.config import Settings
-from app.models import LoginSession, User
-
-OWNER = "owner@example.com"
 
 
 @pytest.fixture
@@ -26,25 +23,22 @@ def settings() -> Settings:
     )
 
 
-async def add_user(app: FastAPI, email: str, confirmed: bool = True) -> UUID:
-    async with app.state.sessions.begin() as session:
-        user = User(email=email, email_confirmed_at=datetime.now(UTC) if confirmed else None)
-        session.add(user)
-        await session.flush()
-        session.add(
-            LoginSession(
-                token_hash=digest(email),
-                user_id=user.id,
-                expires_at=datetime(2100, 1, 1, tzinfo=UTC),
-            )
-        )
-        return user.id
-
-
-def sign_in(client: AsyncClient, email: str) -> None:
-    client.cookies.set("session", email)
-
-
 @pytest.fixture
 async def owner(app: FastAPI) -> UUID:
     return await add_user(app, OWNER)
+
+
+@pytest.fixture
+def outside(app: FastAPI) -> Outside:
+    app.state.email = Outside()
+    return app.state.email
+
+
+@pytest.fixture
+def gate(app: FastAPI, settings: Settings, outside: Outside) -> Gate:
+    return Gate(app.state.sessions, settings, toolbox(), outside)
+
+
+@pytest.fixture
+async def chat(app: FastAPI, owner: UUID) -> UUID:
+    return await new_conversation(app, owner)

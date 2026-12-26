@@ -276,7 +276,7 @@ class AssistantNote(Base):
 
 
 class AssistantNotice(Base):
-    """Something to tell the owner. `attempted_at` is set before sending, so nothing is sent twice."""
+    """Something to tell the owner. `attempted_at` is set before sending, so it is sent once."""
 
     __tablename__ = "assistant_notices"
 
