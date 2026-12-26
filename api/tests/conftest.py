@@ -64,7 +64,20 @@ def no_realtime_platform(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def no_devops_platform(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("ALERTS_PROVIDER", "LOGS_PROVIDER", "DNS_PROVIDER", "SECRETS_PROVIDER"):
+    features = (
+        "ALERTS",
+        "LOGS",
+        "DNS",
+        "SECRETS",
+        "DEPLOYS",
+        "PIPELINES",
+        "METRICS",
+        "UPTIME",
+        "CDN",
+        "REGISTRIES",
+        "REPOSITORIES",
+    )
+    for name in (f"{feature}_PROVIDER" for feature in features):
         monkeypatch.delenv(name, raising=False)
 
 

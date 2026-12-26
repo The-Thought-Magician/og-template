@@ -4,16 +4,17 @@ A setting picks the file by name, such as EMAIL_PROVIDER=resend, and only that f
 """
 
 import base64
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import import_module
 from importlib.util import find_spec
 from types import ModuleType
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 import httpx
-from pydantic import ValidationError, ValidationInfo, field_validator
+from pydantic import AfterValidator, ValidationError, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -36,6 +37,30 @@ class PlatformError(Exception):
         self.platform = platform
         self.http_status = http_status
         self.code = code
+
+
+def _server_address(value: str) -> str:
+    try:
+        url = httpx.URL(value)
+    except httpx.InvalidURL:
+        url = httpx.URL("")
+    local = url.scheme == "http" and url.host in ("localhost", "127.0.0.1")
+    if not (url.host and (url.scheme == "https" or local)) or url.userinfo or url.query:
+        # The value is not repeated: an address can hold a key.
+        raise ValueError("An address must use https, except localhost and 127.0.0.1.")
+    return value.rstrip("/")
+
+
+# A server's address from a setting, without its final slash.
+ServerAddress = Annotated[str, AfterValidator(_server_address)]
+
+# Where a deploy or a CI run stands. A state the platform does not document is "unknown".
+State = Literal["pending", "running", "success", "failed", "cancelled", "unknown"]
+
+
+def hide_addresses() -> None:
+    """httpx logs every full address at INFO, and some platforms take a key in the address."""
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 class PlatformSettings(BaseSettings):
