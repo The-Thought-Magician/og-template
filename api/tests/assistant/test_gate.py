@@ -30,10 +30,11 @@ async def run_nothing(context: Context, arguments: dict) -> Done:
     return Done("ran")
 
 
-def tool(**changes: Any) -> Tool:  # noqa: ANN401  (any field of Tool)
+def tool(**changes: object) -> Tool:
     values: dict[str, Any] = {"name": "t", "title": "T", "description": "d", "params": Nothing,
                     "level": Level.READ, "run": run_nothing}  # fmt: skip
-    return Tool(**(values | changes))
+    values.update(changes)
+    return Tool(**values)
 
 
 EMAIL = {"to": "bob@example.com", "subject": "Hello", "body": "Text"}

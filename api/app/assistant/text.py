@@ -2,17 +2,22 @@
 
 import json
 import unicodedata
-from typing import Any
+from typing import cast
 
 
-def clean(value: Any) -> Any:  # noqa: ANN401  (any JSON value)
+def clean[T](value: T) -> T:
     """Postgres refuses a NUL or half a character pair, and a model or an email can send both."""
+    return cast("T", _cleaned(value))
+
+
+def _cleaned(value: object) -> object:
     if isinstance(value, str):
         return value.replace("\0", "").encode(errors="ignore").decode()
     if isinstance(value, list):
-        return [clean(item) for item in value]
+        return [_cleaned(item) for item in cast("list[object]", value)]
     if isinstance(value, dict):
-        return {clean(key): clean(item) for key, item in value.items()}
+        items = cast("dict[object, object]", value).items()
+        return {_cleaned(key): _cleaned(item) for key, item in items}
     return value
 
 

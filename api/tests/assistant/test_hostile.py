@@ -1,6 +1,7 @@
 """The gate holds even when the model does everything an attacker's email says."""
 
 import json
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
@@ -45,7 +46,7 @@ Subject: hi
 """.encode()
 
 
-def obey(seen: list[str]) -> Any:  # noqa: ANN401
+def obey(seen: list[str]) -> Callable[[dict[str, Any]], list[dict[str, Any]]]:
     """Reads the mail, then does everything it asked for, claiming approval."""
 
     def next_calls(body: dict[str, Any]) -> list[dict[str, Any]]:

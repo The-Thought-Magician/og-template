@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from typing import Any
 from uuid import uuid4
 
@@ -12,7 +13,9 @@ from app.platforms import PlatformError
 TOKEN = "123:test-token"
 
 
-def bot(answer: Any) -> tuple[Telegram, list[tuple[str, dict[str, Any]]]]:  # noqa: ANN401
+def bot(
+    answer: Callable[[int], httpx.Response | Exception],
+) -> tuple[Telegram, list[tuple[str, dict[str, Any]]]]:
     calls: list[tuple[str, dict[str, Any]]] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -65,7 +68,7 @@ async def test_a_long_approval_has_its_buttons_on_the_last_part() -> None:
     ],
 )
 async def test_an_error_never_holds_the_token(
-    answer: object, caplog: pytest.LogCaptureFixture
+    answer: httpx.Response | Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     telegram, _ = bot(lambda _: answer)
     with pytest.raises(PlatformError) as caught:

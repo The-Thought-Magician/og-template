@@ -2,7 +2,6 @@
 
 import json
 from datetime import UTC, datetime
-from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -31,7 +30,11 @@ async def approve_last(app: FastAPI, gate: Gate, owner: UUID) -> AssistantAction
     return (await actions(app))[-1]
 
 
-def found(result: str) -> Any:  # noqa: ANN401  (whatever JSON the tool wrote)
+def found(result: str) -> list[dict[str, str]]:
+    return json.loads(result)["written_by_others"]
+
+
+def opened(result: str) -> dict[str, object]:
     return json.loads(result)["written_by_others"]
 
 
@@ -214,9 +217,9 @@ async def test_mail_is_searched_and_read(app: FastAPI, gate: Gate, owner: UUID, 
     matches = found(await gate.call(owner, chat, "search_mail", {"query": "TOTAL", "limit": 3}))
     assert [m["subject"] for m in matches] != [] and len(matches) == 3
     [bill] = found(await gate.call(owner, chat, "search_mail", {"query": "total 40"}))
-    message = found(await gate.call(owner, chat, "read_mail", {"id": bill["id"]}))
+    message = opened(await gate.call(owner, chat, "read_mail", {"id": bill["id"]}))
     assert message["attachments"] == ["bill.pdf", "unnamed"]
-    assert (message["to"], message["text"].strip(), message["cut"]) == (
+    assert (message["to"], str(message["text"]).strip(), message["cut"]) == (
         "me@example.com",
         "Total 40",
         False,
@@ -258,7 +261,7 @@ async def test_a_header_that_cannot_be_parsed_reads_as_empty(
         raise ValueError("bad")
 
     monkeypatch.setattr("app.assistant.inbox._parsed", broken)
-    message = found(await gate.call(owner, chat, "read_mail", {"id": str(mail_id)}))
+    message = opened(await gate.call(owner, chat, "read_mail", {"id": str(mail_id)}))
     assert (message["subject"], message["attachments"]) == ("", [])
 
 
