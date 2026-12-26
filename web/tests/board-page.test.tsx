@@ -220,8 +220,8 @@ test("the views, the filter and the view are stacked with the same gap", async (
   const nav = await screen.findByRole("navigation", { name: "Views" });
   const stack = nav.parentElement!;
   expect(stack).toHaveClass("flex", "flex-col", "gap-4");
-  expect(stack).toContainElement(screen.getByRole("searchbox", { name: "Search titles" }));
-  expect(stack).toContainElement(screen.getByRole("region", { name: "Lists" }));
+  expect(stack).toContainElement(await screen.findByRole("searchbox", { name: "Search titles" }));
+  expect(stack).toContainElement(await screen.findByRole("region", { name: "Lists" }));
 });
 
 test("the calendar view shows the calendar", async () => {

@@ -3,26 +3,17 @@
 import { useState, type FormEvent } from "react";
 import { Ask } from "@/components/ask";
 import { api, type Board, type BoardColour, type Label } from "@/lib/api";
+import { colourName, COLOURS } from "@/lib/boards";
 import type { Run } from "./card-parts";
 
-const NAMES: Record<BoardColour, string> = {
-  blue: "Blue",
-  green: "Green",
-  yellow: "Yellow",
-  orange: "Orange",
-  red: "Red",
-  purple: "Purple",
-  pink: "Pink",
-  grey: "Grey",
-};
-const COLOUR_NAMES = Object.keys(NAMES) as BoardColour[];
+const COLOUR_NAMES = Object.keys(COLOURS) as BoardColour[];
 
 function Colours({ label, value, busy, onChange }: { label: string; value: BoardColour; busy: boolean; onChange: (colour: BoardColour) => void }) {
   return (
     <select aria-label={label} className="input" disabled={busy} value={value} onChange={(event) => onChange(event.target.value as BoardColour)}>
       {COLOUR_NAMES.map((colour) => (
         <option key={colour} value={colour}>
-          {NAMES[colour]}
+          {colourName(colour)}
         </option>
       ))}
     </select>

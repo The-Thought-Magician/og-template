@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
 import { api, type Board, type BoardColour } from "@/lib/api";
-import { COLOURS } from "@/lib/boards";
+import { colourName, COLOURS } from "@/lib/boards";
 import { canChange, Part } from "./card-parts";
 import type { Act } from "./use-board";
 
@@ -76,7 +76,7 @@ export function Settings({ board, act }: { board: Board; act: Act }) {
             <select className="input" value={colour} onChange={(event) => setShade(event.target.value as BoardColour)}>
               {colours.map((item) => (
                 <option key={item} value={item}>
-                  {item[0].toUpperCase() + item.slice(1)}
+                  {colourName(item)}
                 </option>
               ))}
             </select>

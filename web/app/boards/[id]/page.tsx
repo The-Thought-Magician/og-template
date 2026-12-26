@@ -9,11 +9,11 @@ import { CardDialog } from "@/components/boards/card-dialog";
 import { empty, type Filter, FilterBar, matches } from "@/components/boards/filter";
 import { Lists } from "@/components/boards/lists";
 import { Settings } from "@/components/boards/settings";
+import { Swatch } from "@/components/boards/swatch";
 import { TableView } from "@/components/boards/table";
 import { useBoard } from "@/components/boards/use-board";
 import { useSession, useSignedIn } from "@/components/session";
 import type { Board } from "@/lib/api";
-import { COLOURS } from "@/lib/boards";
 
 const views = ["lists", "table", "calendar", "archive", "settings"] as const;
 type View = (typeof views)[number];
@@ -85,7 +85,7 @@ function Detail({ id }: { id: string }) {
         )}
       </div>
       <h1 className="flex items-center gap-3">
-        {board && <span aria-hidden="true" className={`inline-block size-4 shrink-0 rounded-full border border-border ${COLOURS[board.colour]}`} />}
+        {board && <Swatch colour={board.colour} large />}
         {board ? board.title : "Board"}
       </h1>
       {board?.archived && <p className="mt-2 text-muted">This board is archived.</p>}

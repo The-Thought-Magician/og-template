@@ -6,14 +6,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { api, type ApiError, type BoardColour, type BoardSummary, type FoundCard, type Team, type TeamSummary } from "@/lib/api";
-import { COLOURS } from "@/lib/boards";
+import { Swatch } from "@/components/boards/swatch";
+import { colourName, COLOURS } from "@/lib/boards";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
-
-/** The colour of a board as a small dot beside its title; the title says the name. */
-function Swatch({ colour }: { colour: BoardColour }) {
-  return <span aria-hidden="true" className={`inline-block size-3 shrink-0 rounded-full border border-border ${COLOURS[colour]}`} />;
-}
 
 export default function Boards() {
   const user = useSignedIn();
@@ -188,7 +184,7 @@ function TeamBoards({ team }: { team: TeamSummary }) {
                 <select className="input" value={colour} onChange={(event) => setColour(event.target.value as BoardColour)}>
                   {colours.map((name) => (
                     <option key={name} value={name}>
-                      {name[0].toUpperCase() + name.slice(1)}
+                      {colourName(name)}
                     </option>
                   ))}
                 </select>
