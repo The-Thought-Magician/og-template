@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.insights.github import Repository, github
-from app.insights.source import Snapshot
+from app.insights.source import Snapshot, SourceError
 
 REPOSITORY: dict[str, Any] = {
     "full_name": "fastapi/fastapi",
@@ -181,3 +181,54 @@ async def test_answer_without_optional_keys() -> None:
     bare = {name: value for name, value in REPOSITORY.items() if name not in optional}
     assert not set(values(await fetch(answers(bare | {"archived": True})))) & optional
     assert values(await fetch(answers(bare | {"archived": True})))["archived"] == "yes"
+
+
+def moved(location: str) -> httpx.Response:
+    return httpx.Response(301, headers={"Location": location})
+
+
+async def test_renamed_repository() -> None:
+    requests: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/repos/old/name":
+            return moved("https://api.github.com/repositories/160919119")
+        return answers()(request)
+
+    snapshot = await fetch(handle, "old/name")
+    assert snapshot.title == "fastapi/fastapi"
+    assert snapshot.source_url == "https://github.com/fastapi/fastapi"
+    assert [request.url.path for request in requests] == [
+        "/repos/old/name",
+        "/repositories/160919119",
+        "/repos/fastapi/fastapi/languages",
+    ]
+    assert requests[1].headers["User-Agent"] == "og-template"
+    assert requests[1].headers["Accept"] == "application/vnd.github+json"
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://example.com/repos/a/b",
+        "https://api.github.com.example.com/repos/a/b",
+        "http://api.github.com/repos/a/b",
+        "//example.com/repos/a/b",
+        "https://api.github.com/repos/fastapi/fastapi",
+    ],
+)
+async def test_redirects_stay_on_the_api_host_and_end(location: str) -> None:
+    urls: list[httpx.URL] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        urls.append(request.url)
+        return moved(location)
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handle), follow_redirects=True
+    ) as client:
+        with pytest.raises(SourceError, match="^GitHub could not be reached.$"):
+            await github.fetch(client, Repository(repository="fastapi/fastapi"))
+    assert all((url.scheme, url.host) == ("https", "api.github.com") for url in urls)
+    assert len(urls) <= 4

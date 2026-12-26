@@ -13,7 +13,7 @@ from pydantic import (
 )
 from pydantic import Field as Param
 
-from app.insights.source import Fact, Snapshot, Source
+from app.insights.source import Fact, Snapshot, Source, SourceError
 
 # The lookaheads hold the owner to 39 characters and keep "." and ".." out of the request path.
 FULL_NAME = re.compile(
@@ -66,7 +66,18 @@ HEADERS = {"Accept": "application/vnd.github+json", "User-Agent": "og-template"}
 
 
 async def get[T: BaseModel](client: httpx.AsyncClient, path: str, answer: type[T]) -> T:
-    response = await client.get(f"https://api.github.com/repos/{path}", headers=HEADERS)
+    request = client.build_request(
+        "GET", f"https://api.github.com/repos/{path}", headers=HEADERS
+    )
+    # Renamed repositories redirect. Each hop is checked so no request leaves the API host.
+    for _ in range(4):
+        response = await client.send(request, follow_redirects=False)
+        following = response.next_request
+        if following is None or following.url.scheme != "https":
+            break
+        if following.url.host != "api.github.com":
+            break
+        request = following
     response.raise_for_status()
     return answer.model_validate_json(response.content)
 
@@ -101,16 +112,19 @@ def facts_from(details: Details, languages: dict[str, int], now: datetime) -> li
 
 
 async def fetch(client: httpx.AsyncClient, params: Repository) -> Snapshot:
-    details = await get(client, params.repository, Details)
-    languages = await get(client, f"{details.full_name}/languages", Languages)
-    now = datetime.now(UTC)
-    return Snapshot(
-        title=details.full_name,
-        source_name="GitHub",
-        source_url=f"https://github.com/{details.full_name}",
-        fetched_at=now,
-        facts=facts_from(details, languages.root, now),
-    )
+    try:
+        details = await get(client, params.repository, Details)
+        languages = await get(client, f"{details.full_name}/languages", Languages)
+        now = datetime.now(UTC)
+        return Snapshot(
+            title=details.full_name,
+            source_name="GitHub",
+            source_url=f"https://github.com/{details.full_name}",
+            fetched_at=now,
+            facts=facts_from(details, languages.root, now),
+        )
+    except httpx.HTTPError as error:
+        raise SourceError("GitHub could not be reached.") from error
 
 
 github = Source(
