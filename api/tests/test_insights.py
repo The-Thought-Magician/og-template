@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -7,11 +8,13 @@ import pytest
 from anthropic import AsyncAnthropic
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
+from pydantic import BaseModel, model_validator
 from sqlalchemy import select
 from test_ai import REPORT, message
 from test_weather import answers
 
 from app.config import Settings
+from app.insights.sources import SOURCES
 from app.insights.weather import weather
 from app.main import create_app
 from app.models import Insight, Usage
@@ -126,3 +129,29 @@ async def test_unknown_source(app: FastAPI, member: AsyncClient) -> None:
     assert response.status_code == 404
     assert response.json() == {"detail": "No source with that name was found."}
     assert await used(app) == 0
+
+
+@pytest.mark.parametrize(
+    ("params", "start"), [({}, "city: Field required"), ({"city": " "}, "city: String should")]
+)
+async def test_invalid_params(
+    app: FastAPI, member: AsyncClient, params: dict[str, str], start: str
+) -> None:
+    response = await member.post("/api/insights", json={"source": "weather", "params": params})
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith(start)
+    assert await used(app) == 0
+
+
+async def test_params_rule_that_spans_fields(
+    app: FastAPI, member: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Never(BaseModel):
+        @model_validator(mode="after")
+        def refuse(self) -> "Never":
+            raise ValueError("these do not go together")
+
+    monkeypatch.setitem(SOURCES, "never", replace(weather, id="never", params=Never))
+    response = await member.post("/api/insights", json={"source": "never", "params": {}})
+    assert response.status_code == 422
+    assert response.json() == {"detail": "params: Value error, these do not go together"}

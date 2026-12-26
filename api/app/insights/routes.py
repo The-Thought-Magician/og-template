@@ -3,7 +3,8 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.auth import CurrentUser
 from app.config import AppSettings
@@ -75,7 +76,13 @@ async def create_insight(
     source = SOURCES.get(body.source)
     if source is None:
         raise HTTPException(404, "No source with that name was found.")
-    params = source.params.model_validate(body.params)
+    try:
+        params = source.params.model_validate(body.params)
+    except ValidationError as error:
+        # The app turns this into the same sentence as for any other invalid input.
+        raise RequestValidationError(
+            [{**item, "loc": ("body", "params", *item["loc"])} for item in error.errors()]
+        ) from error
     await take(session, user, settings)
     snapshot = await source.fetch(request.app.state.http, params)
     report = await explain(request.app.state.ai, settings.ai_model, source, snapshot)
