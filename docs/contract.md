@@ -102,7 +102,8 @@ Every route answers 404 to anyone but that account with a confirmed email; `user
 
 | Route | Body | Answer | Errors |
 |---|---|---|---|
-| `GET /api/assistant` | | everything on the page | |
+| `GET /api/assistant` | | everything on the page; `voice_seconds` is the longest recording, or null when voice is off | |
+| `POST /api/assistant/voice` | the recording, with its `audio/...` content type | `{text}`, which the page then sends to `messages` | 404 voice off, 409 stopped, 413 too big, 415 not audio, 422 no usable words |
 | `POST /api/assistant/messages` | `{content}` | event stream, as for insights | 409 stopped, 422, 503 AI not set up |
 | `POST /api/assistant/new` | | 204, a new chat | |
 | `POST /api/assistant/approvals/{id}/approve` or `/refuse` | | `{status}` | 409 no longer waiting, or stopped |
