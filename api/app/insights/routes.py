@@ -1,10 +1,10 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, ValidationError
+from pydantic import AfterValidator, BaseModel, ValidationError
 from sqlalchemy import select
 
 from app.auth import CurrentUser
@@ -33,6 +33,10 @@ async def list_sources(user: CurrentUser) -> list[SourceInfo]:
     return [SourceInfo.model_validate(source, from_attributes=True) for source in SOURCES.values()]
 
 
+# The database returns times in the zone of its connection.
+UtcTime = Annotated[datetime, AfterValidator(lambda time: time.astimezone(UTC))]
+
+
 class NewInsight(BaseModel):
     source: str
     params: dict[str, Any]
@@ -42,7 +46,7 @@ class InsightOut(BaseModel):
     id: UUID
     source: str
     title: str
-    created_at: datetime
+    created_at: UtcTime
     snapshot: Snapshot
     report: Report
     suggestions: list[str]

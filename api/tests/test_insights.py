@@ -304,3 +304,15 @@ async def test_an_insight_outlives_its_source(
     response = await member.get(f"/api/insights/{insight['id']}")
     assert response.status_code == 200
     assert response.json() == insight | {"suggestions": [], "notice": None}
+
+
+async def test_times_are_utc_whatever_the_database_uses(app: FastAPI, member: AsyncClient) -> None:
+    engine = create_async_engine(
+        app.state.settings.database_url, connect_args={"options": "-c timezone=Asia/Kolkata"}
+    )
+    app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    insight = await made(app, member)
+    opened = (await member.get(f"/api/insights/{insight['id']}")).json()
+    await engine.dispose()
+    assert insight["created_at"].endswith("Z")
+    assert opened["created_at"] == insight["created_at"]
