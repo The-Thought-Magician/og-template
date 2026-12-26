@@ -1,0 +1,13 @@
+{
+  "docs": "https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages/post-v3--domain-name--messages",
+  "request": {
+    "from": "sender@example.com",
+    "to": "reader@example.com",
+    "subject": "Test subject",
+    "text": "Test body"
+  },
+  "response": {
+    "id": "message-id",
+    "message": "Queued. Thank you."
+  }
+}

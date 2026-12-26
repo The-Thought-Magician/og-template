@@ -11,6 +11,7 @@ from types import ModuleType
 from typing import Literal
 
 import httpx
+from pydantic_settings import BaseSettings
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,11 @@ class PlatformError(Exception):
         self.platform = platform
         self.http_status = http_status
         self.code = code
+
+
+def read_settings[T: BaseSettings](settings: type[T]) -> T:
+    """Read a platform's settings from the environment and its .env file."""
+    return settings(**{})
 
 
 def load(feature: str, name: str) -> ModuleType:

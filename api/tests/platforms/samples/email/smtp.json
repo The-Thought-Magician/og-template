@@ -1,0 +1,12 @@
+{
+  "docs": "https://docs.python.org/3/library/smtplib.html",
+  "request": {
+    "from": "sender@example.com",
+    "to": "reader@example.com",
+    "subject": "Test subject",
+    "text": "Test body\n"
+  },
+  "response": {
+    "refused": {}
+  }
+}

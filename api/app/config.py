@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     ai_model: str = "claude-haiku-5-5"
 
+    email_provider: str | None = None
+    email_from: str = "noreply@localhost"
+
     @property
     def payments_ready(self) -> bool:
         return bool(

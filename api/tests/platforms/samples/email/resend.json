@@ -1,0 +1,12 @@
+{
+  "docs": "https://resend.com/docs/api-reference/emails/send-email",
+  "request": {
+    "from": "sender@example.com",
+    "to": ["reader@example.com"],
+    "subject": "Test subject",
+    "text": "Test body"
+  },
+  "response": {
+    "id": "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794"
+  }
+}

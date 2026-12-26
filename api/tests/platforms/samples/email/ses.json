@@ -1,0 +1,16 @@
+{
+  "docs": "https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html",
+  "request": {
+    "FromEmailAddress": "sender@example.com",
+    "Destination": {"ToAddresses": ["reader@example.com"]},
+    "Content": {
+      "Simple": {
+        "Subject": {"Data": "Test subject", "Charset": "UTF-8"},
+        "Body": {"Text": {"Data": "Test body", "Charset": "UTF-8"}}
+      }
+    }
+  },
+  "response": {
+    "MessageId": "string"
+  }
+}

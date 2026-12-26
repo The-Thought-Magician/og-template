@@ -6,12 +6,14 @@ from anthropic import AsyncAnthropic
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import auth, billing
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
+from app.platforms import load
+from app.platforms.email import Sender
 
 
 class Config(BaseModel):
@@ -32,6 +34,20 @@ async def explain_invalid(_: Request, error: Exception) -> JSONResponse:
 
 async def explain_crash(_: Request, __: Exception) -> JSONResponse:
     return JSONResponse({"detail": "Something went wrong. Try again."}, status_code=500)
+
+
+def connect_email(settings: Settings, http: httpx.AsyncClient) -> Sender | None:
+    name = settings.email_provider
+    if name is None and not settings.web_origin.startswith("https://"):
+        name = "outbox"
+    if name is None:
+        return None
+    try:
+        return load("email", name).connect(http)
+    except ValidationError as error:
+        # Only the names are shown: a value could be a key.
+        names = sorted({str(item["loc"][-1]).upper() for item in error.errors()})
+        raise ValueError(f"Set these email settings: {', '.join(names)}.") from None
 
 
 def check_origin(request: Request, settings: AppSettings) -> None:
@@ -63,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.http = http
     app.state.ai = ai
+    app.state.email = connect_email(settings, http)
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.add_exception_handler(RequestValidationError, explain_invalid)
     app.add_exception_handler(Exception, explain_crash)
