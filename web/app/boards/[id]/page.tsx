@@ -89,20 +89,22 @@ function Detail({ id }: { id: string }) {
         {board ? board.title : "Board"}
       </h1>
       {board?.archived && <p className="mt-2 text-muted">This board is archived.</p>}
-      <nav aria-label="Views" className="mt-4 flex flex-wrap gap-4">
-        {views.map((name) => (
-          <Link key={name} href={name === "lists" ? `/boards/${id}` : `/boards/${id}?view=${name}`} className="link" aria-current={view === name ? "page" : undefined}>
-            {names[name]}
-          </Link>
-        ))}
-      </nav>
-      {board && filtering && <FilterBar board={board} filter={filter} onChange={setFilter} />}
-      {!board && !error && <p className="mt-6">Loading</p>}
-      {board && shown && view === "lists" && <Lists board={shown} whole={board} act={act} move={move} onOpen={open} />}
-      {board && shown && view === "table" && <TableView board={shown} onOpen={open} />}
-      {board && shown && view === "calendar" && <CalendarView board={shown} onOpen={open} />}
-      {board && view === "archive" && <Archive board={board} version={version} act={act} onOpen={open} />}
-      {board && view === "settings" && <Settings board={board} act={act} />}
+      <div className="mt-4 flex flex-col gap-4">
+        <nav aria-label="Views" className="flex flex-wrap gap-4">
+          {views.map((name) => (
+            <Link key={name} href={name === "lists" ? `/boards/${id}` : `/boards/${id}?view=${name}`} className="link" aria-current={view === name ? "page" : undefined}>
+              {names[name]}
+            </Link>
+          ))}
+        </nav>
+        {board && filtering && <FilterBar board={board} filter={filter} onChange={setFilter} />}
+        {!board && !error && <p>Loading</p>}
+        {board && shown && view === "lists" && <Lists board={shown} whole={board} act={act} move={move} onOpen={open} />}
+        {board && shown && view === "table" && <TableView board={shown} onOpen={open} />}
+        {board && shown && view === "calendar" && <CalendarView board={shown} onOpen={open} />}
+        {board && view === "archive" && <Archive board={board} version={version} act={act} onOpen={open} />}
+        {board && view === "settings" && <Settings board={board} act={act} />}
+      </div>
       {board && cardId && <CardDialog board={board} cardId={cardId} version={version} act={act} move={move} onClose={close} />}
     </div>
   );

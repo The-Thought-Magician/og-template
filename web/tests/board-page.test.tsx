@@ -215,6 +215,15 @@ test("the address picks the view, and a view it does not know shows the lists", 
   expect(await view("Table")).toHaveAttribute("aria-current", "page");
 });
 
+test("the views, the filter and the view are stacked with the same gap", async () => {
+  page();
+  const nav = await screen.findByRole("navigation", { name: "Views" });
+  const stack = nav.parentElement!;
+  expect(stack).toHaveClass("flex", "flex-col", "gap-4");
+  expect(stack).toContainElement(screen.getByRole("searchbox", { name: "Search titles" }));
+  expect(stack).toContainElement(screen.getByRole("region", { name: "Lists" }));
+});
+
 test("the calendar view shows the calendar", async () => {
   Object.assign(url, { search: "view=calendar" });
   page();
