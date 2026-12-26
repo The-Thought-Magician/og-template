@@ -1,0 +1,28 @@
+{
+  "docs": "https://www.twilio.com/docs/messaging/api/message-resource",
+  "settings": {
+    "TWILIO_ACCOUNT_SID": "test-sid",
+    "TWILIO_AUTH_TOKEN": "test-token",
+    "SMS_FROM": "+15550000000"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.twilio.com/2010-04-01/Accounts/test-sid/Messages.json",
+    "headers": {
+      "Authorization": "Basic dGVzdC1zaWQ6dGVzdC10b2tlbg==",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "To": "+15551234567",
+      "From": "+15550000000",
+      "Body": "Test body"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "sid": "test-message-id",
+      "status": "queued"
+    }
+  }
+}
