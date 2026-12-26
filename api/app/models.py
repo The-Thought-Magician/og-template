@@ -3,6 +3,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    DDL,
     BigInteger,
     Computed,
     DateTime,
@@ -13,6 +14,8 @@ from sqlalchemy import (
     LargeBinary,
     String,
     UniqueConstraint,
+    event,
+    false,
     func,
     text,
 )
@@ -77,6 +80,162 @@ class InviteEmail(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+def trigram_index(column: str) -> Index:
+    """Makes a search for any part of the text use an index."""
+    return Index(
+        f"ix_cards_{column}_trgm",
+        column,
+        postgresql_using="gin",
+        postgresql_ops={column: "public.gin_trgm_ops"},
+    )
+
+
+# The indexes above need it. The migration makes it too; this is for tables made from the models.
+event.listen(
+    Base.metadata,
+    "before_create",
+    DDL("CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public"),
+)
+
+
+class Board(Base):
+    __tablename__ = "boards"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str]
+    colour: Mapped[str]
+    archived_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BoardList(Base):
+    __tablename__ = "board_lists"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    board_id: Mapped[UUID] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str]
+    position: Mapped[int]
+    archived_at: Mapped[datetime | None]
+
+
+class Card(Base):
+    __tablename__ = "cards"
+    __table_args__ = (trigram_index("title"), trigram_index("description"))
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    board_id: Mapped[UUID] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"), index=True)
+    list_id: Mapped[UUID] = mapped_column(
+        ForeignKey("board_lists.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str]
+    description: Mapped[str] = mapped_column(default="", server_default="")
+    due_at: Mapped[datetime | None]
+    due_done: Mapped[bool] = mapped_column(default=False, server_default=false())
+    position: Mapped[int]
+    archived_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BoardLabel(Base):
+    __tablename__ = "board_labels"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    board_id: Mapped[UUID] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str]
+    colour: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CardLabel(Base):
+    __tablename__ = "card_labels"
+
+    card_id: Mapped[UUID] = mapped_column(
+        ForeignKey("cards.id", ondelete="CASCADE"), primary_key=True
+    )
+    label_id: Mapped[UUID] = mapped_column(
+        ForeignKey("board_labels.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class CardPerson(Base):
+    __tablename__ = "card_people"
+
+    card_id: Mapped[UUID] = mapped_column(
+        ForeignKey("cards.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class Checklist(Base):
+    __tablename__ = "checklists"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    card_id: Mapped[UUID] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str]
+    position: Mapped[int]
+
+
+class ChecklistItem(Base):
+    __tablename__ = "checklist_items"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    checklist_id: Mapped[UUID] = mapped_column(
+        ForeignKey("checklists.id", ondelete="CASCADE"), index=True
+    )
+    text: Mapped[str]
+    done: Mapped[bool] = mapped_column(default=False, server_default=false())
+    position: Mapped[int]
+
+
+class CardComment(Base):
+    __tablename__ = "card_comments"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    card_id: Mapped[UUID] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    text: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CardFile(Base):
+    __tablename__ = "card_files"
+
+    card_id: Mapped[UUID] = mapped_column(
+        ForeignKey("cards.id", ondelete="CASCADE"), primary_key=True
+    )
+    file_id: Mapped[UUID] = mapped_column(
+        ForeignKey("files.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BoardActivity(Base):
+    """What happened to a card: a kind, ids and a short name, never long text."""
+
+    __tablename__ = "board_activity"
+    __table_args__ = (Index("ix_board_activity_board_id_id", "board_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    board_id: Mapped[UUID] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"))
+    card_id: Mapped[UUID] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    kind: Mapped[str]
+    # The person it was about, such as the one assigned.
+    person_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    name: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
