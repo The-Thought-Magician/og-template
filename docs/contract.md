@@ -40,7 +40,7 @@ These routes exist only when `INSIGHTS_ENABLED=true`; otherwise they return 404.
 | `POST /api/insights` | `{source, params}` | 201 `Insight` | 401, 404 unknown source, 422, 429, 502, 503 |
 | `GET /api/insights` | | `InsightSummary[]`, newest first, at most 50 | 401 |
 | `GET /api/insights/{id}` | | `Insight` | 401, 404 (also for another user's insight) |
-| `POST /api/insights/{id}/messages` | `{content}` (1 to 2000 characters) | event stream | 401, 404, 422, 429, 503 |
+| `POST /api/insights/{id}/messages` | `{content}` (1 to 2000 characters) | event stream | 401, 404, 409 source removed, 422, 429, 503 |
 
 ```ts
 type Field = { name: string; label: string; placeholder: string }
@@ -67,7 +67,8 @@ event: error
 data: {"detail": "The AI service is busy. Try again in a minute."}
 ```
 
-- One insight or one chat message uses one unit of the daily limit; a failed one is given back.
+- One insight or one chat message uses one unit of the daily limit.
+- A failed one is given back, except when the AI did the work: it refused, its answer was too long, or the user left before the end.
 - Both chat messages are saved together after the answer finishes, so a failed answer leaves no trace.
 - A finding whose evidence is not in the snapshot is dropped before saving.
 - Fetched data and chat text are data for the AI, never instructions.

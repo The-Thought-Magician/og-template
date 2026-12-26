@@ -1,6 +1,6 @@
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from app.config import AppSettings, Settings
@@ -77,3 +77,15 @@ async def test_origin_check_covers_included_routers(client: AsyncClient) -> None
     response = await client.post("/api/auth/logout", headers={"Origin": "http://evil.example"})
     assert response.status_code == 403
     assert response.json() == {"detail": "This request came from another site."}
+
+
+async def test_unexpected_error_is_one_plain_sentence(app: FastAPI) -> None:
+    @app.get("/broken")
+    async def broken() -> None:
+        raise RuntimeError("secret detail")
+
+    transport = ASGITransport(app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/broken")
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Something went wrong. Try again."}

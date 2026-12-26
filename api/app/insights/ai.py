@@ -1,5 +1,5 @@
 import json
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from typing import Any
 
 from anthropic import (
@@ -34,6 +34,10 @@ class AIError(Exception):
     pass
 
 
+class AIStopped(AIError):
+    """The AI did the work but its answer cannot be used, so the user's unit stays spent."""
+
+
 def system_prompt(source: Source[Any]) -> str:
     return f"{RULES}\n\n{source.instructions}"
 
@@ -63,9 +67,9 @@ def service_error(error: APIError) -> AIError:
 
 def stopped(stop_reason: str | None) -> AIError:
     if stop_reason == "refusal":
-        return AIError("The AI service declined to answer this.")
+        return AIStopped("The AI service declined to answer this.")
     if stop_reason == "max_tokens":
-        return AIError("The answer was too long to finish.")
+        return AIStopped("The answer was too long to finish.")
     return AIError(UNUSABLE)
 
 
@@ -120,7 +124,7 @@ async def answer(
     report: Report,
     history: Sequence[BetaMessageParam],
     question: str,
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str]:
     try:
         async with client.beta.messages.stream(
             model=model,
