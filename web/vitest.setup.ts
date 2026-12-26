@@ -17,6 +17,18 @@ vi.mock("next/navigation", async (original) => {
   };
 });
 
+// jsdom has no methods on <dialog>. These are the smallest stand-ins the card dialog needs.
+// Tests that run without jsdom have no <dialog> at all.
+if (typeof HTMLDialogElement !== "undefined") {
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
