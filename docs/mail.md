@@ -55,6 +55,7 @@ Subject: Hi there
 ```
 
 To, Cc, Subject, Date, Message-ID and the body stay as they were, with attachments and HTML.
+The SMTP server may still replace the Message-ID.
 Replying goes to the original sender.
 Signature and delivery headers, such as `DKIM-Signature` and `Received`, are removed.
 
