@@ -25,7 +25,9 @@ class Platform:
 class PlatformError(Exception):
     """The platform refused or did not answer. Never holds keys or personal data."""
 
-    def __init__(self, platform: str, http_status: int | None = None, code: str | None = None):
+    def __init__(
+        self, platform: str, http_status: int | None = None, code: str | None = None
+    ) -> None:
         super().__init__(platform, http_status, code)
         self.platform = platform
         self.http_status = http_status
