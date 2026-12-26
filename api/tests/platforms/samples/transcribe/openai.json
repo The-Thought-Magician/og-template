@@ -1,0 +1,28 @@
+{
+  "docs": "https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create",
+  "settings": {
+    "OPENAI_API_KEY": "test-key"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.openai.com/v1/audio/transcriptions",
+    "headers": {
+      "Authorization": "Bearer test-key",
+      "Content-Type": "multipart/form-data; boundary=*"
+    },
+    "body": {
+      "file": [
+        "note.ogg",
+        "audio/ogg",
+        "fake audio"
+      ],
+      "model": "gpt-transcribe"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "text": "Call the bank tomorrow."
+    }
+  }
+}
