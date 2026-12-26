@@ -37,7 +37,29 @@ Use Test Mode keys while developing: keys that start with `rzp_live_` move real 
 - Look: the colours at the top of `web/app/globals.css`, and the font in `web/app/layout.tsx`.
 - No AI feature: `INSIGHTS_ENABLED=false`.
 - New data source: copy `api/app/insights/weather.py`, change the fields, the fetch function and the guidance for the AI, and add it to `api/app/insights/sources.py`. The web app picks it up by itself.
-- Different stack: the skill in `.claude/skills/api-to-app` carries the same design to any UI, backend and database.
+- Different stack: use the `api-to-app` skill below.
+
+## Skills
+
+Skills are instructions that Claude Code follows while it works.
+
+`api-to-app` is part of this repository, in `.claude/skills/api-to-app`.
+It builds the same kind of app with any UI, backend, database, AI provider or payment service.
+Claude Code finds it when you work in this folder.
+To use it in every project, link it from the root of this repository:
+
+```bash
+mkdir -p ~/.claude/skills
+ln -s "$PWD/.claude/skills/api-to-app" ~/.claude/skills/api-to-app
+```
+
+Then ask for what you want, for example: "Use api-to-app to build a train times app with Vue, Django and MySQL".
+
+These design skills guided the screens. They are not in this repository, so install them from their authors:
+
+- [unslop](https://heydamir.design/unslop) by Damir Sokolovsky: the direction and the look.
+- [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill): usability checks.
+- [taste-skill](https://github.com/Leonxlnx/taste-skill): plain wording on the home page.
 
 ## Tests
 
@@ -52,6 +74,14 @@ The tests empty the database in `TEST_DATABASE_URL`, so give them their own.
 
 ## Limits
 
-- There is no password reset, email confirmation or limit on login attempts.
-- Open-Meteo's free service is for non-commercial use.
-- The default model is Claude Haiku 5.5, which is fast and cheap. Set `AI_MODEL` for a stronger one, and check that model's data retention rules first.
+Before real customers use an app made from this template:
+
+- Add a password reset. A person who forgets their password cannot get back in.
+- Add email confirmation. Anyone can sign up with an address that is not theirs.
+- Limit login attempts. Nothing stops a program from guessing passwords.
+- Check the terms of your data source. Open-Meteo, the weather source, is free only for non-commercial use.
+
+About the AI:
+
+- It can misread the data, so a finding can be wrong even when the numbers beside it are right.
+- The model is Claude Haiku 5.5, which is fast and cheap. To use another one, set `AI_MODEL` in `api/.env`. Some models need your data to be kept for a time, so read the model's data retention rules first.
