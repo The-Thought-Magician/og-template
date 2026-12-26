@@ -71,3 +71,9 @@ async def test_post_from_another_origin_is_refused(
     assert response.status_code == status
     if status == 403:
         assert response.json() == {"detail": "This request came from another site."}
+
+
+async def test_origin_check_covers_included_routers(client: AsyncClient) -> None:
+    response = await client.post("/api/auth/logout", headers={"Origin": "http://evil.example"})
+    assert response.status_code == 403
+    assert response.json() == {"detail": "This request came from another site."}
