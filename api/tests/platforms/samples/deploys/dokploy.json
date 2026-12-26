@@ -1,0 +1,78 @@
+{
+  "docs": "https://docs.dokploy.com/docs/api/application",
+  "settings": {
+    "DOKPLOY_URL": "https://dokploy.example.com",
+    "DOKPLOY_API_KEY": "test-key",
+    "DOKPLOY_APPLICATION_ID": "app-1"
+  },
+  "id": "app-1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://dokploy.example.com/api/application.saveDockerProvider",
+          "headers": {
+            "x-api-key": "test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "dockerImage": "registry.example.com/team/app:2",
+            "applicationId": "app-1",
+            "username": null,
+            "password": null,
+            "registryUrl": null
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://dokploy.example.com/api/application.deploy",
+          "headers": {
+            "x-api-key": "test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "applicationId": "app-1"
+          }
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dokploy.example.com/api/application.one?applicationId=app-1",
+          "headers": {
+            "x-api-key": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "applicationStatus": "done"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "app-1",
+      "state": "pending"
+    },
+    "state": {
+      "id": "app-1",
+      "state": "success"
+    }
+  }
+}

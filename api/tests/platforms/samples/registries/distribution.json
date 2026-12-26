@@ -1,0 +1,38 @@
+{
+  "docs": "https://github.com/distribution/distribution/blob/main/docs/content/spec/api.md",
+  "settings": {
+    "DISTRIBUTION_URL": "http://localhost:5000",
+    "DISTRIBUTION_USERNAME": "robot",
+    "DISTRIBUTION_PASSWORD": "test-pass"
+  },
+  "calls": {
+    "tags": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:5000/v2/team/shop/tags/list?n=100",
+          "headers": {
+            "Authorization": "Basic cm9ib3Q6dGVzdC1wYXNz"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "team/shop",
+            "tags": [
+              "v1",
+              "latest"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "tags": [
+      "v1",
+      "latest"
+    ]
+  }
+}

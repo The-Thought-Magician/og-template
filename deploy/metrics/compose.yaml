@@ -1,0 +1,20 @@
+# Our own metrics server: VictoriaMetrics (Apache-2.0). See docs/operations.md.
+name: og-metrics
+
+services:
+  victoriametrics:
+    # Pinned by digest.
+    image: victoriametrics/victoria-metrics@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
+    restart: unless-stopped
+    ports:
+      # This machine only. It has no sign-in of its own.
+      - "127.0.0.1:${VICTORIAMETRICS_PORT:-8428}:8428"
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=${VICTORIAMETRICS_RETENTION:-30d}
+    volumes:
+      - data:/data
+    mem_limit: 512m
+
+volumes:
+  data:

@@ -1,0 +1,85 @@
+{
+  "docs": "https://cloud.google.com/build/docs/api/reference/rest/v1/projects.triggers/run",
+  "settings": {
+    "GOOGLE_APPLICATION_CREDENTIALS": "account.json",
+    "CLOUD_BUILD_PROJECT": "my-project",
+    "CLOUD_BUILD_TRIGGER": "tr-1"
+  },
+  "id": "b-1",
+  "calls": {
+    "start": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://cloudbuild.googleapis.com/v1/projects/my-project/triggers/tr-1:run",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "branchName": "release/1"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "metadata": {
+              "build": {
+                "id": "b-2"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://cloudbuild.googleapis.com/v1/projects/my-project/builds/b-1",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": "b-1",
+            "status": "WORKING"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "b-2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "b-1",
+      "state": "running"
+    }
+  }
+}

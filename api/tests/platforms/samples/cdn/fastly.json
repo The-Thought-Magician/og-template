@@ -1,0 +1,39 @@
+{
+  "docs": "https://github.com/fastly/fastly-go/blob/main/docs/PurgeAPI.md",
+  "settings": {
+    "FASTLY_API_TOKEN": "test-key"
+  },
+  "calls": {
+    "purge": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/purge/shop.example.com/a.css",
+          "headers": {
+            "Fastly-Key": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.fastly.com/purge/shop.example.com/img/b.png",
+          "headers": {
+            "Fastly-Key": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  },
+  "returns": {
+    "purge": null
+  }
+}

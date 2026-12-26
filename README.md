@@ -35,6 +35,7 @@ To run work in the background or on a timetable, set `QUEUE_PROVIDER` and follow
 To make open pages update by themselves, set `REALTIME_PROVIDER` and follow [docs/live-updates.md](docs/live-updates.md).
 To add visitor statistics, browser error reports, a help chat or a captcha, follow [docs/browser-platforms.md](docs/browser-platforms.md), which also has your own statistics and error servers.
 To get alerts, ship logs, change DNS records or keep keys in a secrets server, follow [docs/operations.md](docs/operations.md).
+The same page covers deploys, CI runs, metrics, uptime checks, cache purges, image tags and branch commits.
 Use Test Mode keys while developing: keys that start with `rzp_live_` move real money.
 
 ## Make it your app

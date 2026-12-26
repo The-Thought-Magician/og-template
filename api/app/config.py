@@ -65,6 +65,9 @@ class Settings(BaseSettings):
 
     # Log shipping is off until this names a platform in app/platforms/logs/.
     logs_provider: str | None = None
+    metrics_provider: str | None = None
+    # "database" is our own checker, which the worker runs.
+    uptime_provider: str | None = None
     logs_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # Our own queue and schedule server, `python -m app.cloud`, see docs/jobs.md.

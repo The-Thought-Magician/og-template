@@ -1,0 +1,39 @@
+{
+  "docs": "https://docs.bunny.net/reference/purgepublic_indexpost",
+  "settings": {
+    "BUNNY_API_KEY": "test-key"
+  },
+  "calls": {
+    "purge": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/purge?url=https%3A%2F%2Fshop.example.com%2Fa.css",
+          "headers": {
+            "AccessKey": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.bunny.net/purge?url=https%3A%2F%2Fshop.example.com%2Fimg%2Fb.png",
+          "headers": {
+            "AccessKey": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  },
+  "returns": {
+    "purge": null
+  }
+}

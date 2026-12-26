@@ -1,0 +1,80 @@
+{
+  "docs": "https://github.com/coollabsio/coolify/blob/main/openapi.json",
+  "settings": {
+    "COOLIFY_URL": "https://coolify.example.com",
+    "COOLIFY_TOKEN": "test-token",
+    "COOLIFY_APPLICATION_UUID": "app-1"
+  },
+  "id": "d-1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://coolify.example.com/api/v1/applications/app-1",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "git_commit_sha": "0123456789abcdef0123456789abcdef01234567"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "uuid": "app-1"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://coolify.example.com/api/v1/deploy?uuid=app-1",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "deployments": [
+              {
+                "deployment_uuid": "d-2"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://coolify.example.com/api/v1/deployments/d-1",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "finished"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "d-2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "d-1",
+      "state": "success"
+    }
+  }
+}

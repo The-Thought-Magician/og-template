@@ -1,0 +1,30 @@
+{
+  "docs": "https://gerrit-review.googlesource.com/Documentation/rest-api-projects.html",
+  "settings": {
+    "GERRIT_URL": "https://gerrit.example.com",
+    "GERRIT_PROJECT": "team/shop",
+    "GERRIT_USERNAME": "robot",
+    "GERRIT_TOKEN": "test-pass"
+  },
+  "calls": {
+    "latest_commit": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://gerrit.example.com/a/projects/team%2Fshop/branches/release%2F1",
+          "headers": {
+            "Authorization": "Basic cm9ib3Q6dGVzdC1wYXNz"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "text": ")]}'\n{\"ref\": \"refs/heads/release/1\", \"revision\": \"abc123\"}"
+        }
+      }
+    ]
+  },
+  "returns": {
+    "latest_commit": "abc123"
+  }
+}

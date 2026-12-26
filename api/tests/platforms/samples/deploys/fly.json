@@ -1,0 +1,87 @@
+{
+  "docs": "https://fly.io/docs/machines/api/machines-resource/",
+  "settings": {
+    "FLY_API_TOKEN": "test-token",
+    "FLY_APP": "shop",
+    "FLY_MACHINE_ID": "m-1"
+  },
+  "id": "v1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.machines.dev/v1/apps/shop/machines/m-1",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "config": {
+              "image": "old",
+              "env": {
+                "A": "1"
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.machines.dev/v1/apps/shop/machines/m-1",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "config": {
+              "image": "registry.example.com/team/app:2",
+              "env": {
+                "A": "1"
+              }
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "instance_id": "v2"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.machines.dev/v1/apps/shop/machines/m-1",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "instance_id": "v1",
+            "state": "started"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "v2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "v1",
+      "state": "success"
+    }
+  }
+}

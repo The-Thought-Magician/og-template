@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import accounts, alerts, auth, billing, files, live, logs, oauth
+from app import accounts, alerts, auth, billing, files, live, logs, metrics, oauth
 from app.assistant import routes as assistant
 from app.browser import Browser
 from app.config import AppSettings, Settings
@@ -107,6 +107,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await app.state.alerts.drain()
         if app.state.logs:
             logs.remove(app.state.logs)
+        if app.state.metrics:
+            app.state.metrics.close()
         await app.state.http.aclose()
         if app.state.ai:
             await app.state.ai.close()
@@ -174,6 +176,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sign_in = oauth.configured()
     app.state.alerts = alerts.configured(settings, http, app.state.sessions)
     app.state.logs = logs.install(settings)
+    app.state.metrics = metrics.install(settings)
+    if app.state.metrics:
+        app.add_middleware(metrics.Measured, metrics=app.state.metrics)
     app.add_exception_handler(RequestValidationError, explain_invalid)
     app.add_exception_handler(Exception, explain_crash)
     app.add_exception_handler(billing.PaymentFailed, billing.explain_payment_failure)

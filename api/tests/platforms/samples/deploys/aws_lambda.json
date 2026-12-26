@@ -1,0 +1,63 @@
+{
+  "docs": "https://docs.aws.amazon.com/lambda/latest/api/API_UpdateFunctionCode.html",
+  "settings": {
+    "LAMBDA_REGION": "eu-west-1",
+    "LAMBDA_FUNCTION": "shop",
+    "LAMBDA_ACCESS_KEY_ID": "test-key-id",
+    "LAMBDA_SECRET_ACCESS_KEY": "test-secret"
+  },
+  "id": "rev-1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://lambda.eu-west-1.amazonaws.com/2015-03-31/functions/shop/code",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "ImageUri": "registry.example.com/team/app:2"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "RevisionId": "rev-2",
+            "LastUpdateStatus": "InProgress"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://lambda.eu-west-1.amazonaws.com/2015-03-31/functions/shop/configuration",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "RevisionId": "rev-1",
+            "LastUpdateStatus": "Successful"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "rev-2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "rev-1",
+      "state": "success"
+    }
+  }
+}

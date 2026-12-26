@@ -1,0 +1,36 @@
+{
+  "docs": "https://developers.cloudflare.com/api/resources/cache/methods/purge/",
+  "settings": {
+    "CLOUDFLARE_CACHE_TOKEN": "test-token",
+    "CLOUDFLARE_CACHE_ZONE": "zone-1"
+  },
+  "calls": {
+    "purge": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/zones/zone-1/purge_cache",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "files": [
+              "https://shop.example.com/a.css",
+              "https://shop.example.com/img/b.png"
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "purge": null
+  }
+}

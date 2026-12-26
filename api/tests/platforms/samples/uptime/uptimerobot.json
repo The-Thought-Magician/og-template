@@ -1,0 +1,100 @@
+{
+  "docs": "https://uptimerobot.com/api/legacy/",
+  "settings": {
+    "UPTIMEROBOT_API_KEY": "test-key"
+  },
+  "id": "11",
+  "calls": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.uptimerobot.com/v2/newMonitor",
+          "headers": {
+            "Content-Type": "application/x-www-form-urlencoded"
+          },
+          "body": {
+            "api_key": "test-key",
+            "format": "json",
+            "type": "1",
+            "url": "https://shop.example.com/health",
+            "friendly_name": "shop"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "stat": "ok",
+            "monitor": {
+              "id": 11,
+              "status": 1
+            }
+          }
+        }
+      }
+    ],
+    "checks": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.uptimerobot.com/v2/getMonitors",
+          "headers": {
+            "Content-Type": "application/x-www-form-urlencoded"
+          },
+          "body": {
+            "api_key": "test-key",
+            "format": "json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "stat": "ok",
+            "monitors": [
+              {
+                "id": 11,
+                "friendly_name": "shop",
+                "url": "https://shop.example.com/health",
+                "status": 2
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "remove": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.uptimerobot.com/v2/deleteMonitor",
+          "headers": {
+            "Content-Type": "application/x-www-form-urlencoded"
+          },
+          "body": {
+            "api_key": "test-key",
+            "format": "json",
+            "id": "11"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "stat": "ok"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "create": "11",
+    "checks": [
+      {
+        "id": "11",
+        "url": "https://shop.example.com/health",
+        "name": "shop",
+        "up": true
+      }
+    ],
+    "remove": null
+  }
+}

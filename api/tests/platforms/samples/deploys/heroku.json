@@ -1,0 +1,115 @@
+{
+  "docs": "https://devcenter.heroku.com/articles/platform-api-reference#build-create",
+  "settings": {
+    "HEROKU_API_KEY": "test-key",
+    "HEROKU_APP": "shop",
+    "HEROKU_SOURCE_URL": "https://example.com/source/{commit}.tar.gz"
+  },
+  "id": "b-1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.heroku.com/apps/shop/builds",
+          "headers": {
+            "Accept": "application/vnd.heroku+json; version=3",
+            "Authorization": "Bearer test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "source_blob": {
+              "url": "https://example.com/source/0123456789abcdef0123456789abcdef01234567.tar.gz",
+              "version": "0123456789abcdef0123456789abcdef01234567"
+            }
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": "b-2",
+            "status": "pending"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.heroku.com/apps/shop/builds/b-1",
+          "headers": {
+            "Accept": "application/vnd.heroku+json; version=3",
+            "Authorization": "Bearer test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": "b-1",
+            "status": "succeeded"
+          }
+        }
+      }
+    ],
+    "rollback": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.heroku.com/apps/shop/builds/b-1",
+          "headers": {
+            "Accept": "application/vnd.heroku+json; version=3",
+            "Authorization": "Bearer test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": "b-1",
+            "status": "succeeded",
+            "release": {
+              "id": "r-1"
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.heroku.com/apps/shop/releases",
+          "headers": {
+            "Accept": "application/vnd.heroku+json; version=3",
+            "Authorization": "Bearer test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "release": "r-1"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": "r-3",
+            "status": "succeeded"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "b-2",
+      "state": "running"
+    },
+    "state": {
+      "id": "b-1",
+      "state": "success"
+    },
+    "rollback": {
+      "id": "b-1",
+      "state": "success"
+    }
+  }
+}

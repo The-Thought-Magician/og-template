@@ -1,0 +1,40 @@
+{
+  "docs": "https://docs.digitalocean.com/reference/api/digitalocean/",
+  "settings": {
+    "DIGITALOCEAN_REGISTRY": "acme",
+    "DIGITALOCEAN_REGISTRY_TOKEN": "test-token"
+  },
+  "calls": {
+    "tags": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/registries/acme/repositories/team%2Fshop/tags?per_page=100",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "tags": [
+              {
+                "tag": "v1"
+              },
+              {
+                "tag": "latest"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "tags": [
+      "v1",
+      "latest"
+    ]
+  }
+}

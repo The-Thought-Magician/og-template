@@ -1,0 +1,95 @@
+{
+  "docs": "https://monitoring.googleapis.com/$discovery/rest?version=v3",
+  "settings": {
+    "GOOGLE_APPLICATION_CREDENTIALS": "account.json",
+    "GOOGLE_MONITORING_PROJECT": "my-project"
+  },
+  "calls": {
+    "send": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://monitoring.googleapis.com/v3/projects/my-project/timeSeries",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "timeSeries": [
+              {
+                "metric": {
+                  "type": "custom.googleapis.com/http_request_seconds_count",
+                  "labels": {
+                    "route": "/api/files/{id}",
+                    "instance": "web-1"
+                  }
+                },
+                "resource": {
+                  "type": "global",
+                  "labels": {
+                    "project_id": "my-project"
+                  }
+                },
+                "metricKind": "CUMULATIVE",
+                "valueType": "DOUBLE",
+                "points": [
+                  {
+                    "interval": {
+                      "endTime": "2026-01-02T03:04:05.000000Z",
+                      "startTime": "2026-01-02T03:00:00.000000Z"
+                    },
+                    "value": {
+                      "doubleValue": 3.0
+                    }
+                  }
+                ]
+              },
+              {
+                "metric": {
+                  "type": "custom.googleapis.com/app_up",
+                  "labels": {
+                    "instance": "web-1"
+                  }
+                },
+                "resource": {
+                  "type": "global",
+                  "labels": {
+                    "project_id": "my-project"
+                  }
+                },
+                "metricKind": "GAUGE",
+                "valueType": "DOUBLE",
+                "points": [
+                  {
+                    "interval": {
+                      "endTime": "2026-01-02T03:04:05.000000Z"
+                    },
+                    "value": {
+                      "doubleValue": 1.0
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}

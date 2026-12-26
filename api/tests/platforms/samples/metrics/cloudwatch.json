@@ -1,0 +1,45 @@
+{
+  "docs": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricData.html",
+  "settings": {
+    "CLOUDWATCH_METRICS_REGION": "eu-west-1",
+    "CLOUDWATCH_METRICS_ACCESS_KEY_ID": "test-key-id",
+    "CLOUDWATCH_METRICS_SECRET_ACCESS_KEY": "test-secret"
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://monitoring.eu-west-1.amazonaws.com/",
+          "headers": {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*"
+          },
+          "body": {
+            "Action": "PutMetricData",
+            "Version": "2010-08-01",
+            "Namespace": "og-template",
+            "MetricData.member.1.MetricName": "http_request_seconds_count",
+            "MetricData.member.1.Value": "1.0",
+            "MetricData.member.1.Timestamp": "2026-01-02T03:04:05Z",
+            "MetricData.member.1.Dimensions.member.1.Name": "route",
+            "MetricData.member.1.Dimensions.member.1.Value": "/api/files/{id}",
+            "MetricData.member.1.Dimensions.member.2.Name": "instance",
+            "MetricData.member.1.Dimensions.member.2.Value": "web-1",
+            "MetricData.member.2.MetricName": "app_up",
+            "MetricData.member.2.Value": "1.0",
+            "MetricData.member.2.Timestamp": "2026-01-02T03:04:05Z",
+            "MetricData.member.2.Dimensions.member.1.Name": "instance",
+            "MetricData.member.2.Dimensions.member.1.Value": "web-1"
+          }
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "docs": "https://www.appveyor.com/docs/api/projects-builds/",
+  "settings": {
+    "APPVEYOR_TOKEN": "test-token",
+    "APPVEYOR_ACCOUNT": "acme",
+    "APPVEYOR_PROJECT": "shop"
+  },
+  "id": "1.0.1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://ci.appveyor.com/api/builds",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "accountName": "acme",
+            "projectSlug": "shop",
+            "branch": "release/1"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "buildId": 2,
+            "version": "1.0.2"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://ci.appveyor.com/api/projects/acme/shop/build/1.0.1",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "build": {
+              "status": "success"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "1.0.2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "1.0.1",
+      "state": "success"
+    }
+  }
+}

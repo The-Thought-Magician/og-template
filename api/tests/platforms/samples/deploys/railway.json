@@ -1,0 +1,111 @@
+{
+  "docs": "https://docs.railway.com/integrations/api/manage-services",
+  "settings": {
+    "RAILWAY_TOKEN": "test-token",
+    "RAILWAY_SERVICE_ID": "svc",
+    "RAILWAY_ENVIRONMENT_ID": "env"
+  },
+  "id": "d-1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://backboard.railway.com/graphql/v2",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "query": "mutation serviceInstanceDeployV2($serviceId: String!, $environmentId: String!, $commitSha: String!) { serviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId, commitSha: $commitSha) }",
+            "variables": {
+              "serviceId": "svc",
+              "environmentId": "env",
+              "commitSha": "0123456789abcdef0123456789abcdef01234567"
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": {
+              "serviceInstanceDeployV2": "d-2"
+            }
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://backboard.railway.com/graphql/v2",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "query": "query deployment($id: String!) { deployment(id: $id) { id status } }",
+            "variables": {
+              "id": "d-1"
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": {
+              "deployment": {
+                "id": "d-1",
+                "status": "SUCCESS"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "rollback": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://backboard.railway.com/graphql/v2",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "query": "mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) { id status } }",
+            "variables": {
+              "id": "d-1"
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": {
+              "deploymentRollback": {
+                "id": "d-3",
+                "status": "DEPLOYING"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "d-2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "d-1",
+      "state": "success"
+    },
+    "rollback": {
+      "id": "d-1",
+      "state": "running"
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "docs": "https://docs.aws.amazon.com/codebuild/latest/APIReference/API_StartBuild.html",
+  "settings": {
+    "CODEBUILD_REGION": "eu-west-1",
+    "CODEBUILD_PROJECT": "shop",
+    "CODEBUILD_ACCESS_KEY_ID": "test-key-id",
+    "CODEBUILD_SECRET_ACCESS_KEY": "test-secret"
+  },
+  "id": "shop:1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://codebuild.eu-west-1.amazonaws.com/",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/x-amz-json-1.1",
+            "X-Amz-Target": "CodeBuild_20161006.StartBuild"
+          },
+          "body": {
+            "projectName": "shop",
+            "sourceVersion": "release/1"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "build": {
+              "id": "shop:2",
+              "buildStatus": "IN_PROGRESS"
+            }
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://codebuild.eu-west-1.amazonaws.com/",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/x-amz-json-1.1",
+            "X-Amz-Target": "CodeBuild_20161006.BatchGetBuilds"
+          },
+          "body": {
+            "ids": [
+              "shop:1"
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "builds": [
+              {
+                "buildStatus": "SUCCEEDED"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "shop:2",
+      "state": "running"
+    },
+    "state": {
+      "id": "shop:1",
+      "state": "success"
+    }
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "docs": "https://api.checklyhq.com/openapi.json",
+  "settings": {
+    "CHECKLY_API_KEY": "test-key",
+    "CHECKLY_ACCOUNT_ID": "account-1"
+  },
+  "id": "c1",
+  "calls": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.checklyhq.com/v1/checks/api",
+          "headers": {
+            "Authorization": "Bearer test-key",
+            "X-Checkly-Account": "account-1",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "shop",
+            "activated": true,
+            "request": {
+              "url": "https://shop.example.com/health",
+              "method": "GET"
+            }
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": "c1"
+          }
+        }
+      }
+    ],
+    "checks": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.checklyhq.com/v1/checks",
+          "headers": {
+            "Authorization": "Bearer test-key",
+            "X-Checkly-Account": "account-1"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "id": "c1",
+              "name": "shop",
+              "request": {
+                "url": "https://shop.example.com/health"
+              }
+            },
+            {
+              "id": "c2",
+              "name": "browser"
+            }
+          ]
+        }
+      }
+    ],
+    "remove": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.checklyhq.com/v1/checks/c1",
+          "headers": {
+            "Authorization": "Bearer test-key",
+            "X-Checkly-Account": "account-1"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ]
+  },
+  "returns": {
+    "create": "c1",
+    "checks": [
+      {
+        "id": "c1",
+        "url": "https://shop.example.com/health",
+        "name": "shop",
+        "up": null
+      }
+    ],
+    "remove": null
+  }
+}

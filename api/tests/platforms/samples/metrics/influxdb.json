@@ -1,0 +1,29 @@
+{
+  "docs": "https://docs.influxdata.com/influxdb/v2/write-data/developer-tools/api/",
+  "settings": {
+    "INFLUXDB_URL": "https://influx.example.com",
+    "INFLUXDB_ORG": "acme",
+    "INFLUXDB_BUCKET": "app",
+    "INFLUXDB_TOKEN": "test-token"
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://influx.example.com/api/v2/write?org=acme&bucket=app&precision=ms",
+          "headers": {
+            "Authorization": "Token test-token"
+          },
+          "body": "http_request_seconds_count,route=/api/files/{id},instance=web-1 value=3.0 1767323045000\napp_up,instance=web-1 value=1.0 1767323045000\n"
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}

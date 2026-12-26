@@ -1,0 +1,91 @@
+{
+  "docs": "https://vercel.com/docs/rest-api/reference/endpoints/deployments/create-a-new-deployment",
+  "settings": {
+    "VERCEL_TOKEN": "test-key",
+    "VERCEL_PROJECT": "shop",
+    "VERCEL_GIT_ORG": "acme",
+    "VERCEL_GIT_REPO": "shop"
+  },
+  "id": "dpl_1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.vercel.com/v13/deployments",
+          "headers": {
+            "Authorization": "Bearer test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "shop",
+            "project": "shop",
+            "target": "production",
+            "gitSource": {
+              "type": "github",
+              "org": "acme",
+              "repo": "shop",
+              "ref": "main",
+              "sha": "0123456789abcdef0123456789abcdef01234567"
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": "dpl_2",
+            "readyState": "QUEUED"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.vercel.com/v13/deployments/dpl_1",
+          "headers": {
+            "Authorization": "Bearer test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "id": "dpl_1",
+            "readyState": "READY"
+          }
+        }
+      }
+    ],
+    "rollback": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.vercel.com/v1/projects/shop/rollback/dpl_1",
+          "headers": {
+            "Authorization": "Bearer test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 201
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "dpl_2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "dpl_1",
+      "state": "success"
+    },
+    "rollback": {
+      "id": "dpl_1",
+      "state": "pending"
+    }
+  }
+}

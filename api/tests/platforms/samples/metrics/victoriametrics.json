@@ -1,0 +1,22 @@
+{
+  "docs": "https://docs.victoriametrics.com/victoriametrics/url-examples/",
+  "settings": {},
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "http://localhost:8428/api/v1/import/prometheus",
+          "headers": {},
+          "body": "http_request_seconds_count{route=\"/api/files/{id}\",instance=\"web-1\"} 3.0 1767323045000\napp_up{instance=\"web-1\"} 1.0 1767323045000\n"
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}

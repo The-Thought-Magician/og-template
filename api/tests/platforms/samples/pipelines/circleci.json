@@ -1,0 +1,67 @@
+{
+  "docs": "https://circleci.com/docs/api/v2/",
+  "settings": {
+    "CIRCLECI_TOKEN": "test-token",
+    "CIRCLECI_PROJECT_SLUG": "gh/acme/shop"
+  },
+  "id": "p-1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://circleci.com/api/v2/project/gh/acme/shop/pipeline",
+          "headers": {
+            "Circle-Token": "test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "branch": "release/1"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": "p-2",
+            "state": "pending"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://circleci.com/api/v2/pipeline/p-1/workflow",
+          "headers": {
+            "Circle-Token": "test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "items": [
+              {
+                "status": "success"
+              },
+              {
+                "status": "failed"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "p-2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "p-1",
+      "state": "failed"
+    }
+  }
+}

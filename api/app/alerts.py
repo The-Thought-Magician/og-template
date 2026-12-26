@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
 from app.models import AlertSent
-from app.platforms import PlatformError, connect
+from app.platforms import PlatformError, connect, hide_addresses
 from app.platforms.alerts import Alert, Alerter
 
 log = logging.getLogger("app.alerts")
@@ -88,6 +88,6 @@ def configured(
 ) -> Alerts | None:
     if not settings.alerts_provider:
         return None
-    # httpx logs full addresses, and several alert addresses hold their key.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    # Several alert addresses hold their key.
+    hide_addresses()
     return Alerts(connect("alerts", settings.alerts_provider, http, Alerter), sessions)

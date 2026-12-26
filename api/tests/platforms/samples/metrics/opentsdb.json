@@ -1,0 +1,44 @@
+{
+  "docs": "http://opentsdb.net/docs/build/html/api_http/put.html",
+  "settings": {
+    "OPENTSDB_URL": "https://tsdb.example.com"
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://tsdb.example.com/api/put",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": [
+            {
+              "metric": "http_request_seconds_count",
+              "timestamp": 1767323045000,
+              "value": 3.0,
+              "tags": {
+                "route": "/api/files/_id_",
+                "instance": "web-1"
+              }
+            },
+            {
+              "metric": "app_up",
+              "timestamp": 1767323045000,
+              "value": 1.0,
+              "tags": {
+                "instance": "web-1"
+              }
+            }
+          ]
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}

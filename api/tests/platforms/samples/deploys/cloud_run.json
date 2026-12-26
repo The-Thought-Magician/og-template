@@ -1,0 +1,201 @@
+{
+  "docs": "https://cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/patch",
+  "settings": {
+    "GOOGLE_APPLICATION_CREDENTIALS": "account.json",
+    "CLOUD_RUN_PROJECT": "my-project",
+    "CLOUD_RUN_REGION": "europe-west1",
+    "CLOUD_RUN_SERVICE": "shop"
+  },
+  "id": "projects/my-project/locations/europe-west1/operations/op-1",
+  "calls": {
+    "start": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://run.googleapis.com/v2/projects/my-project/locations/europe-west1/services/shop",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "projects/my-project/locations/europe-west1/services/shop",
+            "template": {
+              "revision": "shop-1",
+              "containers": [
+                {
+                  "image": "old",
+                  "env": [
+                    {
+                      "name": "A",
+                      "value": "1"
+                    }
+                  ]
+                }
+              ]
+            },
+            "traffic": [
+              {
+                "revision": "shop-1",
+                "percent": 100
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://run.googleapis.com/v2/projects/my-project/locations/europe-west1/services/shop",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "projects/my-project/locations/europe-west1/services/shop",
+            "template": {
+              "containers": [
+                {
+                  "image": "registry.example.com/team/app:2",
+                  "env": [
+                    {
+                      "name": "A",
+                      "value": "1"
+                    }
+                  ]
+                }
+              ]
+            },
+            "traffic": [
+              {
+                "type": "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST",
+                "percent": 100
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "projects/my-project/locations/europe-west1/operations/op-2"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://run.googleapis.com/v2/projects/my-project/locations/europe-west1/operations/op-1",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "projects/my-project/locations/europe-west1/operations/op-1",
+            "done": true,
+            "response": {
+              "latestCreatedRevision": "projects/my-project/locations/europe-west1/services/shop/revisions/shop-00002"
+            }
+          }
+        }
+      }
+    ],
+    "rollback": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://run.googleapis.com/v2/projects/my-project/locations/europe-west1/operations/op-1",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "projects/my-project/locations/europe-west1/operations/op-1",
+            "done": true,
+            "response": {
+              "latestCreatedRevision": "projects/my-project/locations/europe-west1/services/shop/revisions/shop-00002"
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://run.googleapis.com/v2/projects/my-project/locations/europe-west1/services/shop?updateMask=traffic",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "traffic": [
+              {
+                "type": "TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION",
+                "revision": "shop-00002",
+                "percent": 100
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "projects/my-project/locations/europe-west1/operations/op-3"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "projects/my-project/locations/europe-west1/operations/op-2",
+      "state": "running"
+    },
+    "state": {
+      "id": "projects/my-project/locations/europe-west1/operations/op-1",
+      "state": "success"
+    },
+    "rollback": {
+      "id": "projects/my-project/locations/europe-west1/operations/op-3",
+      "state": "running"
+    }
+  }
+}

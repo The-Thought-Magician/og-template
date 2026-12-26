@@ -1,0 +1,121 @@
+{
+  "docs": "https://github.com/argoproj/argo-cd/blob/master/assets/swagger.json",
+  "settings": {
+    "ARGOCD_SERVER": "https://argocd.example.com",
+    "ARGOCD_TOKEN": "test-token",
+    "ARGOCD_APPLICATION": "shop"
+  },
+  "id": "abc",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://argocd.example.com/api/v1/applications/shop/sync",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "revision": "0123456789abcdef0123456789abcdef01234567"
+          }
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://argocd.example.com/api/v1/applications/shop",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": {
+              "operationState": {
+                "phase": "Succeeded",
+                "syncResult": {
+                  "revision": "abc"
+                }
+              },
+              "history": [
+                {
+                  "id": 4,
+                  "revision": "abc"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "rollback": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://argocd.example.com/api/v1/applications/shop",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": {
+              "operationState": {
+                "phase": "Succeeded",
+                "syncResult": {
+                  "revision": "abc"
+                }
+              },
+              "history": [
+                {
+                  "id": 4,
+                  "revision": "abc"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://argocd.example.com/api/v1/applications/shop/rollback",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "id": 4
+          }
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "0123456789abcdef0123456789abcdef01234567",
+      "state": "pending"
+    },
+    "state": {
+      "id": "abc",
+      "state": "success"
+    },
+    "rollback": {
+      "id": "abc",
+      "state": "pending"
+    }
+  }
+}

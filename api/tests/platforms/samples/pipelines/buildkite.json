@@ -1,0 +1,63 @@
+{
+  "docs": "https://buildkite.com/docs/apis/rest-api/builds",
+  "settings": {
+    "BUILDKITE_TOKEN": "test-token",
+    "BUILDKITE_ORGANIZATION": "acme",
+    "BUILDKITE_PIPELINE": "shop"
+  },
+  "id": "1",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.buildkite.com/v2/organizations/acme/pipelines/shop/builds",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "commit": "HEAD",
+            "branch": "release/1"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "number": 2,
+            "state": "scheduled"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.buildkite.com/v2/organizations/acme/pipelines/shop/builds/1",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "number": 1,
+            "state": "passed"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "2",
+      "state": "pending"
+    },
+    "state": {
+      "id": "1",
+      "state": "success"
+    }
+  }
+}

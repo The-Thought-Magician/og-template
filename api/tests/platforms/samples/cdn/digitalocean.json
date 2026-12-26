@@ -1,0 +1,33 @@
+{
+  "docs": "https://docs.digitalocean.com/reference/api/digitalocean/",
+  "settings": {
+    "DIGITALOCEAN_CDN_TOKEN": "test-token",
+    "DIGITALOCEAN_CDN_ID": "cdn-1"
+  },
+  "calls": {
+    "purge": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.digitalocean.com/v2/cdn/endpoints/cdn-1/cache",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "files": [
+              "a.css",
+              "img/b.png"
+            ]
+          }
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ]
+  },
+  "returns": {
+    "purge": null
+  }
+}

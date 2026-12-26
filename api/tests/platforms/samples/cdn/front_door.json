@@ -1,0 +1,51 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/rest/api/frontdoor/azurefrontdoorstandardpremium/afd-endpoints/purge-content",
+  "settings": {
+    "AZURE_TENANT_ID": "tenant",
+    "AZURE_CLIENT_ID": "client",
+    "AZURE_CLIENT_SECRET": "test-secret",
+    "AZURE_SUBSCRIPTION_ID": "sub-1",
+    "FRONT_DOOR_RESOURCE_GROUP": "rg",
+    "FRONT_DOOR_PROFILE": "web",
+    "FRONT_DOOR_ENDPOINT": "shop"
+  },
+  "calls": {
+    "purge": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://management.azure.com/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Cdn/profiles/web/afdEndpoints/shop/purge?api-version=2026-10-01",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "contentPaths": [
+              "/a.css",
+              "/img/b.png"
+            ],
+            "domains": [
+              "shop.example.com"
+            ]
+          }
+        },
+        "response": {
+          "status": 202
+        }
+      }
+    ]
+  },
+  "returns": {
+    "purge": null
+  }
+}

@@ -250,6 +250,17 @@ async def test_the_file_cleanup_is_scheduled(
         assert json.loads(body) == {"job": "clean-files", "data": {}}
 
 
+async def test_our_own_checker_is_scheduled_when_chosen(
+    services: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    services.settings.uptime_provider = "database"
+    services.settings.schedule_provider = "eventbridge"
+    made = FakeScheduler()
+    monkeypatch.setattr(worker, "connect", lambda *_: made)
+    await worker.schedule(services)
+    assert [(name, cron) for name, cron, _, _ in made.made] == [("check-addresses", "*/5 * * * *")]
+
+
 @pytest.mark.parametrize("failed", [0, 2])
 async def test_the_cleanup_job_is_retried_when_a_file_stayed(
     services: Services, monkeypatch: pytest.MonkeyPatch, failed: int
@@ -307,7 +318,7 @@ async def test_the_outbox_goes_in_batches_every_queue_accepts(services: Services
     assert await worker.relay(services.sessions, queue) == 2
 
 
-async def test_the_command_runs_with_alerts_and_logs_on(
+async def test_the_command_runs_with_alerts_logs_and_metrics_on(
     monkeypatch: pytest.MonkeyPatch, services: Services
 ) -> None:
     queue = FakeQueue()
@@ -317,6 +328,8 @@ async def test_the_command_runs_with_alerts_and_logs_on(
     monkeypatch.setenv("NTFY_TOPIC", "test-topic")
     monkeypatch.setenv("LOGS_PROVIDER", "victorialogs")
     monkeypatch.setenv("VICTORIALOGS_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("METRICS_PROVIDER", "victoriametrics")
+    monkeypatch.setenv("VICTORIAMETRICS_URL", "http://127.0.0.1:9")
     monkeypatch.setattr(worker, "connect", lambda *_: queue)
     handlers = list(logging.getLogger().handlers)
     running = asyncio.create_task(worker.main())

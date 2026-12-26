@@ -1,0 +1,85 @@
+{
+  "docs": "https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/",
+  "settings": {
+    "KUBERNETES_SERVER": "https://k8s.example.com:6443",
+    "KUBERNETES_TOKEN": "test-token",
+    "KUBERNETES_DEPLOYMENT": "shop",
+    "KUBERNETES_CONTAINER": "app"
+  },
+  "id": "7",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://k8s.example.com:6443/apis/apps/v1/namespaces/default/deployments/shop",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/strategic-merge-patch+json"
+          },
+          "body": {
+            "spec": {
+              "template": {
+                "spec": {
+                  "containers": [
+                    {
+                      "name": "app",
+                      "image": "registry.example.com/team/app:2"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "metadata": {
+              "generation": 8
+            }
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://k8s.example.com:6443/apis/apps/v1/namespaces/default/deployments/shop",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "metadata": {
+              "generation": 7
+            },
+            "spec": {
+              "replicas": 2
+            },
+            "status": {
+              "observedGeneration": 7,
+              "replicas": 2,
+              "updatedReplicas": 2,
+              "availableReplicas": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "8",
+      "state": "pending"
+    },
+    "state": {
+      "id": "7",
+      "state": "success"
+    }
+  }
+}
