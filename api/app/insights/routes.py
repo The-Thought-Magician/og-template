@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
+from anthropic.types.beta import BetaMessageParam
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
@@ -212,12 +213,17 @@ async def ask(
     insight_id = row.id
     snapshot = Snapshot.model_validate(row.snapshot)
     report = Report.model_validate(row.report)
+    # Read everything before take(): a later query would hold a connection for the whole stream.
+    earlier: list[BetaMessageParam] = [
+        {"role": message.role, "content": message.content}
+        for message in await history(session, insight_id)
+    ]
     await take(session, user, settings)
 
     async def events() -> AsyncIterator[str]:
         pieces: list[str] = []
         async for piece in answer(
-            ai, settings.ai_model, source, snapshot, report, [], body.content
+            ai, settings.ai_model, source, snapshot, report, earlier, body.content
         ):
             pieces.append(piece)
             yield event("text", json.dumps({"text": piece}))

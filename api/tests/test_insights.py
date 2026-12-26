@@ -401,3 +401,21 @@ async def test_answer_streams_and_saves_both_messages(app: FastAPI, member: Asyn
     opened = (await member.get(f"/api/insights/{insight_id}")).json()
     assert opened["messages"] == data["messages"]
     assert await used(app) == 2
+
+
+async def test_the_ai_gets_the_earlier_messages(app: FastAPI, member: AsyncClient) -> None:
+    insight_id = (await made(app, member))["id"]
+    bodies: list[dict[str, Any]] = []
+
+    def answering(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        return stream(events(f"Answer {len(bodies)}"))(request)
+
+    use_ai(app, answering)
+    await ask(member, insight_id, "One?")
+    await ask(member, insight_id, "Two?")
+    assert bodies[1]["messages"][2:] == [
+        {"role": "user", "content": "One?"},
+        {"role": "assistant", "content": "Answer 1"},
+        {"role": "user", "content": "Two?"},
+    ]
