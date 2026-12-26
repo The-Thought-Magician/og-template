@@ -29,7 +29,7 @@ PLATFORM = Platform(
     name="Razorpay",
     kind="backend",
     docs="https://razorpay.com/docs/api/payments/subscriptions/create-subscription/",
-    tested="fake",
+    tested="live",
 )
 BASE_URL = "https://api.razorpay.com/v1"
 ENDED = {"cancelled", "completed", "expired"}
