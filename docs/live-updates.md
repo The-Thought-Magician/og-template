@@ -42,7 +42,7 @@ PUSHER_URL=http://127.0.0.1:6001
 Restart the API and the assistant process.
 
 The server listens on this machine only and is limited to 512 MB.
-It used about 153 MiB with 2,000 open connections.
+It used 110 to 155 MiB with 2,000 open connections.
 The configuration allows 10,000 connections, which has not been tested under that limit.
 For other machines, put a web server with HTTPS in front that passes WebSocket upgrades, and set `PUSHER_WS_URL` to its `wss://` address.
 It keeps everything in memory, so a restart forgets cached events and presence members.
