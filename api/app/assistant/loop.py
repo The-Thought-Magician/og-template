@@ -18,6 +18,7 @@ from sqlalchemy import func, select, update
 
 from app.assistant import budget
 from app.assistant.gate import UNKNOWN, Gate
+from app.assistant.reactions import REACT
 from app.assistant.text import clean
 from app.config import Settings
 from app.insights.ai import service_error
@@ -48,6 +49,10 @@ STOP_CHECK = 1.0
 
 class Unavailable(Exception):
     """The turn could not finish. The message is for the owner."""
+
+
+class Halted(Unavailable):
+    """The owner's stop switch or the daily limit ended the turn."""
 
 
 @dataclass(frozen=True)
@@ -185,7 +190,7 @@ class Assistant:
         model = self.settings.assistant_model
         for step in range(MAX_STEPS):
             if await self.gate.stopped(owner):
-                raise Unavailable("The assistant is stopped.")
+                raise Halted("The assistant is stopped.")
             messages = [*history, {"role": "user", "content": pending}] if pending else history
             request: dict[str, Any] = {
                 "model": model,
@@ -211,7 +216,7 @@ class Assistant:
             except budget.Spent:
                 if step == 0:
                     raise
-                raise Unavailable("Today's AI limit is used up, partway through.") from None
+                raise Halted("Today's AI limit is used up, partway through.") from None
             if pending:
                 history.append(await self._save(conversation_id, "user", pending))
                 pending = None
@@ -237,7 +242,7 @@ class Assistant:
                         if monotonic() - checked >= STOP_CHECK:
                             checked = monotonic()
                             if await self.gate.stopped(owner):
-                                raise Unavailable("The assistant is stopped.")
+                                raise Halted("The assistant is stopped.")
                     reply = await stream.get_final_message()
             except APIStatusError as error:
                 # Refused before any answer, so not billed. A later failure keeps the reservation.
@@ -288,4 +293,8 @@ class Assistant:
                         {"type": "tool_result", "tool_use_id": block.id, "content": result}
                     )
             history.append(await self._save(conversation_id, "user", results))
+            # A reaction needs no answer back, so an answer already written ends the turn here.
+            only_reacts = all(b.name == REACT for b in reply.content if b.type == "tool_use")
+            if only_reacts and any(b.type == "text" and b.text.strip() for b in reply.content):
+                return
         raise Unavailable("It took too many steps, so it stopped. Ask again in smaller parts.")

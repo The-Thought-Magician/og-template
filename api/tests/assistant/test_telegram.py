@@ -87,7 +87,7 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
     action = uuid4()
     me = {"id": 7}
     private = {"id": 7, "type": "private"}
-    message = {"from": me, "chat": private, "text": "hi"}
+    message = {"message_id": 41, "from": me, "chat": private, "text": "hi"}
     result = [
         {"update_id": 1, "message": message},
         {"update_id": 2, "message": message | {"forward_origin": {"type": "user"}}},
@@ -98,12 +98,14 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
         {"update_id": 7, "callback_query": {"id": "c", "from": me, "data": "y:nonsense"}},
         {"update_id": 8, "edited_message": message},
         {"update_id": 9, "callback_query": {"id": "c", "from": me, "data": f"x:{action.hex}"}},
+        # A reaction of the owner is nothing: it never approves anything.
+        {"update_id": 10, "message_reaction": {"chat": private, "message_id": 41, "user": me}},
     ]
     telegram, calls = bot(lambda _: ok(result))
     events = await telegram.receive(4)
     assert events == [
-        (1, Said(7, "hi", False)),
-        (2, Said(7, "hi", True)),
+        (1, Said(7, "hi", False, 41)),
+        (2, Said(7, "hi", True, 41)),
         (3, None),
         (4, None),
         (5, None),
@@ -111,6 +113,7 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
         (7, None),
         (8, None),
         (9, None),
+        (10, None),
     ]
     assert calls[0][1] == {
         "offset": 4,
@@ -119,3 +122,17 @@ async def test_updates_become_what_was_said_or_pressed() -> None:
     }
     await telegram.answer("c", "x" * 300)
     assert calls[-1][1] == {"callback_query_id": "c", "text": "x" * 200}
+
+
+async def test_a_reaction_replaces_the_earlier_one_or_removes_it() -> None:
+    telegram, calls = bot(lambda _: ok(True))
+    await telegram.react(7, 41, "\U0001f44d")
+    await telegram.react(7, 41, "")
+    [(url, first), (_, last)] = calls
+    assert url == f"https://api.telegram.org/bot{TOKEN}/setMessageReaction"
+    assert first == {
+        "chat_id": 7,
+        "message_id": 41,
+        "reaction": [{"type": "emoji", "emoji": "\U0001f44d"}],
+    }
+    assert last == {"chat_id": 7, "message_id": 41, "reaction": []}
