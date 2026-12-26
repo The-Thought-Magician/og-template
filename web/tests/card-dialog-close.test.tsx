@@ -153,6 +153,15 @@ test("when the going-away card is no longer on the page, focus goes to the page'
   heading.remove();
 });
 
+test("when the page goes away with no heading, title or opener left, it does not throw", async () => {
+  const opener = element("button");
+  opener.focus();
+  const { unmount } = mount();
+  await dialog();
+  opener.remove();
+  expect(() => unmount()).not.toThrow();
+});
+
 test("asks once about every unsaved part and names all of them", async () => {
   const comment = { id: "m1", user_id: "u1", name: "Ada", text: "First thought", created_at: "2026-05-04T09:00:00Z" };
   mount(sheet({ comments: [comment] }));

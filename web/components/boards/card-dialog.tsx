@@ -62,7 +62,7 @@ export function CardDialog({
       return;
     }
     const title = document.querySelector<HTMLElement>(`[data-card-title="${current.current}"]`);
-    (title ?? document.querySelector<HTMLElement>("h1"))!.focus();
+    (title ?? document.querySelector<HTMLElement>("h1"))?.focus();
   }, []);
 
   useEffect(() => {
