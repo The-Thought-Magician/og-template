@@ -36,7 +36,8 @@ def sign(
         added["x-amz-content-sha256"] = body_hash
     signed = {name.lower(): " ".join(value.split()) for name, value in headers.items()}
     signed |= added
-    signed["host"] = url.netloc.decode()
+    # A server that checks a signature passes the Host exactly as it was sent.
+    signed.setdefault("host", url.netloc.decode())
     names = sorted(signed)
     canonical_request = "\n".join(
         [

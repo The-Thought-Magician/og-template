@@ -45,6 +45,18 @@ class Settings(BaseSettings):
     user_max_bytes: PositiveInt = 1024 * 1024 * 1024
     user_max_files: PositiveInt = 200
 
+    # Background jobs are off until this names a platform in app/platforms/queue/.
+    queue_provider: str | None = None
+    # For jobs on a timetable: a platform in app/platforms/schedule/ that feeds that queue.
+    schedule_provider: str | None = None
+    jobs_timeout_seconds: int = Field(default=240, ge=1, le=3600)
+
+    # Our own queue and schedule server, `python -m app.cloud`, see docs/jobs.md.
+    cloud_secret: SecretStr | None = None
+    cloud_port: int = 8200
+    cloud_account_id: str = Field(default="000000000000", pattern=r"^\d{12}$")
+    cloud_region: str = "us-east-1"
+
     # Live updates are off until this names a platform in app/platforms/realtime/.
     realtime_provider: str | None = None
 

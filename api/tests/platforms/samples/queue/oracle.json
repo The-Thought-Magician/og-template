@@ -1,0 +1,158 @@
+{
+  "docs": "https://docs.oracle.com/en-us/iaas/Content/queue/publish-messages.htm",
+  "settings": {
+    "ORACLE_QUEUE_ENDPOINT": "https://cell-1.queue.messaging.us-ashburn-1.oci.oraclecloud.com",
+    "ORACLE_QUEUE_ID": "ocid1.queue.oc1..test",
+    "OCI_TENANCY_ID": "ocid1.tenancy.oc1..test",
+    "OCI_USER_ID": "ocid1.user.oc1..test",
+    "OCI_KEY_FINGERPRINT": "aa:bb",
+    "OCI_PRIVATE_KEY_FILE": "{key_file_pem}"
+  },
+  "received": {
+    "body": "test body",
+    "receipt": "test-receipt",
+    "attempts": 2
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://cell-1.queue.messaging.us-ashburn-1.oci.oraclecloud.com/20210201/queues/ocid1.queue.oc1..test/messages",
+          "headers": {
+            "Authorization": "Signature version=\"1\",keyId=\"ocid1.tenancy.oc1..test/*",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "messages": [
+              {
+                "content": "test body"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "messages": [
+              {
+                "id": 1
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "send_many": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://cell-1.queue.messaging.us-ashburn-1.oci.oraclecloud.com/20210201/queues/ocid1.queue.oc1..test/messages",
+          "headers": {
+            "Authorization": "Signature version=\"1\",keyId=\"ocid1.tenancy.oc1..test/*",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "messages": [
+              {
+                "content": "test body"
+              },
+              {
+                "content": "second body"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "messages": [
+              {
+                "id": 1
+              },
+              {
+                "id": 2
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "receive": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://cell-1.queue.messaging.us-ashburn-1.oci.oraclecloud.com/20210201/queues/ocid1.queue.oc1..test/messages?limit=2&timeoutInSeconds=5&visibilityInSeconds=300",
+          "headers": {
+            "Authorization": "Signature version=\"1\",keyId=\"ocid1.tenancy.oc1..test/*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "messages": [
+              {
+                "content": "test body",
+                "receipt": "test-receipt",
+                "deliveryCount": 2
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "finish": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://cell-1.queue.messaging.us-ashburn-1.oci.oraclecloud.com/20210201/queues/ocid1.queue.oc1..test/messages/test-receipt",
+          "headers": {
+            "Authorization": "Signature version=\"1\",keyId=\"ocid1.tenancy.oc1..test/*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ],
+    "retry_later": [
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://cell-1.queue.messaging.us-ashburn-1.oci.oraclecloud.com/20210201/queues/ocid1.queue.oc1..test/messages/test-receipt",
+          "headers": {
+            "Authorization": "Signature version=\"1\",keyId=\"ocid1.tenancy.oc1..test/*",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "visibilityInSeconds": 60
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "empty": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://cell-1.queue.messaging.us-ashburn-1.oci.oraclecloud.com/20210201/queues/ocid1.queue.oc1..test/messages",
+        "headers": {
+          "Authorization": "Signature version=\"1\",keyId=\"ocid1.tenancy.oc1..test/*"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "messages": []
+        }
+      }
+    }
+  ]
+}

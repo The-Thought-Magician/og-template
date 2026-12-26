@@ -1,0 +1,182 @@
+{
+  "docs": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/pull",
+  "settings": {
+    "PUBSUB_TOPIC": "projects/test-project/topics/jobs",
+    "PUBSUB_SUBSCRIPTION": "projects/test-project/subscriptions/jobs",
+    "GOOGLE_APPLICATION_CREDENTIALS": "{key_file}"
+  },
+  "received": {
+    "body": "test body",
+    "receipt": "test-ack",
+    "attempts": 2
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://pubsub.googleapis.com/v1/projects/test-project/topics/jobs:publish",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "messages": [
+              {
+                "data": "dGVzdCBib2R5"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "messageIds": [
+              "1"
+            ]
+          }
+        }
+      }
+    ],
+    "send_many": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://pubsub.googleapis.com/v1/projects/test-project/topics/jobs:publish",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "messages": [
+              {
+                "data": "dGVzdCBib2R5"
+              },
+              {
+                "data": "c2Vjb25kIGJvZHk="
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "messageIds": [
+              "1",
+              "2"
+            ]
+          }
+        }
+      }
+    ],
+    "receive": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://pubsub.googleapis.com/v1/projects/test-project/subscriptions/jobs:pull",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "maxMessages": 2
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "receivedMessages": [
+              {
+                "ackId": "test-ack",
+                "message": {
+                  "data": "dGVzdCBib2R5"
+                },
+                "deliveryAttempt": 2
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://pubsub.googleapis.com/v1/projects/test-project/subscriptions/jobs:modifyAckDeadline",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "ackIds": [
+              "test-ack"
+            ],
+            "ackDeadlineSeconds": 300
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ],
+    "finish": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://pubsub.googleapis.com/v1/projects/test-project/subscriptions/jobs:acknowledge",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "ackIds": [
+              "test-ack"
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ],
+    "retry_later": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://pubsub.googleapis.com/v1/projects/test-project/subscriptions/jobs:modifyAckDeadline",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "ackIds": [
+              "test-ack"
+            ],
+            "ackDeadlineSeconds": 60
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "empty": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://pubsub.googleapis.com/v1/projects/test-project/subscriptions/jobs:pull",
+        "headers": {
+          "Authorization": "Bearer test-token",
+          "Content-Type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  ]
+}

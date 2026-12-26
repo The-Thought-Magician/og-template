@@ -1,0 +1,115 @@
+{
+  "docs": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/create",
+  "settings": {
+    "CLOUD_SCHEDULER_LOCATION": "projects/test-project/locations/europe-west1",
+    "PUBSUB_TOPIC": "projects/test-project/topics/jobs",
+    "GOOGLE_APPLICATION_CREDENTIALS": "{key_file}"
+  },
+  "calls": {
+    "put": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://cloudscheduler.googleapis.com/v1/projects/test-project/locations/europe-west1/jobs",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "projects/test-project/locations/europe-west1/jobs/nightly",
+            "schedule": "30 3 * * *",
+            "timeZone": "Europe/London",
+            "pubsubTarget": {
+              "topicName": "projects/test-project/topics/jobs",
+              "data": "dGVzdCBib2R5"
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ],
+    "put_again": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://cloudscheduler.googleapis.com/v1/projects/test-project/locations/europe-west1/jobs",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "projects/test-project/locations/europe-west1/jobs/nightly",
+            "schedule": "30 3 * * *",
+            "timeZone": "Europe/London",
+            "pubsubTarget": {
+              "topicName": "projects/test-project/topics/jobs",
+              "data": "dGVzdCBib2R5"
+            }
+          }
+        },
+        "response": {
+          "status": 409,
+          "body": {}
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://cloudscheduler.googleapis.com/v1/projects/test-project/locations/europe-west1/jobs/nightly?updateMask=schedule%2CtimeZone%2CpubsubTarget",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "projects/test-project/locations/europe-west1/jobs/nightly",
+            "schedule": "30 3 * * *",
+            "timeZone": "Europe/London",
+            "pubsubTarget": {
+              "topicName": "projects/test-project/topics/jobs",
+              "data": "dGVzdCBib2R5"
+            }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ],
+    "delete": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://cloudscheduler.googleapis.com/v1/projects/test-project/locations/europe-west1/jobs/nightly",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ],
+    "delete_absent": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://cloudscheduler.googleapis.com/v1/projects/test-project/locations/europe-west1/jobs/nightly",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 404,
+          "body": {}
+        }
+      }
+    ]
+  }
+}

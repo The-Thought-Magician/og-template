@@ -49,7 +49,8 @@ def no_payment_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def no_storage_platform(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("STORAGE_PROVIDER", raising=False)
+    for name in ("STORAGE_PROVIDER", "QUEUE_PROVIDER", "SCHEDULE_PROVIDER"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
