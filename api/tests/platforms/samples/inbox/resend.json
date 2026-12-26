@@ -1,0 +1,57 @@
+{
+  "docs": "https://resend.com/docs/api-reference/emails/retrieve-received-email",
+  "settings": {
+    "RESEND_API_KEY": "test-key"
+  },
+  "list": {
+    "request": {
+      "method": "GET",
+      "url": "https://api.resend.com/emails/receiving?limit=100",
+      "headers": {
+        "Authorization": "Bearer test-key"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "object": "list",
+        "has_more": false,
+        "data": [
+          {
+            "id": "a39999a6-88e3-48b1-888b-beaabcde1b33",
+            "to": ["support@example.com"],
+            "from": "sender@example.com",
+            "created_at": "2026-10-09T14:37:40.951Z",
+            "subject": "Hello World"
+          }
+        ]
+      }
+    }
+  },
+  "retrieve": {
+    "request": {
+      "method": "GET",
+      "url": "https://api.resend.com/emails/receiving/4ef9a417-02e9-4d39-ad75-9611e0fcc33c",
+      "headers": {
+        "Authorization": "Bearer test-key"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "object": "email",
+        "id": "4ef9a417-02e9-4d39-ad75-9611e0fcc33c",
+        "to": ["delivered@resend.dev"],
+        "from": "onboarding@resend.dev",
+        "subject": "Hello World",
+        "bcc": [],
+        "cc": [],
+        "received_for": ["forwarded@example.com"],
+        "raw": {
+          "download_url": "https://example.resend.com/receiving/raw/054da427-439a-4e91-b785-e4fb1966285f?Signature=test-signature",
+          "expires_at": "2026-04-03T23:13:42.674Z"
+        }
+      }
+    }
+  }
+}
