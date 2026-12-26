@@ -3,16 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { Time } from "@/components/time";
 import { api, type Board, type Card } from "@/lib/api";
-import { dueState } from "@/lib/boards";
+import { DUE_WORDS, dueState } from "@/lib/boards";
 import { canChange, Part, type Report, type Run, useUnsaved } from "./card-parts";
-
-const WORDS: Record<ReturnType<typeof dueState>, string> = {
-  none: "No due date",
-  done: "Done",
-  late: "Late",
-  soon: "Due within a day",
-  later: "Due later",
-};
 
 /** The value of a datetime-local field for an instant, in the person's own time zone. */
 export function localInput(iso: string): string {
@@ -96,7 +88,7 @@ export function Details({ board, card, run, busy, report }: { board: Board; card
         )}
       </Part>
       <Part title="Due date">
-        <p>{card.due_at ? <><Time at={card.due_at} />, {WORDS[dueState(card, new Date())]}</> : "No due date."}</p>
+        <p>{card.due_at ? <><Time at={card.due_at} />, {DUE_WORDS[dueState(card, new Date())]}</> : "No due date."}</p>
         {member && card.due_at && (
           <label className="flex items-center gap-2 self-start">
             <input type="checkbox" checked={card.due_done} disabled={busy} onChange={(event) => markDone(event.target.checked)} />

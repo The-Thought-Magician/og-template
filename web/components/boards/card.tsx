@@ -3,10 +3,8 @@
 import { type PointerEvent as ReactPointerEvent, useId, useState } from "react";
 import { Time } from "@/components/time";
 import type { Board, CardSummary } from "@/lib/api";
-import { COLOURS, dueState, personName } from "@/lib/boards";
+import { COLOURS, DUE_WORDS, dueState, personName } from "@/lib/boards";
 import { MoveCard } from "./move-card";
-
-const DUE = { late: "Late", soon: "Due soon", later: "Due", done: "Done" };
 
 function initials(name: string) {
   return name
@@ -64,7 +62,7 @@ export function CardItem({
       )}
       {card.due_at && state !== "none" && (
         <p className="mt-2 text-sm">
-          <span>{DUE[state]}:</span> <Time at={card.due_at} />
+          <span>{DUE_WORDS[state]}:</span> <Time at={card.due_at} />
         </p>
       )}
       <div className="mt-2 flex flex-wrap gap-x-3 text-sm text-muted">

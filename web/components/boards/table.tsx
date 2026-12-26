@@ -3,18 +3,10 @@
 import { useState } from "react";
 import { Time } from "@/components/time";
 import type { Board, CardSummary } from "@/lib/api";
-import { COLOURS, dueState, personName } from "@/lib/boards";
+import { COLOURS, DUE_WORDS, dueState, personName } from "@/lib/boards";
 
 type Key = "title" | "list" | "due";
 type Sort = { key: Key; ascending: boolean };
-
-const WORDS: Record<ReturnType<typeof dueState>, string> = {
-  none: "No date",
-  done: "Done",
-  late: "Late",
-  soon: "Due soon",
-  later: "Due",
-};
 
 /** The cards in the order of the sort. Without a sort they keep the order of the board. */
 function sorted(board: Board, sort: Sort | null): CardSummary[] {
@@ -102,7 +94,7 @@ export function TableView({ board, onOpen }: { board: Board; onOpen: (cardId: st
                   </td>
                   <td className="pr-3">{names.length > 0 ? names.join(", ") : "Nobody"}</td>
                   <td className="pr-3">
-                    {card.due_at && <Time at={card.due_at} />} <span>{WORDS[dueState(card, now)]}</span>
+                    {card.due_at && <Time at={card.due_at} />} <span>{DUE_WORDS[dueState(card, now)]}</span>
                   </td>
                   <td>{card.checklist.total > 0 ? `${card.checklist.done} of ${card.checklist.total}` : "None"}</td>
                 </tr>

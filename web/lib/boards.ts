@@ -22,7 +22,17 @@ export function personName(person: Person): string {
   return person.name ?? person.email;
 }
 
-export function dueState(card: CardSummary, now: Date): "none" | "done" | "late" | "soon" | "later" {
+export type DueState = "none" | "done" | "late" | "soon" | "later";
+
+/** The due state in words. The cards, the table, the calendar and the card say it the same way. */
+export const DUE_WORDS: Record<DueState, string> = { none: "No date", done: "Done", late: "Late", soon: "Due soon", later: "Due" };
+
+/** A colour's name with a capital letter, as the people see it in a choice. */
+export function colourName(colour: BoardColour): string {
+  return colour.charAt(0).toUpperCase() + colour.slice(1);
+}
+
+export function dueState(card: CardSummary, now: Date): DueState {
   if (!card.due_at) return "none";
   if (card.due_done) return "done";
   const left = Date.parse(card.due_at) - now.getTime();

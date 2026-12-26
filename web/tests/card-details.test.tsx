@@ -136,7 +136,7 @@ test("sets a due date from the local time, sent with its time zone", async () =>
 test("shows the due date with its state in words, and the field in local time once Edit is pressed", async () => {
   const due = later(2);
   mount({ "GET /api/cards/c1": () => json(sheet({ due_at: due })) });
-  expect(await screen.findByText("Due within a day", { exact: false })).toBeInTheDocument();
+  expect(await screen.findByText("Due soon", { exact: false })).toBeInTheDocument();
   await editDate();
   expect(screen.getByLabelText("Due date and time")).toHaveValue(localInput(due));
 });

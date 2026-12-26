@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Board, CardSummary } from "@/lib/api";
-import { cardsOf, COLOURS, dueState, moved, personName } from "@/lib/boards";
+import { cardsOf, COLOURS, colourName, DUE_WORDS, dueState, moved, personName } from "@/lib/boards";
 
 const card = (id: string, list_id: string, due_at: string | null = null, due_done = false): CardSummary => ({
   id,
@@ -116,5 +116,18 @@ describe("dueState", () => {
     expect(dueState(due(2), now)).toBe("soon");
     expect(dueState(due(24), now)).toBe("soon");
     expect(dueState(due(25), now)).toBe("later");
+  });
+});
+
+describe("DUE_WORDS", () => {
+  test("says the due state in the same words everywhere", () => {
+    expect(DUE_WORDS).toEqual({ none: "No date", done: "Done", late: "Late", soon: "Due soon", later: "Due" });
+  });
+});
+
+describe("colourName", () => {
+  test("says a colour with a capital letter", () => {
+    expect(colourName("grey")).toBe("Grey");
+    expect(colourName("blue")).toBe("Blue");
   });
 });

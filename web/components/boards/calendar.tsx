@@ -2,15 +2,7 @@
 
 import { useState } from "react";
 import type { Board, CardSummary } from "@/lib/api";
-import { dueState } from "@/lib/boards";
-
-const WORDS: Record<ReturnType<typeof dueState>, string> = {
-  none: "No date",
-  done: "Done",
-  late: "Late",
-  soon: "Due soon",
-  later: "Due",
-};
+import { DUE_WORDS, dueState } from "@/lib/boards";
 
 type Dated = CardSummary & { due_at: string };
 type Cell = { date: Date; key: string; inMonth: boolean };
@@ -61,7 +53,7 @@ function Entry({ card, now, onOpen }: { card: CardSummary; now: Date; onOpen: (c
       <button type="button" className="break-words text-left font-medium" onClick={() => onOpen(card.id)}>
         {card.title}
       </button>
-      <span className="block text-xs text-muted">{WORDS[dueState(card, now)]}</span>
+      <span className="block text-xs text-muted">{DUE_WORDS[dueState(card, now)]}</span>
     </li>
   );
 }
