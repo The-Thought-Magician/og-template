@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app import auth
 from app.config import AppSettings, Settings
 
 
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.add_exception_handler(RequestValidationError, explain_invalid)
+    app.include_router(auth.router)
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:
