@@ -111,9 +111,30 @@ async def test_only_a_real_true_verifies_the_email(
     assert (profile.email, profile.email_verified) == ("", False)
 
 
+@pytest.mark.parametrize("claim", ["true", 1])
+async def test_something_like_true_is_refused(
+    claim: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = provider("okta", monkeypatch)
+    claims = {"sub": "test-user-id", "email": "john.doe@example.com", "email_verified": claim}
+    calls = [
+        {"response": load_sample(FEATURE, "okta")["response"]},
+        {"response": {"status": 200, "body": claims}},
+    ]
+    with pytest.raises(PlatformError):
+        async with Script(calls, None, []).client() as http:
+            await found.profile(http, CODE, VERIFIER, REDIRECT)
+
+
 def test_a_server_address_must_be_https_or_localhost() -> None:
     assert https_base("https://sso.example.com/") == "https://sso.example.com"
     assert https_base("http://localhost:8080") == "http://localhost:8080"
-    for value in ("http://sso.example.com", "ftp://sso.example.com"):
+    for value in (
+        "http://sso.example.com",
+        "ftp://sso.example.com",
+        "https://",
+        "http://localhost.example.com",
+        "http://localhost@sso.example.com",
+    ):
         with pytest.raises(ValueError, match="must use https"):
             https_base(value)

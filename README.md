@@ -75,7 +75,7 @@ cd api && TEST_DATABASE_URL=postgresql+psycopg://... uv run pytest --cov
 cd web && pnpm test
 ```
 
-The tests empty the database in `TEST_DATABASE_URL`, so give them their own.
+The tests empty the database in `TEST_DATABASE_URL`, so give them their own, with `test` in its name.
 
 ## Limits
 

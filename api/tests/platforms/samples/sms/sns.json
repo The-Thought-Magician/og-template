@@ -6,13 +6,19 @@
     "AWS_REGION": "us-east-1"
   },
   "request": {
-    "method": "GET",
-    "url": "https://sns.us-east-1.amazonaws.com/?Action=Publish&PhoneNumber=%2B15551234567&Message=Test+body&Version=2010-03-31",
+    "method": "POST",
+    "url": "https://sns.us-east-1.amazonaws.com/",
     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
       "Authorization": "AWS4-HMAC-SHA256 Credential=test-key/*",
       "X-Amz-Date": "*"
     },
-    "body": null
+    "body": {
+      "Action": "Publish",
+      "PhoneNumber": "+15551234567",
+      "Message": "Test body",
+      "Version": "2010-03-31"
+    }
   },
   "response": {
     "status": 200,

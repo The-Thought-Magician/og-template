@@ -5,10 +5,10 @@ outside that folder so the sign-in loader never takes it for a provider.
 """
 
 from dataclasses import dataclass
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, StrictBool, TypeAdapter
 
 from app.platforms import Platform, basic, call
 from app.platforms.signin import Profile, parse
@@ -33,7 +33,7 @@ class Claims(BaseModel):
     sub: str
     email: str | None = None
     # Only a real true counts. A missing claim is not a verified email.
-    email_verified: bool | None = None
+    email_verified: StrictBool | None = None
 
 
 TOKENS: TypeAdapter[Tokens] = TypeAdapter(Tokens)
@@ -42,7 +42,10 @@ CLAIMS: TypeAdapter[Claims] = TypeAdapter(Claims)
 
 def https_base(value: str) -> str:
     """A server address that is https, or http on localhost only. The value is never echoed."""
-    if value.startswith("https://") or value.startswith("http://localhost"):
+    url = urlsplit(value)
+    if url.hostname and (
+        url.scheme == "https" or (url.scheme, url.hostname) == ("http", "localhost")
+    ):
         return value.rstrip("/")
     raise ValueError("The sign-in server address must use https, except localhost.")
 
