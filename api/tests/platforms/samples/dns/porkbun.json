@@ -1,0 +1,278 @@
+{
+  "docs": "https://porkbun.com/api/json/v3/spec",
+  "settings": {
+    "PORKBUN_API_KEY": "test-key",
+    "PORKBUN_SECRET_API_KEY": "test-secret"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.porkbun.com/api/json/v3/dns/retrieve/example.com",
+        "headers": {
+          "X-API-Key": "test-key",
+          "X-Secret-API-Key": "test-secret"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "SUCCESS",
+          "records": [
+            {
+              "id": "11",
+              "type": "A",
+              "name": "www.example.com",
+              "content": "192.0.2.1",
+              "ttl": "3600",
+              "prio": null,
+              "notes": ""
+            },
+            {
+              "id": "12",
+              "type": "A",
+              "name": "www.example.com",
+              "content": "192.0.2.2",
+              "ttl": "3600",
+              "prio": null,
+              "notes": ""
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.porkbun.com/api/json/v3/dns/retrieve/example.com",
+          "headers": {
+            "X-API-Key": "test-key",
+            "X-Secret-API-Key": "test-secret"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "SUCCESS",
+            "records": [
+              {
+                "id": "11",
+                "type": "A",
+                "name": "www.example.com",
+                "content": "192.0.2.1",
+                "ttl": "3600",
+                "prio": null,
+                "notes": ""
+              },
+              {
+                "id": "12",
+                "type": "A",
+                "name": "www.example.com",
+                "content": "192.0.2.2",
+                "ttl": "3600",
+                "prio": null,
+                "notes": ""
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.porkbun.com/api/json/v3/dns/create/example.com",
+          "headers": {
+            "X-API-Key": "test-key",
+            "X-Secret-API-Key": "test-secret",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "www",
+            "type": "A",
+            "content": "192.0.2.3",
+            "ttl": 3600
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "SUCCESS"
+          }
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.porkbun.com/api/json/v3/dns/retrieve/example.com",
+          "headers": {
+            "X-API-Key": "test-key",
+            "X-Secret-API-Key": "test-secret"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "SUCCESS",
+            "records": [
+              {
+                "id": "11",
+                "type": "A",
+                "name": "www.example.com",
+                "content": "192.0.2.1",
+                "ttl": "3600",
+                "prio": null,
+                "notes": ""
+              },
+              {
+                "id": "12",
+                "type": "A",
+                "name": "www.example.com",
+                "content": "192.0.2.2",
+                "ttl": "3600",
+                "prio": null,
+                "notes": ""
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.porkbun.com/api/json/v3/dns/edit/example.com/11",
+          "headers": {
+            "X-API-Key": "test-key",
+            "X-Secret-API-Key": "test-secret",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "www",
+            "type": "A",
+            "content": "192.0.2.9",
+            "ttl": 3600
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "SUCCESS"
+          }
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.porkbun.com/api/json/v3/dns/retrieve/example.com",
+          "headers": {
+            "X-API-Key": "test-key",
+            "X-Secret-API-Key": "test-secret"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "SUCCESS",
+            "records": [
+              {
+                "id": "11",
+                "type": "A",
+                "name": "www.example.com",
+                "content": "192.0.2.1",
+                "ttl": "3600",
+                "prio": null,
+                "notes": ""
+              },
+              {
+                "id": "12",
+                "type": "A",
+                "name": "www.example.com",
+                "content": "192.0.2.2",
+                "ttl": "3600",
+                "prio": null,
+                "notes": ""
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.porkbun.com/api/json/v3/dns/delete/example.com/11",
+          "headers": {
+            "X-API-Key": "test-key",
+            "X-Secret-API-Key": "test-secret",
+            "Content-Type": "application/json"
+          },
+          "body": {}
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "status": "SUCCESS"
+          }
+        }
+      }
+    ]
+  }
+}

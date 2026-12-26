@@ -1,0 +1,33 @@
+{
+  "docs": "https://datalust.co/docs/posting-raw-events",
+  "settings": {
+    "SEQ_URL": "http://localhost:5341",
+    "SEQ_API_KEY": "test-key"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:5341/ingest/clef",
+        "headers": {
+          "X-Seq-ApiKey": "test-key",
+          "Content-Type": "application/vnd.serilog.clef"
+        },
+        "body": [
+          {
+            "@t": "2026-01-02T03:04:05+00:00",
+            "@m": "job send-welcome failed",
+            "@l": "error",
+            "service": "og-template",
+            "logger": "app.worker",
+            "job": "send-welcome"
+          }
+        ]
+      },
+      "response": {
+        "status": 201,
+        "body": {}
+      }
+    }
+  ]
+}

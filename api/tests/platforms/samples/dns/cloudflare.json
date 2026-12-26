@@ -1,0 +1,285 @@
+{
+  "docs": "https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/",
+  "settings": {
+    "CLOUDFLARE_DNS_TOKEN": "test-token",
+    "CLOUDFLARE_ZONE_ID": "023e105f4ecef8ad9ca31a8372d0c353"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records?page=1&per_page=100",
+        "headers": {
+          "Authorization": "Bearer test-token"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "result": [
+            {
+              "id": "11",
+              "name": "www.example.com",
+              "type": "A",
+              "content": "192.0.2.1",
+              "ttl": 3600,
+              "proxied": false
+            },
+            {
+              "id": "12",
+              "name": "www.example.com",
+              "type": "A",
+              "content": "192.0.2.2",
+              "ttl": 3600,
+              "proxied": false
+            }
+          ],
+          "result_info": {
+            "page": 1,
+            "total_pages": 1
+          }
+        }
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records?page=1&per_page=100",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "result": [
+              {
+                "id": "11",
+                "name": "www.example.com",
+                "type": "A",
+                "content": "192.0.2.1",
+                "ttl": 3600,
+                "proxied": false
+              },
+              {
+                "id": "12",
+                "name": "www.example.com",
+                "type": "A",
+                "content": "192.0.2.2",
+                "ttl": 3600,
+                "proxied": false
+              }
+            ],
+            "result_info": {
+              "page": 1,
+              "total_pages": 1
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "type": "A",
+            "name": "www.example.com",
+            "content": "192.0.2.3",
+            "ttl": 3600
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {}
+          }
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records?page=1&per_page=100",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "result": [
+              {
+                "id": "11",
+                "name": "www.example.com",
+                "type": "A",
+                "content": "192.0.2.1",
+                "ttl": 3600,
+                "proxied": false
+              },
+              {
+                "id": "12",
+                "name": "www.example.com",
+                "type": "A",
+                "content": "192.0.2.2",
+                "ttl": 3600,
+                "proxied": false
+              }
+            ],
+            "result_info": {
+              "page": 1,
+              "total_pages": 1
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records/11",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "content": "192.0.2.9",
+            "ttl": 3600
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {}
+          }
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records?page=1&per_page=100",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "result": [
+              {
+                "id": "11",
+                "name": "www.example.com",
+                "type": "A",
+                "content": "192.0.2.1",
+                "ttl": 3600,
+                "proxied": false
+              },
+              {
+                "id": "12",
+                "name": "www.example.com",
+                "type": "A",
+                "content": "192.0.2.2",
+                "ttl": 3600,
+                "proxied": false
+              }
+            ],
+            "result_info": {
+              "page": 1,
+              "total_pages": 1
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records/11",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {}
+          }
+        }
+      }
+    ]
+  }
+}

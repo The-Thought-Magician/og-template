@@ -1,0 +1,33 @@
+{
+  "docs": "https://documentation.solarwinds.com/en/success_center/loggly/content/admin/http-bulk-endpoint.htm",
+  "settings": {
+    "LOGGLY_TOKEN": "test-token"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://logs-01.loggly.com/bulk/test-token/tag/bulk/",
+        "headers": {
+          "Content-Type": "text/plain"
+        },
+        "body": [
+          {
+            "timestamp": "2026-01-02T03:04:05+00:00",
+            "message": "job send-welcome failed",
+            "service": "og-template",
+            "level": "error",
+            "logger": "app.worker",
+            "job": "send-welcome"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "response": "ok"
+        }
+      }
+    }
+  ]
+}

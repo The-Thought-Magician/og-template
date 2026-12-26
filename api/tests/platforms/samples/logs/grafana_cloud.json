@@ -1,0 +1,65 @@
+{
+  "docs": "https://grafana.com/docs/grafana-cloud/send-data/otlp/send-data-otlp/",
+  "settings": {
+    "GRAFANA_CLOUD_OTLP_ENDPOINT": "https://otlp-gateway-prod-us-east-0.grafana.net/otlp",
+    "GRAFANA_CLOUD_INSTANCE_ID": "123456",
+    "GRAFANA_CLOUD_TOKEN": "test-token"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://otlp-gateway-prod-us-east-0.grafana.net/otlp/v1/logs",
+        "headers": {
+          "Authorization": "Basic MTIzNDU2OnRlc3QtdG9rZW4=",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "resourceLogs": [
+            {
+              "resource": {
+                "attributes": [
+                  {
+                    "key": "service.name",
+                    "value": {
+                      "stringValue": "og-template"
+                    }
+                  }
+                ]
+              },
+              "scopeLogs": [
+                {
+                  "scope": {
+                    "name": "app.worker"
+                  },
+                  "logRecords": [
+                    {
+                      "timeUnixNano": "1767323045000000000",
+                      "severityNumber": 17,
+                      "severityText": "ERROR",
+                      "body": {
+                        "stringValue": "job send-welcome failed"
+                      },
+                      "attributes": [
+                        {
+                          "key": "job",
+                          "value": {
+                            "stringValue": "send-welcome"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  ]
+}

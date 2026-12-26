@@ -1,0 +1,27 @@
+{
+  "docs": "https://docs.pushbullet.com/",
+  "settings": {
+    "PUSHBULLET_ACCESS_TOKEN": "test-token"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.pushbullet.com/v2/pushes",
+        "headers": {
+          "Access-Token": "test-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "type": "note",
+          "title": "Job failed 5 times",
+          "body": "The job send-welcome failed."
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  }
+}

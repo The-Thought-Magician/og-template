@@ -1,0 +1,32 @@
+{
+  "docs": "https://pushover.net/api",
+  "settings": {
+    "PUSHOVER_APP_TOKEN": "test-app-token",
+    "PUSHOVER_USER_KEY": "test-user-key"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.pushover.net/1/messages.json",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "body": {
+          "token": "test-app-token",
+          "user": "test-user-key",
+          "title": "Job failed 5 times",
+          "message": "The job send-welcome failed.",
+          "priority": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": 1,
+          "request": "647d2300-702c-4b38-8b2f-d56326ae460b"
+        }
+      }
+    }
+  }
+}

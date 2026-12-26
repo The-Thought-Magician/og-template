@@ -1,0 +1,57 @@
+{
+  "docs": "https://prometheus.io/docs/alerting/latest/alerts_api/",
+  "settings": {
+    "ALERTMANAGER_URL": "http://127.0.0.1:9093"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:9093/api/v2/alerts",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": [
+          {
+            "labels": {
+              "alertname": "job:send-welcome",
+              "service": "og-template"
+            },
+            "annotations": {
+              "summary": "Job failed 5 times",
+              "description": "The job send-welcome failed.",
+              "severity": "error"
+            },
+            "endsAt": "<time>"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "text": ""
+      }
+    },
+    "resolve": {
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:9093/api/v2/alerts",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": [
+          {
+            "labels": {
+              "alertname": "job:send-welcome",
+              "service": "og-template"
+            },
+            "endsAt": "<time>"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "text": ""
+      }
+    }
+  }
+}

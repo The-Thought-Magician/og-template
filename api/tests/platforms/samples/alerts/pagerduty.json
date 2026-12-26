@@ -1,0 +1,60 @@
+{
+  "docs": "https://developer.pagerduty.com/docs/send-alert-event",
+  "settings": {
+    "PAGERDUTY_ROUTING_KEY": "test-routing-key"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://events.pagerduty.com/v2/enqueue",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "routing_key": "test-routing-key",
+          "event_action": "trigger",
+          "dedup_key": "job:send-welcome",
+          "payload": {
+            "summary": "Job failed 5 times",
+            "source": "og-template",
+            "severity": "error",
+            "custom_details": {
+              "text": "The job send-welcome failed."
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "status": "success",
+          "message": "Event processed",
+          "dedup_key": "job:send-welcome"
+        }
+      }
+    },
+    "resolve": {
+      "request": {
+        "method": "POST",
+        "url": "https://events.pagerduty.com/v2/enqueue",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "routing_key": "test-routing-key",
+          "event_action": "resolve",
+          "dedup_key": "job:send-welcome"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "status": "success",
+          "message": "Event processed",
+          "dedup_key": "job:send-welcome"
+        }
+      }
+    }
+  }
+}

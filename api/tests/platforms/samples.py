@@ -48,8 +48,12 @@ def load_sample(feature: str, name: str) -> dict[str, Any]:
 
 
 def private_settings(sample: dict[str, Any]) -> list[str]:
-    """The settings that are secrets by name. Other settings, such as a domain, are not private."""
-    return [v for k, v in sample["settings"].items() if re.search("KEY|SECRET|PASSWORD", k)]
+    """The settings that are secrets by name. Other settings, such as a domain, are not private.
+
+    A webhook address holds its secret, so it counts.
+    """
+    secret = "KEY|SECRET|PASSWORD|TOKEN|WEBHOOK"
+    return [v for k, v in sample["settings"].items() if re.search(secret, k)]
 
 
 def use_settings(monkeypatch: pytest.MonkeyPatch, sample: dict[str, Any]) -> None:
@@ -80,11 +84,15 @@ class Network:
         if self.fault == "5xx":
             return httpx.Response(500, json={"error": self.private})
         if self.fault == "unreadable":
-            return httpx.Response(self.response["status"], content=b"<html>not json</html>")
+            status = self.response["status"] if self.response else 200
+            return httpx.Response(status, content=b"<html>not json</html>")
         return self._success()
 
     def _success(self) -> httpx.Response:
-        return httpx.Response(self.response["status"], json=self.response["body"])
+        status = self.response["status"]
+        if "text" in self.response:
+            return httpx.Response(status, text=self.response["text"])
+        return httpx.Response(status, json=self.response["body"])
 
 
 class Script(Network):
@@ -104,6 +112,11 @@ def body_of(request: httpx.Request) -> object:
         return None
     if request.headers["content-type"].startswith("application/x-www-form-urlencoded"):
         return {key: values[0] for key, values in parse_qs(request.content.decode()).items()}
+    if request.headers["content-type"].startswith("application/xml"):
+        return request.content.decode()
+    lines = ("application/x-ndjson", "application/stream+json", "application/vnd.serilog.clef")
+    if request.headers["content-type"].startswith((*lines, "text/plain")):
+        return [json.loads(line) for line in request.content.decode().splitlines()]
     return json.loads(request.content)
 
 
@@ -118,7 +131,18 @@ def assert_request_matches(request: httpx.Request, documented: dict[str, Any]) -
             assert actual.startswith(expected[:-1]), name
         else:
             assert actual == expected, name
-    assert body_of(request) == documented["body"]
+    assert _timeless(body_of(request), documented["body"]) == documented["body"]
+
+
+def _timeless(actual: object, documented: object) -> object:
+    """Put "<time>" where the sample has it and the request has a time of its own."""
+    if documented == "<time>" and re.match(r"\d{4}-\d\d-\d\dT|\d{10,19}(\.\d+)?$", str(actual)):
+        return "<time>"
+    if isinstance(actual, dict) and isinstance(documented, dict):
+        return {key: _timeless(value, documented.get(key)) for key, value in actual.items()}
+    if isinstance(actual, list) and isinstance(documented, list) and len(actual) == len(documented):
+        return [_timeless(*pair) for pair in zip(actual, documented, strict=True)]
+    return actual
 
 
 def assert_nothing_private(error: BaseException, private: list[str], logs: str) -> None:

@@ -1,0 +1,63 @@
+{
+  "docs": "https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/",
+  "settings": {
+    "NEW_RELIC_LICENSE_KEY": "test-key"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://otlp.nr-data.net/v1/logs",
+        "headers": {
+          "api-key": "test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "resourceLogs": [
+            {
+              "resource": {
+                "attributes": [
+                  {
+                    "key": "service.name",
+                    "value": {
+                      "stringValue": "og-template"
+                    }
+                  }
+                ]
+              },
+              "scopeLogs": [
+                {
+                  "scope": {
+                    "name": "app.worker"
+                  },
+                  "logRecords": [
+                    {
+                      "timeUnixNano": "1767323045000000000",
+                      "severityNumber": 17,
+                      "severityText": "ERROR",
+                      "body": {
+                        "stringValue": "job send-welcome failed"
+                      },
+                      "attributes": [
+                        {
+                          "key": "job",
+                          "value": {
+                            "stringValue": "send-welcome"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  ]
+}
