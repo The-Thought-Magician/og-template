@@ -134,3 +134,22 @@ async def test_asks_entra_for_a_token_as_the_page_shows(
         "grant_type": ["client_credentials"],
     }
     assert "hush" not in caplog.text + repr(settings) + repr(cache)
+
+
+def test_a_download_address_can_set_the_name_and_type() -> None:
+    disposition = "attachment; filename=\"a b.txt\"; filename*=UTF-8''a%20b%2B%C3%BC.txt"
+    address = blob_sas(
+        httpx.URL("https://acct.blob.core.windows.net/files/a%20b%2B%C3%BC.bin"),
+        account="acct",
+        account_key=base64.b64encode(b"test-account-key-test-account-key").decode(),
+        permissions="r",
+        when=datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC),
+        expires=timedelta(minutes=10),
+        content_disposition=disposition,
+        content_type="application/octet-stream",
+    )
+    query = httpx.URL(address).params
+    assert query["rscd"] == disposition
+    assert query["rsct"] == "application/octet-stream"
+    # azure-storage-blob generate_blob_sas, run once on 2026-12-26. It is not a dependency.
+    assert query["sig"] == "mh3XRh1ZIuWw87TV2aVsnAdD/Bz/FsiF7KFBTp8wleg="

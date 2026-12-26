@@ -1,0 +1,84 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/rest/api/storageservices/create-service-sas",
+  "settings": {
+    "AZURE_STORAGE_ACCOUNT": "testaccount",
+    "AZURE_STORAGE_KEY": "dGVzdC1rZXk=",
+    "AZURE_STORAGE_CONTAINER": "test-container"
+  },
+  "upload": {
+    "address": "https://testaccount.blob.core.windows.net/test-container/files/a%20b%2B%C3%BC.txt",
+    "query": {
+      "sp": "cw",
+      "sr": "b",
+      "spr": "https",
+      "sv": "2021-08-06",
+      "se": "*",
+      "sig": "*"
+    },
+    "headers": {
+      "Content-Type": "text/plain",
+      "x-ms-blob-type": "BlockBlob"
+    }
+  },
+  "download": {
+    "address": "https://testaccount.blob.core.windows.net/test-container/files/a%20b%2B%C3%BC.txt",
+    "query": {
+      "sp": "r",
+      "sr": "b",
+      "spr": "https",
+      "sv": "2021-08-06",
+      "se": "*",
+      "sig": "*",
+      "rscd": "attachment; filename=\"report _.txt\"; filename*=UTF-8''report%20%C3%BC.txt",
+      "rsct": "application/octet-stream"
+    }
+  },
+  "info": {
+    "request": {
+      "method": "HEAD",
+      "url": "https://testaccount.blob.core.windows.net/test-container/files/a%20b%2B%C3%BC.txt",
+      "headers": {
+        "Authorization": "SharedKey testaccount:*",
+        "x-ms-date": "*",
+        "x-ms-version": "2021-08-06"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-length": "11",
+        "content-type": "text/plain"
+      }
+    }
+  },
+  "delete": {
+    "request": {
+      "method": "DELETE",
+      "url": "https://testaccount.blob.core.windows.net/test-container/files/a%20b%2B%C3%BC.txt",
+      "headers": {
+        "Authorization": "SharedKey testaccount:*",
+        "x-ms-date": "*",
+        "x-ms-version": "2021-08-06",
+        "x-ms-delete-snapshots": "include"
+      }
+    },
+    "response": {
+      "status": 202
+    }
+  },
+  "list": {
+    "request": {
+      "method": "GET",
+      "url": "https://testaccount.blob.core.windows.net/test-container?restype=container&comp=list&prefix=files%2F",
+      "headers": {
+        "Authorization": "SharedKey testaccount:*",
+        "x-ms-date": "*",
+        "x-ms-version": "2021-08-06"
+      }
+    },
+    "response": {
+      "status": 200,
+      "text": "<?xml version=\"1.0\" encoding=\"utf-8\"?><EnumerationResults ContainerName=\"test-container\"><Blobs><Blob><Name>files/a b+ü.txt</Name></Blob></Blobs><NextMarker /></EnumerationResults>"
+    }
+  }
+}

@@ -32,6 +32,12 @@ class Settings(BaseSettings):
 
     sms_provider: str | None = None
 
+    # Files are off until this names a platform in app/platforms/storage/.
+    storage_provider: str | None = None
+    file_max_bytes: PositiveInt = 100 * 1024 * 1024
+    user_max_bytes: PositiveInt = 1024 * 1024 * 1024
+    user_max_files: PositiveInt = 200
+
     inbox_provider: str | None = None
     mail_addresses: str = ""
     mail_forward_to: str | None = None

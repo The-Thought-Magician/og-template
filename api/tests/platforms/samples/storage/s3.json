@@ -1,0 +1,84 @@
+{
+  "docs": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html",
+  "settings": {
+    "S3_BUCKET": "test-bucket",
+    "S3_ACCESS_KEY_ID": "test-key",
+    "S3_SECRET_ACCESS_KEY": "test-secret",
+    "S3_REGION": "eu-west-1"
+  },
+  "region": "eu-west-1",
+  "upload": {
+    "address": "https://test-bucket.s3.eu-west-1.amazonaws.com/files/a%20b%2B%C3%BC.txt",
+    "query": {
+      "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+      "X-Amz-Credential": "test-key/*",
+      "X-Amz-SignedHeaders": "content-length;content-type;host",
+      "X-Amz-Expires": "600",
+      "X-Amz-Date": "*",
+      "X-Amz-Signature": "*"
+    },
+    "headers": {
+      "Content-Type": "text/plain"
+    }
+  },
+  "download": {
+    "address": "https://test-bucket.s3.eu-west-1.amazonaws.com/files/a%20b%2B%C3%BC.txt",
+    "query": {
+      "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+      "X-Amz-Credential": "test-key/*",
+      "X-Amz-SignedHeaders": "host",
+      "X-Amz-Expires": "600",
+      "X-Amz-Date": "*",
+      "X-Amz-Signature": "*",
+      "response-content-disposition": "attachment; filename=\"report _.txt\"; filename*=UTF-8''report%20%C3%BC.txt",
+      "response-content-type": "application/octet-stream"
+    }
+  },
+  "info": {
+    "request": {
+      "method": "HEAD",
+      "url": "https://test-bucket.s3.eu-west-1.amazonaws.com/files/a%20b%2B%C3%BC.txt",
+      "headers": {
+        "Authorization": "AWS4-HMAC-SHA256 Credential=test-key/*",
+        "x-amz-content-sha256": "*",
+        "x-amz-date": "*"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-length": "11",
+        "content-type": "text/plain"
+      }
+    }
+  },
+  "delete": {
+    "request": {
+      "method": "DELETE",
+      "url": "https://test-bucket.s3.eu-west-1.amazonaws.com/files/a%20b%2B%C3%BC.txt",
+      "headers": {
+        "Authorization": "AWS4-HMAC-SHA256 Credential=test-key/*",
+        "x-amz-content-sha256": "*",
+        "x-amz-date": "*"
+      }
+    },
+    "response": {
+      "status": 204
+    }
+  },
+  "list": {
+    "request": {
+      "method": "GET",
+      "url": "https://test-bucket.s3.eu-west-1.amazonaws.com?list-type=2&prefix=files%2F",
+      "headers": {
+        "Authorization": "AWS4-HMAC-SHA256 Credential=test-key/*",
+        "x-amz-content-sha256": "*",
+        "x-amz-date": "*"
+      }
+    },
+    "response": {
+      "status": 200,
+      "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>test-bucket</Name><Contents><Key>files/a b+ü.txt</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>"
+    }
+  }
+}

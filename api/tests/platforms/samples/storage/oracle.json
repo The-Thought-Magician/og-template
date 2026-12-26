@@ -1,0 +1,120 @@
+{
+  "docs": "https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/usingpreauthenticatedrequests.htm",
+  "settings": {
+    "OCI_REGION": "eu-frankfurt-1",
+    "OCI_NAMESPACE": "testspace",
+    "OCI_BUCKET": "test-bucket",
+    "OCI_TENANCY_ID": "test-tenancy",
+    "OCI_USER_ID": "test-user",
+    "OCI_KEY_FINGERPRINT": "test-fingerprint",
+    "OCI_PRIVATE_KEY_FILE": "{key_file_pem}"
+  },
+  "upload": {
+    "address": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/p/test-access/n/testspace/b/test-bucket/o/files/a%20b%2B%C3%BC.txt",
+    "query": {},
+    "headers": {
+      "Content-Type": "text/plain"
+    },
+    "request": {
+      "method": "POST",
+      "url": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/testspace/b/test-bucket/p",
+      "headers": {
+        "Authorization": "Signature version=\"1\",keyId=\"test-tenancy/test-user/test-fingerprint\",*",
+        "date": "*",
+        "Content-Type": "application/json",
+        "x-content-sha256": "*"
+      },
+      "body": {
+        "name": "app ObjectWrite",
+        "objectName": "files/a b+ü.txt",
+        "accessType": "ObjectWrite",
+        "timeExpires": "*"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "accessUri": "/p/test-access/n/testspace/b/test-bucket/o/files/a%20b%2B%C3%BC.txt"
+      }
+    }
+  },
+  "download": {
+    "address": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/p/test-access/n/testspace/b/test-bucket/o/files/a%20b%2B%C3%BC.txt",
+    "query": {
+      "httpResponseContentDisposition": "attachment; filename=\"report _.txt\"; filename*=UTF-8''report%20%C3%BC.txt",
+      "httpResponseContentType": "application/octet-stream"
+    },
+    "request": {
+      "method": "POST",
+      "url": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/testspace/b/test-bucket/p",
+      "headers": {
+        "Authorization": "Signature version=\"1\",keyId=\"test-tenancy/test-user/test-fingerprint\",*",
+        "date": "*",
+        "Content-Type": "application/json",
+        "x-content-sha256": "*"
+      },
+      "body": {
+        "name": "app ObjectRead",
+        "objectName": "files/a b+ü.txt",
+        "accessType": "ObjectRead",
+        "timeExpires": "*"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "accessUri": "/p/test-access/n/testspace/b/test-bucket/o/files/a%20b%2B%C3%BC.txt"
+      }
+    }
+  },
+  "info": {
+    "request": {
+      "method": "HEAD",
+      "url": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/testspace/b/test-bucket/o/files%2Fa%20b%2B%C3%BC.txt",
+      "headers": {
+        "Authorization": "Signature version=\"1\",keyId=\"test-tenancy/test-user/test-fingerprint\",*",
+        "date": "*"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-length": "11",
+        "content-type": "text/plain"
+      }
+    }
+  },
+  "delete": {
+    "request": {
+      "method": "DELETE",
+      "url": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/testspace/b/test-bucket/o/files%2Fa%20b%2B%C3%BC.txt",
+      "headers": {
+        "Authorization": "Signature version=\"1\",keyId=\"test-tenancy/test-user/test-fingerprint\",*",
+        "date": "*"
+      }
+    },
+    "response": {
+      "status": 204
+    }
+  },
+  "list": {
+    "request": {
+      "method": "GET",
+      "url": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/testspace/b/test-bucket/o?prefix=files%2F",
+      "headers": {
+        "Authorization": "Signature version=\"1\",keyId=\"test-tenancy/test-user/test-fingerprint\",*",
+        "date": "*"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "objects": [
+          {
+            "name": "files/a b+ü.txt"
+          }
+        ]
+      }
+    }
+  }
+}
