@@ -23,6 +23,8 @@ class Settings(PlatformSettings):
     aws_access_key_id: SecretStr
     aws_secret_access_key: SecretStr
     aws_region: str
+    # Only temporary credentials have one.
+    aws_session_token: SecretStr | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,7 @@ class Ses:
             f"https://email.{self.settings.aws_region}.amazonaws.com/v2/email/outbound-emails"
         )
         headers = {"Content-Type": "application/json"}
+        token = self.settings.aws_session_token
         headers |= sign(
             "POST",
             url,
@@ -57,6 +60,7 @@ class Ses:
             region=self.settings.aws_region,
             service="ses",
             when=datetime.now(UTC),
+            session_token=token.get_secret_value() if token else None,
         )
         request = self.http.build_request("POST", url, content=body, headers=headers)
         await call(PLATFORM.name, self.http, request)
