@@ -30,9 +30,11 @@ RATE = 16_000
 QUIET = 200
 # Shorter than the 300 seconds the web proxy waits.
 SECONDS_TO_RUN = 240.0
+# A recorder stopped at the limit runs slightly over it.
+GRACE = 5
 MEMORY = 1536 * 1024 * 1024
-# Labels such as [BLANK_AUDIO] or (music) on a line of their own are not words.
-LABEL = re.compile(r"\s*(\[[^\]]*\]|\([^)]*\)|\*[^*]*\*)\s*")
+# Labels such as (music) are not words when a line holds nothing else.
+LABELS = re.compile(r"(\s*(\[[^\]]*\]|\([^)]*\)|\*[^*]*\*))+\s*")
 UNREADABLE = "I could not read that voice note."
 
 
@@ -96,21 +98,22 @@ class WhisperCpp:
         code, samples = await _run(
             [
                 "ffmpeg", "-v", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0",
-                "-t", str(MAX_SECONDS + 1), "-vn", "-ac", "1", "-ar", str(RATE),
+                "-t", str(MAX_SECONDS + GRACE + 1), "-vn", "-ac", "1", "-ar", str(RATE),
                 "-f", "s16le", "pipe:1",
             ],
             audio.data,
         )  # fmt: skip
-        if code == 1:
-            raise Unusable(UNREADABLE)
-        if code:
+        # 126 and 127 mean ffmpeg did not run, which says nothing about the note.
+        if code in (124, 126, 127, 137, -signal.SIGKILL):
             raise _failed(code)
+        if code:
+            raise Unusable(UNREADABLE)
         return samples
 
     async def transcribe(self, audio: Audio) -> str:
         async with self.busy:
             samples = await self._decode(audio)
-            if len(samples) > MAX_SECONDS * RATE * 2:
+            if len(samples) > (MAX_SECONDS + GRACE) * RATE * 2:
                 raise Unusable(too_long(MAX_SECONDS))
             if not samples or max(map(abs, array("h", samples))) < QUIET:
                 return ""
@@ -127,10 +130,10 @@ class WhisperCpp:
             )  # fmt: skip
         if code:
             raise _failed(code)
-        lines = output.decode(errors="replace").splitlines()
-        return "\n".join(
-            line.strip() for line in lines if line.strip() and not LABEL.fullmatch(line)
-        )
+        # Silence inside a note is printed as this, between the words.
+        lines = output.decode(errors="replace").replace("[BLANK_AUDIO]", "\n").splitlines()
+        said = (line.strip() for line in lines if not LABELS.fullmatch(line))
+        return "\n".join(line for line in said if line)
 
 
 def connect(http: httpx.AsyncClient) -> Transcriber:

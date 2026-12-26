@@ -90,16 +90,40 @@ async def test_silence_is_no_words_and_the_model_is_not_run(folder: Path, sample
 
 
 async def test_over_five_minutes_is_refused(folder: Path) -> None:
-    (folder / "pcm").write_bytes(LOUD * 300)
+    # A recording stopped at five minutes, or a note reported as 300 seconds, runs a little over.
+    (folder / "pcm").write_bytes(LOUD * 304)
     assert await heard()
-    (folder / "pcm").write_bytes(LOUD * 300 + LOUD[:3200])
+    (folder / "pcm").write_bytes(LOUD * 305 + LOUD[:3200])
     with pytest.raises(Unusable, match="longer than 5 minutes"):
         await heard()
 
 
-async def test_what_ffmpeg_cannot_read_is_unreadable(folder: Path) -> None:
+@pytest.mark.parametrize("code", [1, 183])
+async def test_what_ffmpeg_cannot_read_is_unreadable(folder: Path, code: int) -> None:
+    program(folder / "ffmpeg", f"sys.stdin.buffer.read(); sys.exit({code})")
     with pytest.raises(Unusable, match="could not read"):
-        await heard(Audio(b"not audio", "audio/ogg"))
+        await heard()
+
+
+async def test_an_ffmpeg_that_cannot_run_is_not_blamed_on_the_note(folder: Path) -> None:
+    program(folder / "ffmpeg", "sys.exit(127)")
+    with pytest.raises(PlatformError) as caught:
+        await heard()
+    assert caught.value.code == "exit_127"
+
+
+@pytest.mark.parametrize(
+    ("printed", "words"),
+    [
+        # Without timestamps the segments come on one line.
+        (" [BLANK_AUDIO] [BLANK_AUDIO]", ""),
+        (" (music) *coughs*\n", ""),
+        (" Call Ravi. [BLANK_AUDIO]", "Call Ravi."),
+    ],
+)
+async def test_sound_labels_are_never_words(folder: Path, printed: str, words: str) -> None:
+    (folder / "says").write_text(printed)
+    assert await heard() == words
 
 
 async def test_a_failing_engine_is_a_platform_error(folder: Path) -> None:

@@ -1,4 +1,5 @@
 import json
+import logging
 import traceback
 from collections.abc import AsyncIterator, Callable
 from typing import Any
@@ -207,9 +208,13 @@ async def test_a_download_that_fails_never_holds_the_token(
     code: str | None,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO, "app")
+    # As app.assistant sets them: at INFO httpx would log the address, which holds the token.
+    for name in ("httpx", "httpcore"):
+        caplog.set_level(logging.WARNING, name)
     telegram, _ = downloads(found, file)
     with pytest.raises(PlatformError) as caught:
         await telegram.fetch("f1", 10)
     assert caught.value.code == code
     shown = "".join(traceback.format_exception(caught.value))
-    assert TOKEN not in f"{caught.value!r} {caught.value.__dict__} {shown}"
+    assert TOKEN not in f"{caught.value!r} {caught.value.__dict__} {shown} {caplog.text}"
