@@ -53,7 +53,7 @@ function held() {
 type Routes = Parameters<typeof open>[1];
 
 /** The form on the first card. `update` shows the same form again with the board changed, as a live reading does. */
-function form(routes: Routes = {}, onMove = vi.fn()) {
+function form(routes: Routes = {}, onMove = vi.fn(), current: CardSummary = plan.cards[0]) {
   const calls = serve({
     "GET /api/config": () => json(config),
     "GET /api/auth/me": () => json(user),
@@ -62,13 +62,13 @@ function form(routes: Routes = {}, onMove = vi.fn()) {
   });
   const view = render(
     <SessionProvider>
-      <MoveCard board={plan} card={plan.cards[0]} onMove={onMove} />
+      <MoveCard board={plan} card={current} onMove={onMove} />
     </SessionProvider>,
   );
   const update = (next: Board) =>
     view.rerender(
       <SessionProvider>
-        <MoveCard board={next} card={plan.cards[0]} onMove={onMove} />
+        <MoveCard board={next} card={current} onMove={onMove} />
       </SessionProvider>,
     );
   return { calls, onMove, update };
@@ -251,4 +251,27 @@ test("drops a board's read error when another board is picked", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Gone for now.");
   await choose("Board", "b4");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("says the card loses its labels when another board is picked and the card has labels", async () => {
+  form({ "GET /api/boards/b3": () => json(launch) }, vi.fn(), { ...plan.cards[0], label_ids: ["x"] });
+  await loaded();
+  expect(screen.queryByText("The card loses its labels on another board.")).toBeNull();
+  await choose("Board", "b3");
+  expect(await screen.findByText("The card loses its labels on another board.")).toBeInTheDocument();
+});
+
+test("says nothing about labels while the card's own board is picked", async () => {
+  form({ "GET /api/boards/b3": () => json(launch) }, vi.fn(), { ...plan.cards[0], label_ids: ["x"] });
+  await loaded();
+  await choose("Board", "b3");
+  await choose("Board", "b1");
+  expect(screen.queryByText("The card loses its labels on another board.")).toBeNull();
+});
+
+test("says nothing about labels when the card has none", async () => {
+  form({ "GET /api/boards/b3": () => json(launch) });
+  await loaded();
+  await choose("Board", "b3");
+  expect(screen.queryByText("The card loses its labels on another board.")).toBeNull();
 });

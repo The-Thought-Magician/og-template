@@ -21,6 +21,7 @@ function initials(name: string) {
 /** A card in a list: its title opens it, and it has a Move control for a keyboard and a screen reader. */
 export function CardItem({
   board,
+  whole,
   card,
   editable,
   dragging,
@@ -29,6 +30,7 @@ export function CardItem({
   onStart,
 }: {
   board: Board;
+  whole: Board;
   card: CardSummary;
   editable: boolean;
   dragging: boolean;
@@ -88,7 +90,7 @@ export function CardItem({
       {people.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
           {people.map((person) => (
-            <span key={person.user_id} className="rounded-full bg-control px-2 text-xs">
+            <span key={person.user_id} className="rounded-full bg-border px-2 text-xs text-foreground">
               <span aria-hidden="true">{initials(personName(person))}</span>
               <span className="sr-only">{personName(person)}</span>
             </span>
@@ -99,6 +101,8 @@ export function CardItem({
         <>
           <button
             type="button"
+            data-no-drag
+            data-move-card={card.id}
             className="button-quiet mt-2"
             aria-label={`Move ${card.title}`}
             aria-expanded={moving}
@@ -107,10 +111,10 @@ export function CardItem({
           >
             Move
           </button>
-          <div id={form}>
+          <div id={form} data-no-drag>
             {moving && (
               <MoveCard
-                board={board}
+                board={whole}
                 card={card}
                 onMove={(listId, before) => {
                   setMoving(false);

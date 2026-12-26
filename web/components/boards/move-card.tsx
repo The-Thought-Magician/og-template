@@ -115,6 +115,7 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
           Move
         </button>
       </form>
+      {boardId !== board.id && card.label_ids.length > 0 && <p className="mt-2">The card loses its labels on another board.</p>}
       {error && (
         <p role="alert" className="mt-2">
           {error}

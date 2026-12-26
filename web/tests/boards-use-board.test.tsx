@@ -339,3 +339,22 @@ test("says a failed change and returns false, keeps that sentence after the read
   expect(count(calls, read)).toBe(2);
   expect(result.current.error).toBe("Changed meanwhile.");
 });
+
+test("a move answers the sentence of its failure, or an empty text when it worked", async () => {
+  const { result } = mount({
+    [move("a")]: () => json({ detail: "The board is full." }, 409),
+    [move("b")]: () => new Response(null, { status: 204 }),
+    [read]: () => json(board("Plan")),
+  });
+  await waitFor(() => expect(result.current.board?.title).toBe("Plan"));
+  let failed = "unset";
+  let worked = "unset";
+  await act(async () => {
+    failed = await result.current.move("a", "l2", null);
+  });
+  await act(async () => {
+    worked = await result.current.move("b", "l2", null);
+  });
+  expect(failed).toBe("The board is full.");
+  expect(worked).toBe("");
+});

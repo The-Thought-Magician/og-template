@@ -8,8 +8,8 @@ import { moved } from "@/lib/boards";
 
 /** Runs one change, says `done` when it worked and reads the board again. False when it failed. */
 export type Act = (change: () => Promise<unknown>, done?: string) => Promise<boolean>;
-/** Shows the move at once, sends it, then reads the board again. */
-export type Move = (cardId: string, listId: string, before: string | null) => Promise<void>;
+/** Shows the move at once, sends it, then reads the board again. Answers the failure's sentence, or "" when it worked. */
+export type Move = (cardId: string, listId: string, before: string | null) => Promise<string>;
 
 type Pending = { key: number; cardId: string; listId: string; before: string | null; flying: boolean };
 type Answer = { board: Board } | { missing: true } | { error: string };
@@ -144,13 +144,16 @@ export function useBoard(id: string) {
     dispatch({ type: "start", id, move: { key, cardId, listId, before } });
     const sent = sending.current.then(() => api("POST", `/api/cards/${cardId}/move`, { list_id: listId, before }));
     sending.current = sent.catch(() => undefined);
+    let failure = "";
     try {
       await sent;
       dispatch({ type: "finish", id, ticket: ++tickets.current, key, news: "Moved the card." });
     } catch (error) {
-      dispatch({ type: "finish", id, ticket: ++tickets.current, key, error: fail(error) });
+      failure = fail(error);
+      dispatch({ type: "finish", id, ticket: ++tickets.current, key, error: failure });
     }
     await read();
+    return failure;
   };
 
   // A board that has not been read yet, or belongs to another id, shows nothing.

@@ -25,6 +25,8 @@ export function NewTitle({
 }) {
   const [title, setTitle] = useState("");
   const field = useRef<HTMLInputElement>(null);
+  // Whether the field was typed in since the last title was sent.
+  const typed = useRef(false);
 
   return (
     <form
@@ -32,10 +34,11 @@ export function NewTitle({
       onSubmit={async (event) => {
         event.preventDefault();
         const text = title;
+        typed.current = false;
         setTitle("");
         const worked = await act(() => api("POST", path, { title: text }), done);
-        // A title that failed goes back into the field, so that it can be sent again.
-        if (!worked) setTitle(text);
+        // A title that failed goes back into the field, so that it can be sent again, unless something new was typed meanwhile.
+        if (!worked && !typed.current) setTitle(text);
         field.current?.focus();
       }}
     >
@@ -47,7 +50,10 @@ export function NewTitle({
         placeholder="Title"
         aria-label={label}
         value={title}
-        onChange={(event) => setTitle(event.target.value)}
+        onChange={(event) => {
+          typed.current = true;
+          setTitle(event.target.value);
+        }}
       />
       <button className="button-quiet self-start">{button}</button>
     </form>
@@ -102,7 +108,9 @@ function ListMenu({ list, lists, index, act }: { list: BoardList; lists: BoardLi
           <button
             type="button"
             className="button-quiet self-start"
-            onClick={() => act(() => api("POST", `/api/lists/${list.id}`, { archived: true }), "Archived the list.")}
+            onClick={() =>
+              act(() => api("POST", `/api/lists/${list.id}`, { archived: true }), "Archived the list. It can be brought back from the Archive view.")
+            }
           >
             Archive the list
           </button>
@@ -134,6 +142,7 @@ function Rename({ list, act }: { list: BoardList; act: Act }) {
 /** One list: its heading, its cards, the menu and the field to add a card. */
 export function Column({
   board,
+  whole,
   list,
   lists,
   index,
@@ -144,6 +153,7 @@ export function Column({
   onStart,
 }: {
   board: Board;
+  whole: Board;
   list: BoardList;
   lists: BoardList[];
   index: number;
@@ -172,6 +182,7 @@ export function Column({
             {gap === card.id && <Gap />}
             <CardItem
               board={board}
+              whole={whole}
               card={card}
               editable={editable}
               dragging={drag?.cardId === card.id}

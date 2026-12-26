@@ -13,7 +13,7 @@ function Harness({ onOpen = vi.fn() }: { onOpen?: (cardId: string) => void }) {
     <>
       <p role="status">{news}</p>
       {error && <p role="alert">{error}</p>}
-      {board && <Lists board={board} act={change} move={move} onOpen={onOpen} />}
+      {board && <Lists board={board} whole={board} act={change} move={move} onOpen={onOpen} />}
     </>
   );
 }
@@ -91,6 +91,8 @@ function fixed(left: number, top: number, right: number, bottom: number): DOMRec
 }
 
 beforeEach(() => {
+  // A drag that ended by unmounting still swallows one click; that click must not reach this test.
+  fireEvent.click(document.body);
   layout.clear();
   layout.set("Lists", fixed(0, 0, 300, 400));
   layout.set("l1", fixed(0, 0, 120, 400));
@@ -109,6 +111,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   Reflect.deleteProperty(document, "visibilityState");
 });
 
@@ -447,26 +450,58 @@ test("a finger that moves before its hold is swiping, so no drag starts", async 
 
 test("a finger that holds still for 300 ms drags the card, and the page does not scroll under it", async () => {
   const { calls } = board(plan(), { "POST /api/cards/a/move": () => empty() });
-  await screen.findByRole("heading", { name: "To do" });
+  const area = await screen.findByRole("region", { name: "Lists" });
   vi.useFakeTimers();
   press(titleOf("Write"), 10, 60, { pointerType: "touch" });
   act(() => vi.advanceTimersByTime(299));
   expect(vi.mocked(Element.prototype.setPointerCapture)).not.toHaveBeenCalled();
+  expect(fireEvent.touchMove(area, { touches: [] })).toBe(true);
   act(() => vi.advanceTimersByTime(1));
   expect(vi.mocked(Element.prototype.setPointerCapture)).toHaveBeenCalledWith(1);
-  expect(fireEvent.touchMove(document, { touches: [] })).toBe(false);
+  expect(fireEvent.touchMove(area, { touches: [] })).toBe(false);
   drag(150, 200, { pointerType: "touch" });
   release(150, 200, { pointerType: "touch" });
-  expect(fireEvent.touchMove(document, { touches: [] })).toBe(true);
+  expect(fireEvent.touchMove(area, { touches: [] })).toBe(true);
   vi.useRealTimers();
   await waitFor(() => expect(sent(calls)).toEqual([expect.objectContaining({ route: "POST /api/cards/a/move", body: { list_id: "l2", before: null } })]));
 });
 
-test("every listener a drag adds is removed when the drag ends", async () => {
+test("the lists stop a touch from scrolling the page only while a card is dragged", async () => {
+  board(plan());
+  const area = await screen.findByRole("region", { name: "Lists" });
+  expect(fireEvent.touchMove(area, { touches: [] })).toBe(true);
+  press(titleOf("Write"), 10, 60, { pointerType: "touch" });
+  expect(fireEvent.touchMove(area, { touches: [] })).toBe(true);
+  release(10, 60, { pointerType: "touch" });
+});
+
+test("a finger that holds a card keeps the browser's menu off, and a mouse press does not", async () => {
+  board(plan(), { "POST /api/cards/a/move": () => empty() });
+  await screen.findByRole("heading", { name: "To do" });
+  press(titleOf("Write"), 10, 60);
+  expect(fireEvent.contextMenu(titleOf("Write"))).toBe(true);
+  release(10, 60);
+  vi.useFakeTimers();
+  press(titleOf("Write"), 10, 60, { pointerType: "touch" });
+  expect(fireEvent.contextMenu(titleOf("Write"))).toBe(false);
+  act(() => vi.advanceTimersByTime(300));
+  expect(fireEvent.contextMenu(titleOf("Write"))).toBe(false);
+  release(10, 60, { pointerType: "touch" });
+  vi.useRealTimers();
+  expect(fireEvent.contextMenu(titleOf("Write"))).toBe(true);
+});
+
+test("the lists remove their touch listener when they unmount", async () => {
+  board(plan());
+  const area = await screen.findByRole("region", { name: "Lists" });
+  const removed = vi.spyOn(area, "removeEventListener");
+  cleanup();
+  expect(removed).toHaveBeenCalledWith("touchmove", expect.any(Function));
+});
+
+test("every window listener a drag adds is removed when the drag ends", async () => {
   const addWindow = vi.spyOn(window, "addEventListener");
   const removeWindow = vi.spyOn(window, "removeEventListener");
-  const addDoc = vi.spyOn(document, "addEventListener");
-  const removeDoc = vi.spyOn(document, "removeEventListener");
   board(plan(), { "POST /api/cards/a/move": () => empty() });
   await screen.findByRole("heading", { name: "To do" });
   press(titleOf("Write"), 10, 60);
@@ -478,9 +513,6 @@ test("every listener a drag adds is removed when the drag ends", async () => {
     expect(added.length).toBeGreaterThan(0);
     for (const listener of added) expect(removeWindow).toHaveBeenCalledWith(name, listener);
   }
-  const touch = addDoc.mock.calls.filter(([type]) => type === "touchmove").map(([, listener]) => listener);
-  expect(touch).toHaveLength(1);
-  expect(removeDoc).toHaveBeenCalledWith("touchmove", touch[0]);
 });
 
 test("unmounting in the middle of a drag removes its listeners", async () => {
@@ -543,6 +575,174 @@ test("a card dragged out of the last list lands at the end of another list", asy
 });
 
 test("a board with no lists still offers a place to add one", () => {
-  render(<Lists board={plan({ lists: [] }, [])} act={async () => true} move={async () => {}} onOpen={() => {}} />);
+  render(<Lists board={plan({ lists: [] }, [])} whole={plan({ lists: [] }, [])} act={async () => true} move={async () => ""} onOpen={() => {}} />);
   expect(screen.getByRole("textbox", { name: "Title of the new list" })).toBeInTheDocument();
+});
+
+test("archiving a list says it can be brought back from the Archive view", async () => {
+  board(plan(), { "POST /api/lists/l2": () => empty() });
+  await userEvent.click(await screen.findByRole("button", { name: "Actions for Doing" }));
+  await userEvent.click(screen.getByRole("button", { name: "Archive the list" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Archived the list. It can be brought back from the Archive view.");
+});
+
+test("the initials of a person sit on a border-coloured chip in the text colour", async () => {
+  board(plan());
+  await screen.findByRole("heading", { name: "To do" });
+  const chip = within(cardOf("Write")).getByText("AL").parentElement as HTMLElement;
+  expect(chip).toHaveClass("bg-border", "text-foreground");
+  expect(chip).not.toHaveClass("bg-control");
+});
+
+test("a press on the Move button does not start a drag", async () => {
+  const { calls } = board(plan(), { "POST /api/cards/a/move": () => empty() });
+  await screen.findByRole("heading", { name: "To do" });
+  press(screen.getByRole("button", { name: "Move Write" }), 10, 60);
+  drag(150, 200);
+  release(150, 200);
+  await sendsNothing(calls);
+  expect(vi.mocked(Element.prototype.setPointerCapture)).not.toHaveBeenCalled();
+});
+
+test("a press anywhere in the Move form does not start a drag", async () => {
+  const { calls } = board(plan(), { "POST /api/cards/a/move": () => empty() });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
+  press(screen.getByRole("form", { name: "Move the card" }), 10, 60);
+  drag(150, 200);
+  release(150, 200);
+  await sendsNothing(calls);
+});
+
+test("a dragged card's title follows the pointer in a panel that nothing can click or read", async () => {
+  board(plan(), { "POST /api/cards/a/move": () => empty() });
+  await screen.findByRole("heading", { name: "To do" });
+  press(titleOf("Write"), 10, 60);
+  drag(150, 200);
+  const panel = screen.getByText("Write", { selector: "[aria-hidden='true']" });
+  expect(panel).toHaveClass("pointer-events-none");
+  expect(panel.style.transform).toBe("translate(162px, 212px)");
+  drag(160, 210);
+  expect(panel.style.transform).toBe("translate(172px, 222px)");
+  release(160, 210);
+  expect(panel).toHaveAttribute("hidden");
+  expect(panel).toBeEmptyDOMElement();
+});
+
+test("a finger's panel is under the finger as soon as the hold ends", async () => {
+  board(plan());
+  await screen.findByRole("heading", { name: "To do" });
+  vi.useFakeTimers();
+  press(titleOf("Write"), 10, 60, { pointerType: "touch" });
+  act(() => vi.advanceTimersByTime(300));
+  const panel = screen.getByText("Write", { selector: "[aria-hidden='true']" });
+  expect(panel.style.transform).toBe("translate(22px, 72px)");
+  release(10, 60, { pointerType: "touch" });
+  vi.useRealTimers();
+});
+
+test("a click 99 ms after a drag is still swallowed", async () => {
+  const { onOpen } = board(plan());
+  await screen.findByRole("heading", { name: "To do" });
+  vi.useFakeTimers();
+  press(titleOf("Write"), 10, 60);
+  drag(50, 70);
+  release(50, 70);
+  act(() => vi.advanceTimersByTime(99));
+  fireEvent.click(titleOf("Write"));
+  vi.useRealTimers();
+  expect(onOpen).not.toHaveBeenCalled();
+});
+
+test("a click 100 ms after a drag is no longer swallowed", async () => {
+  const { onOpen } = board(plan());
+  await screen.findByRole("heading", { name: "To do" });
+  vi.useFakeTimers();
+  press(titleOf("Write"), 10, 60);
+  drag(50, 70);
+  release(50, 70);
+  act(() => vi.advanceTimersByTime(100));
+  fireEvent.click(titleOf("Write"));
+  vi.useRealTimers();
+  expect(onOpen).toHaveBeenCalledWith("a");
+});
+
+test("a card that cannot be added gives its text back only when nothing new was typed meanwhile", async () => {
+  let answer!: (response: Response) => void;
+  board(plan(), { "POST /api/lists/l1/cards": () => new Promise<Response>((resolve) => (answer = resolve)) });
+  const field = await screen.findByRole("textbox", { name: "Title of a new card in To do" });
+  await userEvent.type(field, "Deploy");
+  await userEvent.click(within(region("To do")).getByRole("button", { name: "Add card" }));
+  await userEvent.type(field, "X");
+  await act(async () => answer(json({ detail: "This list is archived." }, 409)));
+  expect(await screen.findByRole("alert")).toHaveTextContent("This list is archived.");
+  expect(field).toHaveValue("X");
+});
+
+test("after a move through the form, the card's Move control has focus, also when the card went to another list", async () => {
+  const moved = plan({}, cards.map((item) => (item.id === "a" ? { ...item, list_id: "l2" } : item)));
+  board([plan(), moved], { "POST /api/cards/a/move": () => empty() });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "List" }), "l2");
+  await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  await waitFor(() => expect(within(region("Doing")).getByRole("button", { name: "Move Write" })).toHaveFocus());
+});
+
+test("after a move within its list, the card's Move control has focus", async () => {
+  board(plan(), { "POST /api/cards/a/move": () => empty() });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
+  await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  await waitFor(() => expect(within(region("To do")).getByRole("button", { name: "Move Write" })).toHaveFocus());
+});
+
+test("when the move fails, the card is back and its Move control has focus", async () => {
+  board(plan(), { "POST /api/cards/a/move": refused(409, "The board is full.") });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
+  await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The board is full.");
+  await waitFor(() => expect(within(region("To do")).getByRole("button", { name: "Move Write" })).toHaveFocus());
+});
+
+test("when the card went to another board, focus goes to the lists", async () => {
+  const other = plan({ id: "b3", title: "Launch", lists: [{ id: "l9", title: "Backlog" }] }, []);
+  board([plan(), plan({}, cards.filter((item) => item.id !== "a"))], {
+    "POST /api/cards/a/move": () => empty(),
+    "GET /api/teams/t1/boards": () => json([{ id: "b1", title: "Plan", colour: "blue", archived: false }, { id: "b3", title: "Launch", colour: "blue", archived: false }]),
+    "GET /api/boards/b3": () => json(other),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Board" }), "b3");
+  await screen.findByRole("option", { name: "Backlog" });
+  await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  await waitFor(() => expect(region("Lists")).toHaveFocus());
+});
+
+test("focus that went elsewhere while the move was sent is left where it is", async () => {
+  let answer!: (response: Response) => void;
+  board(plan(), { "POST /api/cards/a/move": () => new Promise<Response>((resolve) => (answer = resolve)) });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
+  await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  const title = screen.getByRole("textbox", { name: "Title of the new list" });
+  title.focus();
+  await act(async () => answer(new Response(null, { status: 204 })));
+  await settle();
+  expect(title).toHaveFocus();
+});
+
+test("the Move form offers every place of the whole list, not only the cards a filter shows", async () => {
+  open(<Lists board={plan({}, cards.filter((item) => item.id !== "b"))} whole={plan()} act={async () => true} move={vi.fn(async () => "")} onOpen={() => {}} />, {
+    "GET /api/teams/t1/boards": teamBoards,
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
+  const position = screen.getByRole("combobox", { name: "Position" });
+  expect([...position.querySelectorAll("option")].map((option) => option.value)).toEqual(["1", "2"]);
+  expect(position).toHaveValue("1");
+});
+
+test("a card dropped at the end of a list sends no place when the filter hides cards", async () => {
+  const move = vi.fn(async () => "");
+  render(<Lists board={plan({}, cards.filter((item) => item.id !== "b"))} whole={plan()} act={async () => true} move={move} onOpen={() => {}} />);
+  press(titleOf("Ship"), 150, 60);
+  drag(50, 300);
+  release(50, 300);
+  expect(move).toHaveBeenCalledWith("c", "l1", null);
 });

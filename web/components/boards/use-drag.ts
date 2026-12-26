@@ -11,8 +11,12 @@ const HOLD = 300;
 const EDGE = 48;
 const STEP = 12;
 const FRAME = 16;
-// Controls inside a card keep their own pointer.
-const CONTROLS = "input, select, textarea";
+// The click after a drag is swallowed for this long: on a touch screen it can come later than the next turn.
+const SWALLOW = 100;
+// The panel with the dragged card's title sits this far right of and below the pointer.
+const OFFSET = 12;
+// Controls inside a card keep their own pointer, and so does its Move control and form.
+const CONTROLS = "input, select, textarea, [data-no-drag]";
 
 export type Drag = { cardId: string; spot: Spot | null };
 
@@ -32,28 +36,32 @@ function same(a: Spot | null, b: Spot | null) {
   return a?.listId === b?.listId && a?.before === b?.before;
 }
 
-const block = (event: TouchEvent) => event.preventDefault();
-
 // The click that follows the pointer going up after a drag must not open the card. It is the only click
-// that can follow, so the listener goes away on the next turn of the event loop.
+// that can follow, so the listener goes away after SWALLOW ms, or after that click.
 function swallowClick() {
   const stop = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
   };
   window.addEventListener("click", stop, { capture: true, once: true });
-  window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }));
+  window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), SWALLOW);
 }
 
 /**
  * Drags a card with the pointer. A mouse drag starts after SLOP pixels, so a click still opens the card.
  * A finger drag starts after HOLD ms without moving. Once it starts, the page does not scroll under it.
  * Escape, a cancelled pointer and a drop outside every list end it without a drop.
+ * The returned `ghost` is the panel that shows the dragged card's title near the pointer.
  */
 export function useDrag(area: RefObject<HTMLElement | null>, enabled: boolean, onDrop: (cardId: string, spot: Spot) => void) {
   const [drag, setDrag] = useState<Drag | null>(null);
+  const ghost = useRef<HTMLDivElement>(null);
   // Ends the press or drag in progress. Each press replaces it, and unmounting calls it.
   const ending = useRef<() => void>(() => {});
+  // A card is dragged: a touch on the lists must not scroll the page under it.
+  const dragging = useRef(false);
+  // A finger is down on a card, or dragging one: the browser's menu must not open, since it cancels the pointer.
+  const held = useRef(false);
   const dropped = useRef(onDrop);
   const cancel = useCallback(() => ending.current(), []);
 
@@ -61,6 +69,24 @@ export function useDrag(area: RefObject<HTMLElement | null>, enabled: boolean, o
     dropped.current = onDrop;
   });
   useEffect(() => () => ending.current(), []);
+
+  // A touch listener added after the finger is down is ignored by the browser, so these are set up with the lists.
+  // The touch one is not passive, so that it can stop the scrolling.
+  useEffect(() => {
+    const root = area.current!;
+    const block = (event: TouchEvent) => {
+      if (dragging.current) event.preventDefault();
+    };
+    const menu = (event: Event) => {
+      if (held.current) event.preventDefault();
+    };
+    root.addEventListener("touchmove", block, { passive: false });
+    root.addEventListener("contextmenu", menu);
+    return () => {
+      root.removeEventListener("touchmove", block);
+      root.removeEventListener("contextmenu", menu);
+    };
+  }, [area]);
 
   // The closures below are constants, not declarations, so that the checked root keeps its type in them.
   const start = (event: ReactPointerEvent<HTMLElement>, cardId: string) => {
@@ -81,8 +107,11 @@ export function useDrag(area: RefObject<HTMLElement | null>, enabled: boolean, o
       hold: 0,
       scroll: 0,
     };
+    held.current = session.touch;
 
+    // The panel follows the pointer through its style, so that the board is not drawn again for each move.
     const update = () => {
+      ghost.current!.style.transform = `translate(${session.x + OFFSET}px, ${session.y + OFFSET}px)`;
       const spot = dropAt(areasIn(root), session.x, session.y, cardId);
       setDrag((current) => (current && same(current.spot, spot) ? current : { cardId, spot }));
     };
@@ -96,9 +125,9 @@ export function useDrag(area: RefObject<HTMLElement | null>, enabled: boolean, o
 
     const begin = () => {
       session.dragging = true;
+      dragging.current = true;
       // The card keeps the pointer, so the drag goes on even when the pointer leaves the card.
       session.el.setPointerCapture(session.pointer);
-      document.addEventListener("touchmove", block, { passive: false });
       session.scroll = window.setInterval(scroll, FRAME);
       update();
     };
@@ -108,7 +137,6 @@ export function useDrag(area: RefObject<HTMLElement | null>, enabled: boolean, o
       window.removeEventListener("pointerup", released);
       window.removeEventListener("pointercancel", cancelled);
       window.removeEventListener("keydown", escaped);
-      document.removeEventListener("touchmove", block);
       window.clearTimeout(session.hold);
       window.clearInterval(session.scroll);
       if (session.dragging) {
@@ -116,6 +144,8 @@ export function useDrag(area: RefObject<HTMLElement | null>, enabled: boolean, o
         swallowClick();
         if (landed) dropped.current(cardId, landed);
       }
+      dragging.current = false;
+      held.current = false;
       setDrag(null);
     };
 
@@ -154,5 +184,5 @@ export function useDrag(area: RefObject<HTMLElement | null>, enabled: boolean, o
     if (session.touch) session.hold = window.setTimeout(begin, HOLD);
   };
 
-  return { drag, start, cancel };
+  return { drag, start, cancel, ghost };
 }
