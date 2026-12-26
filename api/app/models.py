@@ -483,3 +483,13 @@ class CloudToken(Base):
     digest: Mapped[str]
     answer: Mapped[dict[str, Any]]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class JobOutbox(Base):
+    """A job waiting to be sent to the queue, saved with the change that asked for it."""
+
+    __tablename__ = "job_outbox"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    body: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -37,6 +37,17 @@ async def test_the_owner_manages_keys(
     assert "test-id" not in capsys.readouterr().out
 
 
+async def test_the_owner_makes_a_queue_with_its_dead_letters(
+    cloud: FastAPI, environment: None, aws: Aws, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert await commands.main(["create", "jobs", "--dead-letters", "dead"]) == 0
+    url = capsys.readouterr().out.strip()
+    attributes = await aws.sqs("GetQueueAttributes", QueueUrl=url, AttributeNames=["All"])
+    assert arn("dead") in attributes["Attributes"]["RedrivePolicy"]
+    assert '"maxReceiveCount": 5' in attributes["Attributes"]["RedrivePolicy"]
+    assert await commands.main(["create", "plain"]) == 0
+
+
 async def test_a_key_needs_the_server_secret(
     cloud: FastAPI, environment: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

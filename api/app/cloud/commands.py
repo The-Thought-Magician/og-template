@@ -1,6 +1,7 @@
 """The server's command line. It works on the database, so the server need not be running."""
 
 import argparse
+import json
 import logging
 from datetime import UTC, datetime
 from types import FrameType
@@ -43,6 +44,10 @@ def parser() -> argparse.ArgumentParser:
     key.add_parser("list")
     remove = key.add_parser("remove")
     remove.add_argument("id")
+    create = commands.add_parser("create", help="make a queue and print its address")
+    create.add_argument("queue")
+    create.add_argument("--dead-letters", help="the queue for messages that keep failing")
+    create.add_argument("--attempts", type=int, default=5, help="tries before that")
     commands.add_parser("queues", help="list queues and how many messages each holds")
     peek = commands.add_parser("peek", help="show a queue's oldest messages without taking them")
     peek.add_argument("queue")
@@ -82,6 +87,18 @@ async def keys(session: AsyncSession, settings: Settings, args: argparse.Namespa
     else:
         for key in await session.scalars(select(CloudKey).order_by(CloudKey.id)):
             print(f"{key.id}  queues={key.queue_prefix!r}  groups={key.group_prefix!r}")
+
+
+async def create(context: Context, name: str, dead: str | None, attempts: int) -> None:
+    request: dict[str, object] = {"QueueName": name}
+    if dead:
+        await queues.create_queue(context, {"QueueName": dead})
+        policy = {
+            "deadLetterTargetArn": queues.arn(context.settings, dead),
+            "maxReceiveCount": attempts,
+        }
+        request["Attributes"] = {"RedrivePolicy": json.dumps(policy)}
+    print((await queues.create_queue(context, request))["QueueUrl"])
 
 
 async def show_queues(context: Context) -> None:
@@ -147,6 +164,8 @@ async def main(argv: list[str]) -> int:
             context = owner(session, settings)
             if args.command == "key":
                 await keys(session, settings, args)
+            elif args.command == "create":
+                await create(context, args.queue, args.dead_letters, args.attempts)
             elif args.command == "queues":
                 await show_queues(context)
             elif args.command == "peek":

@@ -1,0 +1,153 @@
+"""Runs the background jobs: `uv run python -m app.worker`. See docs/jobs.md.
+
+It sends what requests queued to the job queue, then takes jobs from the queue one at a time.
+Start more workers to run more at once.
+"""
+
+import asyncio
+import json
+import logging
+import signal
+import sys
+from collections.abc import Awaitable, Callable
+
+import httpx
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app import files
+from app.config import Settings
+from app.jobs import JOBS, Services, message
+from app.models import JobOutbox
+from app.platforms import PlatformError, connect
+from app.platforms.queue import Queue, Received
+from app.platforms.schedule import Scheduler
+
+log = logging.getLogger("app.worker")
+
+# Seconds. A long poll ends at once when a job comes, so this only bounds how long a stop takes.
+WAIT = 10
+# Between two looks at the outbox, and after an empty answer from a queue that cannot wait.
+PAUSE = 1.0
+
+
+def later(attempts: int) -> int:
+    """Seconds before a failed job is tried again: 10, 20, 40 and so on, up to 15 minutes."""
+    return min(10 * 2 ** min(max(attempts - 1, 0), 10), 900)
+
+
+def describe(error: Exception) -> str:
+    # Never an error's text: it can quote the job's data.
+    if isinstance(error, PlatformError):
+        return f"{error.platform} {error.http_status} {error.code}"
+    return type(error).__name__
+
+
+async def relay(sessions: async_sessionmaker[AsyncSession], queue: Queue) -> int:
+    """Send the oldest queued jobs to the queue. A row goes only once the queue has it."""
+    async with sessions.begin() as session:
+        rows = list(
+            await session.scalars(
+                select(JobOutbox)
+                .order_by(JobOutbox.id)
+                .limit(100)
+                .with_for_update(skip_locked=True)
+            )
+        )
+        if rows:
+            await queue.send_many([row.body for row in rows])
+            await session.execute(delete(JobOutbox).where(JobOutbox.id.in_([r.id for r in rows])))
+    return len(rows)
+
+
+async def perform(services: Services, queue: Queue, taken: Received) -> None:
+    """Run one job. A failed one goes back to the queue, whose own rule ends the retries."""
+    name = "unreadable"
+    try:
+        found = json.loads(taken.body)
+        name = str(found["job"])
+        async with asyncio.timeout(services.settings.jobs_timeout_seconds):
+            await JOBS[name](services, found["data"])
+    except Exception as error:
+        log.error("job %s failed: %s", name, describe(error))
+        step = queue.retry_later(taken, later(taken.attempts))
+    else:
+        step = queue.finish(taken)
+    try:
+        await step
+    except PlatformError as error:
+        # The message comes back by itself once its hiding time ends.
+        log.error("job %s could not be settled: %s", name, describe(error))
+
+
+async def pause(stop: asyncio.Event) -> None:
+    try:
+        await asyncio.wait_for(stop.wait(), PAUSE)
+    except TimeoutError:
+        pass
+
+
+async def repeat(stop: asyncio.Event, what: str, step: Callable[[], Awaitable[bool]]) -> None:
+    """Run `step` until stopped. It returns False when there was nothing to do."""
+    while not stop.is_set():
+        try:
+            busy = await step()
+        except Exception as error:  # The database or the queue is away. Try again.
+            log.error("%s failed: %s", what, describe(error))
+            busy = False
+        if not busy:
+            await pause(stop)
+
+
+async def work(services: Services, queue: Queue, stop: asyncio.Event) -> None:
+    """Relay and run jobs until stopped. A job that has started is finished first."""
+    hold = services.settings.jobs_timeout_seconds + 60
+
+    async def send() -> bool:
+        return await relay(services.sessions, queue) > 0
+
+    async def run() -> bool:
+        taken = await queue.receive(1, wait=WAIT, hold=hold)
+        for found in taken:
+            if stop.is_set():
+                await queue.retry_later(found, 0)
+            else:
+                await perform(services, queue, found)
+        return bool(taken)
+
+    await asyncio.gather(repeat(stop, "relay", send), repeat(stop, "receive", run))
+
+
+async def schedule(services: Services) -> None:
+    """Make the schedules of the app's own repeating jobs, when a schedule platform is set."""
+    settings = services.settings
+    if not (settings.schedule_provider and settings.storage_provider):
+        return
+    scheduler = connect("schedule", settings.schedule_provider, services.http, Scheduler)
+    await scheduler.put(files.CLEAN, "17 * * * *", "UTC", message(files.CLEAN, {}))
+
+
+async def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    settings = Settings()  # pyright: ignore[reportCallIssue]  (values come from the environment)
+    if not settings.queue_provider:
+        raise SystemExit("Set QUEUE_PROVIDER first.")
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(number, stop.set)
+    engine = create_async_engine(settings.database_url, hide_parameters=True, pool_pre_ping=True)
+    try:
+        async with httpx.AsyncClient(timeout=30) as http:
+            queue = connect("queue", settings.queue_provider, http, Queue)
+            services = Services(async_sessionmaker(engine, expire_on_commit=False), http, settings)
+            await schedule(services)
+            await work(services, queue, stop)
+    finally:
+        await engine.dispose()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
