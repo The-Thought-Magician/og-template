@@ -34,6 +34,15 @@ SECRET_PREFIXES = (
     "-----BEGIN",
 )
 
+# Secret keys whose beginning means something else in another setting, so each is tied to its name.
+SECRET_VALUES = {
+    "PUBLIC_MAPBOX_ACCESS_TOKEN": r"sk\.",
+    "PUBLIC_FLAGSMITH_ENVIRONMENT_KEY": r"ser\.",
+    "PUBLIC_RADAR_PUBLISHABLE_KEY": r"prj_(live|test)_sk_",
+    "PUBLIC_LAUNCHDARKLY_CLIENT_SIDE_ID": r"sdk-",
+    "PUBLIC_DEVCYCLE_CLIENT_KEY": r"(?!dvc_client_)",
+}
+
 
 def public_settings() -> dict[str, str]:
     """Every PUBLIC_ setting. Raises ValueError, naming the setting only, when one is a secret."""
@@ -43,6 +52,7 @@ def public_settings() -> dict[str, str]:
         secret = (
             re.search("SECRET|PASSWORD|PRIVATE", name)
             or value.startswith(SECRET_PREFIXES)
+            or re.match(SECRET_VALUES.get(name, r"(?!)"), value)
             or ("://" in value and urlsplit(value).password)
         )
         if secret:

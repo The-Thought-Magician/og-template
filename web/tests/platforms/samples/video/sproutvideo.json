@@ -1,0 +1,11 @@
+{
+  "docs": "https://sproutvideo.com/docs/api.html",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://videos.sproutvideo.com"
+    ]
+  },
+  "id": "a098d2bbd33e1c328/7ca00d6d622a8e8d",
+  "frame": "https://videos.sproutvideo.com/embed/a098d2bbd33e1c328/7ca00d6d622a8e8d"
+}

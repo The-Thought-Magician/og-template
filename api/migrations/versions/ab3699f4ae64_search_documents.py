@@ -1,7 +1,7 @@
 """search documents
 
 Revision ID: ab3699f4ae64
-Revises: bd6ec0cbb8a4
+Revises: 38e5c9cf2b40
 Create Date: 2026-12-26 12:02:23.047486
 
 """
@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "ab3699f4ae64"
-down_revision: str | Sequence[str] | None = "bd6ec0cbb8a4"
+down_revision: str | Sequence[str] | None = "38e5c9cf2b40"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

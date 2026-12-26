@@ -14,7 +14,7 @@ from typing import Any, Literal, Self
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import ValidationError
+from pydantic import ValidationError, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +43,17 @@ class PlatformSettings(BaseSettings):
     """A platform's settings. An empty value counts as not set."""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _from_the_secrets_platform(cls, value: object, info: ValidationInfo) -> object:
+        """`secret://name` in any platform setting is read from SECRETS_PROVIDER."""
+        if not isinstance(value, str) or not value.startswith("secret://"):
+            return value
+        # app.secrets imports this module.
+        from app import secrets
+
+        return secrets.resolve(str(info.field_name).upper(), value.removeprefix(secrets.PREFIX))
 
     @classmethod
     def read(cls) -> Self:

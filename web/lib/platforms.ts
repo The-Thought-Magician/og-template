@@ -2,9 +2,10 @@
 import type { Analytics, Values } from "@/platforms/analytics";
 import { describe, type ErrorCollector } from "@/platforms/browser_errors";
 import type { Chat } from "@/platforms/chat_widget";
-import { load, type Feature, type Settings } from "@/platforms/platform";
+import type { Flags } from "@/platforms/flags";
+import { load, removeStored, type Feature, type Settings } from "@/platforms/platform";
 
-type Running = { analytics?: Analytics; browser_errors?: ErrorCollector; chat_widget?: Chat };
+type Running = { analytics?: Analytics; browser_errors?: ErrorCollector; chat_widget?: Chat; flags?: Flags };
 
 // A page that fails in a loop must not flood the collector.
 const MOST_REPORTS = 10;
@@ -35,7 +36,9 @@ export function allow(next: Partial<Record<Feature, string>>, settings: Settings
   const withdrawn = (Object.keys(allowed) as Feature[]).filter((feature) => !next[feature]);
   const added = (Object.entries(next) as [Feature, string][]).filter(([feature]) => !allowed[feature]);
   allowed = next;
-  for (const feature of withdrawn) if (feature !== "browser_errors") running[feature as "analytics" | "chat_widget"]?.stop();
+  for (const feature of withdrawn) if (feature !== "browser_errors") running[feature as "analytics" | "chat_widget" | "flags"]?.stop();
+  // The id that flags knew this visitor by. lib/flags.ts makes it.
+  if (withdrawn.includes("flags")) removeStored(/^flags_visitor$/);
   if (withdrawn.length > 0) {
     running = {};
     return false;

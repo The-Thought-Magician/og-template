@@ -1,0 +1,11 @@
+{
+  "docs": "https://docs.gumlet.com/video/embed-stream/index.md",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://play.gumlet.io"
+    ]
+  },
+  "id": "64be6a1705ab8a164db198a5",
+  "frame": "https://play.gumlet.io/embed/64be6a1705ab8a164db198a5"
+}

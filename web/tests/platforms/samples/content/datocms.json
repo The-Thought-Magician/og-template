@@ -1,0 +1,106 @@
+{
+  "docs": "https://www.datocms.com/docs/content-delivery-api/your-first-request",
+  "settings": {
+    "DATOCMS_API_TOKEN": "test-token"
+  },
+  "sites": {
+    "img": [
+      "https://www.datocms-assets.com"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://graphql.datocms.com/",
+      "method": "POST",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": "Bearer test-token"
+      },
+      "body": {
+        "query": "{ allPosts(first: 50) { slug title date } }",
+        "variables": {}
+      }
+    },
+    "response": {
+      "data": {
+        "allPosts": [
+          {
+            "slug": "hello",
+            "title": "Hello",
+            "date": "2026-12-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "request": {
+      "url": "https://graphql.datocms.com/",
+      "method": "POST",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": "Bearer test-token"
+      },
+      "body": {
+        "query": "query Post($slug: String!) { allPosts(filter: { slug: { eq: $slug } }) { slug title date body } }",
+        "variables": {
+          "slug": "hello"
+        }
+      }
+    },
+    "response": {
+      "data": {
+        "allPosts": [
+          {
+            "slug": "hello",
+            "title": "Hello",
+            "date": "2026-12-01T10:00:00Z",
+            "body": "Some *text*."
+          }
+        ]
+      }
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  },
+  "bare": {
+    "response": {
+      "data": {
+        "allPosts": [
+          {
+            "slug": "hello",
+            "title": "Hello",
+            "date": "2026-12-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    }
+  },
+  "missing": {
+    "response": {
+      "data": {
+        "allPosts": []
+      }
+    }
+  }
+}

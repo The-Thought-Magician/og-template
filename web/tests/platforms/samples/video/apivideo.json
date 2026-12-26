@@ -1,0 +1,11 @@
+{
+  "docs": "https://docs.api.video/sdks/player/apivideo-player-sdk",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://embed.api.video"
+    ]
+  },
+  "id": "vi54sj9dAakOHJXKrUycCQZp",
+  "frame": "https://embed.api.video/vod/vi54sj9dAakOHJXKrUycCQZp"
+}

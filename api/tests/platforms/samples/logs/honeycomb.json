@@ -1,0 +1,63 @@
+{
+  "docs": "https://docs.honeycomb.io/send-data/opentelemetry/",
+  "settings": {
+    "HONEYCOMB_API_KEY": "test-key"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.honeycomb.io/v1/logs",
+        "headers": {
+          "x-honeycomb-team": "test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "resourceLogs": [
+            {
+              "resource": {
+                "attributes": [
+                  {
+                    "key": "service.name",
+                    "value": {
+                      "stringValue": "og-template"
+                    }
+                  }
+                ]
+              },
+              "scopeLogs": [
+                {
+                  "scope": {
+                    "name": "app.worker"
+                  },
+                  "logRecords": [
+                    {
+                      "timeUnixNano": "1767323045000000000",
+                      "severityNumber": 17,
+                      "severityText": "ERROR",
+                      "body": {
+                        "stringValue": "job send-welcome failed"
+                      },
+                      "attributes": [
+                        {
+                          "key": "job",
+                          "value": {
+                            "stringValue": "send-welcome"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  ]
+}

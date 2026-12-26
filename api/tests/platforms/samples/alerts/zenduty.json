@@ -1,0 +1,52 @@
+{
+  "docs": "https://zenduty.com/docs/api-integration/",
+  "settings": {
+    "ZENDUTY_INTEGRATION_KEY": "test-integration-key"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://events.zenduty.com/api/events/test-integration-key/",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "alert_type": "error",
+          "message": "Job failed 5 times",
+          "summary": "The job send-welcome failed.",
+          "entity_id": "job:send-welcome"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "message": "success",
+          "trace_id": "cadfe35f-e3b1-4175-b118-a595bff9a214"
+        }
+      }
+    },
+    "resolve": {
+      "request": {
+        "method": "POST",
+        "url": "https://events.zenduty.com/api/events/test-integration-key/",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "alert_type": "resolved",
+          "message": "Resolved",
+          "summary": "Resolved",
+          "entity_id": "job:send-welcome"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "message": "success",
+          "trace_id": "cadfe35f-e3b1-4175-b118-a595bff9a214"
+        }
+      }
+    }
+  }
+}

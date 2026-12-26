@@ -1,0 +1,175 @@
+{
+  "docs": "https://docs.aws.amazon.com/Route53/latest/APIReference/API_ChangeResourceRecordSets.html",
+  "settings": {
+    "ROUTE53_HOSTED_ZONE_ID": "Z1PA6795UKMFR9",
+    "ROUTE53_ACCESS_KEY_ID": "test-key-id",
+    "ROUTE53_SECRET_ACCESS_KEY": "test-secret"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://route53.amazonaws.com/2013-04-01/hostedzone/Z1PA6795UKMFR9/rrset",
+        "headers": {
+          "X-Amz-Date": "2*",
+          "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>300</MaxItems></ListResourceRecordSetsResponse>"
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://route53.amazonaws.com/2013-04-01/hostedzone/Z1PA6795UKMFR9/rrset",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>300</MaxItems></ListResourceRecordSetsResponse>"
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://route53.amazonaws.com/2013-04-01/hostedzone/Z1PA6795UKMFR9/rrset",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/xml"
+          },
+          "body": "<ChangeResourceRecordSetsRequest xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeBatch><Changes><Change><Action>DELETE</Action><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></Change><Change><Action>CREATE</Action><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord><ResourceRecord><Value>192.0.2.3</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></Change></Changes></ChangeBatch></ChangeResourceRecordSetsRequest>"
+        },
+        "response": {
+          "status": 200,
+          "text": "<ChangeResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeInfo><Id>/change/C1</Id><Status>PENDING</Status></ChangeInfo></ChangeResourceRecordSetsResponse>"
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://route53.amazonaws.com/2013-04-01/hostedzone/Z1PA6795UKMFR9/rrset",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>300</MaxItems></ListResourceRecordSetsResponse>"
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://route53.amazonaws.com/2013-04-01/hostedzone/Z1PA6795UKMFR9/rrset",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/xml"
+          },
+          "body": "<ChangeResourceRecordSetsRequest xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeBatch><Changes><Change><Action>DELETE</Action><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></Change><Change><Action>CREATE</Action><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.9</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></Change></Changes></ChangeBatch></ChangeResourceRecordSetsRequest>"
+        },
+        "response": {
+          "status": 200,
+          "text": "<ChangeResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeInfo><Id>/change/C1</Id><Status>PENDING</Status></ChangeInfo></ChangeResourceRecordSetsResponse>"
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://route53.amazonaws.com/2013-04-01/hostedzone/Z1PA6795UKMFR9/rrset",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>300</MaxItems></ListResourceRecordSetsResponse>"
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://route53.amazonaws.com/2013-04-01/hostedzone/Z1PA6795UKMFR9/rrset",
+          "headers": {
+            "X-Amz-Date": "2*",
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/xml"
+          },
+          "body": "<ChangeResourceRecordSetsRequest xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeBatch><Changes><Change><Action>DELETE</Action><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></Change><Change><Action>CREATE</Action><ResourceRecordSet><Name>www.example.com.</Name><Type>A</Type><TTL>3600</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></Change></Changes></ChangeBatch></ChangeResourceRecordSetsRequest>"
+        },
+        "response": {
+          "status": 200,
+          "text": "<ChangeResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeInfo><Id>/change/C1</Id><Status>PENDING</Status></ChangeInfo></ChangeResourceRecordSetsResponse>"
+        }
+      }
+    ]
+  }
+}

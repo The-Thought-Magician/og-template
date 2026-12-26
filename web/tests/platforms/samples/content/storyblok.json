@@ -1,0 +1,80 @@
+{
+  "docs": "https://www.storyblok.com/docs/api/content-delivery/v2/stories/retrieve-multiple-stories",
+  "settings": {
+    "STORYBLOK_TOKEN": "test-token"
+  },
+  "sites": {
+    "img": [
+      "https://a.storyblok.com"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://api.storyblok.com/v2/cdn/stories?token=test-token&version=published&starts_with=blog/&per_page=50"
+    },
+    "response": {
+      "stories": [
+        {
+          "slug": "hello",
+          "first_published_at": "2026-12-01T10:00:00Z",
+          "content": {
+            "title": "Hello"
+          }
+        }
+      ]
+    },
+    "posts": [
+      {
+        "slug": "hello",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "hello",
+    "request": {
+      "url": "https://api.storyblok.com/v2/cdn/stories?token=test-token&version=published&by_slugs=blog/hello"
+    },
+    "response": {
+      "stories": [
+        {
+          "slug": "hello",
+          "first_published_at": "2026-12-01T10:00:00Z",
+          "content": {
+            "title": "Hello",
+            "body": "Some *text*."
+          }
+        }
+      ]
+    },
+    "article": {
+      "slug": "hello",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  },
+  "bare": {
+    "response": {
+      "stories": [
+        {
+          "slug": "hello",
+          "first_published_at": "2026-12-01T10:00:00Z",
+          "content": {}
+        }
+      ]
+    },
+    "article": {
+      "slug": "hello",
+      "title": "hello",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    }
+  },
+  "missing": {
+    "response": {
+      "stories": []
+    }
+  }
+}

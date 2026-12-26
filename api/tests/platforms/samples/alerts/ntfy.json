@@ -1,0 +1,29 @@
+{
+  "docs": "https://docs.ntfy.sh/publish/",
+  "settings": {
+    "NTFY_TOPIC": "mytopic",
+    "NTFY_TOKEN": "tk_test"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://ntfy.sh/",
+        "headers": {
+          "Authorization": "Bearer tk_test",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "topic": "mytopic",
+          "title": "Job failed 5 times",
+          "message": "The job send-welcome failed.",
+          "priority": 4
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  }
+}

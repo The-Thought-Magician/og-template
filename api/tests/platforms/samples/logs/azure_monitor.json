@@ -1,0 +1,47 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/logs-ingestion-api-overview",
+  "settings": {
+    "AZURE_TENANT_ID": "tenant",
+    "AZURE_CLIENT_ID": "client",
+    "AZURE_CLIENT_SECRET": "test-secret",
+    "AZURE_LOGS_ENDPOINT": "https://my-url.monitor.azure.com",
+    "AZURE_LOGS_RULE_ID": "dcr-test",
+    "AZURE_LOGS_STREAM": "Custom-AppLogs"
+  },
+  "calls": [
+    {
+      "request": null,
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "test-access",
+          "expires_in": 3600
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://my-url.monitor.azure.com/dataCollectionRules/dcr-test/streams/Custom-AppLogs?api-version=2023-01-01",
+        "headers": {
+          "Authorization": "Bearer test-access",
+          "Content-Type": "application/json"
+        },
+        "body": [
+          {
+            "TimeGenerated": "2026-01-02T03:04:05+00:00",
+            "message": "job send-welcome failed",
+            "service": "og-template",
+            "level": "error",
+            "logger": "app.worker",
+            "job": "send-welcome"
+          }
+        ]
+      },
+      "response": {
+        "status": 204,
+        "text": ""
+      }
+    }
+  ]
+}

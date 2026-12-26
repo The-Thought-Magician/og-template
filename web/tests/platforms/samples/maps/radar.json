@@ -1,0 +1,71 @@
+{
+  "docs": "https://docs.radar.com/maps/maps",
+  "settings": {
+    "PUBLIC_RADAR_PUBLISHABLE_KEY": "prj_test_pk_test"
+  },
+  "sites": {
+    "script": [
+      "https://js.radar.com"
+    ],
+    "style": [
+      "https://js.radar.com"
+    ],
+    "connect": [
+      "https://api.radar.io"
+    ],
+    "img": [
+      "https://api.radar.io",
+      "blob:"
+    ],
+    "worker": [
+      "blob:"
+    ]
+  },
+  "scripts": [
+    "https://js.radar.com/v5.3.0/radar.min.js",
+    "https://js.radar.com/maps/v1.2.0/radar-maps.min.js"
+  ],
+  "styles": [
+    "https://js.radar.com/maps/v1.2.0/radar-maps.css"
+  ],
+  "globals": [
+    "Radar"
+  ],
+  "calls": [
+    [
+      "Radar.initialize",
+      "prj_test_pk_test"
+    ],
+    [
+      "Radar.ui.map",
+      {
+        "container": "[div]",
+        "style": "radar-default-v1",
+        "center": [
+          -0.1,
+          51.5
+        ],
+        "zoom": 12
+      }
+    ],
+    [
+      "Radar.ui.marker",
+      {
+        "popup": {
+          "text": "<b>Here</b>"
+        }
+      }
+    ],
+    [
+      "Radar.ui.marker().setLngLat",
+      [
+        -0.11,
+        51.51
+      ]
+    ],
+    [
+      "Radar.ui.marker().setLngLat().addTo",
+      "[Radar.ui.map()]"
+    ]
+  ]
+}

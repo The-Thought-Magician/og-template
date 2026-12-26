@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     schedule_provider: str | None = None
     jobs_timeout_seconds: int = Field(default=240, ge=1, le=3600)
 
+    # Alerts are off until this names a platform in app/platforms/alerts/.
+    alerts_provider: str | None = None
+
+    # Log shipping is off until this names a platform in app/platforms/logs/.
+    logs_provider: str | None = None
+    logs_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
     # Our own queue and schedule server, `python -m app.cloud`, see docs/jobs.md.
     cloud_secret: SecretStr | None = None
     cloud_port: int = 8200
@@ -75,6 +82,14 @@ class Settings(BaseSettings):
     chat_widget_provider: str | None = None
     # Also the server check in app/platforms/captcha/, which sign up then asks for.
     captcha_provider: str | None = None
+    video_provider: str | None = None
+    maps_provider: str | None = None
+    flags_provider: str | None = None
+    # The web server reads the posts itself, with its own environment's keys.
+    content_provider: str | None = None
+    scheduling_provider: str | None = None
+    forms_provider: str | None = None
+    comments_provider: str | None = None
 
     inbox_provider: str | None = None
     mail_addresses: str = ""
@@ -95,6 +110,13 @@ class Settings(BaseSettings):
             "browser_errors": self.browser_errors_provider,
             "chat_widget": self.chat_widget_provider,
             "captcha": self.captcha_provider,
+            "video": self.video_provider,
+            "maps": self.maps_provider,
+            "flags": self.flags_provider,
+            "content": self.content_provider,
+            "scheduling": self.scheduling_provider,
+            "forms": self.forms_provider,
+            "comments": self.comments_provider,
         }
         return {feature: name for feature, name in chosen.items() if name}
 

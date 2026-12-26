@@ -1,0 +1,64 @@
+{
+  "docs": "https://opentelemetry.io/docs/specs/otlp/",
+  "settings": {
+    "OTLP_LOGS_ENDPOINT": "http://localhost:4318/v1/logs",
+    "OTLP_AUTHORIZATION": "Bearer test-token"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:4318/v1/logs",
+        "headers": {
+          "Authorization": "Bearer test-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "resourceLogs": [
+            {
+              "resource": {
+                "attributes": [
+                  {
+                    "key": "service.name",
+                    "value": {
+                      "stringValue": "og-template"
+                    }
+                  }
+                ]
+              },
+              "scopeLogs": [
+                {
+                  "scope": {
+                    "name": "app.worker"
+                  },
+                  "logRecords": [
+                    {
+                      "timeUnixNano": "1767323045000000000",
+                      "severityNumber": 17,
+                      "severityText": "ERROR",
+                      "body": {
+                        "stringValue": "job send-welcome failed"
+                      },
+                      "attributes": [
+                        {
+                          "key": "job",
+                          "value": {
+                            "stringValue": "send-welcome"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  ]
+}

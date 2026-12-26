@@ -1,0 +1,42 @@
+{
+  "docs": "https://grafana.com/docs/loki/latest/reference/loki-http-api/#ingest-logs",
+  "settings": {
+    "LOKI_URL": "http://localhost:3100",
+    "LOKI_USERNAME": "123456",
+    "LOKI_PASSWORD": "test-password",
+    "LOKI_TENANT": "Tenant1"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3100/loki/api/v1/push",
+        "headers": {
+          "Authorization": "Basic MTIzNDU2OnRlc3QtcGFzc3dvcmQ=",
+          "X-Scope-OrgID": "Tenant1",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "streams": [
+            {
+              "stream": {
+                "service": "og-template",
+                "level": "error"
+              },
+              "values": [
+                [
+                  "1767323045000000000",
+                  "{\"message\": \"job send-welcome failed\", \"logger\": \"app.worker\", \"job\": \"send-welcome\"}"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 204,
+        "text": ""
+      }
+    }
+  ]
+}

@@ -1,0 +1,224 @@
+{
+  "docs": "https://api.gandi.net/docs/livedns/",
+  "settings": {
+    "GANDI_TOKEN": "test-token"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.gandi.net/v5/livedns/domains/example.com/records",
+        "headers": {
+          "Authorization": "Bearer test-token"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "rrset_name": "www",
+            "rrset_type": "A",
+            "rrset_ttl": 3600,
+            "rrset_values": [
+              "192.0.2.1",
+              "192.0.2.2"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.gandi.net/v5/livedns/domains/example.com/records",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "rrset_name": "www",
+              "rrset_type": "A",
+              "rrset_ttl": 3600,
+              "rrset_values": [
+                "192.0.2.1",
+                "192.0.2.2"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/www/A",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "rrset_values": [
+              "192.0.2.1",
+              "192.0.2.2",
+              "192.0.2.3"
+            ],
+            "rrset_ttl": 3600
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.gandi.net/v5/livedns/domains/example.com/records",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "rrset_name": "www",
+              "rrset_type": "A",
+              "rrset_ttl": 3600,
+              "rrset_values": [
+                "192.0.2.1",
+                "192.0.2.2"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/www/A",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "rrset_values": [
+              "192.0.2.9",
+              "192.0.2.2"
+            ],
+            "rrset_ttl": 3600
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.gandi.net/v5/livedns/domains/example.com/records",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "rrset_name": "www",
+              "rrset_type": "A",
+              "rrset_ttl": 3600,
+              "rrset_values": [
+                "192.0.2.1",
+                "192.0.2.2"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/www/A",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "rrset_values": [
+              "192.0.2.2"
+            ],
+            "rrset_ttl": 3600
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {}
+        }
+      }
+    ]
+  }
+}

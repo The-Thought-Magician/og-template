@@ -1,0 +1,11 @@
+{
+  "docs": "https://developers.google.com/youtube/player_parameters",
+  "settings": {},
+  "sites": {
+    "frame": [
+      "https://www.youtube.com"
+    ]
+  },
+  "id": "M7lc1UVf-VE",
+  "frame": "https://www.youtube.com/embed/M7lc1UVf-VE"
+}

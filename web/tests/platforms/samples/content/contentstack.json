@@ -1,0 +1,81 @@
+{
+  "docs": "https://www.contentstack.com/docs/developers/apis/content-delivery-api",
+  "settings": {
+    "CONTENTSTACK_API_KEY": "test-key",
+    "CONTENTSTACK_DELIVERY_TOKEN": "test-token",
+    "CONTENTSTACK_ENVIRONMENT": "production"
+  },
+  "sites": {
+    "img": [
+      "https://images.contentstack.io"
+    ]
+  },
+  "list": {
+    "request": {
+      "url": "https://cdn.contentstack.io/v3/content_types/blog_post/entries?environment=production&limit=50",
+      "headers": {
+        "api_key": "test-key",
+        "access_token": "test-token"
+      }
+    },
+    "response": {
+      "entries": [
+        {
+          "uid": "blt123",
+          "title": "Hello",
+          "date": "2026-12-01T10:00:00Z"
+        }
+      ]
+    },
+    "posts": [
+      {
+        "slug": "blt123",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    ]
+  },
+  "read": {
+    "slug": "blt123",
+    "request": {
+      "url": "https://cdn.contentstack.io/v3/content_types/blog_post/entries/blt123?environment=production",
+      "headers": {
+        "api_key": "test-key",
+        "access_token": "test-token"
+      }
+    },
+    "response": {
+      "entry": {
+        "uid": "blt123",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z",
+        "body": "Some *text*."
+      }
+    },
+    "article": {
+      "slug": "blt123",
+      "title": "Hello",
+      "date": "2026-12-01T10:00:00Z",
+      "html": "<p>Some <em>text</em>.</p>\n"
+    }
+  },
+  "bare": {
+    "response": {
+      "entry": {
+        "uid": "blt123",
+        "title": "Hello",
+        "date": "2026-12-01T10:00:00Z"
+      }
+    },
+    "article": {
+      "slug": "blt123",
+      "title": "Hello",
+      "html": "",
+      "date": "2026-12-01T10:00:00Z"
+    }
+  },
+  "missing": {
+    "response": {},
+    "status": 404
+  }
+}

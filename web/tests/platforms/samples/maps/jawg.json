@@ -1,0 +1,58 @@
+{
+  "docs": "https://www.jawg.io/docs/integration/leaflet/",
+  "settings": {
+    "PUBLIC_JAWG_ACCESS_TOKEN": "test-key"
+  },
+  "sites": {
+    "img": [
+      "https://tile.jawg.io"
+    ]
+  },
+  "scripts": [],
+  "styles": [],
+  "globals": [],
+  "calls": [
+    [
+      "L.map",
+      "[div]"
+    ],
+    [
+      "L.map().setView",
+      [
+        51.5,
+        -0.1
+      ],
+      12
+    ],
+    [
+      "L.tileLayer",
+      "https://tile.jawg.io/jawg-sunny/{z}/{x}/{y}.png?access-token=test-key",
+      {
+        "attribution": "&copy; <a href=\"https://jawg.io\" title=\"Tiles Courtesy of Jawg Maps\">Jawg Maps</a> &copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
+      }
+    ],
+    [
+      "L.tileLayer().addTo",
+      "[L.map().setView()]"
+    ],
+    [
+      "L.circleMarker",
+      [
+        51.51,
+        -0.11
+      ],
+      {
+        "radius": 8
+      }
+    ],
+    [
+      "L.circleMarker().bindPopup",
+      "[span: <b>Here</b>]"
+    ],
+    [
+      "L.circleMarker().bindPopup().addTo",
+      "[L.map().setView()]"
+    ]
+  ],
+  "tiles": "https://tile.jawg.io/a"
+}

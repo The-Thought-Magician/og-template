@@ -1,0 +1,50 @@
+{
+  "docs": "https://cloud.google.com/logging/docs/reference/v2/rest/v2/entries/write",
+  "settings": {
+    "GOOGLE_APPLICATION_CREDENTIALS": "account.json",
+    "GOOGLE_LOGGING_PROJECT": "my-project"
+  },
+  "calls": [
+    {
+      "request": null,
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "test-access",
+          "expires_in": 3600
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://logging.googleapis.com/v2/entries:write",
+        "headers": {
+          "Authorization": "Bearer test-access",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "logName": "projects/my-project/logs/og-template",
+          "resource": {
+            "type": "global"
+          },
+          "entries": [
+            {
+              "timestamp": "2026-01-02T03:04:05+00:00",
+              "severity": "ERROR",
+              "jsonPayload": {
+                "message": "job send-welcome failed",
+                "logger": "app.worker",
+                "job": "send-welcome"
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  ]
+}

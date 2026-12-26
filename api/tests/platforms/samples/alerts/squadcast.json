@@ -1,0 +1,44 @@
+{
+  "docs": "https://support.incidents.cloud.solarwinds.com/integrations/incident-webhook-incident-webhook-api",
+  "settings": {
+    "SQUADCAST_WEBHOOK_URL": "https://api.squadcast.example/v2/incidents/api/test-webhook-key"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.squadcast.example/v2/incidents/api/test-webhook-key",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "message": "Job failed 5 times",
+          "description": "The job send-welcome failed.",
+          "status": "trigger",
+          "event_id": "job:send-welcome"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    },
+    "resolve": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.squadcast.example/v2/incidents/api/test-webhook-key",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "status": "resolve",
+          "event_id": "job:send-welcome"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  }
+}
