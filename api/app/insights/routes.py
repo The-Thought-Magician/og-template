@@ -1,5 +1,7 @@
+import json
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -7,14 +9,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
 from pydantic import AfterValidator, BaseModel, StringConstraints, ValidationError
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
 from app.config import AppSettings
 from app.db import Session
-from app.insights.ai import AIError, explain
+from app.insights.ai import AIError, answer, explain
 from app.insights.source import Field, Report, Snapshot, SourceError
 from app.insights.sources import SOURCES
-from app.models import Insight
+from app.models import Insight, Message
 from app.usage import give_back, take
 
 router = APIRouter(prefix="/api/insights")
@@ -43,6 +46,17 @@ class NewInsight(BaseModel):
     params: dict[str, Any]
 
 
+class MessageOut(BaseModel):
+    id: UUID
+    role: Literal["user", "assistant"]
+    content: str
+    created_at: UtcTime
+
+
+class Pair(BaseModel):
+    messages: list[MessageOut]
+
+
 class InsightSummary(BaseModel):
     id: UUID
     source: str
@@ -55,10 +69,17 @@ class InsightOut(InsightSummary):
     report: Report
     suggestions: list[str]
     notice: str | None
-    messages: list[str]
+    messages: list[MessageOut]
 
 
-def full(row: Insight) -> InsightOut:
+async def history(session: AsyncSession, insight_id: UUID) -> list[MessageOut]:
+    rows = await session.scalars(
+        select(Message).where(Message.insight_id == insight_id).order_by(Message.position)
+    )
+    return [MessageOut.model_validate(row, from_attributes=True) for row in rows]
+
+
+def full(row: Insight, messages: list[MessageOut]) -> InsightOut:
     snapshot = Snapshot.model_validate(row.snapshot)
     # The source may have been removed since this insight was saved.
     source = SOURCES.get(row.source)
@@ -71,7 +92,7 @@ def full(row: Insight) -> InsightOut:
         report=Report.model_validate(row.report),
         suggestions=source.suggestions if source else [],
         notice=source.notice if source else None,
-        messages=[],
+        messages=messages,
     )
 
 
@@ -126,7 +147,7 @@ async def create_insight(
         if isinstance(error, SourceError | AIError):
             raise HTTPException(502, str(error)) from error
         raise
-    return full(row)
+    return full(row, [])
 
 
 async def owned_insight(insight_id: str, user: CurrentUser, session: Session) -> Insight:
@@ -147,8 +168,22 @@ Owned = Annotated[Insight, Depends(owned_insight)]
 
 
 @router.get("/{insight_id}")
-async def open_insight(row: Owned) -> InsightOut:
-    return full(row)
+async def open_insight(row: Owned, session: Session) -> InsightOut:
+    return full(row, await history(session, row.id))
+
+
+def event(name: str, data: str) -> str:
+    return f"event: {name}\ndata: {data}\n\n"
+
+
+async def save(session: AsyncSession, insight_id: UUID, question: str, reply: str) -> Pair:
+    asked = Message(insight_id=insight_id, role="user", content=question)
+    answered = Message(insight_id=insight_id, role="assistant", content=reply)
+    session.add_all([asked, answered])
+    await session.commit()
+    return Pair(
+        messages=[MessageOut.model_validate(m, from_attributes=True) for m in (asked, answered)]
+    )
 
 
 class Question(BaseModel):
@@ -171,5 +206,27 @@ async def ask(
         )
     if request.app.state.ai is None:
         raise HTTPException(503, "AI is not set up yet.")
+    source = SOURCES[row.source]
+    ai = request.app.state.ai
+    sessions = request.app.state.sessions
+    insight_id = row.id
+    snapshot = Snapshot.model_validate(row.snapshot)
+    report = Report.model_validate(row.report)
     await take(session, user, settings)
-    return StreamingResponse(iter([]), media_type="text/event-stream")
+
+    async def events() -> AsyncIterator[str]:
+        pieces: list[str] = []
+        async for piece in answer(
+            ai, settings.ai_model, source, snapshot, report, [], body.content
+        ):
+            pieces.append(piece)
+            yield event("text", json.dumps({"text": piece}))
+        async with sessions() as own:
+            pair = await save(own, insight_id, body.content, "".join(pieces))
+        yield event("done", pair.model_dump_json())
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )

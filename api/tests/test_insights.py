@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -16,7 +17,7 @@ from pydantic import BaseModel, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from test_ai import REPORT, failure, message
+from test_ai import REPORT, events, failure, message, stream
 from test_weather import answers
 
 from app.config import Settings
@@ -372,3 +373,31 @@ async def test_question_checks_are_plain_json_errors(
         "The source of this insight is no longer available, so it cannot answer questions.",
     )
     assert await used(app) == 1
+
+
+def sent(response: Response) -> list[tuple[str, dict[str, Any]]]:
+    found: list[tuple[str, dict[str, Any]]] = []
+    for block in response.text.removesuffix("\n\n").split("\n\n"):
+        event, data = block.split("\n")
+        found.append((event.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return found
+
+
+async def test_answer_streams_and_saves_both_messages(app: FastAPI, member: AsyncClient) -> None:
+    insight_id = (await made(app, member))["id"]
+    use_ai(app, stream(events("No rain.\n\n", "Stay dry.")))
+    response = await ask(member, insight_id, "  Rain?  ")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["cache-control"] == "no-cache, no-transform"
+    assert response.headers["x-accel-buffering"] == "no"
+    *texts, (last, data) = sent(response)
+    assert texts == [("text", {"text": "No rain.\n\n"}), ("text", {"text": "Stay dry."})]
+    assert last == "done"
+    question, reply = data["messages"]
+    assert (question["role"], question["content"]) == ("user", "Rain?")
+    assert (reply["role"], reply["content"]) == ("assistant", "No rain.\n\nStay dry.")
+    assert question["created_at"].endswith("Z")
+    opened = (await member.get(f"/api/insights/{insight_id}")).json()
+    assert opened["messages"] == data["messages"]
+    assert await used(app) == 2
