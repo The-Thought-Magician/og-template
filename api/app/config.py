@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     ai_model: str = "claude-haiku-5-5"
 
+    # Text from a model for `python -m app.ask`: a platform in app/platforms/ai_text/.
+    ai_text_provider: str | None = None
+
     email_provider: str | None = None
     email_from: str = "noreply@localhost"
 

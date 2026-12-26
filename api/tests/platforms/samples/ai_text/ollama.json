@@ -1,0 +1,120 @@
+{
+  "docs": "https://github.com/ollama/ollama/blob/main/docs/api.md",
+  "settings": {
+    "OLLAMA_MODEL": "test-model"
+  },
+  "request": {
+    "method": "POST",
+    "url": "http://localhost:11434/api/chat",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "model": "test-model",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Test system"
+        },
+        {
+          "role": "user",
+          "content": "Test question"
+        },
+        {
+          "role": "assistant",
+          "content": "Test answer"
+        },
+        {
+          "role": "user",
+          "content": "Test again"
+        }
+      ],
+      "options": {
+        "num_predict": 64
+      },
+      "stream": false
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "message": {
+        "role": "assistant",
+        "content": "Hello there"
+      },
+      "done": true,
+      "done_reason": "stop",
+      "prompt_eval_count": 12,
+      "eval_count": 3
+    }
+  },
+  "reply": {
+    "text": "Hello there",
+    "tokens": [
+      12,
+      3
+    ],
+    "stop": "end"
+  },
+  "stream": {
+    "request": {
+      "method": "POST",
+      "url": "http://localhost:11434/api/chat",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "model": "test-model",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Test system"
+          },
+          {
+            "role": "user",
+            "content": "Test question"
+          },
+          {
+            "role": "assistant",
+            "content": "Test answer"
+          },
+          {
+            "role": "user",
+            "content": "Test again"
+          }
+        ],
+        "options": {
+          "num_predict": 64
+        },
+        "stream": true
+      }
+    },
+    "response": {
+      "status": 200,
+      "lines": [
+        "{\"message\": {\"role\": \"assistant\", \"content\": \"Hello\"}, \"done\": false}",
+        "{\"message\": {\"role\": \"assistant\", \"content\": \" there\"}, \"done\": false}",
+        "",
+        "{\"message\": {\"role\": \"assistant\", \"content\": \"\"}, \"done\": true, \"done_reason\": \"stop\", \"prompt_eval_count\": 12, \"eval_count\": 3}"
+      ]
+    },
+    "pieces": [
+      "Hello",
+      " there"
+    ],
+    "reply": {
+      "text": "Hello there",
+      "tokens": [
+        12,
+        3
+      ],
+      "stop": "end"
+    }
+  },
+  "stream_error": {
+    "lines": [
+      "{\"error\":\"an error was encountered while running the model\"}"
+    ],
+    "code": "stream_error"
+  }
+}

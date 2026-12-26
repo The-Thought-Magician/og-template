@@ -84,6 +84,9 @@ class Network:
         return self._success()
 
     def _success(self) -> httpx.Response:
+        if "lines" in self.response:
+            text = "".join(f"{line}\n" for line in self.response["lines"])
+            return httpx.Response(self.response["status"], content=text.encode())
         return httpx.Response(self.response["status"], json=self.response["body"])
 
 
