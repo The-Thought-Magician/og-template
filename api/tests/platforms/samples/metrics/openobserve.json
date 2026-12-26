@@ -1,0 +1,55 @@
+{
+  "docs": "https://openobserve.ai/docs/api/ingestion/metrics/json/",
+  "settings": {
+    "OPENOBSERVE_URL": "https://oo.example.com",
+    "OPENOBSERVE_USER": "me@example.com",
+    "OPENOBSERVE_PASSWORD": "test-password"
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://oo.example.com/api/default/ingest/metrics/_json",
+          "headers": {
+            "Authorization": "Basic bWVAZXhhbXBsZS5jb206dGVzdC1wYXNzd29yZA==",
+            "Content-Type": "application/json"
+          },
+          "body": [
+            {
+              "route": "/api/files/{id}",
+              "instance": "web-1",
+              "__name__": "http_request_seconds_count",
+              "__type__": "counter",
+              "_timestamp": 1767323045000,
+              "value": 3.0
+            },
+            {
+              "instance": "web-1",
+              "__name__": "app_up",
+              "__type__": "gauge",
+              "_timestamp": 1767323045000,
+              "value": 1.0
+            }
+          ]
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "code": 200,
+            "status": [
+              {
+                "name": "app_up",
+                "successful": 1,
+                "failed": 0
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}

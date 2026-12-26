@@ -1,0 +1,50 @@
+{
+  "docs": "https://dev.splunk.com/observability/reference/api/ingest_data/latest",
+  "settings": {
+    "SPLUNK_OBSERVABILITY_REALM": "us0",
+    "SPLUNK_OBSERVABILITY_TOKEN": "test-token"
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://ingest.us0.observability.splunkcloud.com/v2/datapoint",
+          "headers": {
+            "X-SF-Token": "test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "cumulative_counter": [
+              {
+                "metric": "http_request_seconds_count",
+                "value": 3.0,
+                "dimensions": {
+                  "route": "/api/files/{id}",
+                  "instance": "web-1"
+                },
+                "timestamp": 1767323045000
+              }
+            ],
+            "gauge": [
+              {
+                "metric": "app_up",
+                "value": 1.0,
+                "dimensions": {
+                  "instance": "web-1"
+                },
+                "timestamp": 1767323045000
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}

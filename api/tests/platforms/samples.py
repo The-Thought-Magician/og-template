@@ -110,6 +110,8 @@ class Script(Network):
 def body_of(request: httpx.Request) -> object:
     if not request.content:
         return None
+    if "content-type" not in request.headers:
+        return request.content.decode()
     if request.headers["content-type"].startswith("application/x-www-form-urlencoded"):
         return {key: values[0] for key, values in parse_qs(request.content.decode()).items()}
     if request.headers["content-type"].startswith("application/xml"):
@@ -138,6 +140,9 @@ def _timeless(actual: object, documented: object) -> object:
     """Put "<time>" where the sample has it and the request has a time of its own."""
     if documented == "<time>" and re.match(r"\d{4}-\d\d-\d\dT|\d{10,19}(\.\d+)?$", str(actual)):
         return "<time>"
+    # A value the platform file makes up for each request, such as a reference.
+    if isinstance(documented, str) and "<uuid>" in documented:
+        return re.sub(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "<uuid>", str(actual))
     if isinstance(actual, dict) and isinstance(documented, dict):
         return {key: _timeless(value, documented.get(key)) for key, value in actual.items()}
     if isinstance(actual, list) and isinstance(documented, list) and len(actual) == len(documented):

@@ -1,0 +1,24 @@
+{
+  "docs": "https://github.com/prometheus/pushgateway",
+  "settings": {
+    "PUSHGATEWAY_URL": "https://push.example.com"
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://push.example.com/metrics/job/og-template/instance/web-1",
+          "headers": {},
+          "body": "http_request_seconds_count{route=\"/api/files/{id}\",instance=\"web-1\"} 3.0\napp_up{instance=\"web-1\"} 1.0\n"
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}
