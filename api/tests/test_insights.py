@@ -14,7 +14,7 @@ from anthropic import AsyncAnthropic
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from pydantic import BaseModel, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from test_ai import REPORT, events, failure, message, stream
@@ -108,6 +108,9 @@ async def test_create_an_insight(app: FastAPI, member: AsyncClient) -> None:
     assert body["created_at"].endswith("Z")
     assert body["snapshot"] == row.snapshot
     assert len(body["snapshot"]["facts"]) == 42
+    assert "Windiest day" in [item["label"] for item in body["snapshot"]["highlights"]]
+    keys = {fact["key"] for fact in body["snapshot"]["facts"]}
+    assert all(set(item["evidence"]) <= keys for item in body["snapshot"]["highlights"])
     assert body["report"] == REPORT.model_dump()
     assert body["suggestions"] == weather.suggestions
     assert body["notice"] == weather.notice
@@ -607,3 +610,16 @@ async def test_a_failed_refund_still_ends_the_stream_with_an_error(
         {"detail": "The AI service did not give a usable answer. Try again."},
     )
     assert "Could not give the unit back" in caplog.text
+
+
+async def test_an_insight_saved_before_highlights_still_works(
+    app: FastAPI, member: AsyncClient
+) -> None:
+    insight = await made(app, member)
+    old = {name: value for name, value in insight["snapshot"].items() if name != "highlights"}
+    async with app.state.sessions.begin() as session:
+        await session.execute(update(Insight).values(snapshot=old))
+    opened = await member.get(f"/api/insights/{insight['id']}")
+    assert opened.json()["snapshot"] == old | {"highlights": []}
+    use_ai(app, stream(events("Yes.")))
+    assert sent(await ask(member, insight["id"]))[-1][0] == "done"

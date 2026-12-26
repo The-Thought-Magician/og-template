@@ -23,7 +23,7 @@ export function Finding({ title, detail, evidence }: { title: string; detail: st
   return (
     <li className="border-t border-border py-6 md:grid md:grid-cols-[2fr_1fr] md:gap-6">
       <div>
-        <h2>{title}</h2>
+        <h3>{title}</h3>
         <p className="mt-1 whitespace-pre-wrap">{detail}</p>
       </div>
       {evidence.length > 0 && (
@@ -53,18 +53,34 @@ export function Report({ insight }: { insight: Insight }) {
         . Fetched <Time at={snapshot.fetched_at} />.
       </p>
       {notice && <p className="text-sm text-muted">{notice}</p>}
-      <p className="mt-6 max-w-prose text-xl whitespace-pre-wrap">{report.summary}</p>
-      <ul className="mt-6">
-        {report.findings.map((finding, index) => (
-          <Finding
-            key={index}
-            title={finding.title}
-            detail={finding.detail}
-            evidence={snapshot.facts.filter((fact) => finding.evidence.includes(fact.key))}
-          />
-        ))}
-      </ul>
-      <div className="mt-6 border-t border-border pt-4">
+      <section aria-labelledby="ai-findings" className="mt-8">
+        <h2 id="ai-findings">What the AI found</h2>
+        <p className="mt-3 max-w-prose text-xl whitespace-pre-wrap">{report.summary}</p>
+        <ul className="mt-6">
+          {report.findings.map((finding, index) => (
+            <Finding
+              key={index}
+              title={finding.title}
+              detail={finding.detail}
+              evidence={snapshot.facts.filter((fact) => finding.evidence.includes(fact.key))}
+            />
+          ))}
+        </ul>
+      </section>
+      {snapshot.highlights.length > 0 && (
+        <section aria-labelledby="worked-out" className="border-t border-border py-6">
+          <h2 id="worked-out">Worked out from the data</h2>
+          <dl className="mt-4 grid gap-4 sm:grid-cols-2 sm:gap-x-6">
+            {snapshot.highlights.map((highlight) => (
+              <div key={highlight.label} className="flex flex-col gap-1">
+                <dt className="text-sm text-muted">{highlight.label}</dt>
+                <dd className="figure">{highlight.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      <div className="border-t border-border pt-4">
         <details>
           <summary className="min-h-11 cursor-pointer content-center text-accent">All data</summary>
           <table className="w-full text-left text-sm">

@@ -317,3 +317,22 @@ def test_form_field() -> None:
     assert [field.model_dump() for field in github.fields] == [
         {"name": "repository", "label": "Repository", "placeholder": "fastapi/fastapi"}
     ]
+
+
+async def test_the_largest_share_of_code_is_a_highlight() -> None:
+    [highlight] = (await fetch(answers())).highlights
+    assert highlight.label == "Largest share of code"
+    assert highlight.value == "Python, 100 %"
+    assert highlight.evidence == ["language.Python"]
+
+
+async def test_languages_shown_with_equal_shares_are_all_named() -> None:
+    snapshot = await fetch(answers(languages={"C": 1001, "Go": 1000, "Shell": 1}))
+    [highlight] = snapshot.highlights
+    assert highlight.value == "C and Go, 50 % each"
+    assert highlight.evidence == ["language.C", "language.Go"]
+
+
+@pytest.mark.parametrize("languages", [{}, {"Python": 5}])
+async def test_nothing_to_compare(languages: dict[str, int]) -> None:
+    assert (await fetch(answers(languages=languages))).highlights == []
