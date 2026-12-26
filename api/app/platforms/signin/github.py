@@ -2,7 +2,7 @@
 
 Sources: https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
 (authorize, token exchange), https://docs.github.com/en/rest/users/emails (GET /user/emails),
-and the REST user endpoint GET /user for the numeric id.
+and https://docs.github.com/en/rest/users/users (GET /user, numeric id).
 """
 
 from typing import Any
@@ -12,11 +12,15 @@ import httpx
 from pydantic import BaseModel, TypeAdapter
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.platforms import PlatformError, call
+from app.platforms import Platform, PlatformError, call
 from app.platforms.signin import Profile, parse
 
-PLATFORM = "github"
-NAME = "GitHub"
+PLATFORM = Platform(
+    name="GitHub",
+    kind="backend",
+    docs="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps",
+    tested="fake",
+)
 AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
 TOKEN_URL = "https://github.com/login/oauth/access_token"
 API = "https://api.github.com"
@@ -31,9 +35,8 @@ class Settings(BaseSettings):
 
 
 class GithubTokens(BaseModel):
-    # GitHub answers a failed exchange with status 200 and an error field.
+    # A refused exchange comes back as status 200 without access_token; its error text is not kept.
     access_token: str | None = None
-    error: str | None = None
 
 
 class GithubUser(BaseModel):
@@ -53,9 +56,9 @@ EMAILS: TypeAdapter[list[GithubEmail]] = TypeAdapter(list[GithubEmail])
 
 class Github:
     PLATFORM = PLATFORM
-    NAME = NAME
 
-    def __init__(self, client_id: str, client_secret: str) -> None:
+    def __init__(self, id: str, client_id: str, client_secret: str) -> None:
+        self.id = id
         self.client_id = client_id
         self.client_secret = client_secret
 
@@ -85,24 +88,24 @@ class Github:
         token_request = http.build_request(
             "POST", TOKEN_URL, data=form, headers={"Accept": "application/json"}
         )
-        tokens = parse(PLATFORM, TOKENS, await call(PLATFORM, http, token_request))
+        tokens = parse(self.id, TOKENS, await call(self.id, http, token_request))
         if tokens.access_token is None:
-            raise PlatformError(PLATFORM, None, tokens.error or "no_token")
+            raise PlatformError(self.id, None, "no_token")
         headers = {
             "Authorization": f"Bearer {tokens.access_token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": API_VERSION,
         }
         user = parse(
-            PLATFORM,
+            self.id,
             USER,
-            await call(PLATFORM, http, http.build_request("GET", f"{API}/user", headers=headers)),
+            await call(self.id, http, http.build_request("GET", f"{API}/user", headers=headers)),
         )
         emails = parse(
-            PLATFORM,
+            self.id,
             EMAILS,
             await call(
-                PLATFORM, http, http.build_request("GET", f"{API}/user/emails", headers=headers)
+                self.id, http, http.build_request("GET", f"{API}/user/emails", headers=headers)
             ),
         )
         primary = next((item for item in emails if item.primary and item.verified), None)
@@ -111,8 +114,8 @@ class Github:
         return Profile(subject=str(user.id), email=primary.email.lower(), email_verified=True)
 
 
-def connect() -> Github | None:
+def connect(id: str) -> Github | None:
     settings = Settings()
     if settings.client_id and settings.client_secret:
-        return Github(settings.client_id, settings.client_secret)
+        return Github(id, settings.client_id, settings.client_secret)
     return None

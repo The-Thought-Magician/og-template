@@ -305,3 +305,27 @@ async def test_a_password_changed_during_the_check_is_refused(
 
     assert response.status_code == 401
     assert "set-cookie" not in response.headers
+
+
+async def test_mixed_case_emails_share_one_limit(client: AsyncClient) -> None:
+    await signup(client)
+    client.cookies.clear()
+    variants = ["Ada@Example.com", "ADA@example.com", "ada@EXAMPLE.com"]
+    for index in range(10):
+        email = variants[index % 3]
+        await client.post("/api/auth/login", json={"email": email, "password": "wrong horse"})
+
+    response = await client.post("/api/auth/login", json=WRONG_PASSWORD)
+
+    assert response.status_code == 429
+
+
+async def test_an_unknown_email_is_limited_too(client: AsyncClient) -> None:
+    for _ in range(10):
+        await client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "x"})
+
+    response = await client.post(
+        "/api/auth/login", json={"email": "nobody@example.com", "password": "x"}
+    )
+
+    assert response.status_code == 429

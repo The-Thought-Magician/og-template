@@ -96,7 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             pro_daily_limit=settings.pro_daily_limit,
             pro_price=settings.pro_price,
             sign_in=[
-                SignIn(id=found.PLATFORM, name=found.NAME) for found in app.state.sign_in.values()
+                SignIn(id=key, name=found.PLATFORM.name) for key, found in app.state.sign_in.items()
             ],
         )
 

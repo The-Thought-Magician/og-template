@@ -34,9 +34,9 @@ def configured() -> dict[str, Provider]:
     found: dict[str, Provider] = {}
     for module_info in pkgutil.iter_modules(signin_platforms.__path__):
         module = import_module(f"{signin_platforms.__name__}.{module_info.name}")
-        provider: Provider | None = module.connect()
+        provider: Provider | None = module.connect(module_info.name)
         if provider is not None:
-            found[provider.PLATFORM] = provider
+            found[module_info.name] = provider
     return found
 
 

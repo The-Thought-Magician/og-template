@@ -11,7 +11,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import func, select, update
 
 from app.models import LoginSession, ProviderIdentity, User
-from app.platforms import PlatformError
+from app.platforms import Platform, PlatformError
 from app.platforms.signin import Profile
 
 PROVIDER = "fake"
@@ -20,8 +20,8 @@ PROBLEM = "/login?problem="
 
 
 class FakeProvider:
-    PLATFORM = PROVIDER
-    NAME = "Fake"
+    PLATFORM = Platform(name="Fake", kind="backend", docs="https://example.test", tested="fake")
+    id = PROVIDER
 
     def __init__(self) -> None:
         self.answer: Profile | PlatformError = Profile("sub-1", "new@example.com", True)

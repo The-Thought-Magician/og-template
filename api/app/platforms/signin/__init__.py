@@ -1,4 +1,4 @@
-"""Sign-in with a provider. A platform file has PLATFORM, NAME, and `connect() -> Provider | None`.
+"""Sign-in with a provider. A platform file has PLATFORM and `connect(id) -> Provider | None`.
 
 The file is only loaded when its client id and secret are set.
 """
@@ -9,7 +9,7 @@ from typing import Protocol
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
-from app.platforms import PlatformError
+from app.platforms import Platform, PlatformError
 
 
 @dataclass(frozen=True)
@@ -20,8 +20,8 @@ class Profile:
 
 
 class Provider(Protocol):
-    PLATFORM: str
-    NAME: str
+    PLATFORM: Platform
+    id: str
 
     def authorize_url(self, state: str, challenge: str, redirect_uri: str) -> str: ...
 

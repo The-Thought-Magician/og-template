@@ -13,11 +13,15 @@ import httpx
 from pydantic import BaseModel, TypeAdapter
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.platforms import call
+from app.platforms import Platform, call
 from app.platforms.signin import Profile, parse
 
-PLATFORM = "google"
-NAME = "Google"
+PLATFORM = Platform(
+    name="Google",
+    kind="backend",
+    docs="https://developers.google.com/identity/openid-connect/openid-connect",
+    tested="fake",
+)
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
@@ -47,9 +51,9 @@ CLAIMS: TypeAdapter[Claims] = TypeAdapter(Claims)
 
 class Google:
     PLATFORM = PLATFORM
-    NAME = NAME
 
-    def __init__(self, client_id: str, client_secret: str) -> None:
+    def __init__(self, id: str, client_id: str, client_secret: str) -> None:
+        self.id = id
         self.client_id = client_id
         self.client_secret = client_secret
 
@@ -79,24 +83,24 @@ class Google:
             "code_verifier": verifier,
         }
         tokens_response = await call(
-            PLATFORM, http, http.build_request("POST", TOKEN_URL, data=form)
+            self.id, http, http.build_request("POST", TOKEN_URL, data=form)
         )
-        tokens = parse(PLATFORM, TOKENS, tokens_response)
+        tokens = parse(self.id, TOKENS, tokens_response)
         claims_response = await call(
-            PLATFORM,
+            self.id,
             http,
             http.build_request(
                 "GET", USERINFO_URL, headers={"Authorization": f"Bearer {tokens.access_token}"}
             ),
         )
-        claims = parse(PLATFORM, CLAIMS, claims_response)
+        claims = parse(self.id, CLAIMS, claims_response)
         return Profile(
             subject=claims.sub, email=claims.email.lower(), email_verified=claims.email_verified
         )
 
 
-def connect() -> Google | None:
+def connect(id: str) -> Google | None:
     settings = Settings()
     if settings.client_id and settings.client_secret:
-        return Google(settings.client_id, settings.client_secret)
+        return Google(id, settings.client_id, settings.client_secret)
     return None
