@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import Boards from "@/app/boards/page";
-import { COLOURS } from "@/lib/boards";
+import { DOTS } from "@/lib/boards";
 import { router } from "./navigation";
 import { Boundary, config, json, notFoundDigest, open, signedOut } from "./server";
 
@@ -109,7 +109,7 @@ test("lists each team's boards that are not archived, each a link to the board",
 test("shows each board's colour as a swatch beside its title", async () => {
   overview();
   const link = await within(await region("Crew")).findByRole("link", { name: "Launch" });
-  expect(link.previousElementSibling).toHaveClass(COLOURS.green);
+  expect(link.previousElementSibling).toHaveClass(DOTS.green);
   expect(link.previousElementSibling).toHaveAttribute("aria-hidden", "true");
 });
 

@@ -12,6 +12,18 @@ export const COLOURS: Record<BoardColour, string> = {
   grey: "bg-gray-100 text-gray-950 dark:bg-gray-900 dark:text-gray-50",
 };
 
+// The same colours as solid dots, for a swatch beside a title. The chips above are too pale to see as a dot.
+export const DOTS: Record<BoardColour, string> = {
+  blue: "bg-blue-500",
+  green: "bg-green-500",
+  yellow: "bg-yellow-500",
+  orange: "bg-orange-500",
+  red: "bg-red-500",
+  purple: "bg-purple-500",
+  pink: "bg-pink-500",
+  grey: "bg-gray-500",
+};
+
 const DAY = 24 * 3_600_000;
 
 export function cardsOf(board: Board, listId: string): CardSummary[] {
