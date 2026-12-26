@@ -1,4 +1,4 @@
-"""Amazon SES, API v2 SendEmail. Docs: https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html"""
+"""Amazon SES, sent through the API v2 SendEmail call and signed with SigV4."""
 
 import json
 from dataclasses import dataclass
@@ -6,9 +6,8 @@ from datetime import UTC, datetime
 
 import httpx
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.platforms import Platform, call, read_settings
+from app.platforms import Platform, PlatformSettings, call
 from app.platforms.aws import sign
 from app.platforms.email import Email, Sender
 
@@ -20,9 +19,7 @@ PLATFORM = Platform(
 )
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
+class Settings(PlatformSettings):
     aws_access_key_id: SecretStr
     aws_secret_access_key: SecretStr
     aws_region: str
@@ -66,4 +63,4 @@ class Ses:
 
 
 def connect(http: httpx.AsyncClient) -> Sender:
-    return Ses(http, read_settings(Settings))
+    return Ses(http, Settings.read())

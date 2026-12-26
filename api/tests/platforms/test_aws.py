@@ -6,6 +6,7 @@ from app.platforms.aws import sign
 
 
 def test_signs_the_published_iam_list_users_example() -> None:
+    """Expected value checked against botocore on 2026-12-26. botocore is not a dependency."""
     headers = sign(
         "GET",
         httpx.URL("https://iam.amazonaws.com/?Action=ListUsers&Version=2010-05-08"),

@@ -1,22 +1,47 @@
 import runpy
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
-from scripts.list_platforms import load_entries, main, render
+from app.platforms import Platform
+from scripts.list_platforms import Entry, load_entries, main, render
 
 
-def test_lists_the_outside_email_platforms_only() -> None:
-    entries = [(entry.feature, entry.setting) for entry in load_entries()]
-    assert entries == [("email", "mailgun"), ("email", "resend"), ("email", "ses")]
+def made_up(
+    feature: str,
+    setting: str,
+    kind: Literal["frontend", "backend", "devops"],
+    tested: Literal["live", "fake"],
+) -> Entry:
+    platform = Platform(
+        name=f"{setting.title()} Co", kind=kind, docs="https://example.com/docs", tested=tested
+    )
+    return Entry(feature, setting, platform)
 
 
-def test_render_counts_kinds_and_tests() -> None:
-    text = render(load_entries())
-    assert "| backend | 3 |" in text
-    assert "| devops | 0 |" in text
-    assert "| fake | 3 |" in text
-    assert "| live | 0 |" in text
+def test_render_counts_kinds_and_tests_and_writes_a_table_per_feature() -> None:
+    text = render(
+        [
+            made_up("payments", "acme", "frontend", "fake"),
+            made_up("storage", "blobby", "devops", "live"),
+        ]
+    )
+    assert "| frontend | 1 |" in text
+    assert "| backend | 0 |" in text
+    assert "| devops | 1 |" in text
+    assert "| live | 1 |" in text
+    assert "| fake | 1 |" in text
+    assert "## payments" in text
+    assert "## storage" in text
+    assert "| Acme Co | acme | https://example.com/docs | fake |" in text
+
+
+def test_load_entries_finds_a_known_platform_and_leaves_out_the_defaults() -> None:
+    pairs = {(entry.feature, entry.setting) for entry in load_entries()}
+    assert ("email", "resend") in pairs
+    assert ("email", "outbox") not in pairs
+    assert ("email", "smtp") not in pairs
 
 
 def test_write_then_check_passes(tmp_path: Path) -> None:

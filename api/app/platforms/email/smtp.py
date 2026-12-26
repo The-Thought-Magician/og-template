@@ -1,4 +1,4 @@
-"""Any mail server over SMTP with STARTTLS. Docs: https://docs.python.org/3/library/smtplib.html"""
+"""SMTP to any mail server, with STARTTLS."""
 
 import asyncio
 import smtplib
@@ -8,18 +8,15 @@ from email.message import EmailMessage
 
 import httpx
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.platforms import PlatformError, read_settings
+from app.platforms import PlatformError, PlatformSettings
 from app.platforms.email import Email, Sender, to_message
 
 PLATFORM = None
 TIMEOUT = 10
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
+class Settings(PlatformSettings):
     smtp_host: str
     smtp_port: int = 587
     smtp_username: str
@@ -49,4 +46,4 @@ class Smtp:
 
 
 def connect(http: httpx.AsyncClient) -> Sender:
-    return Smtp(read_settings(Settings))
+    return Smtp(Settings.read())

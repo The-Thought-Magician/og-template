@@ -1,12 +1,11 @@
-"""Resend, sending one email. Docs: https://resend.com/docs/api-reference/emails/send-email"""
+"""Resend, sent through its emails API."""
 
 from dataclasses import dataclass
 
 import httpx
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.platforms import Platform, call, read_settings
+from app.platforms import Platform, PlatformSettings, call
 from app.platforms.email import Email, Sender
 
 PLATFORM = Platform(
@@ -15,12 +14,9 @@ PLATFORM = Platform(
     docs="https://resend.com/docs/api-reference/emails/send-email",
     tested="fake",
 )
-URL = "https://api.resend.com/emails"
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
+class Settings(PlatformSettings):
     resend_api_key: SecretStr
 
 
@@ -32,7 +28,7 @@ class Resend:
     async def send(self, email: Email) -> None:
         request = self.http.build_request(
             "POST",
-            URL,
+            "https://api.resend.com/emails",
             json={
                 "from": email.sender,
                 "to": [email.to],
@@ -45,4 +41,4 @@ class Resend:
 
 
 def connect(http: httpx.AsyncClient) -> Sender:
-    return Resend(http, read_settings(Settings))
+    return Resend(http, Settings.read())

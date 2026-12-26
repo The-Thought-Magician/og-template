@@ -3,15 +3,17 @@
 A setting picks the file by name, such as EMAIL_PROVIDER=resend, and only that file is loaded.
 """
 
+import base64
 import re
 from dataclasses import dataclass
 from importlib import import_module
 from importlib.util import find_spec
 from types import ModuleType
-from typing import Literal
+from typing import Literal, Self
 
 import httpx
-from pydantic_settings import BaseSettings
+from pydantic import ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 @dataclass(frozen=True)
@@ -35,9 +37,18 @@ class PlatformError(Exception):
         self.code = code
 
 
-def read_settings[T: BaseSettings](settings: type[T]) -> T:
-    """Read a platform's settings from the environment and its .env file."""
-    return settings(**{})
+class PlatformSettings(BaseSettings):
+    """A platform's settings. An empty value counts as not set."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
+
+    @classmethod
+    def read(cls) -> Self:
+        return cls(**{})
+
+
+def basic(user: str, password: str) -> str:
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
 
 
 def load(feature: str, name: str) -> ModuleType:
@@ -47,11 +58,22 @@ def load(feature: str, name: str) -> ModuleType:
     return import_module(path)
 
 
+def connect[S](feature: str, name: str, http: httpx.AsyncClient, kind: type[S]) -> S:
+    """Connect the platform. `kind` is the interface the feature expects, such as Sender."""
+    try:
+        return load(feature, name).connect(http)
+    except ValidationError as error:
+        # Only the names are shown: a value could be a key.
+        names = sorted({str(item["loc"][-1]).upper() for item in error.errors()})
+        raise ValueError(f"Set these {feature} settings: {', '.join(names)}.") from None
+
+
 async def call(platform: str, http: httpx.AsyncClient, request: httpx.Request) -> httpx.Response:
     try:
         response = await http.send(request)
     except httpx.HTTPError as error:
-        raise PlatformError(platform) from error
+        # An httpx error can hold the address or key from the request, so only its type is kept.
+        raise PlatformError(platform, code=type(error).__name__) from None
     if not response.is_success:
         raise PlatformError(platform, response.status_code)
     return response

@@ -7,17 +7,14 @@ from email.message import EmailMessage
 from pathlib import Path
 
 import httpx
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.platforms import read_settings
+from app.platforms import PlatformSettings
 from app.platforms.email import Email, Sender, to_message
 
 PLATFORM = None
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
+class Settings(PlatformSettings):
     email_outbox: str = "outbox"
 
 
@@ -34,4 +31,4 @@ class Outbox:
 
 
 def connect(http: httpx.AsyncClient) -> Sender:
-    return Outbox(Path(read_settings(Settings).email_outbox))
+    return Outbox(Path(Settings.read().email_outbox))
