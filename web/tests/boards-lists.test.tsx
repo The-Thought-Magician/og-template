@@ -13,7 +13,7 @@ function Harness({ onOpen = vi.fn() }: { onOpen?: (cardId: string) => void }) {
     <>
       <p role="status">{news}</p>
       {error && <p role="alert">{error}</p>}
-      {board && <Lists board={board} whole={board} act={change} move={move} onOpen={onOpen} />}
+      {board && <Lists board={board} whole={board} filtered={false} act={change} move={move} onOpen={onOpen} />}
     </>
   );
 }
@@ -575,7 +575,7 @@ test("a card dragged out of the last list lands at the end of another list", asy
 });
 
 test("a board with no lists still offers a place to add one", () => {
-  render(<Lists board={plan({ lists: [] }, [])} whole={plan({ lists: [] }, [])} act={async () => true} move={async () => ""} onOpen={() => {}} />);
+  render(<Lists board={plan({ lists: [] }, [])} whole={plan({ lists: [] }, [])} filtered={false} act={async () => true} move={async () => ""} onOpen={() => {}} />);
   expect(screen.getByRole("textbox", { name: "Title of the new list" })).toBeInTheDocument();
 });
 
@@ -729,7 +729,7 @@ test("focus that went elsewhere while the move was sent is left where it is", as
 });
 
 test("the Move form offers every place of the whole list, not only the cards a filter shows", async () => {
-  open(<Lists board={plan({}, cards.filter((item) => item.id !== "b"))} whole={plan()} act={async () => true} move={vi.fn(async () => "")} onOpen={() => {}} />, {
+  open(<Lists board={plan({}, cards.filter((item) => item.id !== "b"))} whole={plan()} filtered={false} act={async () => true} move={vi.fn(async () => "")} onOpen={() => {}} />, {
     "GET /api/teams/t1/boards": teamBoards,
   });
   await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
@@ -740,7 +740,7 @@ test("the Move form offers every place of the whole list, not only the cards a f
 
 test("a card dropped at the end of a list sends no place when the filter hides cards", async () => {
   const move = vi.fn(async () => "");
-  render(<Lists board={plan({}, cards.filter((item) => item.id !== "b"))} whole={plan()} act={async () => true} move={move} onOpen={() => {}} />);
+  render(<Lists board={plan({}, cards.filter((item) => item.id !== "b"))} whole={plan()} filtered={false} act={async () => true} move={move} onOpen={() => {}} />);
   press(titleOf("Ship"), 150, 60);
   drag(50, 300);
   release(50, 300);

@@ -6,7 +6,7 @@ import { Suspense, useMemo, useState } from "react";
 import { Archive } from "@/components/boards/archive";
 import { CalendarView } from "@/components/boards/calendar";
 import { CardDialog } from "@/components/boards/card-dialog";
-import { empty, type Filter, FilterBar, matches } from "@/components/boards/filter";
+import { empty, type Filter, FilterBar, isSet, matches } from "@/components/boards/filter";
 import { Lists } from "@/components/boards/lists";
 import { Settings } from "@/components/boards/settings";
 import { Swatch } from "@/components/boards/swatch";
@@ -99,7 +99,7 @@ function Detail({ id }: { id: string }) {
         </nav>
         {board && filtering && <FilterBar board={board} filter={filter} onChange={setFilter} />}
         {!board && !error && <p>Loading</p>}
-        {board && shown && view === "lists" && <Lists board={shown} whole={board} act={act} move={move} onOpen={open} />}
+        {board && shown && view === "lists" && <Lists board={shown} whole={board} act={act} move={move} onOpen={open} filtered={isSet(filter)} />}
         {board && shown && view === "table" && <TableView board={shown} onOpen={open} />}
         {board && shown && view === "calendar" && <CalendarView board={shown} onOpen={open} />}
         {board && view === "archive" && <Archive board={board} version={version} act={act} onOpen={open} />}

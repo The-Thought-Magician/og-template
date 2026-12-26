@@ -149,6 +149,7 @@ export function Column({
   act,
   move,
   onOpen,
+  filtered,
   drag,
   onStart,
 }: {
@@ -160,6 +161,7 @@ export function Column({
   act: Act;
   move: Move;
   onOpen: (cardId: string) => void;
+  filtered: boolean;
   drag: Drag | null;
   onStart: (event: ReactPointerEvent<HTMLElement>, cardId: string) => void;
 }) {
@@ -199,7 +201,7 @@ export function Column({
           label={`Title of a new card in ${list.title}`}
           button="Add card"
           path={`/api/lists/${list.id}/cards`}
-          done="Added the card."
+          done={filtered ? "Added the card. The filter may hide it." : "Added the card."}
           act={act}
           className="flex flex-col gap-2"
         />

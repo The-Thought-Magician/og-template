@@ -250,6 +250,21 @@ test("the filter stays when the view changes, and the table shows only the match
   expect(screen.getByRole("searchbox", { name: "Search titles" })).toHaveValue("ship");
 });
 
+test("adding a card while the filter is on says that the filter may hide it", async () => {
+  page({ "POST /api/lists/l1/cards": () => json(card("n", "l1", "Deploy"), 201) });
+  await userEvent.type(await screen.findByRole("searchbox", { name: "Search titles" }), "ship");
+  await userEvent.type(screen.getByRole("textbox", { name: "Title of a new card in To do" }), "Deploy");
+  await userEvent.click(within(screen.getByRole("region", { name: "To do" })).getByRole("button", { name: "Add card" }));
+  expect(await screen.findByText("Added the card. The filter may hide it.")).toBeInTheDocument();
+});
+
+test("adding a card with no filter says only that it was added", async () => {
+  page({ "POST /api/lists/l1/cards": () => json(card("n", "l1", "Deploy"), 201) });
+  await userEvent.type(await screen.findByRole("textbox", { name: "Title of a new card in To do" }), "Deploy");
+  await userEvent.click(within(screen.getByRole("region", { name: "To do" })).getByRole("button", { name: "Add card" }));
+  expect(await screen.findByText("Added the card.")).toBeInTheDocument();
+});
+
 test("the filter is not there for the archive or the settings", async () => {
   Object.assign(url, { search: "view=archive" });
   page();

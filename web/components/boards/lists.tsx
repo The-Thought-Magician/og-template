@@ -20,12 +20,15 @@ export function Lists({
   act,
   move,
   onOpen,
+  filtered,
 }: {
   board: Board;
   whole: Board;
   act: Act;
   move: Move;
   onOpen: (cardId: string) => void;
+  /** Whether a filter is on, so that a new card may be hidden by it. */
+  filtered: boolean;
 }) {
   const editable = board.role !== "viewer";
   const area = useRef<HTMLDivElement>(null);
@@ -82,6 +85,7 @@ export function Lists({
           act={act}
           move={formMove}
           onOpen={onOpen}
+          filtered={filtered}
           drag={drag}
           onStart={start}
         />
