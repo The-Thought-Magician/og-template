@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { api, type ApiError, type Board, type Card } from "@/lib/api";
 import { Actions } from "./card-actions";
 import { Activity } from "./card-activity";
 import { Checklists } from "./card-checklists";
 import { Comments } from "./card-comments";
-import { type Draft, Details } from "./card-details";
+import { Details } from "./card-details";
 import { Files } from "./card-files";
 import { Labels } from "./card-labels";
 import { People } from "./card-people";
-import type { Run } from "./card-parts";
+import { type Report, type Run } from "./card-parts";
+import { Title } from "./card-title";
 import type { Act, Move } from "./use-board";
 
 /** What the last reading of a card answered. A failed reading keeps the card that was on screen. */
 type Reading = { id: string; card?: Card; missing?: true; failure?: string };
+
+const list = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
 
 /** One card over the board. It reads the card again whenever the board is read again. */
 export function CardDialog({
@@ -35,21 +38,32 @@ export function CardDialog({
 }) {
   const { config, fail } = useSession();
   const shell = useRef<HTMLDialogElement>(null);
-  // The element that had focus when the dialog opened; it gets focus back when the dialog closes.
+  // The element that had focus when the dialog opened. Focus goes back to it once, when the dialog goes away.
   const opener = useRef<HTMLElement | null>(null);
+  const back = useRef(false);
   const titleId = useId();
   const questionId = useId();
   const [reading, setReading] = useState<Reading | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  // What each part has not saved, by its key. An empty name means nothing is unsaved there.
+  const [unsaved, setUnsaved] = useState<Record<string, string>>({});
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [news, setNews] = useState("");
   const [error, setError] = useState("");
 
+  const giveBack = useCallback(() => {
+    if (back.current) return;
+    back.current = true;
+    if (opener.current!.isConnected) opener.current!.focus();
+  }, []);
+
   useEffect(() => {
+    back.current = false;
     opener.current = document.activeElement as HTMLElement;
     shell.current!.showModal();
-  }, []);
+    // The page can take the dialog away without a close event, for example on Back.
+    return giveBack;
+  }, [giveBack]);
 
   useEffect(() => {
     // A reading that is overtaken by a newer one, or by another card, is dropped when it answers.
@@ -84,16 +98,17 @@ export function CardDialog({
     if (moved) shell.current!.close();
   }, [moved]);
 
-  // Closing asks first when the description has changes that are not saved.
-  const unsaved = card !== undefined && draft !== null && draft.card === card.id && draft.text !== card.description;
+  const report = useCallback<Report>((key, name) => setUnsaved((previous) => ({ ...previous, [key]: name })), []);
+  const unsavedNames = Object.values(unsaved).filter(Boolean);
+  const showQuestion = asking && unsavedNames.length > 0;
 
   function closed() {
-    opener.current!.focus();
+    giveBack();
     onClose();
   }
 
   function requestClose() {
-    if (unsaved) setAsking(true);
+    if (unsavedNames.length > 0) setAsking(true);
     else shell.current!.close();
   }
 
@@ -116,6 +131,13 @@ export function CardDialog({
     return worked;
   };
 
+  // The board answers the sentence of a failed move, or nothing when the card was moved.
+  async function moveCard(cardId: string, listId: string, before: string | null) {
+    const failed = await move(cardId, listId, before);
+    setNews(failed ? "" : "Moved the card.");
+    setError(failed);
+  }
+
   return (
     <dialog
       ref={shell}
@@ -131,44 +153,48 @@ export function CardDialog({
       }}
     >
       <div className="flex flex-col gap-6 p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-xl font-medium">
-            {card?.title ?? "Card"}
-          </h2>
-          <button type="button" className="button-quiet shrink-0" onClick={requestClose}>
-            Close
-          </button>
-        </div>
-        <p role="status">{news}</p>
-        {error && <p role="alert">{error}</p>}
-        {failure && <p role="alert">{failure}</p>}
-        {asking && (
-          <div role="group" aria-labelledby={questionId} className="flex flex-col gap-2">
-            <p id={questionId}>Leave without saving the description?</p>
-            <div className="flex flex-wrap gap-3">
-              <button type="button" className="button" onClick={() => shell.current!.close()}>
-                Leave without saving
-              </button>
-              <button type="button" className="button-quiet" autoFocus onClick={() => setAsking(false)}>
-                Keep editing
-              </button>
-            </div>
+          <div className="flex items-start justify-between gap-4">
+            {card ? (
+              <Title id={titleId} board={board} card={card} run={run} busy={busy} />
+            ) : (
+              <h2 id={titleId} className="text-xl font-medium">
+                Card
+              </h2>
+            )}
+            <button type="button" className="button-quiet shrink-0" onClick={requestClose}>
+              Close
+            </button>
           </div>
-        )}
-        {missing && <p>This card is no longer here.</p>}
-        {!card && !missing && !failure && <p>Loading</p>}
-        {card && (
-          <>
-            <Details board={board} card={card} run={run} busy={busy} draft={draft} setDraft={setDraft} />
-            <Labels board={board} card={card} run={run} busy={busy} />
-            <People board={board} card={card} run={run} busy={busy} />
-            <Checklists board={board} card={card} run={run} busy={busy} />
-            <Comments board={board} card={card} run={run} busy={busy} />
-            {config.files && <Files board={board} card={card} run={run} busy={busy} />}
-            <Actions board={board} card={card} run={run} busy={busy} move={move} onGone={() => shell.current!.close()} />
-            <Activity board={board} card={card} />
-          </>
-        )}
+          <p role="status">{news}</p>
+          {error && <p role="alert">{error}</p>}
+          {failure && <p role="alert">{failure}</p>}
+          {showQuestion && (
+            <div role="group" aria-labelledby={questionId} className="flex flex-col gap-2">
+              <p id={questionId}>Leave without saving {list.format(unsavedNames)}?</p>
+              <div className="flex flex-wrap gap-3">
+                <button type="button" className="button" onClick={() => shell.current!.close()}>
+                  Leave without saving
+                </button>
+                <button type="button" className="button-quiet" autoFocus onClick={() => setAsking(false)}>
+                  Keep editing
+                </button>
+              </div>
+            </div>
+          )}
+          {missing && <p>This card is no longer here.</p>}
+          {!card && !missing && !failure && <p>Loading</p>}
+          {card && (
+            <>
+              <Details board={board} card={card} run={run} busy={busy} report={report} />
+              <Labels board={board} card={card} run={run} busy={busy} />
+              <People board={board} card={card} run={run} busy={busy} />
+              <Checklists board={board} card={card} run={run} busy={busy} />
+              <Comments board={board} card={card} run={run} busy={busy} report={report} />
+              {config.files && <Files board={board} card={card} run={run} busy={busy} />}
+              <Actions board={board} card={card} run={run} busy={busy} move={moveCard} onGone={() => shell.current!.close()} />
+              <Activity board={board} card={card} />
+            </>
+          )}
       </div>
     </dialog>
   );

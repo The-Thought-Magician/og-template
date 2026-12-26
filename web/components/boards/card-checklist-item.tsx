@@ -5,7 +5,7 @@ import { Ask } from "@/components/ask";
 import { api, type Checklist } from "@/lib/api";
 import type { Run } from "./card-parts";
 
-/** One item of a checklist: ticked, renamed, moved and deleted from here. */
+/** One item of a checklist: its checkbox and text, and an Edit button that opens its text, moves and delete. */
 export function ItemRow({
   item,
   above,
@@ -28,9 +28,8 @@ export function ItemRow({
   run: Run;
   onGone: () => void;
 }) {
+  // What is typed while the item is edited; null when it is shown as saved.
   const [draft, setDraft] = useState<string | null>(null);
-  // A new question after each yes, so that the old button does not take the focus back.
-  const [asked, setAsked] = useState(0);
 
   async function tick(done: boolean) {
     await run(() => api("POST", `/api/items/${item.id}`, { done }), done ? "Ticked the item." : "Unticked the item.");
@@ -43,16 +42,11 @@ export function ItemRow({
   async function rename(event: FormEvent) {
     event.preventDefault();
     const sent = draft!;
-    if (await run(() => api("POST", `/api/items/${item.id}`, { text: sent }), "Saved the item.")) {
-      setDraft(null);
-    }
+    if (await run(() => api("POST", `/api/items/${item.id}`, { text: sent }), "Saved the item.")) setDraft(null);
   }
 
   async function remove() {
-    if (await run(() => api("DELETE", `/api/items/${item.id}`), "Deleted the item.")) {
-      setAsked((count) => count + 1);
-      onGone();
-    }
+    if (await run(() => api("DELETE", `/api/items/${item.id}`), "Deleted the item.")) onGone();
   }
 
   if (!member)
@@ -63,44 +57,56 @@ export function ItemRow({
       </li>
     );
 
+  if (draft === null)
+    return (
+      <li className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={item.done} disabled={busy} onChange={(event) => tick(event.target.checked)} />
+          {item.text}
+        </label>
+        <button type="button" className="button-quiet" aria-label={`Edit the item ${item.text}`} disabled={busy} onClick={() => setDraft(item.text)}>
+          Edit
+        </button>
+      </li>
+    );
+
   return (
-    <li className="flex flex-col gap-2">
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={item.done} disabled={busy} onChange={(event) => tick(event.target.checked)} />
-        {item.text}
-      </label>
-      <form className="flex flex-wrap items-center gap-2" onSubmit={rename}>
+    <li>
+      <form className="flex flex-col gap-2" onSubmit={rename}>
         <input
           aria-label={`Text of ${item.text}`}
-          className="input w-auto min-w-40 flex-1"
+          className="input"
           required
           maxLength={200}
+          autoFocus
           disabled={busy}
-          value={draft ?? item.text}
+          value={draft}
           onChange={(event) => setDraft(event.target.value)}
         />
-        <button className="button-quiet" aria-label={`Save the text of ${item.text}`} disabled={busy || draft === null}>
-          Save
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button className="button-quiet" aria-label={`Save the text of ${item.text}`} disabled={busy || draft === item.text}>
+            Save
+          </button>
+          <button type="button" className="button-quiet" onClick={() => setDraft(null)}>
+            Cancel
+          </button>
+          <button type="button" className="button-quiet" aria-label={`Move ${item.text} up`} disabled={busy || first} onClick={() => move(above)}>
+            Up
+          </button>
+          <button type="button" className="button-quiet" aria-label={`Move ${item.text} down`} disabled={busy || last} onClick={() => move(below)}>
+            Down
+          </button>
+          <Ask
+            label="Delete"
+            name={`Delete the item ${item.text}`}
+            question={`Delete the item ${item.text}? This cannot be undone.`}
+            yes="Yes, delete"
+            no="Keep it"
+            disabled={busy}
+            onYes={remove}
+          />
+        </div>
       </form>
-      <div className="flex flex-wrap gap-2">
-        <button className="button-quiet" aria-label={`Move ${item.text} up`} disabled={busy || first} onClick={() => move(above)}>
-          Up
-        </button>
-        <button className="button-quiet" aria-label={`Move ${item.text} down`} disabled={busy || last} onClick={() => move(below)}>
-          Down
-        </button>
-        <Ask
-          key={asked}
-          label="Delete"
-          name={`Delete the item ${item.text}`}
-          question={`Delete the item ${item.text}? This cannot be undone.`}
-          yes="Yes, delete"
-          no="Keep it"
-          disabled={busy}
-          onYes={remove}
-        />
-      </div>
     </li>
   );
 }

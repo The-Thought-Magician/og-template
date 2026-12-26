@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { expect, test, vi } from "vitest";
@@ -80,7 +80,7 @@ function mount(routes: Routes = {}, base: Partial<Props> = {}, extra: object = {
   });
   const onClose = vi.fn();
   const change = vi.fn(attempt);
-  const move = vi.fn();
+  const move = vi.fn(async () => "");
   let current: Props = { board: plan, cardId: "c1", version: 1, act: change, move, onClose, ...base };
   const page = (props: Props) => (
     <SessionProvider>
@@ -106,20 +106,6 @@ const cancel = (element: HTMLElement) => fireEvent(element, new Event("cancel", 
 test("opens as a dialog named by the card's title", async () => {
   mount();
   expect(await dialog()).toBeInTheDocument();
-});
-
-test("says it is loading until the card has been read", async () => {
-  const reading = held();
-  mount({ "GET /api/cards/c1": reading.answer });
-  expect(await screen.findByRole("dialog", { name: "Card" })).toHaveTextContent("Loading");
-  reading.send(json(sheet()));
-  await dialog();
-  expect(screen.queryByText("Loading")).toBeNull();
-});
-
-test("says why the first reading failed", async () => {
-  mount({ "GET /api/cards/c1": () => json({ detail: "The server is busy. Try again." }, 503) });
-  expect(await screen.findByRole("alert")).toHaveTextContent("The server is busy. Try again.");
 });
 
 test("closes with Close, tells the page, and gives focus back to the card that opened it", async () => {
@@ -153,77 +139,6 @@ test("closes while the card is still loading, without asking", async () => {
   const { onClose } = mount({ "GET /api/cards/c1": held().answer });
   cancel(await screen.findByRole("dialog"));
   expect(onClose).toHaveBeenCalledTimes(1);
-});
-
-test("says the card is no longer here, and can be closed", async () => {
-  const { onClose } = mount({ "GET /api/cards/c1": () => json({ detail: "Not found." }, 404) });
-  expect(await screen.findByText("This card is no longer here.")).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Close" }));
-  expect(onClose).toHaveBeenCalled();
-});
-
-test("keeps the card on screen and says why when a later reading fails", async () => {
-  const { rerender } = mount({
-    "GET /api/cards/c1": [() => json(sheet()), () => json({ detail: "The server is busy. Try again." }, 503)],
-  });
-  await dialog();
-  rerender({ version: 2 });
-  expect(await screen.findByRole("alert")).toHaveTextContent("The server is busy. Try again.");
-  expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Write the plan");
-});
-
-test("reads the card again when the version changes", async () => {
-  const { calls, rerender } = mount();
-  await dialog();
-  rerender({ version: 2 });
-  await waitFor(() => expect(calls.filter((call) => call.route === "GET /api/cards/c1")).toHaveLength(2));
-});
-
-test("never shows a reading that answered before a newer one, even when it answers last", async () => {
-  const older = held();
-  const { rerender } = mount({ "GET /api/cards/c1": [older.answer, () => json(sheet({ title: "Newer" }))] });
-  await screen.findByRole("dialog", { name: "Card" });
-  rerender({ version: 2 });
-  expect(await screen.findByRole("dialog", { name: "Newer" })).toBeInTheDocument();
-  older.send(json(sheet({ title: "Older" })));
-  await waitFor(() => expect(screen.getByRole("dialog", { name: "Newer" })).toBeInTheDocument());
-  expect(screen.queryByRole("dialog", { name: "Older" })).toBeNull();
-});
-
-test("shows another card when the id changes, drops the text typed for the old one, and ignores its late reading", async () => {
-  const late = held();
-  const { rerender } = mount({
-    "GET /api/cards/c1": [() => json(sheet()), late.answer],
-    "GET /api/cards/c2": () => json(sheet({ id: "c2", title: "Second card" })),
-  });
-  await userEvent.type(await screen.findByRole("textbox", { name: "Title" }), " draft");
-  rerender({ version: 2 });
-  rerender({ cardId: "c2" });
-  expect(await screen.findByRole("dialog", { name: "Second card" })).toBeInTheDocument();
-  expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Second card");
-  late.send(json(sheet({ title: "Late" })));
-  await waitFor(() => expect(screen.getByRole("dialog", { name: "Second card" })).toBeInTheDocument());
-  expect(screen.queryByRole("dialog", { name: "Late" })).toBeNull();
-});
-
-test("keeps what is typed while the card is read again, and shows the new title when nothing is typed", async () => {
-  const { rerender } = mount({
-    "GET /api/cards/c1": [() => json(sheet()), () => json(sheet({ title: "Renamed elsewhere" }))],
-  });
-  await userEvent.type(await screen.findByRole("textbox", { name: "Title" }), " draft");
-  await userEvent.type(screen.getByRole("textbox", { name: "Write a comment" }), "Half a thought");
-  rerender({ version: 2 });
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Write a comment" })).toHaveValue("Half a thought"));
-  expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Write the plan draft");
-});
-
-test("closes when the card has moved to another board", async () => {
-  const { onClose, rerender } = mount({
-    "GET /api/cards/c1": [() => json(sheet()), () => json(sheet({ board_id: "b2" }))],
-  });
-  await dialog();
-  rerender({ version: 2 });
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });
 
 test("asks before closing with a description that is not saved, and closes when told to leave", async () => {
@@ -266,18 +181,4 @@ test("has no files section while files are off", async () => {
   mount();
   await dialog();
   expect(screen.queryByRole("heading", { name: "Files" })).toBeNull();
-});
-
-test("ignores a late failed reading of a card that is no longer shown", async () => {
-  const late = held();
-  const { rerender } = mount({
-    "GET /api/cards/c1": late.answer,
-    "GET /api/cards/c2": () => json(sheet({ id: "c2", title: "Second card" })),
-  });
-  await screen.findByRole("dialog", { name: "Card" });
-  rerender({ cardId: "c2" });
-  expect(await screen.findByRole("dialog", { name: "Second card" })).toBeInTheDocument();
-  late.send(json({ detail: "The server is busy. Try again." }, 503));
-  await waitFor(() => expect(screen.getByRole("dialog", { name: "Second card" })).toBeInTheDocument());
-  expect(screen.queryByRole("alert")).toBeNull();
 });

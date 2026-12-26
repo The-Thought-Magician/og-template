@@ -67,15 +67,15 @@ function mount(routes: Routes = {}, base: Partial<Props> = {}) {
     "GET /api/cards/c1": () => json(sheet()),
     ...routes,
   });
-  const move = vi.fn();
+  const move = vi.fn(async () => "");
   const onClose = vi.fn();
   const props: Props = { board: plan, cardId: "c1", version: 1, act: vi.fn(attempt), move, onClose, ...base };
-  render(
+  const view = render(
     <SessionProvider>
       <CardDialog {...props} />
     </SessionProvider>,
   );
-  return { calls, move, onClose };
+  return { calls, move, onClose, unmount: view.unmount };
 }
 
 const sent = (calls: ReturnType<typeof mount>["calls"]) => calls.filter((call) => !call.route.startsWith("GET"));
@@ -179,4 +179,49 @@ test("a viewer of a live card sees no move or archive control", async () => {
   await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
   expect(screen.queryByRole("region", { name: "Move and archive" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+});
+
+test("says that the card was moved, and keeps focus in the dialog on the part's heading", async () => {
+  mount();
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "List" }), "l2");
+  await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Moved the card.");
+  expect(screen.getByRole("heading", { name: "Move and archive" })).toHaveFocus();
+});
+
+test("shows the sentence that a failed move answers, and keeps focus in the dialog", async () => {
+  const move = vi.fn(async () => "The list is archived.");
+  mount({}, { move });
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "List" }), "l2");
+  await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The list is archived.");
+  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  expect(screen.getByRole("heading", { name: "Move and archive" })).toHaveFocus();
+});
+
+test("a move that takes the card away does not fail when the dialog has gone", async () => {
+  const move = vi.fn(async () => {
+    view.unmount();
+    return "";
+  });
+  const view = mount({}, { move });
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "List" }), "l2");
+  await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  await waitFor(() => expect(move).toHaveBeenCalledTimes(1));
+});
+
+test("Archive is disabled while its change is being sent", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const act = vi.fn(async () => {
+    await pending;
+    return true;
+  });
+  mount({}, { act });
+  await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+  expect(screen.getByRole("button", { name: "Archive" })).toBeDisabled();
+  finish();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Archive" })).toBeEnabled());
 });

@@ -1,8 +1,19 @@
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useEffect } from "react";
 import type { Board } from "@/lib/api";
 
 /** Runs one change, says what it did and reads the card again. False when it failed. `note` is added to the failure. */
 export type Run = (change: () => Promise<unknown>, done?: string, note?: string) => Promise<boolean>;
+
+/** Tells the dialog what a part has not saved, by a key of its own. An empty name means nothing is unsaved. */
+export type Report = (key: string, name: string) => void;
+
+/** Reports an unsaved change while the part shows it, and clears the report when the part goes. */
+export function useUnsaved(report: Report, key: string, name: string) {
+  useEffect(() => {
+    report(key, name);
+  }, [report, key, name]);
+  useEffect(() => () => report(key, ""), [report, key]);
+}
 
 /** A viewer reads the card and changes nothing. */
 export const canChange = (board: Board) => board.role !== "viewer";

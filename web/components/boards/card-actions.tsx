@@ -1,10 +1,10 @@
 "use client";
 
+import { useRef } from "react";
 import { Ask } from "@/components/ask";
 import { api, type Board, type Card } from "@/lib/api";
 import { MoveCard } from "./move-card";
 import { canChange, Part, type Run } from "./card-parts";
-import type { Move } from "./use-board";
 
 /** Moves the card, archives it, brings it back and deletes it once it is archived. */
 export function Actions({
@@ -19,10 +19,18 @@ export function Actions({
   card: Card;
   run: Run;
   busy: boolean;
-  move: Move;
+  move: (cardId: string, listId: string, before: string | null) => Promise<void>;
   onGone: () => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   if (!canChange(board)) return card.archived ? <p>This card is archived.</p> : null;
+
+  // Focus goes to the heading after a move, since the button that was used may be gone or disabled.
+  // The dialog can go away during the move, when the card is taken to another board; then there is nothing to focus.
+  async function moveHere(listId: string, before: string | null) {
+    await move(card.id, listId, before);
+    heading.current?.focus();
+  }
 
   async function toggle() {
     await run(
@@ -36,12 +44,10 @@ export function Actions({
   }
 
   return (
-    <Part title="Move and archive">
-      {!card.archived && (
-        <MoveCard key={card.list_id} board={board} card={card} onMove={(listId, before) => move(card.id, listId, before)} />
-      )}
+    <Part title="Move and archive" headingRef={heading}>
+      {!card.archived && <MoveCard key={card.list_id} board={board} card={card} onMove={moveHere} />}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="button-quiet" onClick={toggle}>
+        <button type="button" className="button-quiet" disabled={busy} onClick={toggle}>
           {card.archived ? "Bring back" : "Archive"}
         </button>
         {card.archived && (

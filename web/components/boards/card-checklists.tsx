@@ -56,9 +56,15 @@ function ChecklistPart({
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [text, setText] = useState("");
-  // A new question after each yes, so that the old button does not take the focus back.
-  const [asked, setAsked] = useState(0);
+  // What is typed for the title while it is changed; null when the title is shown as saved.
+  const [draft, setDraft] = useState<string | null>(null);
   const done = list.items.filter((item) => item.done).length;
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    const sent = draft!;
+    if (await run(() => api("POST", `/api/checklists/${list.id}`, { title: sent }), "Saved the checklist title.")) setDraft(null);
+  }
 
   async function addItem(event: FormEvent) {
     event.preventDefault();
@@ -69,17 +75,35 @@ function ChecklistPart({
   }
 
   async function remove() {
-    if (await run(() => api("DELETE", `/api/checklists/${list.id}`), "Deleted the checklist.")) {
-      setAsked((count) => count + 1);
-      onGone();
-    }
+    if (await run(() => api("DELETE", `/api/checklists/${list.id}`), "Deleted the checklist.")) onGone();
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <h4 ref={heading} tabIndex={-1} className="font-medium">
-        {list.title}
-      </h4>
+      <div className="flex flex-wrap items-center gap-3">
+        <h4 ref={heading} tabIndex={-1} className="font-medium">
+          {list.title}
+        </h4>
+        {member && draft === null && (
+          <button type="button" className="button-quiet" aria-label={`Edit the checklist ${list.title}`} disabled={busy} onClick={() => setDraft(list.title)}>
+            Edit
+          </button>
+        )}
+      </div>
+      {draft !== null && (
+        <form aria-label={`Change the title of ${list.title}`} className="flex flex-wrap items-end gap-3" onSubmit={rename}>
+          <label className="flex flex-col gap-1">
+            Title of {list.title}
+            <input className="input" required maxLength={200} autoFocus disabled={busy} value={draft} onChange={(event) => setDraft(event.target.value)} />
+          </label>
+          <button className="button-quiet" disabled={busy || draft === list.title}>
+            Save the checklist title
+          </button>
+          <button type="button" className="button-quiet" onClick={() => setDraft(null)}>
+            Cancel
+          </button>
+        </form>
+      )}
       <p className="text-sm text-muted">
         {done} of {list.items.length} done
       </p>
@@ -112,7 +136,6 @@ function ChecklistPart({
           </form>
           <div>
             <Ask
-              key={asked}
               label="Delete the checklist"
               name={`Delete the checklist ${list.title}`}
               question={`Delete the checklist ${list.title}? Its items go too.`}

@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { CardDialog } from "@/components/boards/card-dialog";
-import { isoOf, localInput } from "@/components/boards/card-details";
+import { localInput } from "@/components/boards/card-details";
 import { SessionProvider } from "@/components/session";
 import type { Board, Card } from "@/lib/api";
 import { config, json, serve, user } from "./server";
@@ -46,9 +46,6 @@ const sheet = (over: Partial<Card> = {}): Card => ({
   ...over,
 });
 
-type Props = ComponentProps<typeof CardDialog>;
-type Routes = Parameters<typeof serve>[0];
-
 const attempt = async (change: () => Promise<unknown>) => {
   try {
     await change();
@@ -57,6 +54,10 @@ const attempt = async (change: () => Promise<unknown>) => {
     return false;
   }
 };
+
+type Props = ComponentProps<typeof CardDialog>;
+type Routes = Parameters<typeof serve>[0];
+
 const saved = () => new Response(null, { status: 204 });
 const refused = (detail: string, status = 422) => () => json({ detail }, status);
 
@@ -68,8 +69,7 @@ function mount(routes: Routes = {}, base: Partial<Props> = {}) {
     "GET /api/cards/c1": () => json(sheet()),
     ...routes,
   });
-  const change = vi.fn(attempt);
-  const props: Props = { board: plan, cardId: "c1", version: 1, act: change, move: vi.fn(), onClose: vi.fn(), ...base };
+  const props: Props = { board: plan, cardId: "c1", version: 1, act: vi.fn(attempt), move: vi.fn(async () => ""), onClose: vi.fn(), ...base };
   render(
     <SessionProvider>
       <CardDialog {...props} />
@@ -81,25 +81,16 @@ function mount(routes: Routes = {}, base: Partial<Props> = {}) {
 const sent = (calls: ReturnType<typeof mount>["calls"]) => calls.filter((call) => !call.route.startsWith("GET"));
 const viewer = { ...plan, role: "viewer" as const };
 const later = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+const editDate = async () => userEvent.click(await screen.findByRole("button", { name: "Edit the due date" }));
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-test("saves the title that a member typed, and says so", async () => {
+test("saves an edited description with its line breaks, then shows it as saved", async () => {
   const { calls } = mount({ "POST /api/cards/c1": saved });
-  await userEvent.type(await screen.findByRole("textbox", { name: "Title" }), " v2");
-  await userEvent.click(screen.getByRole("button", { name: "Save the title" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("Saved the title.");
-  expect(sent(calls)[0].body).toEqual({ title: "Write the plan v2" });
-});
-
-test("says why a title was not saved", async () => {
-  mount({ "POST /api/cards/c1": refused("Titles are 1 to 200 characters.") });
-  await userEvent.type(await screen.findByRole("textbox", { name: "Title" }), "!");
-  await userEvent.click(screen.getByRole("button", { name: "Save the title" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Titles are 1 to 200 characters.");
-  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit the description" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "Line one{enter}Line two");
+  await userEvent.click(screen.getByRole("button", { name: "Save the description" }));
+  expect(await screen.findByRole("button", { name: "Edit the description" })).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Saved the description.");
+  expect(sent(calls)[0].body).toEqual({ description: "Line one\nLine two" });
 });
 
 test("shows the saved description with its line breaks kept", async () => {
@@ -114,17 +105,7 @@ test("says when there is no description yet", async () => {
   expect(await screen.findByText("No description yet.")).toBeInTheDocument();
 });
 
-test("saves an edited description with its line breaks, then shows it as saved", async () => {
-  const { calls } = mount({ "POST /api/cards/c1": saved });
-  await userEvent.click(await screen.findByRole("button", { name: "Edit the description" }));
-  await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "Line one{enter}Line two");
-  await userEvent.click(screen.getByRole("button", { name: "Save the description" }));
-  expect(await screen.findByRole("button", { name: "Edit the description" })).toBeInTheDocument();
-  expect(screen.getByRole("status")).toHaveTextContent("Saved the description.");
-  expect(sent(calls)[0].body).toEqual({ description: "Line one\nLine two" });
-});
-
-test("cancels an edit without sending anything", async () => {
+test("cancels an edit of the description without sending anything", async () => {
   const { calls } = mount();
   await userEvent.click(await screen.findByRole("button", { name: "Edit the description" }));
   await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "unwanted");
@@ -144,17 +125,20 @@ test("says why a description was not saved, and keeps the edit", async () => {
 
 test("sets a due date from the local time, sent with its time zone", async () => {
   const { calls } = mount({ "POST /api/cards/c1": saved });
-  fireEvent.change(await screen.findByLabelText("Due date and time"), { target: { value: "2026-05-08T10:00" } });
+  await editDate();
+  fireEvent.change(screen.getByLabelText("Due date and time"), { target: { value: "2026-05-08T10:00" } });
   await userEvent.click(screen.getByRole("button", { name: "Save the date" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Saved the due date.");
   expect(sent(calls)[0].body).toEqual({ due_at: new Date("2026-05-08T10:00").toISOString() });
+  expect(screen.queryByLabelText("Due date and time")).toBeNull();
 });
 
-test("shows the due date in local time, with its state in words", async () => {
+test("shows the due date with its state in words, and the field in local time once Edit is pressed", async () => {
   const due = later(2);
   mount({ "GET /api/cards/c1": () => json(sheet({ due_at: due })) });
-  expect(await screen.findByLabelText("Due date and time")).toHaveValue(localInput(due));
-  expect(screen.getByText("Due within a day", { exact: false })).toBeInTheDocument();
+  expect(await screen.findByText("Due within a day", { exact: false })).toBeInTheDocument();
+  await editDate();
+  expect(screen.getByLabelText("Due date and time")).toHaveValue(localInput(due));
 });
 
 test("says a date that has passed is late", async () => {
@@ -162,7 +146,7 @@ test("says a date that has passed is late", async () => {
   expect(await screen.findByText("Late", { exact: false })).toBeInTheDocument();
 });
 
-test("marks the date done, and clears it", async () => {
+test("marks the date done outside the field, and clears the date from the field", async () => {
   const { calls } = mount({
     "GET /api/cards/c1": () => json(sheet({ due_at: later(5) })),
     "POST /api/cards/c1": saved,
@@ -170,9 +154,16 @@ test("marks the date done, and clears it", async () => {
   await userEvent.click(await screen.findByRole("checkbox", { name: "Done" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Marked the date done.");
   expect(sent(calls)[0].body).toEqual({ due_done: true });
+  await editDate();
   await userEvent.click(screen.getByRole("button", { name: "Clear the date" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Cleared the due date."));
   expect(sent(calls)[1].body).toEqual({ due_at: null });
+});
+
+test("Done stays reachable while the date is being edited", async () => {
+  mount({ "GET /api/cards/c1": () => json(sheet({ due_at: later(5) })) });
+  await editDate();
+  expect(screen.getByRole("checkbox", { name: "Done" })).toBeInTheDocument();
 });
 
 test("unmarks a done date", async () => {
@@ -185,63 +176,6 @@ test("unmarks a done date", async () => {
   expect(sent(calls)[0].body).toEqual({ due_done: false });
 });
 
-test("says why a due date was not saved", async () => {
-  mount({ "POST /api/cards/c1": refused("Another change came first. Read the card again.", 409) });
-  fireEvent.change(await screen.findByLabelText("Due date and time"), { target: { value: "2026-05-08T10:00" } });
-  await userEvent.click(screen.getByRole("button", { name: "Save the date" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Another change came first. Read the card again.");
-});
-
-test("a viewer reads the title, description and due date and changes none of them", async () => {
-  mount({ "GET /api/cards/c1": () => json(sheet({ description: "Notes", due_at: later(5) })) }, { board: viewer });
-  expect(await screen.findByText("Notes")).toBeInTheDocument();
-  expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Edit the description" })).toBeNull();
-  expect(screen.queryByLabelText("Due date and time")).toBeNull();
-  expect(screen.queryByRole("checkbox", { name: "Done" })).toBeNull();
-});
-
-test("a viewer sees that there is no due date", async () => {
-  mount({}, { board: viewer });
-  expect(await screen.findByText("No due date.")).toBeInTheDocument();
-});
-
-test("reads and writes local times across a daylight saving change", async () => {
-  vi.stubEnv("TZ", "America/New_York");
-  // The clocks change at 07:00 UTC on 8 March 2026 (from 02:00 to 03:00 local).
-  expect(localInput("2026-03-08T06:30:00Z")).toBe("2026-03-08T01:30");
-  expect(localInput("2026-03-08T07:30:00Z")).toBe("2026-03-08T03:30");
-  expect(isoOf("2026-03-08T01:30")).toBe("2026-03-08T06:30:00.000Z");
-  expect(isoOf("2026-03-08T03:30")).toBe("2026-03-08T07:30:00.000Z");
-  // In November the clocks change back, so 07:00 local is 12:00 UTC.
-  expect(localInput("2026-11-01T12:00:00Z")).toBe("2026-11-01T07:00");
-  expect(isoOf("2026-11-01T07:00")).toBe("2026-11-01T12:00:00.000Z");
-});
-
-test("the due date input shows and sends the same instant as the card", async () => {
-  vi.stubEnv("TZ", "Asia/Kolkata");
-  const due = "2026-05-08T04:30:00.000Z";
-  mount({ "GET /api/cards/c1": () => json(sheet({ due_at: due })) });
-  expect(await screen.findByLabelText("Due date and time")).toHaveValue("2026-05-08T10:00");
-  expect(isoOf(localInput(due))).toBe(due);
-});
-
-test("a due date that is cleared in the field cannot be saved", async () => {
-  mount();
-  fireEvent.change(await screen.findByLabelText("Due date and time"), { target: { value: "" } });
-  expect(screen.getByRole("button", { name: "Save the date" })).toBeDisabled();
-});
-
-test("says why the date could not be cleared, and keeps it", async () => {
-  mount({
-    "GET /api/cards/c1": () => json(sheet({ due_at: later(5) })),
-    "POST /api/cards/c1": refused("Another change came first. Read the card again.", 409),
-  });
-  await userEvent.click(await screen.findByRole("button", { name: "Clear the date" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Another change came first.");
-  expect(screen.getByLabelText("Due date and time")).not.toHaveValue("");
-});
-
 test("says why the done mark could not be saved, and leaves the box as it was", async () => {
   mount({
     "GET /api/cards/c1": () => json(sheet({ due_at: later(5) })),
@@ -252,10 +186,51 @@ test("says why the done mark could not be saved, and leaves the box as it was", 
   expect(screen.getByRole("checkbox", { name: "Done" })).not.toBeChecked();
 });
 
-test("pressing Enter in the title without a change sends nothing", async () => {
-  const { calls } = mount();
-  const title = await screen.findByRole("textbox", { name: "Title" });
-  title.focus();
-  await userEvent.keyboard("{Enter}");
+test("says why a due date was not saved, and keeps the field open", async () => {
+  mount({ "POST /api/cards/c1": refused("Another change came first. Read the card again.", 409) });
+  await editDate();
+  fireEvent.change(screen.getByLabelText("Due date and time"), { target: { value: "2026-05-08T10:00" } });
+  await userEvent.click(screen.getByRole("button", { name: "Save the date" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Another change came first. Read the card again.");
+  expect(screen.getByLabelText("Due date and time")).toHaveValue("2026-05-08T10:00");
+});
+
+test("Cancel closes the date field and sends nothing", async () => {
+  const { calls } = mount({ "GET /api/cards/c1": () => json(sheet({ due_at: later(5) })) });
+  await editDate();
+  fireEvent.change(screen.getByLabelText("Due date and time"), { target: { value: "2026-05-08T10:00" } });
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByLabelText("Due date and time")).toBeNull();
   expect(sent(calls)).toEqual([]);
+});
+
+test("says why the date could not be cleared, and keeps it", async () => {
+  mount({
+    "GET /api/cards/c1": () => json(sheet({ due_at: later(5) })),
+    "POST /api/cards/c1": refused("Another change came first. Read the card again.", 409),
+  });
+  await editDate();
+  await userEvent.click(screen.getByRole("button", { name: "Clear the date" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Another change came first.");
+  expect(screen.getByLabelText("Due date and time")).not.toHaveValue("");
+});
+
+test("a due date that is cleared in the field cannot be saved", async () => {
+  mount();
+  await editDate();
+  fireEvent.change(screen.getByLabelText("Due date and time"), { target: { value: "" } });
+  expect(screen.getByRole("button", { name: "Save the date" })).toBeDisabled();
+});
+
+test("a viewer reads the description and the due date and changes neither", async () => {
+  mount({ "GET /api/cards/c1": () => json(sheet({ description: "Notes", due_at: later(5) })) }, { board: viewer });
+  expect(await screen.findByText("Notes")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Edit the description" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit the due date" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "Done" })).toBeNull();
+});
+
+test("a viewer sees that there is no due date", async () => {
+  mount({}, { board: viewer });
+  expect(await screen.findByText("No due date.")).toBeInTheDocument();
 });

@@ -5,15 +5,16 @@ import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
 import { Time } from "@/components/time";
 import { api, type Board, type Card, type Comment } from "@/lib/api";
-import { canChange, nameOf, Part, type Run } from "./card-parts";
+import { canChange, nameOf, Part, type Report, type Run, useUnsaved } from "./card-parts";
 
 /** The comments, oldest first. A member writes; a writer edits theirs; the writer or an owner deletes one. */
-export function Comments({ board, card, run, busy }: { board: Board; card: Card; run: Run; busy: boolean }) {
+export function Comments({ board, card, run, busy, report }: { board: Board; card: Card; run: Run; busy: boolean; report: Report }) {
   const { user } = useSession();
   const member = canChange(board);
   const owner = board.role === "owner";
   const heading = useRef<HTMLHeadingElement>(null);
   const [text, setText] = useState("");
+  useUnsaved(report, "comment", text === "" ? "" : "the new comment");
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -38,6 +39,7 @@ export function Comments({ board, card, run, busy }: { board: Board; card: Card;
               deletable={member && (writer || owner)}
               busy={busy}
               run={run}
+              report={report}
               onGone={() => heading.current!.focus()}
             />
           );
@@ -65,6 +67,7 @@ function CommentRow({
   deletable,
   busy,
   run,
+  report,
   onGone,
 }: {
   comment: Comment;
@@ -73,12 +76,12 @@ function CommentRow({
   deletable: boolean;
   busy: boolean;
   run: Run;
+  report: Report;
   onGone: () => void;
 }) {
   // What is typed while editing; null when the comment is shown as saved.
   const [draft, setDraft] = useState<string | null>(null);
-  // A new question after each yes, so that the old button does not take the focus back.
-  const [asked, setAsked] = useState(0);
+  useUnsaved(report, `comment ${comment.id}`, draft !== null && draft !== comment.text ? `the change to the comment by ${name}` : "");
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -89,10 +92,7 @@ function CommentRow({
   }
 
   async function remove() {
-    if (await run(() => api("DELETE", `/api/comments/${comment.id}`), "Deleted the comment.")) {
-      setAsked((count) => count + 1);
-      onGone();
-    }
+    if (await run(() => api("DELETE", `/api/comments/${comment.id}`), "Deleted the comment.")) onGone();
   }
 
   return (
@@ -132,7 +132,6 @@ function CommentRow({
           )}
           {deletable && (
             <Ask
-              key={asked}
               label="Delete"
               name={`Delete the comment by ${name}`}
               question="Delete this comment? This cannot be undone."
