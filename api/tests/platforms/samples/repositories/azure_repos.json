@@ -1,0 +1,37 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/rest/api/azure/devops/git/commits/get-commits",
+  "settings": {
+    "AZURE_REPOS_TOKEN": "test-token",
+    "AZURE_REPOS_ORGANIZATION": "acme",
+    "AZURE_REPOS_PROJECT": "shop",
+    "AZURE_REPOS_REPOSITORY": "web"
+  },
+  "calls": {
+    "latest_commit": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dev.azure.com/acme/shop/_apis/git/repositories/web/commits?searchCriteria.itemVersion.version=release%2F1&searchCriteria.$top=1&api-version=7.1",
+          "headers": {
+            "Authorization": "Basic OnRlc3QtdG9rZW4="
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "count": 1,
+            "value": [
+              {
+                "commitId": "abc123"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "latest_commit": "abc123"
+  }
+}

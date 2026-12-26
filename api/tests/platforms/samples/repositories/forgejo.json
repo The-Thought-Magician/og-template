@@ -1,0 +1,33 @@
+{
+  "docs": "https://codeberg.org/swagger.v1.json",
+  "settings": {
+    "FORGEJO_URL": "https://forgejo.example.com",
+    "FORGEJO_REPOSITORY": "acme/shop",
+    "FORGEJO_TOKEN": "test-token"
+  },
+  "calls": {
+    "latest_commit": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://forgejo.example.com/api/v1/repos/acme/shop/branches/release%2F1",
+          "headers": {
+            "Authorization": "token test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "commit": {
+              "id": "abc123"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "latest_commit": "abc123"
+  }
+}

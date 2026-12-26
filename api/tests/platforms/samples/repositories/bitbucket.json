@@ -1,0 +1,34 @@
+{
+  "docs": "https://api.bitbucket.org/swagger.json",
+  "settings": {
+    "BITBUCKET_TOKEN": "test-token",
+    "BITBUCKET_WORKSPACE": "acme",
+    "BITBUCKET_REPOSITORY": "shop"
+  },
+  "calls": {
+    "latest_commit": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.bitbucket.org/2.0/repositories/acme/shop/refs/branches/release%2F1",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "release/1",
+            "target": {
+              "hash": "abc123"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "latest_commit": "abc123"
+  }
+}

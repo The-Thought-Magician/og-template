@@ -1,0 +1,38 @@
+{
+  "docs": "https://jfrog.com/help/r/jfrog-rest-apis/list-docker-tags",
+  "settings": {
+    "ARTIFACTORY_URL": "https://acme.jfrog.io",
+    "ARTIFACTORY_REPOSITORY": "docker",
+    "ARTIFACTORY_TOKEN": "test-token"
+  },
+  "calls": {
+    "tags": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://acme.jfrog.io/artifactory/api/docker/docker/v2/team/shop/tags/list?n=100",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "team/shop",
+            "tags": [
+              "v1",
+              "latest"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "tags": [
+      "v1",
+      "latest"
+    ]
+  }
+}

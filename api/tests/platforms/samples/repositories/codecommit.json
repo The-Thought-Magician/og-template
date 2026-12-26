@@ -1,0 +1,40 @@
+{
+  "docs": "https://docs.aws.amazon.com/codecommit/latest/APIReference/API_GetBranch.html",
+  "settings": {
+    "CODECOMMIT_REGION": "eu-west-1",
+    "CODECOMMIT_ACCESS_KEY_ID": "test-key-id",
+    "CODECOMMIT_SECRET_ACCESS_KEY": "test-secret",
+    "CODECOMMIT_REPOSITORY": "shop"
+  },
+  "calls": {
+    "latest_commit": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://codecommit.eu-west-1.amazonaws.com/",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/x-amz-json-1.1",
+            "X-Amz-Target": "CodeCommit_20150413.GetBranch"
+          },
+          "body": {
+            "repositoryName": "shop",
+            "branchName": "release/1"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "branch": {
+              "branchName": "release/1",
+              "commitId": "abc123"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "latest_commit": "abc123"
+  }
+}

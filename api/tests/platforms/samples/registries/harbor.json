@@ -1,0 +1,50 @@
+{
+  "docs": "https://github.com/goharbor/harbor/blob/main/api/v2.0/swagger.yaml",
+  "settings": {
+    "HARBOR_URL": "https://harbor.example.com",
+    "HARBOR_USERNAME": "robot",
+    "HARBOR_PASSWORD": "test-pass"
+  },
+  "calls": {
+    "tags": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://harbor.example.com/api/v2.0/projects/team/repositories/shop/artifacts?with_tag=true&page_size=100",
+          "headers": {
+            "Authorization": "Basic cm9ib3Q6dGVzdC1wYXNz"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "tags": [
+                {
+                  "name": "v1"
+                }
+              ]
+            },
+            {
+              "tags": null
+            },
+            {
+              "tags": [
+                {
+                  "name": "latest"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "returns": {
+    "tags": [
+      "v1",
+      "latest"
+    ]
+  }
+}
