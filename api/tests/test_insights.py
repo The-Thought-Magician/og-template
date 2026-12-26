@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 from test_ai import REPORT, failure, message
 from test_weather import answers
 
@@ -192,3 +193,28 @@ async def test_ai_failure_gives_the_unit_back(app: FastAPI, member: AsyncClient)
     assert response.json() == {"detail": "The AI service is busy. Try again in a minute."}
     assert await used(app) == 0
     assert await stored(app) == []
+
+
+def crash(_: httpx.Request) -> httpx.Response:
+    raise RuntimeError("bug")
+
+
+async def test_unexpected_failure_gives_the_unit_back_once(
+    app: FastAPI, member: AsyncClient
+) -> None:
+    use_weather(app)
+    use_ai(app, message(REPORT.model_dump_json()))
+    assert (await create(member)).status_code == 201
+    use_weather(app, crash)
+    with pytest.raises(RuntimeError, match="bug"):
+        await create(member)
+    assert await used(app) == 1
+
+
+async def test_failed_save_gives_the_unit_back(app: FastAPI, member: AsyncClient) -> None:
+    use_weather(app)
+    # The database cannot store a NUL character, so the save fails after the AI has answered.
+    use_ai(app, message(REPORT.model_copy(update={"summary": "a\x00b"}).model_dump_json()))
+    with pytest.raises(DBAPIError):
+        await create(member)
+    assert await used(app) == 0

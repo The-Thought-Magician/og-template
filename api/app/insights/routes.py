@@ -90,15 +90,18 @@ async def create_insight(
     try:
         snapshot = await source.fetch(request.app.state.http, params)
         report = await explain(ai, settings.ai_model, source, snapshot)
-    except (SourceError, AIError) as error:
+        row = Insight(
+            user_id=user.id,
+            source=source.id,
+            snapshot=snapshot.model_dump(mode="json"),
+            report=report.model_dump(mode="json"),
+        )
+        session.add(row)
+        await session.commit()
+    except Exception as error:
+        await session.rollback()
         await give_back(session, user)
-        raise HTTPException(502, str(error)) from error
-    row = Insight(
-        user_id=user.id,
-        source=source.id,
-        snapshot=snapshot.model_dump(mode="json"),
-        report=report.model_dump(mode="json"),
-    )
-    session.add(row)
-    await session.commit()
+        if isinstance(error, SourceError | AIError):
+            raise HTTPException(502, str(error)) from error
+        raise
     return full(row)
