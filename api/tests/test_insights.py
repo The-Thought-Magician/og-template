@@ -1,6 +1,8 @@
+import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.config import Settings
+from app.insights.weather import weather
 from app.main import create_app
 
 
@@ -19,3 +21,22 @@ async def test_routes_exist_only_when_insights_are_enabled(
         ):
             assert response.status_code == 404
             assert response.json() == {"detail": "Not Found"}
+
+
+@pytest.fixture
+async def member(client: AsyncClient) -> AsyncClient:
+    body = {"email": "a@example.com", "password": "password1"}
+    assert (await client.post("/api/auth/signup", json=body)).status_code == 201
+    return client
+
+
+async def test_sources_are_described_for_the_form(member: AsyncClient) -> None:
+    listed = (await member.get("/api/insights/sources")).json()
+    assert {
+        "id": "weather",
+        "name": "Weather",
+        "description": weather.description,
+        "fields": [{"name": "city", "label": "City", "placeholder": "Mumbai"}],
+        "suggestions": weather.suggestions,
+        "notice": weather.notice,
+    } in listed
