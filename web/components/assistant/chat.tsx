@@ -19,7 +19,7 @@ function Line({ role, text }: { role: Said["role"]; text: string }) {
 export function AssistantChat({ messages, stopped, reload }: { messages: Said[]; stopped: boolean; reload: () => Promise<void> }) {
   const { fail } = useSession();
   const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState<{ question: string; answer: string } | null>(null);
+  const [pending, setPending] = useState<{ question: string; answer: string; before: Said[] } | null>(null);
   const [error, setError] = useState("");
   const current = useRef<AbortController>(null);
 
@@ -32,12 +32,12 @@ export function AssistantChat({ messages, stopped, reload }: { messages: Said[];
     current.current = controller;
     setDraft("");
     setError("");
-    setPending({ question, answer: "" });
+    setPending({ question, answer: "", before: messages });
     try {
       await streamAnswer(
         "/api/assistant/messages",
         question,
-        (piece) => setPending((now) => ({ question, answer: now!.answer + piece })),
+        (piece) => setPending((now) => ({ ...now!, answer: now!.answer + piece })),
         controller.signal,
       );
     } catch (error) {
@@ -70,7 +70,8 @@ export function AssistantChat({ messages, stopped, reload }: { messages: Said[];
       </div>
       <div role="log" aria-live="polite" aria-busy={pending !== null}>
         <ul className="mt-3 flex flex-col gap-4">
-          {messages.map((message) => (
+          {/* A live update can bring the saved question while it is still being answered. */}
+          {(pending?.before ?? messages).map((message) => (
             <Line key={message.id} role={message.role} text={message.text} />
           ))}
           {pending && (

@@ -21,6 +21,7 @@ from app.assistant.budget import Sessions
 from app.assistant.text import clean, visible
 from app.assistant.undo import revert
 from app.config import Settings
+from app.live import Live
 from app.models import (
     AssistantAction,
     AssistantConversation,
@@ -130,6 +131,11 @@ class Gate:
     settings: Settings
     registry: Registry
     email: Sender | None
+    live: Live = Live()
+
+    async def changed(self, owner: UUID, id: UUID | None = None) -> None:
+        """Tells the owner's open page to read again. Only after the change is committed."""
+        await self.live.changed(owner, "assistant", id or owner)
 
     async def state(self, session: AsyncSession, owner: UUID) -> AssistantState:
         """The owner's state row, made if missing and locked until the transaction ends."""
@@ -141,6 +147,7 @@ class Gate:
     async def stop(self, owner: UUID, stopped: bool) -> None:
         async with self.sessions.begin() as session:
             (await self.state(session, owner)).stopped = stopped
+        await self.changed(owner)
 
     async def stopped(self, owner: UUID) -> bool:
         async with self.sessions() as session:
@@ -167,10 +174,13 @@ class Gate:
                 reason = "The call could not be checked."
                 log.error("tool %s not checked: %s", name, type(error).__name__)
             await self._log_refusal(owner, name, arguments, reason)
+            await self.changed(owner)
             return f"Refused. {reason}"
         if waits:
+            await self.changed(owner, action_id)
             return WAITING
         await self.execute(owner, action_id)
+        await self.changed(owner, action_id)
         async with self.sessions() as session:
             action = await session.get_one(AssistantAction, action_id)
             return action.result
@@ -304,9 +314,11 @@ class Gate:
         if claimed is None:
             raise Refused("This is no longer waiting for you.")
         if not approve:
+            await self.changed(owner, action_id)
             return "refused"
         status = await self.execute(owner, action_id)
         assert status is not None
+        await self.changed(owner, action_id)
         return status
 
     async def undo(self, owner: UUID, action_id: UUID) -> None:
@@ -317,16 +329,19 @@ class Gate:
             if action.undo is None or not await revert(session, owner, action.undo):
                 raise Refused("This cannot be undone, or it has changed since.")
             action.status = "undone"
+        await self.changed(owner, action_id)
 
     async def recover(self, owner: UUID, now: datetime) -> None:
         """Expire old approvals, and mark what a dead process left running as unknown."""
         async with self.sessions.begin() as session:
             mine = AssistantAction.user_id == owner
-            await session.execute(
+            expired = await session.scalars(
                 update(AssistantAction)
                 .where(mine, AssistantAction.status == "waiting", AssistantAction.expires_at <= now)
                 .values(status="expired")
+                .returning(AssistantAction.id)
             )
+            changed = bool(expired.all())
             dead = await session.scalars(
                 select(AssistantAction)
                 .where(
@@ -340,6 +355,10 @@ class Gate:
                 action.status = "unknown"
                 action.result = UNKNOWN
                 session.add(_unknown_notice(action))
+                changed = True
+        # The page's own read calls this, so telling it each time would never end.
+        if changed:
+            await self.changed(owner)
 
 
 def _unknown_notice(action: AssistantAction) -> AssistantNotice:

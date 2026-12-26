@@ -1,0 +1,83 @@
+# Our own live updates server: Sockudo, which speaks the Pusher Channels protocol.
+# See docs/live-updates.md.
+name: og-live
+
+services:
+  sockudo:
+    # 5.3.0, pinned by digest. Read docs/live-updates.md before changing it.
+    image: sockudo/sockudo@sha256:a0932df5540afdb7a487c7c4230866f9f422d2275a320415ede8e9322625ed90
+    restart: unless-stopped
+    ports:
+      # This machine only. To reach it from elsewhere, put a web server with HTTPS in front.
+      - "127.0.0.1:${SOCKUDO_PORT:-6001}:6001"
+    configs:
+      - source: config
+        target: /app/config/config.json
+    # For webhooks to a program on this machine.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    mem_limit: 512m
+    # Every connection is an open file, and a container's usual limit is 1024.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+# Written here so that the keys come from the environment alone. The limits are Pusher's
+# documented ones. Push notifications are not used, and production mode refuses to start unless
+# told that their memory store is meant.
+configs:
+  config:
+    content: |
+      {
+        "mode": "production",
+        "host": "0.0.0.0",
+        "port": 6001,
+        "debug": false,
+        "adapter": { "driver": "local" },
+        "cache": { "driver": "memory" },
+        "queue": { "driver": "memory" },
+        "activity_timeout": 120,
+        "app_manager": {
+          "driver": "memory",
+          "array": {
+            "apps": [
+              {
+                "id": "${PUSHER_APP_ID:?Set it in deploy/live/.env}",
+                "key": "${PUSHER_KEY:?Set it in deploy/live/.env}",
+                "secret": "${PUSHER_SECRET:?Set it in deploy/live/.env}",
+                "enabled": true,
+                "policy": {
+                  "limits": {
+                    "max_connections": 10000,
+                    "max_client_events_per_second": 10,
+                    "max_event_payload_in_kb": 10,
+                    "max_event_batch_size": 10,
+                    "max_event_channels_at_once": 100,
+                    "max_channel_name_length": 164,
+                    "max_event_name_length": 200,
+                    "max_presence_members_per_channel": 100,
+                    "max_presence_member_size_in_kb": 1
+                  },
+                  "features": {
+                    "enable_client_messages": true,
+                    "enable_user_authentication": true
+                  },
+                  "webhooks": ${SOCKUDO_WEBHOOKS:-[]}
+                }
+              }
+            ]
+          }
+        },
+        "event_limits": {
+          "max_channels_at_once": 100,
+          "max_name_length": 200,
+          "max_payload_in_kb": 10,
+          "max_batch_size": 10
+        },
+        "channel_limits": { "max_name_length": 164 },
+        "presence": { "max_members_per_channel": 100, "max_member_size_in_kb": 1 },
+        "webhooks": { "batching": { "enabled": false } },
+        "rate_limiter": { "enabled": false, "driver": "memory" },
+        "push": { "allow_memory_drivers": true }
+      }

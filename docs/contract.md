@@ -30,7 +30,7 @@ Ids are UUID strings.
 | `POST /api/billing/webhook` | Razorpay event | 204 | as above; Razorpay's first address |
 
 ```ts
-type Config = { app_name: string; insights: boolean; files: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] }
+type Config = { app_name: string; insights: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] }
 type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean }
 type Invoice = { id: string; amount: number; currency: string; status: "open" | "paid" | "void"; created_at: string; url: string | null }
 ```
@@ -80,6 +80,18 @@ type Files = { files: StoredFile[]; used_bytes: number; max_total_bytes: number;
 - An upload must start within 10 minutes. `finish` compares the stored size and type with what was announced, and removes the file if they differ.
 - Another user's file answers 404.
 - Every download is an attachment, sent from the storage's own address.
+
+## Live updates
+
+Only when `REALTIME_PROVIDER` is set; `config.realtime` is then true. See [live-updates.md](live-updates.md).
+
+| Route | Body | Answer | Errors |
+|---|---|---|---|
+| `GET /api/realtime` | | `{client, url, channel, token?}`, for the user's own channel | 401 |
+| `POST /api/realtime/auth` | `{socket_id, channel_name}` | `{auth}` | 401, 403 not your channel, 404 the platform does not sign, 422 |
+
+- An event holds only `{kind, id}`, with kind `files`, `account` or `assistant`. The page then reads the data from the API.
+- A failed publish never fails the request that caused it.
 
 ## Assistant
 

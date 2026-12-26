@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     user_max_bytes: PositiveInt = 1024 * 1024 * 1024
     user_max_files: PositiveInt = 200
 
+    # Live updates are off until this names a platform in app/platforms/realtime/.
+    realtime_provider: str | None = None
+
     inbox_provider: str | None = None
     mail_addresses: str = ""
     mail_forward_to: str | None = None

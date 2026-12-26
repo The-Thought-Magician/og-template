@@ -1,0 +1,132 @@
+{
+  "docs": "https://centrifugal.dev/docs/server/server_api",
+  "settings": {
+    "CENTRIFUGO_URL": "http://127.0.0.1:8000",
+    "CENTRIFUGO_API_KEY": "test-api-key",
+    "CENTRIFUGO_TOKEN_SECRET": "test-secret"
+  },
+  "now": 1700000000,
+  "channel": "user-7",
+  "calls": {
+    "publish": {
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/publish",
+        "headers": {
+          "x-api-key": "test-api-key",
+          "content-type": "application/json"
+        },
+        "body": {
+          "channel": "project-3",
+          "data": {
+            "event": "foo",
+            "data": {
+              "some": "data"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "result": {}
+        }
+      }
+    },
+    "publish_many": {
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/batch",
+        "headers": {
+          "x-api-key": "test-api-key",
+          "content-type": "application/json"
+        },
+        "body": {
+          "commands": [
+            {
+              "publish": {
+                "channel": "project-3",
+                "data": {
+                  "event": "foo",
+                  "data": {
+                    "some": "data"
+                  }
+                }
+              }
+            },
+            {
+              "publish": {
+                "channel": "project-4",
+                "data": {
+                  "event": "bar",
+                  "data": {
+                    "n": "2"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "replies": [
+            {
+              "publish": {}
+            },
+            {
+              "publish": {}
+            }
+          ]
+        }
+      }
+    },
+    "state": {
+      "channel": "user-7",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/presence_stats",
+        "headers": {
+          "x-api-key": "test-api-key",
+          "content-type": "application/json"
+        },
+        "body": {
+          "channel": "user-7"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "result": {
+            "num_clients": 2,
+            "num_users": 1
+          }
+        }
+      },
+      "answer": {
+        "occupied": true,
+        "users": 1
+      }
+    }
+  },
+  "token": {
+    "secret": "test-secret",
+    "header": {
+      "alg": "HS256",
+      "typ": "JWT"
+    },
+    "claims": {
+      "sub": "user-7",
+      "channels": [
+        "user-7"
+      ],
+      "exp": 1700003600
+    }
+  },
+  "connection": {
+    "client": "centrifugo",
+    "channel": "user-7",
+    "url": "ws://127.0.0.1:8000/connection/websocket"
+  }
+}

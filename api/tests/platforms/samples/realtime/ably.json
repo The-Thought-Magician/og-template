@@ -1,0 +1,124 @@
+{
+  "docs": "https://ably.com/docs/api/rest-api",
+  "settings": {
+    "ABLY_API_KEY": "xVLyHw.test-key:test-secret"
+  },
+  "now": 1700000000,
+  "channel": "private:user-7",
+  "calls": {
+    "publish": {
+      "request": {
+        "method": "POST",
+        "url": "https://main.realtime.ably.net/channels/project-3/messages",
+        "headers": {
+          "authorization": "Basic eFZMeUh3LnRlc3Qta2V5OnRlc3Qtc2VjcmV0",
+          "x-ably-version": "1.2",
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "foo",
+          "data": "{\"some\":\"data\"}"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "channel": "project-3",
+          "messageId": "a:0"
+        }
+      }
+    },
+    "publish_many": {
+      "request": {
+        "method": "POST",
+        "url": "https://main.realtime.ably.net/messages",
+        "headers": {
+          "authorization": "Basic eFZMeUh3LnRlc3Qta2V5OnRlc3Qtc2VjcmV0",
+          "x-ably-version": "1.2",
+          "content-type": "application/json"
+        },
+        "body": [
+          {
+            "channels": "project-3",
+            "messages": {
+              "name": "foo",
+              "data": "{\"some\":\"data\"}"
+            }
+          },
+          {
+            "channels": "project-4",
+            "messages": {
+              "name": "bar",
+              "data": "{\"n\":\"2\"}"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 201,
+        "body": [
+          {
+            "channel": "project-3",
+            "messageId": "a:0"
+          },
+          {
+            "channel": "project-4",
+            "messageId": "b:0"
+          }
+        ]
+      }
+    },
+    "state": {
+      "channel": "private:user-7",
+      "request": {
+        "method": "GET",
+        "url": "https://main.realtime.ably.net/channels/private%3Auser-7",
+        "headers": {
+          "authorization": "Basic eFZMeUh3LnRlc3Qta2V5OnRlc3Qtc2VjcmV0",
+          "x-ably-version": "1.2"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "channelId": "private:user-7",
+          "status": {
+            "isActive": true,
+            "occupancy": {
+              "metrics": {
+                "connections": 1,
+                "publishers": 1,
+                "subscribers": 1,
+                "presenceConnections": 1,
+                "presenceMembers": 0,
+                "presenceSubscribers": 1
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "occupied": true
+      }
+    }
+  },
+  "token": {
+    "secret": "test-secret",
+    "header": {
+      "alg": "HS256",
+      "typ": "JWT",
+      "kid": "xVLyHw.test-key"
+    },
+    "claims": {
+      "iat": 1700000000,
+      "exp": 1700003600,
+      "x-ably-capability": "{\"private:user-7\":[\"subscribe\"]}"
+    }
+  },
+  "connection": {
+    "client": "ably",
+    "channel": "private:user-7",
+    "url": "https://main.realtime.ably.net/event-stream"
+  }
+}
