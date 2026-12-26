@@ -21,6 +21,8 @@ from app.platforms.contacts import Contacts
 from app.platforms.email import Sender
 from app.platforms.payments import Payments
 from app.platforms.push import Pusher
+from app.platforms.search import Search
+from app.platforms.search.postgres import PostgresSearch
 from app.platforms.sms import Texter
 from app.platforms.storage import Storage
 
@@ -123,6 +125,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.storage if settings.storage_provider else None, app.state.live.platform
     )
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    if settings.search_provider == "postgres":
+        # Our own is on the app's database, so it takes the sessions and no HTTP client.
+        app.state.search = PostgresSearch(app.state.sessions)
+    else:
+        app.state.search = (
+            connect("search", settings.search_provider, http, Search)
+            if settings.search_provider
+            else None
+        )
     app.state.sign_in = oauth.configured()
     app.add_exception_handler(RequestValidationError, explain_invalid)
     app.add_exception_handler(Exception, explain_crash)
