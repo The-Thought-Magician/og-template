@@ -20,6 +20,7 @@ class Config(BaseModel):
     payments: bool
     free_daily_limit: int
     pro_daily_limit: int
+    pro_price: str | None
 
 
 async def explain_invalid(_: Request, error: Exception) -> JSONResponse:
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             payments=settings.payments_ready,
             free_daily_limit=settings.free_daily_limit,
             pro_daily_limit=settings.pro_daily_limit,
+            pro_price=settings.pro_price,
         )
 
     return app
