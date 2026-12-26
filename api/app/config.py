@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     email_provider: str | None = None
     email_from: str = "noreply@localhost"
 
+    sms_provider: str | None = None
+
     @property
     def payments_ready(self) -> bool:
         return bool(

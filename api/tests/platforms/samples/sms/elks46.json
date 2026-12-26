@@ -1,0 +1,28 @@
+{
+  "docs": "https://46elks.com/docs/send-sms",
+  "settings": {
+    "ELKS46_USERNAME": "test-user",
+    "ELKS46_PASSWORD": "test-password",
+    "SMS_FROM": "+15550000000"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.46elks.com/a1/sms",
+    "headers": {
+      "Authorization": "Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ=",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "from": "+15550000000",
+      "to": "+15551234567",
+      "message": "Test body"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": "created",
+      "id": "test-message-id"
+    }
+  }
+}

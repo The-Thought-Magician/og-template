@@ -14,6 +14,7 @@ from app.config import AppSettings, Settings
 from app.insights import routes as insights
 from app.platforms import connect
 from app.platforms.email import Sender
+from app.platforms.sms import Texter
 
 
 class SignIn(BaseModel):
@@ -75,6 +76,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         None if settings.web_origin.startswith("https://") else "outbox"
     )
     app.state.email = connect("email", name, http, Sender) if name else None
+    app.state.sms = (
+        connect("sms", settings.sms_provider, http, Texter) if settings.sms_provider else None
+    )
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.sign_in = oauth.configured()
     app.add_exception_handler(RequestValidationError, explain_invalid)
