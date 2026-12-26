@@ -256,6 +256,14 @@ async def test_an_unreadable_answer_is_a_platform_error(
         await assert_fails(name, CALLS[operation], network, ["a b"], caplog)
 
 
+async def test_google_info_with_a_size_that_is_no_number(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings_for("gcs", monkeypatch)
+    network = Network({"status": 200, "body": {"size": "many", "contentType": "text/plain"}})
+    await assert_fails("gcs", CALLS["info"], network, ["a b"], caplog)
+
+
 PAGES: dict[str, tuple[dict[str, Any], dict[str, Any], tuple[str, str]]] = {
     "s3": (
         {

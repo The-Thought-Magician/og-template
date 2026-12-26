@@ -43,7 +43,7 @@ class S3:
     # The bucket's own address: in its host name or as the first part of the path.
     bucket_url: str
     region: str
-    keys_: Keys
+    settings: Keys
 
     def _object(self, key: str) -> str:
         return f"{self.bucket_url}/{quote(key, safe='/~')}"
@@ -54,8 +54,8 @@ class S3:
         return presign_s3(
             method,
             httpx.URL(url),
-            access_key=self.keys_.s3_access_key_id.get_secret_value(),
-            secret_key=self.keys_.s3_secret_access_key.get_secret_value(),
+            access_key=self.settings.s3_access_key_id.get_secret_value(),
+            secret_key=self.settings.s3_secret_access_key.get_secret_value(),
             region=self.region,
             when=datetime.now(UTC),
             expires=int(expires.total_seconds()),
@@ -68,8 +68,8 @@ class S3:
             httpx.URL(url),
             {},
             b"",
-            access_key=self.keys_.s3_access_key_id.get_secret_value(),
-            secret_key=self.keys_.s3_secret_access_key.get_secret_value(),
+            access_key=self.settings.s3_access_key_id.get_secret_value(),
+            secret_key=self.settings.s3_secret_access_key.get_secret_value(),
             region=self.region,
             service="s3",
             when=datetime.now(UTC),

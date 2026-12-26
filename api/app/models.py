@@ -155,3 +155,23 @@ class MailMessage(Base):
     forwarded_at: Mapped[datetime | None]
     attempts: Mapped[int] = mapped_column(default=0, server_default="0")
     next_attempt_at: Mapped[datetime | None] = mapped_column(server_default=func.now(), index=True)
+
+
+class File(Base):
+    """One stored file: pending until it has arrived, then ready, then deleted.
+
+    A row outlives its file and its account, so the command can still remove the object.
+    """
+
+    __tablename__ = "files"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    key: Mapped[str] = mapped_column(unique=True)
+    name: Mapped[str]
+    content_type: Mapped[str]
+    size: Mapped[int] = mapped_column(BigInteger)
+    state: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
