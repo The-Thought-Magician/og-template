@@ -1,0 +1,137 @@
+{
+  "docs": "https://www.zoho.com/crm/developer/docs/api/v8/upsert-records.html",
+  "settings": {
+    "ZOHO_CRM_CLIENT_ID": "test-id",
+    "ZOHO_CRM_CLIENT_SECRET": "test-secret",
+    "ZOHO_CRM_REFRESH_TOKEN": "test-refresh-token"
+  },
+  "save": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://accounts.zoho.com/oauth/v2/token",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "body": {
+          "refresh_token": "test-refresh-token",
+          "client_id": "test-id",
+          "client_secret": "test-secret",
+          "grant_type": "refresh_token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "test-access",
+          "expires_in": 3600
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.zohoapis.com/crm/v8/Contacts/upsert",
+        "headers": {
+          "Authorization": "Zoho-oauthtoken test-access",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "Email": "reader@example.com",
+              "First_Name": "Test",
+              "Last_Name": "Reader"
+            }
+          ],
+          "duplicate_check_fields": [
+            "Email"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "code": "SUCCESS",
+              "details": {
+                "id": "101"
+              },
+              "status": "success"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "id": "101",
+  "note": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://accounts.zoho.com/oauth/v2/token",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "body": {
+          "refresh_token": "test-refresh-token",
+          "client_id": "test-id",
+          "client_secret": "test-secret",
+          "grant_type": "refresh_token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "test-access",
+          "expires_in": 3600
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.zohoapis.com/crm/v8/Contacts/101/Notes",
+        "headers": {
+          "Authorization": "Zoho-oauthtoken test-access",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "Note_Content": "Test note"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": [
+            {
+              "code": "SUCCESS",
+              "details": {
+                "id": "202"
+              },
+              "status": "success"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "refused_inside": {
+    "status": 202,
+    "body": {
+      "data": [
+        {
+          "code": "MANDATORY_NOT_FOUND",
+          "status": "error",
+          "message": "reader@example.com"
+        }
+      ]
+    },
+    "code": "MANDATORY_NOT_FOUND"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "docs": "https://dev.twitch.tv/docs/authentication/getting-tokens-oidc/",
+  "settings": {
+    "TWITCH_CLIENT_ID": "test-id",
+    "TWITCH_CLIENT_SECRET": "test-secret"
+  },
+  "authorize_url": "https://id.twitch.tv/oauth2/authorize?response_type=code&client_id=test-id&redirect_uri=https%3A%2F%2Fapp.test%2Fcallback&scope=openid+user%3Aread%3Aemail&claims=%7B%22userinfo%22%3A%7B%22email%22%3Anull%2C%22email_verified%22%3Anull%7D%7D&state=state-1",
+  "request": {
+    "method": "POST",
+    "url": "https://id.twitch.tv/oauth2/token",
+    "headers": {
+      "Accept": "application/json",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "grant_type": "authorization_code",
+      "code": "test-code",
+      "redirect_uri": "https://app.test/callback",
+      "client_id": "test-id",
+      "client_secret": "test-secret"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "token_type": "Bearer",
+      "access_token": "test-access"
+    }
+  },
+  "userinfo": {
+    "request": {
+      "method": "GET",
+      "url": "https://id.twitch.tv/oauth2/userinfo",
+      "headers": {
+        "Authorization": "Bearer test-access"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "sub": "test-user-id",
+        "email": "John.Doe@example.com",
+        "email_verified": true
+      }
+    }
+  },
+  "subject_field": "sub",
+  "email_field": "email",
+  "verified_field": "email_verified",
+  "profile": {
+    "subject": "test-user-id",
+    "email": "john.doe@example.com"
+  },
+  "email_verified": true
+}

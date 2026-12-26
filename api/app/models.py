@@ -4,7 +4,9 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     BigInteger,
+    Computed,
     DateTime,
+    Double,
     ForeignKey,
     Identity,
     Index,
@@ -14,7 +16,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -502,3 +504,32 @@ class JobOutbox(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     body: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SearchDocument(Base):
+    """One owner's document, for our own search (app/platforms/search/postgres.py)."""
+
+    __tablename__ = "search_documents"
+    __table_args__ = (Index("ix_search_documents_words", "words", postgresql_using="gin"),)
+
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    text: Mapped[str]
+    words: Mapped[str] = mapped_column(
+        TSVECTOR, Computed("to_tsvector('english', title || ' ' || text)", persisted=True)
+    )
+
+
+class SearchVector(Base):
+    """One owner's vector, for our own nearest search (app/platforms/vectors/postgres.py)."""
+
+    __tablename__ = "search_vectors"
+
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    vector: Mapped[list[float]] = mapped_column(ARRAY(Double))

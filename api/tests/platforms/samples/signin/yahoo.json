@@ -1,0 +1,56 @@
+{
+  "docs": "https://developer.yahoo.com/sign-in-with-yahoo/",
+  "settings": {
+    "YAHOO_CLIENT_ID": "test-id",
+    "YAHOO_CLIENT_SECRET": "test-secret"
+  },
+  "authorize_url": "https://api.login.yahoo.com/oauth2/request_auth?response_type=code&client_id=test-id&redirect_uri=https%3A%2F%2Fapp.test%2Fcallback&scope=openid+email&nonce=state-1&state=state-1&code_challenge=challenge-1&code_challenge_method=S256",
+  "request": {
+    "method": "POST",
+    "url": "https://api.login.yahoo.com/oauth2/get_token",
+    "headers": {
+      "Accept": "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Authorization": "Basic dGVzdC1pZDp0ZXN0LXNlY3JldA=="
+    },
+    "body": {
+      "grant_type": "authorization_code",
+      "code": "test-code",
+      "redirect_uri": "https://app.test/callback",
+      "code_verifier": "test-verifier"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "token_type": "Bearer",
+      "access_token": "test-access"
+    }
+  },
+  "userinfo": {
+    "request": {
+      "method": "GET",
+      "url": "https://api.login.yahoo.com/openid/v1/userinfo",
+      "headers": {
+        "Authorization": "Bearer test-access"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "sub": "test-user-id",
+        "email": "John.Doe@example.com",
+        "email_verified": true
+      }
+    }
+  },
+  "subject_field": "sub",
+  "email_field": "email",
+  "verified_field": "email_verified",
+  "profile": {
+    "subject": "test-user-id",
+    "email": "john.doe@example.com"
+  },
+  "email_verified": true
+}

@@ -1,0 +1,106 @@
+{
+  "docs": "https://milvus.io/api-reference/restful/v2.5.x/v2/Vector%20%28v2%29/Upsert.md",
+  "settings": {
+    "MILVUS_URL": "https://vectors.test",
+    "MILVUS_TOKEN": "test-token",
+    "MILVUS_COLLECTION": "test_index"
+  },
+  "add": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/v2/vectordb/entities/upsert",
+      "headers": {
+        "Authorization": "Bearer test-token",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "collectionName": "test_index",
+        "data": [
+          {
+            "id": "3d85bba9991b5cc4a08c4547148da75b",
+            "vector": [
+              0.5,
+              0.25
+            ],
+            "owner": "11111111-1111-4111-8111-111111111111",
+            "vector_id": "test-item"
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "code": 0,
+        "data": {
+          "upsertCount": 1
+        }
+      }
+    }
+  },
+  "remove": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/v2/vectordb/entities/delete",
+      "headers": {
+        "Authorization": "Bearer test-token",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "collectionName": "test_index",
+        "filter": "id in [\"3d85bba9991b5cc4a08c4547148da75b\"]"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "code": 0,
+        "data": {}
+      }
+    }
+  },
+  "nearest": {
+    "request": {
+      "method": "POST",
+      "url": "https://vectors.test/v2/vectordb/entities/search",
+      "headers": {
+        "Authorization": "Bearer test-token",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "collectionName": "test_index",
+        "data": [
+          [
+            0.5,
+            0.25
+          ]
+        ],
+        "annsField": "vector",
+        "filter": "owner == \"11111111-1111-4111-8111-111111111111\"",
+        "limit": 5,
+        "outputFields": [
+          "owner",
+          "vector_id"
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "code": 0,
+        "data": [
+          {
+            "distance": 1,
+            "owner": "11111111-1111-4111-8111-111111111111",
+            "vector_id": "test-item"
+          },
+          {
+            "distance": 1,
+            "owner": "22222222-2222-4222-8222-222222222222",
+            "vector_id": "other-item"
+          }
+        ]
+      }
+    }
+  }
+}

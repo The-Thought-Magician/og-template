@@ -90,6 +90,9 @@ class Network:
 
     def _success(self) -> httpx.Response:
         status = self.response["status"]
+        if "lines" in self.response:
+            text = "".join(f"{line}\n" for line in self.response["lines"])
+            return httpx.Response(status, content=text.encode())
         if "text" in self.response:
             return httpx.Response(status, text=self.response["text"])
         return httpx.Response(status, json=self.response["body"])
@@ -99,7 +102,8 @@ class Script(Network):
     """For an operation that sends several requests: each gets the next response."""
 
     def __init__(self, calls: list[dict[str, Any]], fault: str | None, private: list[str]) -> None:
-        super().__init__({"response": None}, fault, private)
+        first = calls[0]["response"] if calls else None
+        super().__init__({"response": first}, fault, private)
         self.responses = [call["response"] for call in calls]
 
     def _success(self) -> httpx.Response:

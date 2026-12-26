@@ -5,18 +5,19 @@
     "OKTA_CLIENT_ID": "test-id",
     "OKTA_CLIENT_SECRET": "test-secret"
   },
+  "authorize_url": "https://test-org.okta.com/oauth2/v1/authorize?response_type=code&client_id=test-id&redirect_uri=https%3A%2F%2Fapp.test%2Fcallback&scope=openid+email&state=state-1&code_challenge=challenge-1&code_challenge_method=S256",
   "request": {
     "method": "POST",
     "url": "https://test-org.okta.com/oauth2/v1/token",
     "headers": {
       "Accept": "application/json",
-      "Authorization": "Basic dGVzdC1pZDp0ZXN0LXNlY3JldA==",
-      "Content-Type": "application/x-www-form-urlencoded"
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Authorization": "Basic dGVzdC1pZDp0ZXN0LXNlY3JldA=="
     },
     "body": {
       "grant_type": "authorization_code",
-      "redirect_uri": "https://app.test/callback",
       "code": "test-code",
+      "redirect_uri": "https://app.test/callback",
       "code_verifier": "test-verifier"
     }
   },
@@ -40,10 +41,17 @@
       "status": 200,
       "body": {
         "sub": "test-user-id",
-        "email": "john.doe@example.com",
+        "email": "John.Doe@example.com",
         "email_verified": true
       }
     }
+  },
+  "subject_field": "sub",
+  "email_field": "email",
+  "verified_field": "email_verified",
+  "profile": {
+    "subject": "test-user-id",
+    "email": "john.doe@example.com"
   },
   "email_verified": true
 }

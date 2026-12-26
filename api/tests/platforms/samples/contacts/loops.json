@@ -1,0 +1,39 @@
+{
+  "docs": "https://loops.so/docs/api-reference/update-contact",
+  "settings": {
+    "LOOPS_API_KEY": "test-key"
+  },
+  "save": [
+    {
+      "request": {
+        "method": "PUT",
+        "url": "https://app.loops.so/api/v1/contacts/update",
+        "headers": {
+          "Authorization": "Bearer test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "email": "reader@example.com",
+          "firstName": "Test",
+          "lastName": "Reader"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "id": "101"
+        }
+      }
+    }
+  ],
+  "id": "101",
+  "note": null,
+  "refused_inside": {
+    "status": 200,
+    "body": {
+      "success": false,
+      "message": "reader@example.com"
+    }
+  }
+}

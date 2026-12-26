@@ -1,0 +1,61 @@
+{
+  "docs": "https://docs.patreon.com/",
+  "settings": {
+    "PATREON_CLIENT_ID": "test-id",
+    "PATREON_CLIENT_SECRET": "test-secret"
+  },
+  "authorize_url": "https://www.patreon.com/oauth2/authorize?response_type=code&client_id=test-id&redirect_uri=https%3A%2F%2Fapp.test%2Fcallback&scope=identity+identity%5Bemail%5D&state=state-1",
+  "request": {
+    "method": "POST",
+    "url": "https://www.patreon.com/api/oauth2/token",
+    "headers": {
+      "Accept": "application/json",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "grant_type": "authorization_code",
+      "code": "test-code",
+      "redirect_uri": "https://app.test/callback",
+      "client_id": "test-id",
+      "client_secret": "test-secret"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "token_type": "Bearer",
+      "access_token": "test-access"
+    }
+  },
+  "userinfo": {
+    "request": {
+      "method": "GET",
+      "url": "https://www.patreon.com/api/oauth2/v2/identity?fields%5Buser%5D=email%2Cis_email_verified",
+      "headers": {
+        "Authorization": "Bearer test-access"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "data": {
+          "id": "test-user-id",
+          "type": "user",
+          "attributes": {
+            "email": "John.Doe@example.com",
+            "is_email_verified": true
+          }
+        }
+      }
+    }
+  },
+  "subject_field": "data.id",
+  "email_field": "data.attributes.email",
+  "verified_field": "data.attributes.is_email_verified",
+  "profile": {
+    "subject": "test-user-id",
+    "email": "john.doe@example.com"
+  },
+  "email_verified": true
+}
