@@ -25,11 +25,12 @@ export function Header() {
         <Link href="/" className="inline-flex min-h-11 items-center font-medium">
           {config.app_name}
         </Link>
-        <nav aria-label="Main" className="flex gap-4">
+        <nav aria-label="Main" className="flex flex-wrap gap-x-4">
           {user ? (
             <>
               {config.insights && <NavLink href="/insights">Insights</NavLink>}
               {config.files && <NavLink href="/files">Files</NavLink>}
+              {config.teams && <NavLink href="/teams">Teams</NavLink>}
               {user.assistant && <NavLink href="/assistant">Assistant</NavLink>}
               <NavLink href="/account">Account</NavLink>
             </>

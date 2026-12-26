@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, type User } from "@/lib/api";
+import { afterSignIn } from "@/lib/invite";
 import { track } from "@/lib/platforms";
 import { CaptchaBox } from "./captcha";
 import { Page } from "./page";
@@ -39,8 +40,8 @@ export function CredentialsForm({ mode, children }: { mode: keyof typeof MODES; 
   const captcha = mode === "signup" ? config.platforms.captcha : undefined;
 
   useEffect(() => {
-    if (user) router.replace("/");
-  }, [user, router]);
+    if (user) router.replace(afterSignIn(config) ?? "/");
+  }, [user, config, router]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
