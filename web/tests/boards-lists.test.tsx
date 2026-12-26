@@ -543,6 +543,29 @@ test("the lists scroll sideways when the pointer is near the right or left edge"
   vi.useRealTimers();
 });
 
+test("the lists do not scroll while the pointer is away from both edges, and scroll exactly at each edge", async () => {
+  board(plan());
+  await screen.findByRole("heading", { name: "To do" });
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+  const area = screen.getByRole("region", { name: "Lists" });
+  Object.defineProperty(area, "scrollLeft", { configurable: true, writable: true, value: 100 });
+  press(titleOf("Write"), 10, 60);
+  drag(150, 60);
+  act(() => vi.advanceTimersByTime(48));
+  expect(area.scrollLeft).toBe(100);
+  drag(10, 60);
+  act(() => vi.advanceTimersByTime(32));
+  expect(area.scrollLeft).toBe(76);
+  drag(290, 60);
+  act(() => vi.advanceTimersByTime(32));
+  expect(area.scrollLeft).toBe(100);
+  drag(150, 60);
+  act(() => vi.advanceTimersByTime(48));
+  expect(area.scrollLeft).toBe(100);
+  release(150, 60);
+  vi.useRealTimers();
+});
+
 test("a live reading that takes the dragged card away ends the drag", async () => {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
   const without = plan({}, cards.filter((item) => item.id !== "a"));
