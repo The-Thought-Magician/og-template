@@ -13,7 +13,7 @@ from pydantic import (
 )
 from pydantic import Field as Param
 
-from app.insights.source import Fact, Snapshot, Source, SourceError
+from app.insights.source import Fact, Highlight, Snapshot, Source, SourceError, listed
 
 # The lookaheads hold the owner to 39 characters and keep "." and ".." out of the request path.
 FULL_NAME = re.compile(
@@ -116,17 +116,33 @@ def facts_from(details: Details, languages: dict[str, int], now: datetime) -> li
     ]
 
 
+def highlights_from(facts: list[Fact]) -> list[Highlight]:
+    # Shares are compared as shown, so a highlight never tells apart two that read the same.
+    shares = {fact.key: float(fact.value) for fact in facts if fact.key.startswith("language.")}
+    if len(shares) < 2:
+        return []
+    top = max(shares.values())
+    keys = [key for key, share in shares.items() if share == top]
+    names = listed([key.removeprefix("language.") for key in keys])
+    each = " each" if len(keys) > 1 else ""
+    return [
+        Highlight(label="Largest share of code", value=f"{names}, {top:g} %{each}", evidence=keys)
+    ]
+
+
 async def fetch(client: httpx.AsyncClient, params: Repository) -> Snapshot:
     try:
         details = await get(client, params.repository, Details)
         languages = await get(client, f"{details.full_name}/languages", Languages)
         now = datetime.now(UTC)
+        facts = facts_from(details, languages.root, now)
         return Snapshot(
             title=details.full_name,
             source_name="GitHub",
             source_url=f"https://github.com/{details.full_name}",
             fetched_at=now,
-            facts=facts_from(details, languages.root, now),
+            facts=facts,
+            highlights=highlights_from(facts),
         )
     except httpx.TimeoutException as error:
         raise SourceError("GitHub took too long to answer.") from error

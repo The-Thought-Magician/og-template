@@ -5,7 +5,7 @@ import httpx
 from pydantic import BaseModel, StringConstraints
 from pydantic import Field as Param
 
-from app.insights.source import Fact, Snapshot, Source, SourceError
+from app.insights.source import Fact, Highlight, Snapshot, Source, SourceError, listed
 
 
 class City(BaseModel):
@@ -121,6 +121,66 @@ def facts_from(forecast: Forecast) -> list[Fact]:
     return sorted(facts, key=lambda fact: fact.key.split(".")[0])
 
 
+COMPARISONS = [
+    ("Warmest day", "temperature_2m_max", max),
+    ("Coldest night", "temperature_2m_min", min),
+    ("Wettest day", "precipitation_sum", max),
+    ("Day most likely to have rain", "precipitation_probability_max", max),
+    ("Windiest day", "wind_speed_10m_max", max),
+]
+
+
+def highlights_from(forecast: Forecast) -> list[Highlight]:
+    days = forecast.daily.time
+    units = forecast.daily_units.model_dump()
+
+    def known(variable: str) -> dict[date, float]:
+        values: Values = getattr(forecast.daily, variable)
+        return {day: value for day, value in zip(days, values, strict=True) if value is not None}
+
+    def span(count: int) -> str:
+        # A claim about days with gaps must not read as a claim about the whole forecast.
+        return f"{count} days" if count == len(days) else f"{count} days with a figure"
+
+    def named(chosen: list[date]) -> str:
+        return listed([f"{day:%A} {day.day} {day:%B}" for day in chosen])
+
+    def highlight(label: str, value: str, variable: str, chosen: list[date]) -> Highlight:
+        name = VARIABLES[variable][0]
+        return Highlight(label=label, value=value, evidence=[f"{day}.{name}" for day in chosen])
+
+    found: list[Highlight] = []
+    for label, variable, pick in COMPARISONS:
+        values = known(variable)
+        if len(values) < 2:
+            continue
+        best = pick(values.values())
+        # With no rain at all, no day is the wettest or the likeliest.
+        if variable.startswith("precipitation") and best == 0:
+            continue
+        chosen = [day for day, value in values.items() if value == best]
+        amount = f"{best:g} {units[variable]}"
+        if len(chosen) == len(values):
+            value = f"The same on all {span(len(values))}: {amount}"
+        else:
+            value = f"{named(chosen)}, {amount}"
+            if len(values) < len(days):
+                value += f" (of the {span(len(values))})"
+        found.append(highlight(label, value, variable, chosen))
+
+    rain = known("precipitation_sum")
+    if len(rain) >= 2:
+        dry = [day for day, value in rain.items() if value == 0]
+        if not dry:
+            value = f"None of the {span(len(rain))}"
+        elif len(dry) == len(rain):
+            value = f"All {span(len(rain))}"
+        else:
+            value = f"{len(dry)} of the {span(len(rain))}: {named(dry)}"
+        found.append(highlight("Dry days", value, "precipitation_sum", dry or list(rain)))
+    return found
+
+
 async def fetch(client: httpx.AsyncClient, params: City) -> Snapshot:
     try:
         places = await get(
@@ -153,6 +213,7 @@ async def fetch(client: httpx.AsyncClient, params: City) -> Snapshot:
             source_url="https://open-meteo.com/",
             fetched_at=datetime.now(UTC),
             facts=facts,
+            highlights=highlights_from(forecast),
         )
     except httpx.TimeoutException as error:
         raise SourceError("The weather service took too long to answer.") from error

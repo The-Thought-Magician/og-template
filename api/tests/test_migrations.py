@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
 SCHEMA = "migration_test"
-BEFORE = "c41e9a7d2b60"
+BEFORE = "8a51d3f0c927"
 URL = f"{TEST_DATABASE_URL}?options=-csearch_path%3D{SCHEMA}"
 
 

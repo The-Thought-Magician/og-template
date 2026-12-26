@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from importlib.util import find_spec
 from types import ModuleType
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 import httpx
 from pydantic import ValidationError
@@ -67,6 +67,17 @@ def connect[S](feature: str, name: str, http: httpx.AsyncClient, kind: type[S]) 
         # Only the names are shown: a value could be a key.
         names = sorted({str(item["loc"][-1]).upper() for item in error.errors()})
         raise ValueError(f"Set these {feature} settings: {', '.join(names)}.") from None
+
+
+def read_answer(platform: str, response: httpx.Response, *path: str | int) -> object:
+    """Read one value of a JSON answer by its keys. Another shape is a PlatformError."""
+    try:
+        value: Any = response.json()
+        for key in path:
+            value = value[key]
+    except (ValueError, LookupError, TypeError):
+        raise PlatformError(platform, response.status_code, "unexpected_answer") from None
+    return value
 
 
 async def call(

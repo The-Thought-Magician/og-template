@@ -1,0 +1,35 @@
+{
+  "docs": "https://developers.smtp2go.com/reference/send-standard-email.md",
+  "settings": {
+    "SMTP2GO_API_KEY": "test-key",
+    "SMTP2GO_REGION": "global"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.smtp2go.com/v3/email/send",
+    "headers": {
+      "X-Smtp2go-Api-Key": "test-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "sender": "sender@example.com",
+      "to": [
+        "reader@example.com"
+      ],
+      "subject": "Test subject",
+      "text_body": "Test body"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "request_id": "test-request-id",
+      "data": {
+        "succeeded": 1,
+        "failed": 0,
+        "failures": [],
+        "email_id": "test-email-id"
+      }
+    }
+  }
+}

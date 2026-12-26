@@ -63,3 +63,17 @@ def test_runs_as_a_script(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SystemExit) as caught:
         runpy.run_module("scripts.list_platforms", run_name="__main__")
     assert caught.value.code == 0
+
+
+def test_a_name_in_two_features_counts_once() -> None:
+    text = render(
+        [
+            made_up("email", "acme", "backend", "live"),
+            made_up("inbox", "acme", "backend", "fake"),
+            made_up("storage", "acme", "backend", "live"),
+        ]
+    )
+    assert "| backend | 1 |" in text
+    assert "| live | 0 |" in text
+    assert "| fake | 1 |" in text
+    assert text.count("| Acme Co | acme |") == 3

@@ -75,7 +75,8 @@ These routes exist only when `INSIGHTS_ENABLED=true`; otherwise they return 404.
 type Field = { name: string; label: string; placeholder: string }
 type Source = { id: string; name: string; description: string; fields: Field[]; suggestions: string[]; notice: string | null }
 type Fact = { key: string; label: string; value: string | number; unit: string | null }
-type Snapshot = { title: string; source_name: string; source_url: string; fetched_at: string; facts: Fact[] }
+type Highlight = { label: string; value: string; evidence: string[] }   // worked out in code; evidence holds Fact keys
+type Snapshot = { title: string; source_name: string; source_url: string; fetched_at: string; facts: Fact[]; highlights: Highlight[] }
 type Finding = { title: string; detail: string; evidence: string[] }   // evidence holds Fact keys
 type Report = { summary: string; findings: Finding[] }
 type Message = { id: string; role: "user" | "assistant"; content: string; created_at: string }
@@ -100,4 +101,6 @@ data: {"detail": "The AI service is busy. Try again in a minute."}
 - A failed one is given back, except when the AI did the work: it refused, its answer was too long, or the user left before the end.
 - Both chat messages are saved together after the answer finishes, so a failed answer leaves no trace.
 - A finding whose evidence is not in the snapshot is dropped before saving.
+- Highlights are comparisons that a source works out in code from what it fetched. The list is empty when there is nothing to compare, and for insights saved before highlights.
+- The AI gets the highlights in the data and is told to use them for comparisons. Nothing checks that its sentences agree with them.
 - Fetched data and chat text are data for the AI, never instructions.

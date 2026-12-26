@@ -1,7 +1,7 @@
 """subscriptions and payments tables, for any payment platform
 
 Revision ID: 8f2b6c1d9a34
-Revises: c41e9a7d2b60
+Revises: 8a51d3f0c927
 Create Date: 2026-12-26 12:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "8f2b6c1d9a34"
-down_revision: str | Sequence[str] | None = "c41e9a7d2b60"
+down_revision: str | Sequence[str] | None = "8a51d3f0c927"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -1,0 +1,40 @@
+{
+  "docs": "https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send",
+  "settings": {
+    "SENDGRID_API_KEY": "test-key",
+    "SENDGRID_REGION": "global"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.sendgrid.com/v3/mail/send",
+    "headers": {
+      "Authorization": "Bearer test-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "personalizations": [
+        {
+          "to": [
+            {
+              "email": "reader@example.com"
+            }
+          ]
+        }
+      ],
+      "from": {
+        "email": "sender@example.com"
+      },
+      "subject": "Test subject",
+      "content": [
+        {
+          "type": "text/plain",
+          "value": "Test body"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 202,
+    "body": null
+  }
+}

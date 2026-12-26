@@ -1,0 +1,39 @@
+{
+  "docs": "https://developers.sparkpost.com/api/transmissions/",
+  "settings": {
+    "SPARKPOST_API_KEY": "test-key",
+    "SPARKPOST_REGION": "us"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.sparkpost.com/api/v1/transmissions",
+    "headers": {
+      "Authorization": "test-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "recipients": [
+        {
+          "address": {
+            "email": "reader@example.com"
+          }
+        }
+      ],
+      "content": {
+        "from": "sender@example.com",
+        "subject": "Test subject",
+        "text": "Test body"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "results": {
+        "total_rejected_recipients": 0,
+        "total_accepted_recipients": 1,
+        "id": "11668787484950529"
+      }
+    }
+  }
+}

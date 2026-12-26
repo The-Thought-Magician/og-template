@@ -15,6 +15,7 @@ from app.insights import routes as insights
 from app.platforms import connect, payments
 from app.platforms.email import Sender
 from app.platforms.payments import Payments
+from app.platforms.sms import Texter
 
 # The platforms cannot send our Origin, and their signature is checked instead.
 WEBHOOKS = {"/api/billing/webhook", *(f"/api/billing/webhook/{name}" for name in payments.NAMES)}
@@ -84,6 +85,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.payments_provider:
         # A chosen platform that cannot be connected stops the start, as for email.
         connect("payments", settings.payments_provider, http, Payments)
+    app.state.sms = (
+        connect("sms", settings.sms_provider, http, Texter) if settings.sms_provider else None
+    )
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.sign_in = oauth.configured()
     app.add_exception_handler(RequestValidationError, explain_invalid)

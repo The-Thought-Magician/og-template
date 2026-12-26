@@ -3,6 +3,8 @@
 import asyncio
 import smtplib
 import ssl
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from email.message import EmailMessage
 
@@ -23,6 +25,15 @@ class Settings(PlatformSettings):
     smtp_password: SecretStr
 
 
+@contextmanager
+def session(settings: Settings) -> Iterator[smtplib.SMTP]:
+    """A logged in connection over STARTTLS. Errors are smtplib's own and can hold addresses."""
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=TIMEOUT) as server:
+        server.starttls(context=ssl.create_default_context())
+        server.login(settings.smtp_username, settings.smtp_password.get_secret_value())
+        yield server
+
+
 @dataclass(frozen=True)
 class Smtp:
     settings: Settings
@@ -32,13 +43,7 @@ class Smtp:
 
     def _deliver(self, message: EmailMessage) -> None:
         try:
-            with smtplib.SMTP(
-                self.settings.smtp_host, self.settings.smtp_port, timeout=TIMEOUT
-            ) as server:
-                server.starttls(context=ssl.create_default_context())
-                server.login(
-                    self.settings.smtp_username, self.settings.smtp_password.get_secret_value()
-                )
+            with session(self.settings) as server:
                 server.send_message(message)
         except (smtplib.SMTPException, OSError) as error:
             # The exception text can hold addresses, so only its type is kept.
