@@ -21,30 +21,43 @@ Ids are UUID strings.
 | `POST /api/auth/confirm/resend` | | 202 | 401, 409 already confirmed, 429 sent a minute ago, 503 |
 | `GET /api/auth/oauth/{provider}` | | 303 to the provider | 404 not set up |
 | `GET /api/auth/oauth/{provider}/callback` | | 303 to `/`, sets cookie | 303 to `/login?problem=<cancelled, unverified or failed>` |
-| `POST /api/billing/checkout` | | `{url}` | 401, 409 already on pro, 502, 503 payments not set up |
+| `POST /api/billing/checkout` | | `{url}` | 401, 409 already on pro or waiting for a payment, 502, 503 payments not set up |
 | `POST /api/billing/cancel` | | `{ends_at}` | 401, 409 no active subscription, 502, 503 |
-| `POST /api/billing/webhook` | Razorpay event | 204 | 400 bad signature, 502, 503 |
+| `POST /api/billing/pay` | | `{url}` | 401, 501, 502, 503 payments or product not set up |
+| `GET /api/billing/invoices` | | `Invoice[]` | 401, 501, 502, 503 |
+| `POST /api/billing/portal` | | `{url}` | 401, 409 no billing account yet, 501, 502, 503 |
+| `POST /api/billing/webhook/{provider}` | the provider's event | 204 | 400 bad signature or body, 404 unknown provider, 502, 503 |
+| `POST /api/billing/webhook` | Razorpay event | 204 | as above; Razorpay's first address |
 
 ```ts
-type Config = { app_name: string; insights: boolean; payments: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] }
+type Config = { app_name: string; insights: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] }
 type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number }
+type Invoice = { id: string; amount: number; currency: string; status: "open" | "paid" | "void"; created_at: string; url: string | null }
 ```
 
 `pro_price` is the `PRO_PRICE` setting, shown as written, such as "₹299 a month". It is null when unset, and the page then shows no price.
 
 - The session is an opaque token in the HttpOnly, SameSite=Lax cookie `session`; the database stores only its SHA-256 hash.
-- POST requests with an `Origin` header other than `WEB_ORIGIN` get 403, except the webhook.
+- POST requests with an `Origin` header other than `WEB_ORIGIN` get 403, except the two webhook addresses.
 - Login is limited by the submitted email, known or not, because behind the web proxy every visitor has the same address: 10 failures in 15 minutes give 429 until the oldest failure is 15 minutes old. A correct login or a reset clears them.
 - Emailed links are `WEB_ORIGIN/reset#token=...` (valid for 1 hour) and `WEB_ORIGIN/confirm#token=...` (24 hours). The page posts the token, so a mail scanner that opens the link does not use it up. The database stores only a hash, and a link works once.
 - A reset ends every session of the account and also confirms its email.
 - An account works before its email is confirmed. Signing up sends the confirmation email; a failure to send does not fail the sign-up.
 - Signing in with a provider needs an email that the provider says is verified. If an account with that email was never confirmed, its password and sessions are removed before the provider is linked, because someone else may have made it.
 - Passwords are 8 to 128 characters; emails are stored in lower case.
-- Payments use Razorpay Subscriptions. `url` is Razorpay's own payment page for the subscription.
-- The plan follows the subscription's status read from Razorpay, never what the browser says: `active` is pro, anything else is free.
-- On a webhook, the subscription is read again from Razorpay, so late or repeated events are harmless.
-- An account has at most one open subscription. Checkout gives the same payment page again until that subscription has ended.
-- Cancelling keeps pro until `ends_at`, the end of the paid period.
+- Payments go through a platform from `api/app/platforms/payments/`. `url` is that platform's own hosted page.
+- `PAYMENTS_PROVIDER` picks the platform for new checkouts only; unset means `razorpay`. A stored subscription or payment always uses the platform that made it.
+- `config.payments` is about new checkouts. `config.invoices` and `config.portal` are true when any set-up platform has that part.
+- The plan follows the subscription's status read from the platform, never what the browser says: `active` is pro, anything else is free.
+- Razorpay's webhook needs all `subscription` and `payment_link` events. Stripe's needs snapshot events for `checkout.session` and `customer.subscription`.
+- On a webhook, the subscription or payment is read again from the platform, so late or repeated events are harmless.
+- An ended subscription is final, so events about it change nothing.
+- An account has at most one open or active subscription. Checkout gives the same payment page again until that subscription has ended.
+- Cancelling keeps pro until `ends_at`, the end of the paid period. After it has ended, it can be bought again.
+- A part that a platform does not have answers 501.
+- Money is an integer in the smallest unit of its currency, with a three letter code.
+- `pay` sells the one product in `PAY_PRODUCT`, `PAY_AMOUNT` and `PAY_CURRENCY`. The browser never names an amount.
+- Refunds are the owner's command, `uv run python -m app.refund <payment id> [amount]`, run in `api/`. There is no route for them. It never refunds more than was paid.
 
 ## Insights feature
 

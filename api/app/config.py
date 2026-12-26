@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import Depends, Request
+from pydantic import Field, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,11 +15,13 @@ class Settings(BaseSettings):
     free_daily_limit: int = 5
     pro_daily_limit: int = 100
 
-    razorpay_key_id: str | None = None
-    razorpay_key_secret: str | None = None
-    razorpay_webhook_secret: str | None = None
-    razorpay_plan_id: str | None = None
+    # Where new checkouts go. Each platform's own settings are in app/platforms/payments/.
+    payments_provider: str | None = None
     pro_price: str | None = None
+    # The one-time product. The amount is in the smallest unit of the currency.
+    pay_product: str | None = None
+    pay_amount: PositiveInt | None = None
+    pay_currency: str | None = Field(default=None, pattern="^[A-Z]{3}$")
 
     insights_enabled: bool = True
     anthropic_api_key: str | None = None
@@ -32,15 +35,6 @@ class Settings(BaseSettings):
     inbox_provider: str | None = None
     mail_addresses: str = ""
     mail_forward_to: str | None = None
-
-    @property
-    def payments_ready(self) -> bool:
-        return bool(
-            self.razorpay_key_id
-            and self.razorpay_key_secret
-            and self.razorpay_webhook_secret
-            and self.razorpay_plan_id
-        )
 
 
 def get_settings(request: Request) -> Settings:

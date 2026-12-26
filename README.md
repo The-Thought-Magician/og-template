@@ -1,7 +1,7 @@
 # OG Template
 
 A web app template: Next.js in `web/`, FastAPI in `api/`, Postgres for data.
-It has accounts, Razorpay subscriptions and daily usage limits.
+It has accounts, subscriptions through Razorpay or Stripe, and daily usage limits.
 The Insights feature is optional: it fetches data from an outside API, has Claude explain it, and lets the user ask follow-up questions.
 Weather and public GitHub repositories are the two example sources.
 
@@ -26,8 +26,10 @@ cd web && pnpm install && pnpm dev
 
 Open http://localhost:3000.
 `API_URL` tells the web app where the API is; it is read when the web app is built.
-Without `ANTHROPIC_API_KEY` or the Razorpay settings the app runs, and says that AI or payments are not set up.
-For payments, create a monthly plan in the Razorpay dashboard and add a webhook to `/api/billing/webhook` with all `subscription` events.
+Without `ANTHROPIC_API_KEY` or the payment settings the app runs, and says that AI or payments are not set up.
+For Razorpay, create a monthly plan in its dashboard and add a webhook to `/api/billing/webhook/razorpay` with all `subscription` and `payment_link` events.
+For Stripe, set `PAYMENTS_PROVIDER=stripe`, create a monthly price, and add a webhook to `/api/billing/webhook/stripe` with all `checkout.session` and `customer.subscription` events.
+To give money back for a one-time payment, run `uv run python -m app.refund <payment id> [amount]` in `api/`.
 Use Test Mode keys while developing: keys that start with `rzp_live_` move real money.
 
 ## Make it your app

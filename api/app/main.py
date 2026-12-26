@@ -12,9 +12,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app import accounts, auth, billing, oauth
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
-from app.platforms import connect
+from app.platforms import connect, payments
 from app.platforms.email import Sender
+from app.platforms.payments import Payments
 from app.platforms.sms import Texter
+
+# The platforms cannot send our Origin, and their signature is checked instead.
+WEBHOOKS = {"/api/billing/webhook", *(f"/api/billing/webhook/{name}" for name in payments.NAMES)}
 
 
 class SignIn(BaseModel):
@@ -26,6 +30,8 @@ class Config(BaseModel):
     app_name: str
     insights: bool
     payments: bool
+    invoices: bool
+    portal: bool
     free_daily_limit: int
     pro_daily_limit: int
     pro_price: str | None
@@ -44,7 +50,7 @@ async def explain_crash(_: Request, __: Exception) -> JSONResponse:
 
 
 def check_origin(request: Request, settings: AppSettings) -> None:
-    if request.method != "POST" or request.url.path == "/api/billing/webhook":
+    if request.method != "POST" or request.url.path in WEBHOOKS:
         return
     if request.headers.get("origin") not in (None, settings.web_origin):
         raise HTTPException(403, "This request came from another site.")
@@ -76,6 +82,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         None if settings.web_origin.startswith("https://") else "outbox"
     )
     app.state.email = connect("email", name, http, Sender) if name else None
+    if settings.payments_provider:
+        # A chosen platform that cannot be connected stops the start, as for email.
+        connect("payments", settings.payments_provider, http, Payments)
     app.state.sms = (
         connect("sms", settings.sms_provider, http, Texter) if settings.sms_provider else None
     )
@@ -97,10 +106,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/config")
     async def config() -> Config:
+        offered = billing.offered(app.state.http, settings)
         return Config(
             app_name=settings.app_name,
             insights=settings.insights_enabled,
-            payments=settings.payments_ready,
+            payments=offered.payments,
+            invoices=offered.invoices,
+            portal=offered.portal,
             free_daily_limit=settings.free_daily_limit,
             pro_daily_limit=settings.pro_daily_limit,
             pro_price=settings.pro_price,

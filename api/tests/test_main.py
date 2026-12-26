@@ -17,6 +17,8 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "app_name": "OG Template",
         "insights": True,
         "payments": False,
+        "invoices": False,
+        "portal": False,
         "free_daily_limit": 5,
         "pro_daily_limit": 100,
         "pro_price": None,
@@ -31,15 +33,6 @@ async def test_config_shows_pro_price(settings: Settings, client: AsyncClient) -
 
 def test_default_ai_model_is_haiku() -> None:
     assert Settings.model_fields["ai_model"].default == "claude-haiku-5-5"
-
-
-def test_payments_need_all_four_values(settings: Settings) -> None:
-    settings.razorpay_key_id = "rzp_test_key"
-    settings.razorpay_key_secret = "rzp_test_secret"
-    settings.razorpay_webhook_secret = "whsec"
-    assert not settings.payments_ready
-    settings.razorpay_plan_id = "plan_1"
-    assert settings.payments_ready
 
 
 async def test_invalid_input_and_database_session(app: FastAPI, client: AsyncClient) -> None:

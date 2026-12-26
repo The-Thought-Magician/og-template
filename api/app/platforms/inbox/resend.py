@@ -25,6 +25,15 @@ PAUSE = 1.0
 TRIES = 5
 
 
+def above_quota(response: httpx.Response) -> str | None:
+    """The one refusal that is about the message itself, so asking again is pointless."""
+    try:
+        name = response.json()["name"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return name if name == "email_above_quota" else None
+
+
 class Settings(PlatformSettings):
     resend_api_key: SecretStr
 
@@ -69,9 +78,7 @@ class ResendInbox:
         tries = TRIES
         while True:
             try:
-                return await call(
-                    PLATFORM.name, self.http, request, known_codes=("email_above_quota",)
-                )
+                return await call(PLATFORM.name, self.http, request, above_quota)
             except PlatformError as error:
                 tries -= 1
                 if error.http_status != 429 or not tries:
