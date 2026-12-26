@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -10,14 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import usage
 from app.config import Settings
 from app.models import Usage, User
-
-
-class Clock(datetime):
-    today = datetime(2030, 1, 1, 23, 59, tzinfo=UTC)
-
-    @classmethod
-    def now(cls, tz: object = None) -> datetime:
-        return cls.today
 
 
 async def make_user(app: FastAPI, plan: str = "free") -> User:
@@ -92,11 +84,11 @@ async def test_give_back_never_goes_below_zero(app: FastAPI, settings: Settings)
 async def test_give_back_after_midnight_returns_the_unit_to_its_day(
     app: FastAPI, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(usage, "datetime", Clock)
+    monkeypatch.setattr(usage, "today", lambda: date(2030, 1, 1))
     user = await make_user(app)
     async with app.state.sessions() as session:
         await usage.take(session, user, settings)
-        monkeypatch.setattr(Clock, "today", datetime(2030, 1, 2, 0, 1, tzinfo=UTC))
+        monkeypatch.setattr(usage, "today", lambda: date(2030, 1, 2))
         await usage.give_back(session, user)
         assert await rows(session) == {date(2030, 1, 1): 0}
 
