@@ -1,0 +1,73 @@
+# API contract
+
+The browser calls `/api/*` on the web origin; Next.js forwards it to FastAPI.
+Every error body is `{"detail": "<one plain sentence>"}`, including 422.
+Times are ISO 8601 UTC.
+Ids are UUID strings.
+
+## Base
+
+| Route | Body | Success | Errors |
+|---|---|---|---|
+| `GET /api/health` | | `{"status": "ok"}` | |
+| `GET /api/config` | | `Config` | |
+| `POST /api/auth/signup` | `{email, password}` | 201 `User`, sets cookie | 409 email in use, 422 |
+| `POST /api/auth/login` | `{email, password}` | 200 `User`, sets cookie | 401 |
+| `POST /api/auth/logout` | | 204, clears cookie | |
+| `GET /api/auth/me` | | `User` | 401 |
+| `POST /api/billing/checkout` | | `{url}` | 401, 409 already on pro, 503 payments not set up |
+| `POST /api/billing/portal` | | `{url}` | 401, 409 no customer yet, 503 |
+| `POST /api/billing/webhook` | Stripe event | 204 | 400 bad signature, 503 |
+
+```ts
+type Config = { app_name: string; insights: boolean; payments: boolean; free_daily_limit: number; pro_daily_limit: number }
+type User = { id: string; email: string; plan: "free" | "pro"; used_today: number; daily_limit: number }
+```
+
+- The session is an opaque token in the HttpOnly, SameSite=Lax cookie `session`; the database stores only its SHA-256 hash.
+- POST requests with an `Origin` header other than `WEB_ORIGIN` get 403, except the webhook.
+- Passwords are 8 to 128 characters; emails are stored in lower case.
+- The plan changes only from a signed webhook. The success page never grants access.
+- On a webhook, the subscription is read again from Stripe, so late or repeated events are harmless.
+
+## Insights feature
+
+These routes exist only when `INSIGHTS_ENABLED=true`; otherwise they return 404.
+
+| Route | Body | Success | Errors |
+|---|---|---|---|
+| `GET /api/insights/sources` | | `Source[]` | 401 |
+| `POST /api/insights` | `{source, params}` | 201 `Insight` | 401, 404 unknown source, 422, 429, 502, 503 |
+| `GET /api/insights` | | `InsightSummary[]`, newest first, at most 50 | 401 |
+| `GET /api/insights/{id}` | | `Insight` | 401, 404 (also for another user's insight) |
+| `POST /api/insights/{id}/messages` | `{content}` (1 to 2000 characters) | event stream | 401, 404, 422, 429, 503 |
+
+```ts
+type Field = { name: string; label: string; placeholder: string }
+type Source = { id: string; name: string; description: string; fields: Field[]; suggestions: string[]; notice: string | null }
+type Fact = { key: string; label: string; value: string | number; unit: string | null }
+type Snapshot = { title: string; source_name: string; source_url: string; fetched_at: string; facts: Fact[] }
+type Finding = { title: string; detail: string; evidence: string[] }   // evidence holds Fact keys
+type Report = { summary: string; findings: Finding[] }
+type Message = { id: string; role: "user" | "assistant"; content: string; created_at: string }
+type InsightSummary = { id: string; source: string; title: string; created_at: string }
+type Insight = InsightSummary & { snapshot: Snapshot; report: Report; suggestions: string[]; notice: string | null; messages: Message[] }
+```
+
+Chat events (`text/event-stream`), in order: any number of `text`, then exactly one `done` or `error`.
+
+```
+event: text
+data: {"text": "Rain is"}
+
+event: done
+data: {"messages": [<user Message>, <assistant Message>]}
+
+event: error
+data: {"detail": "The AI service is busy. Try again in a minute."}
+```
+
+- One insight or one chat message uses one unit of the daily limit; a failed one is given back.
+- Both chat messages are saved together after the answer finishes, so a failed answer leaves no trace.
+- A finding whose evidence is not in the snapshot is dropped before saving.
+- Fetched data and chat text are data for the AI, never instructions.

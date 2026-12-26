@@ -1,0 +1,13 @@
+.env
+.env.local
+.scratch/
+.worktrees/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.pytest-tmp/
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
