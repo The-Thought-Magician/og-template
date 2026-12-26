@@ -13,12 +13,13 @@ export type BoardSummary = { id: string; title: string; colour: BoardColour; arc
 export type CardSummary = { id: string; list_id: string; title: string; due_at: string | null; due_done: boolean; label_ids: string[]; people_ids: string[]; checklist: { done: number; total: number }; comment_count: number; file_count: number; has_description: boolean };
 export type BoardList = { id: string; title: string };
 export type Label = { id: string; name: string; colour: BoardColour };
-export type Board = BoardSummary & { team_id: string; role: Role; lists: BoardList[]; labels: Label[]; people: Person[]; cards: CardSummary[] };
+export type Board = BoardSummary & { team_id: string; role: Role; template: boolean; shared: boolean; lists: BoardList[]; labels: Label[]; people: Person[]; cards: CardSummary[] };
+export type CardLink = { id: string; name: string; url: string };
 export type Checklist = { id: string; title: string; items: { id: string; text: string; done: boolean }[] };
 /** A null name is a member without one: show the email from the board's people. */
 export type Comment = { id: string; user_id: string | null; name: string | null; text: string; created_at: string };
 export type CardEvent = { id: number; kind: "card_created" | "card_moved" | "card_renamed" | "description_changed" | "due_changed" | "due_done" | "due_not_done" | "card_archived" | "card_restored" | "label_added" | "label_removed" | "person_added" | "person_removed" | "checklist_added" | "comment_added" | "file_added" | "file_removed"; user_id: string | null; by: string | null; person_id: string | null; person: string | null; name: string | null; created_at: string };
-export type Card = CardSummary & { board_id: string; description: string; archived: boolean; checklists: Checklist[]; comments: Comment[]; files: { id: string; name: string; size: number; type: string }[]; activity: CardEvent[] };
+export type Card = CardSummary & { board_id: string; description: string; archived: boolean; checklists: Checklist[]; links: CardLink[]; comments: Comment[]; files: { id: string; name: string; size: number; type: string }[]; activity: CardEvent[] };
 export type Archived = { kind: "list" | "card"; id: string; title: string; list_id: string | null; archived_at: string };
 export type FoundCard = CardSummary & { board_id: string; board_title: string };
 export type StoredFile = { id: string; name: string; size: number; type: string; created_at: string };

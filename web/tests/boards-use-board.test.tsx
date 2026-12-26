@@ -42,6 +42,8 @@ const board = (title: string, cards = [card("a", "l1"), card("b", "l1"), card("c
   title,
   colour: "blue",
   archived: false,
+  template: false,
+  shared: false,
   team_id: "t1",
   role: "member",
   lists: [

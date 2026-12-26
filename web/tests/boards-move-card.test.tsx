@@ -25,6 +25,8 @@ const plan: Board = {
   title: "Plan",
   colour: "blue",
   archived: false,
+  template: false,
+  shared: false,
   team_id: "t1",
   role: "member",
   lists: [
