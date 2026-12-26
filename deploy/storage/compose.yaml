@@ -1,0 +1,23 @@
+# Our own file storage: RustFS, spoken to with the same calls as Amazon S3. See docs/storage.md.
+name: og-storage
+
+services:
+  rustfs:
+    # 1.1.0, pinned by digest. Read docs/storage.md before changing it.
+    image: rustfs/rustfs@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    restart: unless-stopped
+    ports:
+      # This machine only. To reach it from elsewhere, put a web server with HTTPS in front.
+      - "127.0.0.1:${RUSTFS_PORT:-9000}:9000"
+    environment:
+      # Without both, RustFS would start with a key that everyone knows.
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?Set it in deploy/storage/.env}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?Set it in deploy/storage/.env}
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_CHECK_UPDATE: "false"
+    volumes:
+      - data:/data
+    mem_limit: 1g
+
+volumes:
+  data:
