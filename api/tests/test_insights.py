@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, MutableMapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -492,3 +492,59 @@ async def test_text_the_database_cannot_store_is_refused_up_front(
     assert response.status_code == 422
     assert response.json()["detail"].startswith("content: ")
     assert await used(app) == 1
+
+
+async def disconnect_after_first_text(app: FastAPI, client: AsyncClient, insight_id: str) -> str:
+    """Call the app as a server does, and hang up once the first text has arrived."""
+    body = json.dumps({"content": "Rain?"}).encode()
+    request = client.build_request("POST", f"/api/insights/{insight_id}/messages", content=body)
+    request.headers["content-type"] = "application/json"
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": request.url.path,
+        "query_string": b"",
+        "headers": [(name.lower(), value) for name, value in request.headers.raw],
+        "server": ("test", 80),
+        "client": ("127.0.0.1", 1),
+    }
+    incoming = [{"type": "http.request", "body": body, "more_body": False}]
+    received = bytearray()
+    seen = asyncio.Event()
+
+    async def receive() -> dict[str, Any]:
+        if incoming:
+            return incoming.pop()
+        await seen.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(event: MutableMapping[str, Any]) -> None:
+        received.extend(event.get("body", b""))
+        if b"event: text" in received:
+            seen.set()
+
+    await asyncio.wait_for(app(scope, receive, send), 3)
+    return received.decode()
+
+
+async def test_hanging_up_saves_nothing_but_still_costs_a_unit(
+    app: FastAPI, member: AsyncClient
+) -> None:
+    insight_id = (await made(app, member))["id"]
+    never = asyncio.Event()
+
+    async def endless() -> AsyncIterator[bytes]:
+        for chunk in events("Some")[:-3]:
+            yield chunk
+        await never.wait()
+
+    headers = {"content-type": "text/event-stream"}
+    use_ai(app, lambda _: httpx2.Response(200, headers=headers, content=endless()))
+    received = await disconnect_after_first_text(app, member, insight_id)
+    assert "Some" in received
+    assert "event: done" not in received and "event: error" not in received
+    assert await history_of(member, insight_id) == []
+    assert await used(app) == 2
