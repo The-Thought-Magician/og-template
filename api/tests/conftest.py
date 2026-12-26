@@ -1,5 +1,5 @@
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from urllib.parse import urlsplit
 
 import pytest
@@ -18,6 +18,10 @@ TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
 # The tests drop every table, so a mistaken address must not reach real data.
 if "test" not in urlsplit(TEST_DATABASE_URL).path:
     raise pytest.UsageError("The database in TEST_DATABASE_URL must have test in its name.")
+
+
+PASSWORD = "a long password"
+Join = Callable[[str], Awaitable[AsyncClient]]
 
 
 class FakeMail:
@@ -115,3 +119,22 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
         headers={"Origin": "http://localhost:3000"},
     ) as client:
         yield client
+
+
+@pytest.fixture
+async def join(app: FastAPI) -> AsyncIterator[Join]:
+    """A signed up person with their own cookies. The email is <name>@example.com."""
+    clients: list[AsyncClient] = []
+
+    async def sign_up(name: str) -> AsyncClient:
+        client = AsyncClient(transport=ASGITransport(app), base_url="http://test")
+        clients.append(client)
+        response = await client.post(
+            "/api/auth/signup", json={"email": f"{name}@example.com", "password": PASSWORD}
+        )
+        assert response.status_code == 201
+        return client
+
+    yield sign_up
+    for client in clients:
+        await client.aclose()
