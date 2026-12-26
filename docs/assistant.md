@@ -86,6 +86,50 @@ What a hostile email can still do:
 
 Words you paste into the chat yourself are taken as your words.
 
+## Reactions
+
+In Telegram the assistant puts one emoji on each message you send, and a later one replaces the earlier.
+
+| Moment | When | Normal emoji |
+|---|---|---|
+| seen | the message arrived, before the AI is asked | 👀 🤓 |
+| done | it was answered and nothing below applies | 👍 👌 💯 |
+| saved | a reminder or event was saved or changed | ✍ 🫡 🤝 |
+| waiting | something waits for your approval | 🤔 🙏 |
+| failed | a tool call failed or was refused, or there was no answer | 😢 💔 |
+| stopped | the daily limit is used up, or "Stop everything" is on | 😴 🥱 |
+
+One is picked from the set, not the same one twice in a row.
+The app decides the moment from what `Gate.call` recorded, never from the AI's words.
+The AI may choose an emoji that fits, such as 🎉, which replaces done or saved and nothing else.
+It uses 👎 🤬 🤮 💩 🤡 🖕 only if you added one to a set.
+
+Change them by saying so, in Telegram or on the page:
+
+- "use 🔥 when something is done"
+- "add ❤ to the ones for reminders"
+- "no reaction when you see a message"
+- "stop reacting"
+- "go back to the normal ones"
+- "which reactions do you use?"
+
+A change works at once, can be undone in the activity list, and asks for approval after the chat has read text from others.
+Only the emoji [Telegram allows bots](https://core.telegram.org/bots/api#reactiontypeemoji) can be used; the list is in `app/assistant/reactions.py`.
+
+Messages that are ignored or forwarded get no reaction.
+A reaction is sent once; if that fails, one log line says so and the reply is unaffected.
+Your own reactions on messages are not read, so they approve nothing.
+Approving later does not change the emoji on the message that asked.
+The page does not list the current sets; ask the assistant.
+
+The fixed emoji cost no AI tokens of their own, but the three reaction tools are sent with every AI call.
+A chosen emoji costs a second call only when the AI wrote no answer in the same reply.
+
+## Upgrading from a version without reactions
+
+Run `uv run alembic upgrade head`, restart the API and `app.assistant`, then press "New chat" once.
+The list of tools changed, and Claude Haiku 5.5 can refuse a chat that was started with the old list.
+
 ## Spending
 
 Before each AI call its worst possible cost is set aside, and the real cost replaces it afterwards.
@@ -130,7 +174,7 @@ Gmail, Google Calendar, a browser, voice, SMS, phone calls and payments.
 Every tool call passes `Gate.call` in `app/assistant/gate.py`.
 A tool is a `Tool` in a module's `TOOLS` list, and it cannot be registered without a level.
 A small tool must also say whether text from others makes it ask.
-A new way to talk to the assistant is a file with the three methods in `app/assistant/channel.py`.
+A new way to talk to the assistant is a file with the methods in `app/assistant/channel.py`.
 
 The page uses `/api/assistant` and `/api/assistant/...`, described by the types in `web/lib/api.ts`.
 `GET /api/auth/me` also returns `assistant`, true for the owner.
