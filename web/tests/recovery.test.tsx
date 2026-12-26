@@ -48,7 +48,7 @@ test("reset takes the token from the fragment, removes it and saves the password
   openAt("#token=t-1");
   const calls = open(<Reset />, { "GET /api/auth/me": signedOut, "POST /api/auth/reset": empty });
   await userEvent.type(await screen.findByLabelText("New password"), "new-password");
-  expect(window.location.hash).toBe("");
+  await waitFor(() => expect(window.location.hash).toBe(""));
   expect(window.location.pathname).toBe("/reset");
   expect(screen.getByText("At least 8 characters")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Save the password" }));
@@ -61,7 +61,7 @@ test("reset keeps the token when React runs its effects twice", async () => {
   openAt("#token=t-2");
   const page = open(<StrictMode><Reset /></StrictMode>, { "POST /api/auth/reset": empty });
   await userEvent.type(await screen.findByLabelText("New password"), "new-password");
-  expect(window.location.hash).toBe("");
+  await waitFor(() => expect(window.location.hash).toBe(""));
   await userEvent.click(screen.getByRole("button", { name: "Save the password" }));
   await screen.findByRole("status");
   expect(page.find((call) => call.route === "POST /api/auth/reset")).toMatchObject({ body: { token: "t-2", password: "new-password" } });
@@ -93,7 +93,7 @@ test("confirm posts the token only when the button is pressed", async () => {
   const calls = open(<Confirm />, { "GET /api/auth/me": signedOut, "POST /api/auth/confirm": empty });
   const button = await screen.findByRole("button", { name: "Confirm my email" });
   expect(calls.map((call) => call.route)).not.toContain("POST /api/auth/confirm");
-  expect(window.location.hash).toBe("");
+  await waitFor(() => expect(window.location.hash).toBe(""));
   await userEvent.click(button);
   expect(await screen.findByRole("status")).toHaveTextContent("Your email is confirmed.");
   expect(screen.getByRole("link", { name: "Go to the home page" })).toHaveAttribute("href", "/");
