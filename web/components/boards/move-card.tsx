@@ -18,7 +18,8 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
   const [boardId, setBoardId] = useState(board.id);
   const [listId, setListId] = useState(card.list_id);
   const [before, setBefore] = useState<string | null>(() => nextAfter(board, card));
-  const [other, setOther] = useState<{ id: string; board: Board } | null>(null);
+  // The board picked, once it has been read.
+  const [other, setOther] = useState<Board | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -31,10 +32,7 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
     let ignore = false;
     api<Board>("GET", `/api/boards/${boardId}`).then(
       (answer) => {
-        if (ignore) return;
-        setOther({ id: boardId, board: answer });
-        setListId(answer.lists[0]?.id ?? "");
-        setBefore(null);
+        if (!ignore) setOther(answer);
       },
       (failure: ApiError) => {
         if (!ignore) setError(fail(failure));
@@ -45,15 +43,24 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
     };
   }, [boardId, board.id, fail]);
 
-  const shown = boardId === board.id ? board : other?.id === boardId ? other.board : null;
+  const shown = boardId === board.id ? board : other;
+  // What the form shows is what it sends. A list that is gone gives the card's own list, or else the first one.
+  const lists = shown?.lists ?? [];
+  const known = (id: string) => lists.find((item) => item.id === id)?.id;
+  const listNow = known(listId) ?? known(card.list_id) ?? lists[0]?.id ?? "";
   // The place is the card's own when it stays where it is, so that moving it without a change does nothing.
-  const others = shown ? cardsOf(shown, listId).filter((item) => item.id !== card.id) : [];
-  const position = (before === null ? others.length : others.findIndex((item) => item.id === before)) + 1;
+  const others = shown ? cardsOf(shown, listNow).filter((item) => item.id !== card.id) : [];
+  // A place that is gone means the end of the list.
+  const at = others.findIndex((item) => item.id === before);
+  const beforeNow = at < 0 ? null : before;
+  const position = (at < 0 ? others.length : at) + 1;
   const choices: Pick<Board, "id" | "title">[] = boards ? boards.filter((item) => item.id === board.id || !item.archived) : [board];
 
   function pickBoard(id: string) {
     setBoardId(id);
-    setListId(id === board.id ? card.list_id : "");
+    setOther(null);
+    setError("");
+    setListId(card.list_id);
     setBefore(null);
   }
 
@@ -64,7 +71,7 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
         className="mt-3 flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          onMove(listId, before);
+          onMove(listNow, beforeNow);
         }}
       >
         <label className="flex flex-col gap-1">
@@ -81,13 +88,13 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
           List
           <select
             className="input"
-            value={listId}
+            value={listNow}
             onChange={(event) => {
               setListId(event.target.value);
               setBefore(null);
             }}
           >
-            {(shown?.lists ?? []).map((item) => (
+            {lists.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.title}
               </option>
@@ -104,7 +111,7 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
             ))}
           </select>
         </label>
-        <button className="button-quiet" disabled={!shown || !listId}>
+        <button className="button-quiet" disabled={!shown || !listNow}>
           Move
         </button>
       </form>

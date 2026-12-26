@@ -1,9 +1,10 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { MoveCard } from "@/components/boards/move-card";
+import { SessionProvider } from "@/components/session";
 import type { Board, CardSummary } from "@/lib/api";
-import { json, open } from "./server";
+import { config, json, open, serve, user } from "./server";
 
 const card = (id: string, list_id: string): CardSummary => ({
   id,
@@ -51,9 +52,26 @@ function held() {
 
 type Routes = Parameters<typeof open>[1];
 
+/** The form on the first card. `update` shows the same form again with the board changed, as a live reading does. */
 function form(routes: Routes = {}, onMove = vi.fn()) {
-  const calls = open(<MoveCard board={plan} card={plan.cards[0]} onMove={onMove} />, { "GET /api/teams/t1/boards": teamBoards, ...routes });
-  return { calls, onMove };
+  const calls = serve({
+    "GET /api/config": () => json(config),
+    "GET /api/auth/me": () => json(user),
+    "GET /api/teams/t1/boards": teamBoards,
+    ...routes,
+  });
+  const view = render(
+    <SessionProvider>
+      <MoveCard board={plan} card={plan.cards[0]} onMove={onMove} />
+    </SessionProvider>,
+  );
+  const update = (next: Board) =>
+    view.rerender(
+      <SessionProvider>
+        <MoveCard board={next} card={plan.cards[0]} onMove={onMove} />
+      </SessionProvider>,
+    );
+  return { calls, onMove, update };
 }
 
 const choose = (label: string, value: string) => userEvent.selectOptions(screen.getByRole("combobox", { name: label }), value);
@@ -200,4 +218,37 @@ test("moves the card to the end of the list when the last place is picked", asyn
   await choose("Position", "2");
   await userEvent.click(move());
   expect(onMove).toHaveBeenCalledWith("l2", null);
+});
+
+test("when the list chosen is gone from the board, shows and sends the card's own list", async () => {
+  const { onMove, update } = form();
+  await loaded();
+  await choose("List", "l2");
+  update({ ...plan, lists: [{ id: "l1", title: "To do" }], cards: [card("a", "l1"), card("b", "l1")] });
+  expect(screen.getByRole("combobox", { name: "List" })).toHaveValue("l1");
+  expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue("2");
+  await userEvent.click(move());
+  expect(onMove).toHaveBeenCalledWith("l1", null);
+});
+
+test("when the place chosen is gone from the board, shows and sends the end of the list", async () => {
+  const { onMove, update } = form();
+  await loaded();
+  await choose("List", "l2");
+  await choose("Position", "1");
+  update({ ...plan, cards: [card("a", "l1"), card("b", "l1")] });
+  expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue("1");
+  expect(values("Position")).toEqual(["1"]);
+  await userEvent.click(move());
+  expect(onMove).toHaveBeenCalledWith("l2", null);
+});
+
+test("drops a board's read error when another board is picked", async () => {
+  const waiting = held();
+  form({ "GET /api/boards/b3": () => json({ detail: "Gone for now." }, 500), "GET /api/boards/b4": waiting.answer });
+  await loaded();
+  await choose("Board", "b3");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Gone for now.");
+  await choose("Board", "b4");
+  expect(screen.queryByRole("alert")).toBeNull();
 });
