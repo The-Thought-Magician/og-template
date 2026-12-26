@@ -13,6 +13,7 @@ vi.mock("next/navigation", async (original) => {
     useRouter: () => router,
     useParams: () => ({ id: url.id }),
     usePathname: () => url.pathname,
+    useSearchParams: () => new URLSearchParams(url.search),
   };
 });
 
@@ -21,5 +22,5 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.restoreAllMocks();
-  Object.assign(url, { id: "i1", pathname: "/" });
+  Object.assign(url, { id: "i1", pathname: "/", search: "" });
 });
