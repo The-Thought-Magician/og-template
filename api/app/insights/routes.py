@@ -223,15 +223,15 @@ async def ask(
     session: Session,
     settings: AppSettings,
 ) -> StreamingResponse:
-    if row.source not in SOURCES:
+    source = SOURCES.get(row.source)
+    if source is None:
         raise HTTPException(
             409,
             "The source of this insight is no longer available, so it cannot answer questions.",
         )
-    if request.app.state.ai is None:
-        raise HTTPException(503, "AI is not set up yet.")
-    source = SOURCES[row.source]
     ai = request.app.state.ai
+    if ai is None:
+        raise HTTPException(503, "AI is not set up yet.")
     sessions = request.app.state.sessions
     insight_id = row.id
     snapshot = Snapshot.model_validate(row.snapshot)
