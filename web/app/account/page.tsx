@@ -1,9 +1,10 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
+import { Time } from "@/components/time";
 import { api, type ApiError, type User } from "@/lib/api";
 
 export default function Account() {
@@ -14,9 +15,10 @@ export default function Account() {
 function Details({ user }: { user: User }) {
   const { config, setUser, refresh, fail } = useSession();
   const router = useRouter();
-  const confirming = useSearchParams().get("checkout") === "success" && user.plan === "free";
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [endsAt, setEndsAt] = useState("");
 
   const run = useCallback(
     async (action: () => Promise<void>) => {
@@ -43,8 +45,15 @@ function Details({ user }: { user: User }) {
     run(action);
   }
 
-  const pay = (kind: "checkout" | "portal") =>
-    press(async () => router.push((await api<{ url: string }>("POST", `/api/billing/${kind}`)).url));
+  const pay = () =>
+    press(async () => router.push((await api<{ url: string }>("POST", "/api/billing/checkout")).url));
+
+  const cancel = () =>
+    press(async () => {
+      const { ends_at } = await api<{ ends_at: string }>("POST", "/api/billing/cancel");
+      setEndsAt(ends_at);
+      setAsking(false);
+    });
 
   const signOut = () =>
     press(async () => {
@@ -64,16 +73,6 @@ function Details({ user }: { user: User }) {
           {user.used_today} of {user.daily_limit}
         </dd>
       </dl>
-      {confirming && (
-        <div className="mt-6">
-          <p role="status" className="mb-2">
-            Your payment is being confirmed.
-          </p>
-          <button className="button-quiet" disabled={busy} onClick={() => press(refresh)}>
-            Refresh
-          </button>
-        </div>
-      )}
       {error && (
         <p role="alert" className="mt-4">
           {error}
@@ -81,20 +80,48 @@ function Details({ user }: { user: User }) {
       )}
       {!config.payments && <p className="mt-6">Payments are not set up.</p>}
       <div className="mt-6 flex flex-wrap gap-3">
-        {config.payments &&
-          (user.plan === "pro" ? (
-            <button className="button" disabled={busy} onClick={() => pay("portal")}>
-              Manage subscription
-            </button>
-          ) : (
-            <button className="button" disabled={busy} onClick={() => pay("checkout")}>
-              Upgrade to Pro
-            </button>
-          ))}
+        {config.payments && user.plan === "free" && (
+          <button className="button" disabled={busy} onClick={pay}>
+            Upgrade to Pro
+          </button>
+        )}
         <button className="button-quiet" disabled={busy} onClick={signOut}>
           Sign out
         </button>
       </div>
+      {config.payments && user.plan === "free" && (
+        <div className="mt-6">
+          <p className="mb-2">Paid already? It can take a minute to show here.</p>
+          <button className="button-quiet" disabled={busy} onClick={() => press(refresh)}>
+            Refresh
+          </button>
+        </div>
+      )}
+      {config.payments && user.plan === "pro" && (
+        <div className="mt-6">
+          {endsAt ? (
+            <p role="status">
+              Your subscription is cancelled. You keep Pro until <Time at={endsAt} />.
+            </p>
+          ) : asking ? (
+            <>
+              <p className="mb-2">Cancel your subscription? You keep Pro until the end of the period you paid for.</p>
+              <div className="flex flex-wrap gap-3">
+                <button className="button" disabled={busy} onClick={cancel}>
+                  Yes, cancel
+                </button>
+                <button className="button-quiet" disabled={busy} onClick={() => setAsking(false)}>
+                  Keep Pro
+                </button>
+              </div>
+            </>
+          ) : (
+            <button className="button-quiet" disabled={busy} onClick={() => setAsking(true)}>
+              Cancel subscription
+            </button>
+          )}
+        </div>
+      )}
     </Page>
   );
 }

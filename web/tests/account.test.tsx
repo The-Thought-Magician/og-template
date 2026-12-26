@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import Account from "@/app/account/page";
-import { router, url } from "./navigation";
+import { router } from "./navigation";
 import { config, json, open, signedOut, user } from "./server";
 
 const me = (changes: object) => () => json({ ...user, ...changes });
@@ -22,15 +22,9 @@ test("shows the email, plan and fresh usage", async () => {
   expect(document.title).toBe("Account · Acme");
 });
 
-test.each([
-  ["free", "Upgrade to Pro", "/api/billing/checkout"],
-  ["pro", "Manage subscription", "/api/billing/portal"],
-])("on the %s plan, %s goes to the payment page", async (plan, button, path) => {
-  open(<Account />, {
-    "GET /api/auth/me": me({ plan }),
-    [`POST ${path}`]: () => json({ url: "https://pay.example.com/s1" }),
-  });
-  await userEvent.click(await screen.findByRole("button", { name: button }));
+test("on the free plan, Upgrade to Pro goes to the payment page", async () => {
+  open(<Account />, { "POST /api/billing/checkout": () => json({ url: "https://pay.example.com/s1" }) });
+  await userEvent.click(await screen.findByRole("button", { name: "Upgrade to Pro" }));
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("https://pay.example.com/s1"));
 });
 
@@ -47,7 +41,7 @@ test("shows the new plan when checkout finds that it is already Pro", async () =
     "POST /api/billing/checkout": () => json({ detail: "You are already on Pro." }, 409),
   });
   await userEvent.click(await screen.findByRole("button", { name: "Upgrade to Pro" }));
-  expect(await screen.findByRole("button", { name: "Manage subscription" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("You are already on Pro.");
 });
 
@@ -57,14 +51,43 @@ test("says when payments are not set up and offers no button for them", async ()
   expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Sign out"]);
 });
 
-test("after checkout, waits for the plan to change before saying Pro", async () => {
-  url.query = "checkout=success";
+test("after paying, Refresh reloads the account until it shows Pro", async () => {
   open(<Account />, { "GET /api/auth/me": [me({}), me({}), me({ plan: "pro" })] });
-  expect(await screen.findByText("Your payment is being confirmed.")).toBeInTheDocument();
+  expect(await screen.findByText("Paid already? It can take a minute to show here.")).toBeInTheDocument();
   expect(screen.getByText("Free")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
   expect(await screen.findByText("Pro")).toBeInTheDocument();
-  expect(screen.queryByText("Your payment is being confirmed.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Upgrade to Pro" })).not.toBeInTheDocument();
+});
+
+test("on the Pro plan, cancelling asks first and then shows the end date", async () => {
+  const calls = open(<Account />, {
+    "GET /api/auth/me": me({ plan: "pro" }),
+    "POST /api/billing/cancel": () => json({ ends_at: "2026-12-31T00:00:00Z" }),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+  expect(screen.getByText("Cancel your subscription? You keep Pro until the end of the period you paid for.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Keep Pro" }));
+  expect(screen.queryByText(/Cancel your subscription\?/)).not.toBeInTheDocument();
+  expect(calls.map((call) => call.route)).not.toContain("POST /api/billing/cancel");
+
+  await userEvent.click(screen.getByRole("button", { name: "Cancel subscription" }));
+  await userEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
+  const status = await screen.findByRole("status");
+  expect(status).toHaveTextContent("Your subscription is cancelled. You keep Pro until");
+  expect(status.querySelector("time")).toHaveAttribute("dateTime", "2026-12-31T00:00:00Z");
+  expect(screen.queryByRole("button", { name: "Cancel subscription" })).not.toBeInTheDocument();
+});
+
+test("shows why the subscription could not be cancelled", async () => {
+  open(<Account />, {
+    "GET /api/auth/me": me({ plan: "pro" }),
+    "POST /api/billing/cancel": () => json({ detail: "You have no active subscription." }, 409),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+  await userEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("You have no active subscription.");
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });
 
 test("shows why the account could not be refreshed", async () => {
