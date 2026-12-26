@@ -546,7 +546,7 @@ async def test_every_role_on_every_route(
 async def test_signed_out_visitors_are_refused(client: AsyncClient) -> None:
     ids = dict.fromkeys(
         ("team", "board", "list", "card", "archived", "label", "person", "checklist"), uuid4()
-    ) | dict.fromkeys(("item", "comment", "file", "spare"), uuid4())
+    ) | dict.fromkeys(("item", "comment", "file", "spare", "link"), uuid4())
     for method, path, body, *_ in ROUTES:
         sent = body and {
             key: value.format(**ids) if isinstance(value, str) else value
