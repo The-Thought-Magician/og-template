@@ -11,6 +11,7 @@ from httpx import ASGITransport, AsyncClient, Response
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from test_ai import REPORT, failure, message
 from test_weather import answers
 
@@ -218,3 +219,47 @@ async def test_failed_save_gives_the_unit_back(app: FastAPI, member: AsyncClient
     with pytest.raises(DBAPIError):
         await create(member)
     assert await used(app) == 0
+
+
+@asynccontextmanager
+async def one_connection(app: FastAPI) -> AsyncIterator[None]:
+    engine = create_async_engine(
+        app.state.settings.database_url, pool_size=1, max_overflow=0, pool_timeout=1
+    )
+    app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        yield
+    finally:
+        await engine.dispose()
+
+
+class Waiting:
+    """A fake service that holds its answer until the test releases it."""
+
+    def __init__(self, handler: Callable[..., Any]) -> None:
+        self.handler = handler
+        self.called = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def __call__(self, request: Any) -> Any:
+        self.called.set()
+        await self.release.wait()
+        return self.handler(request)
+
+
+@pytest.mark.parametrize("slow", ["source", "ai"])
+async def test_no_database_connection_is_held_while_creating(
+    app: FastAPI, member: AsyncClient, slow: str
+) -> None:
+    source = Waiting(answers())
+    ai = Waiting(message(REPORT.model_dump_json()))
+    use_weather(app, source)
+    use_ai(app, ai)
+    held = source if slow == "source" else ai
+    (ai if slow == "source" else source).release.set()
+    async with one_connection(app):
+        creating = asyncio.create_task(create(member))
+        await asyncio.wait_for(held.called.wait(), 2)
+        assert (await member.get("/api/auth/me")).status_code == 200
+        held.release.set()
+        assert (await creating).status_code == 201
