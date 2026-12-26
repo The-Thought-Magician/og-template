@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 import { vi } from "vitest";
 import { SessionProvider } from "@/components/session";
 
@@ -47,3 +47,15 @@ export function open(page: ReactNode, routes: Record<string, Answer | Answer[]> 
 }
 
 export const signedOut = () => json({ detail: "Log in first." }, 401);
+
+export class Boundary extends Component<{ children: ReactNode }, { digest?: string }> {
+  state: { digest?: string } = {};
+  static getDerivedStateFromError(error: { digest?: string }) {
+    return { digest: error.digest };
+  }
+  render() {
+    return this.state.digest ?? this.props.children;
+  }
+}
+
+export const notFoundDigest = "NEXT_HTTP_ERROR_FALLBACK;404";

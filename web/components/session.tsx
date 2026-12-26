@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { notFound, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, ApiError, type Config, type User } from "@/lib/api";
 
@@ -85,5 +85,12 @@ export function useSignedIn() {
   useEffect(() => {
     if (!user) router.replace("/login");
   }, [user, router]);
+  return user;
+}
+
+/** For the insight pages, which do not exist while the feature is off. */
+export function useInsightsUser() {
+  const user = useSignedIn();
+  if (!useSession().config.insights) notFound();
   return user;
 }
