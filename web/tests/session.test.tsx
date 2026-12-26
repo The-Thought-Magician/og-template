@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import RootLayout from "@/app/layout";
 import Home from "@/app/page";
 import { Header } from "@/components/header";
-import { router } from "./navigation";
+import { router, url } from "./navigation";
 import { config, json, open, signedOut, user } from "./server";
 
 test("the layout sets the language and shows loading first", () => {
@@ -36,6 +36,14 @@ test("tells a signed out visitor what the app does", async () => {
   expect(screen.getByRole("link", { name: "I already have an account" })).toHaveAttribute("href", "/login");
   expect(document.title).toBe("Acme");
   expect(router.replace).not.toHaveBeenCalled();
+});
+
+test("the current page is marked in the header", async () => {
+  url.pathname = "/account";
+  open(<Header />, { "GET /api/auth/me": () => json(user), "GET /api/config": () => json({ ...config, insights: true }) });
+  await screen.findByRole("link", { name: "Acme" });
+  expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Insights" })).not.toHaveAttribute("aria-current");
 });
 
 test.each([

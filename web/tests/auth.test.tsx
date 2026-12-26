@@ -54,6 +54,19 @@ test.each([
   expect(password).toHaveAttribute("maxlength", "128");
 });
 
+test("the sign up password hint describes the password field", async () => {
+  open(<Signup />, { "GET /api/auth/me": signedOut });
+  const password = await screen.findByLabelText("Password");
+  expect(screen.getByText("At least 8 characters")).toHaveAttribute("id", password.getAttribute("aria-describedby"));
+});
+
+test("the log in password has no hint", async () => {
+  open(<Login />, { "GET /api/auth/me": signedOut });
+  const password = await screen.findByLabelText("Password");
+  expect(password).not.toHaveAttribute("aria-describedby");
+  expect(screen.queryByText("At least 8 characters")).toBeNull();
+});
+
 test("a signed in visitor is sent home", async () => {
   open(<Login />);
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));

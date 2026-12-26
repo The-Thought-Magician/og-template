@@ -12,6 +12,7 @@ vi.mock("next/navigation", async (original) => {
     ...(await original<typeof import("next/navigation")>()),
     useRouter: () => router,
     useParams: () => ({ id: url.id }),
+    usePathname: () => url.pathname,
   };
 });
 
@@ -20,5 +21,5 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.restoreAllMocks();
-  Object.assign(url, { id: "i1" });
+  Object.assign(url, { id: "i1", pathname: "/" });
 });

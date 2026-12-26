@@ -41,7 +41,7 @@ function Overview() {
       )}
       {data && (
         <>
-          <section className="mt-6 flex flex-col gap-4">
+          <section className="panel mt-6 flex flex-col gap-4">
             {data.sources.length > 1 && (
               <label className="flex flex-col gap-1">
                 Source
@@ -58,10 +58,10 @@ function Overview() {
           </section>
           <section className="mt-10">
             <h2>Past insights</h2>
-            {data.past.length === 0 && <p className="mt-2">No insights yet.</p>}
+            {data.past.length === 0 && <p className="mt-2">No insights yet. Your reports will be listed here.</p>}
             <ul className="mt-2 divide-y divide-border">
               {data.past.map((insight) => (
-                <li key={insight.id} className="py-2">
+                <li key={insight.id} className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                   <Link href={`/insights/${insight.id}`} className="link">
                     {insight.title}
                   </Link>

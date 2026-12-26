@@ -1,36 +1,40 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useSession } from "./session";
+
+function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
+  const current = usePathname() === href;
+  return (
+    <Link
+      href={href}
+      aria-current={current ? "page" : undefined}
+      className={`inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline ${current ? "text-foreground" : "text-muted"}`}
+    >
+      {children}
+    </Link>
+  );
+}
 
 export function Header() {
   const { config, user } = useSession();
   return (
     <header className="border-b border-border">
-      <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-x-4 px-4 py-2">
-        <Link href="/" className="inline-flex min-h-11 items-center font-semibold">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2">
+        <Link href="/" className="inline-flex min-h-11 items-center font-medium">
           {config.app_name}
         </Link>
         <nav aria-label="Main" className="flex gap-4">
           {user ? (
             <>
-              {config.insights && (
-                <Link href="/insights" className="link">
-                  Insights
-                </Link>
-              )}
-              <Link href="/account" className="link">
-                Account
-              </Link>
+              {config.insights && <NavLink href="/insights">Insights</NavLink>}
+              <NavLink href="/account">Account</NavLink>
             </>
           ) : (
             <>
-              <Link href="/login" className="link">
-                Log in
-              </Link>
-              <Link href="/signup" className="link">
-                Sign up
-              </Link>
+              <NavLink href="/login">Log in</NavLink>
+              <NavLink href="/signup">Sign up</NavLink>
             </>
           )}
         </nav>
