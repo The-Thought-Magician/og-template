@@ -3,19 +3,19 @@ import logging
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.main import create_app
-from app.models import Base, TeamInvite, TeamMember, User
+from app.models import Base, InviteEmail, TeamInvite, TeamMember, User
 from app.platforms import PlatformError
 from app.platforms.email import Email, outbox
 
@@ -60,6 +60,20 @@ async def add(app: FastAPI, team: str, name: str, role: str) -> None:
     person = await user_id(app, name)
     async with app.state.sessions.begin() as session:
         session.add(TeamMember(team_id=UUID(team), user_id=person, role=role))
+
+
+async def confirm(app: FastAPI, name: str) -> None:
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(User)
+            .where(User.email == f"{name}@example.com")
+            .values(email_confirmed_at=datetime.now(UTC))
+        )
+
+
+async def recorded_sends(app: FastAPI) -> int:
+    async with app.state.sessions() as session:
+        return await session.scalar(select(func.count()).select_from(InviteEmail)) or 0
 
 
 async def make_team(client: AsyncClient, name: str = "Crew") -> str:
@@ -138,7 +152,13 @@ async def test_each_person_lists_only_their_teams_oldest_first(join: Join) -> No
     assert [team["id"] for team in (await ada.get("/api/teams")).json()] == [first, second]
 
 
-@pytest.mark.parametrize("name", ["", "   ", "a" * 81, "a\nb", "a\x00b", "\u200b"], ids=repr)
+# Each of these turns the reading order around, so a name could show as something else.
+OVERRIDES = [f"a{chr(code)}b" for code in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))]
+
+
+@pytest.mark.parametrize(
+    "name", ["", "   ", "a" * 81, "a\nb", "a\x00b", "\u200b", *OVERRIDES], ids=repr
+)
 async def test_a_team_name_must_be_readable(join: Join, name: str) -> None:
     ada = await join("ada")
     team = await make_team(ada, "a" * 80)
@@ -236,7 +256,8 @@ async def test_only_owners_see_open_invites(app: FastAPI, join: Join) -> None:
 
 async def test_an_invite_is_emailed_with_its_link(app: FastAPI, join: Join) -> None:
     ada = await join("ada")
-    team = await make_team(ada)
+    await confirm(app, "ada")
+    team = await make_team(ada, "Win a prize")
     app.state.email.sent.clear()
     response = await ada.post(
         f"/api/teams/{team}/invites", json={"email": "Bob@Example.com", "role": "viewer"}
@@ -248,7 +269,9 @@ async def test_an_invite_is_emailed_with_its_link(app: FastAPI, join: Join) -> N
     [sent] = app.state.email.sent
     assert sent.to == "bob@example.com"
     assert sent.subject == "OG Template: You are invited to a team"
-    assert link in sent.text and "Crew" in sent.text
+    assert link in sent.text and "ada@example.com" in sent.text
+    # The sender picks the team's name, so it could say anything to a stranger.
+    assert "Win a prize" not in sent.text + sent.subject
 
 
 class BrokenMail:
@@ -260,6 +283,7 @@ async def test_an_invite_stands_when_the_email_fails_or_there_is_no_sender(
     app: FastAPI, join: Join, tmp_path: Path
 ) -> None:
     ada = await join("ada")
+    await confirm(app, "ada")
     team = await make_team(ada)
     for sender in (BrokenMail(), None, outbox.Outbox(tmp_path)):
         app.state.email = sender
@@ -269,6 +293,60 @@ async def test_an_invite_stands_when_the_email_fails_or_there_is_no_sender(
     # The outbox only writes to disk.
     assert len(await asyncio.to_thread(os.listdir, tmp_path)) == 1
     assert len((await team_of(ada, team))["invites"]) == 1  # pyright: ignore[reportArgumentType]
+
+
+async def test_an_unconfirmed_inviter_gets_the_link_but_sends_no_email(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    app.state.email.sent.clear()
+    response = await invite(ada, team, "bob")
+    assert (response.status_code, response.json()["emailed"]) == (201, False)
+    assert app.state.email.sent == []
+    assert await recorded_sends(app) == 0
+    token = response.json()["link"].split("#token=")[1]
+    assert (await accept(await join("bob"), token)).status_code == 200
+
+
+async def test_each_inviter_sends_a_limited_number_of_emails_a_day(
+    app: FastAPI, settings: Settings, join: Join
+) -> None:
+    settings.invite_emails_a_day = 2
+    ada, bob = await join("ada"), await join("bob")
+    await confirm(app, "ada")
+    await confirm(app, "bob")
+    one, two = await make_team(ada, "One"), await make_team(ada, "Two")
+    app.state.email.sent.clear()
+    # Every send counts, over all teams and to one address as well.
+    for team, emailed in ((one, True), (one, True), (two, False)):
+        response = await invite(ada, team, "cyd")
+        assert (response.status_code, response.json()["emailed"]) == (201, emailed)
+    assert len(app.state.email.sent) == 2
+    assert len((await team_of(ada, two))["invites"]) == 1  # pyright: ignore[reportArgumentType]
+    # Another inviter has their own count.
+    assert (await invite(bob, await make_team(bob), "cyd")).json()["emailed"] is True
+
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(InviteEmail).values(created_at=InviteEmail.created_at - timedelta(days=1))
+        )
+    assert (await invite(ada, two, "cyd")).json()["emailed"] is True
+    # Ada's old rows went when the new one was added. Bob's waits for his next send.
+    assert await recorded_sends(app) == 2
+
+
+async def test_the_outbox_does_not_count(
+    app: FastAPI, settings: Settings, join: Join, tmp_path: Path
+) -> None:
+    settings.invite_emails_a_day = 0
+    ada = await join("ada")
+    await confirm(app, "ada")
+    team = await make_team(ada)
+    app.state.email = outbox.Outbox(tmp_path)
+    assert (await invite(ada, team, "bob")).json()["emailed"] is False
+    assert len(await asyncio.to_thread(os.listdir, tmp_path)) == 1
+    assert await recorded_sends(app) == 0
 
 
 async def test_inviting_again_replaces_the_link_and_needs_no_new_place(join: Join) -> None:
@@ -407,6 +485,27 @@ async def test_falling_back_to_free_keeps_people_and_stops_adding(app: FastAPI, 
     assert (await accept(eve, token)).status_code == 200
 
 
+async def test_accepting_counts_only_the_people_in_the_team(
+    app: FastAPI, settings: Settings, join: Join
+) -> None:
+    settings.free_team_people = 10
+    ada = await join("ada")
+    team = await make_team(ada)
+    await make_pro(app, "ada")
+    for number in range(8):
+        await join(f"member{number}")
+        await add(app, team, f"member{number}", "member")
+    bob, cyd = await token_for(ada, team, "bob"), await token_for(ada, team, "cyd")
+    await make_pro(app, "ada", "free")
+
+    assert (await accept(await join("bob"), bob)).status_code == 200
+    full = await accept(await join("cyd"), cyd)
+    assert (full.status_code, full.json()) == (
+        409,
+        {"detail": "A free team holds 10 people, and this one is full."},
+    )
+
+
 async def test_the_last_free_place_can_be_accepted(join: Join) -> None:
     ada = await join("ada")
     team = await make_team(ada)
@@ -486,26 +585,30 @@ async def waiting(app: FastAPI, requests: list[asyncio.Task[Response]]) -> None:
             await asyncio.sleep(0.01)
 
 
-async def together(app: FastAPI, table: str, *requests: Awaitable[Response]) -> list[int]:
+async def together(app: FastAPI, table: str, *requests: Awaitable[Response]) -> list[Response]:
     """Runs requests so that each has read what it reads before any of them writes to the table.
     Only the team lock can then keep the second from deciding on what the first is changing."""
     async with holding(app, f"LOCK TABLE {table} IN SHARE MODE"):
         tasks = [asyncio.ensure_future(request) for request in requests]
         await waiting(app, tasks)
-    return sorted([(await task).status_code for task in tasks])
+    return [await task for task in tasks]
+
+
+def codes_of(responses: list[Response]) -> list[int]:
+    return sorted(response.status_code for response in responses)
 
 
 async def test_two_owners_leaving_at_once_leave_one(app: FastAPI, join: Join) -> None:
     ada, bob = await join("ada"), await join("bob")
     team = await make_team(ada)
     await add(app, team, "bob", "owner")
-    codes = await together(
+    answers = await together(
         app,
         "team_members",
         ada.delete(f"/api/teams/{team}/people/{await user_id(app, 'ada')}"),
         bob.delete(f"/api/teams/{team}/people/{await user_id(app, 'bob')}"),
     )
-    assert codes == [204, 409]
+    assert codes_of(answers) == [204, 409]
 
 
 async def test_two_invites_for_the_last_place_give_one(app: FastAPI, join: Join) -> None:
@@ -513,8 +616,10 @@ async def test_two_invites_for_the_last_place_give_one(app: FastAPI, join: Join)
     team = await make_team(ada)
     await token_for(ada, team, "bob")
     await token_for(ada, team, "cyd")
-    codes = await together(app, "team_invites", invite(ada, team, "dee"), invite(ada, team, "eve"))
-    assert codes == [201, 409]
+    answers = await together(
+        app, "team_invites", invite(ada, team, "dee"), invite(ada, team, "eve")
+    )
+    assert codes_of(answers) == [201, 409]
     assert len((await team_of(ada, team))["invites"]) == 3  # pyright: ignore[reportArgumentType]
 
 
@@ -522,9 +627,37 @@ async def test_one_link_accepted_twice_at_once_joins_once(app: FastAPI, join: Jo
     ada, bob = await join("ada"), await join("bob")
     team = await make_team(ada)
     token = await token_for(ada, team, "bob")
-    codes = await together(app, "team_members", accept(bob, token), accept(bob, token))
-    assert codes == [200, 400]
+    answers = await together(app, "team_members", accept(bob, token), accept(bob, token))
+    assert codes_of(answers) == [200, 400]
     assert await roles(ada, team) == {"ada": "owner", "bob": "member"}
+
+
+async def test_two_people_accepting_the_last_place_at_once_give_one(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    await make_pro(app, "ada")
+    for name in ("member1", "member2"):
+        await join(name)
+        await add(app, team, name, "member")
+    bob, cyd = await join("bob"), await join("cyd")
+    first, second = await token_for(ada, team, "bob"), await token_for(ada, team, "cyd")
+    await make_pro(app, "ada", "free")
+    answers = await together(app, "team_members", accept(bob, first), accept(cyd, second))
+    assert codes_of(answers) == [200, 409]
+
+
+async def test_invites_in_two_teams_at_once_cannot_pass_the_email_limit(
+    app: FastAPI, settings: Settings, join: Join
+) -> None:
+    settings.invite_emails_a_day = 1
+    ada = await join("ada")
+    await confirm(app, "ada")
+    one, two = await make_team(ada, "One"), await make_team(ada, "Two")
+    answers = await together(app, "invite_emails", invite(ada, one, "bob"), invite(ada, two, "cyd"))
+    assert codes_of(answers) == [201, 201]
+    assert sorted(answer.json()["emailed"] for answer in answers) == [False, True]
 
 
 @pytest.mark.parametrize(
@@ -553,6 +686,7 @@ async def test_the_link_is_in_no_log_and_not_in_the_database(
     app: FastAPI, join: Join, caplog: pytest.LogCaptureFixture
 ) -> None:
     ada, bob = await join("ada"), await join("bob")
+    await confirm(app, "ada")
     team = await make_team(ada)
     with caplog.at_level(logging.DEBUG):
         app.state.email, sender = BrokenMail(), app.state.email
@@ -581,8 +715,20 @@ async def test_the_name_is_set_and_cleared_and_shown_to_the_team(join: Join) -> 
     [person] = (await team_of(ada, team))["people"]  # pyright: ignore[reportGeneralTypeIssues]
     assert person["name"] == "Ada L"
     assert (await ada.post("/api/auth/name", json={"name": "  "})).json()["name"] is None
-    for name in ("a" * 81, "a\tb", "\u200b"):
+    for name in ("a" * 81, "a\tb", "\u200b", *OVERRIDES):
         assert (await ada.post("/api/auth/name", json={"name": name})).status_code == 422
+
+
+async def test_a_name_may_hold_the_joiners_that_writing_needs(join: Join) -> None:
+    ada = await join("ada")
+    # Hindi with a zero width joiner, then with a non-joiner, and an emoji made of three.
+    for name in (
+        "\u0915\u094d\u200d\u0937\u092e\u093e",
+        "\u0915\u094d\u200c\u0937",
+        "\U0001f468\u200d\U0001f469\u200d\U0001f467",
+    ):
+        assert (await ada.post("/api/auth/name", json={"name": name})).json()["name"] == name
+        assert (await ada.post("/api/teams", json={"name": name})).json()["name"] == name
 
 
 async def test_teams_are_off_without_a_feature_that_uses_them(settings: Settings) -> None:

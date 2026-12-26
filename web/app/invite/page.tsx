@@ -35,6 +35,16 @@ function Join() {
     if (fragment) keepInvite(fragment);
   }, [fragment]);
 
+  function notNow() {
+    dropInvite();
+    router.push("/");
+  }
+  const later = (
+    <button className="button-quiet self-start" disabled={busy} onClick={notNow}>
+      Not now
+    </button>
+  );
+
   async function join() {
     setBusy(true);
     setError("");
@@ -67,6 +77,7 @@ function Join() {
             Sign up
           </Link>
         </div>
+        {later}
       </div>
     );
   return (
@@ -80,6 +91,7 @@ function Join() {
           <button className="button self-start" disabled={busy} onClick={join}>
             Join the team
           </button>
+          {later}
         </>
       )}
     </div>

@@ -122,6 +122,18 @@ test("after a provider sign-in, which lands on the home page, a pending invite l
   expect(router.replace).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+  ["signed in", () => json(user)],
+  ["signed out", signedOut],
+])("Not now forgets the link and goes home when %s", async (_, me) => {
+  window.history.replaceState(null, "", "/invite#token=abc");
+  const calls = visit({ "GET /api/auth/me": me });
+  await userEvent.click(await screen.findByRole("button", { name: "Not now" }));
+  expect(sessionStorage.getItem("invite")).toBeNull();
+  expect(router.push).toHaveBeenCalledWith("/");
+  expect(calls.filter((call) => call.route.startsWith("POST"))).toEqual([]);
+});
+
 test("a kept token is ignored while teams are off", async () => {
   sessionStorage.setItem("invite", "abc");
   open(<Home />);

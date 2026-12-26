@@ -15,10 +15,10 @@ from sqlalchemy import ColumnElement, SQLColumnExpression, delete, exists, func,
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.accounts import deliver
-from app.auth import CurrentUser, Email, Name, digest, readable
+from app.auth import CurrentUser, Email, Name, digest, lock_user, readable
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.models import Team, TeamInvite, TeamMember, User
+from app.models import InviteEmail, Team, TeamInvite, TeamMember, User
 from app.platforms.email import Email as Mail
 from app.platforms.email import Sender
 from app.platforms.email.outbox import Outbox
@@ -143,22 +143,32 @@ def open_invite(team_id: UUID) -> ColumnElement[bool]:
     return (TeamInvite.team_id == team_id) & (TeamInvite.expires_at > func.now())
 
 
-async def check_room(session: AsyncSession, team_id: UUID, email: str, settings: Settings) -> None:
-    """Refuses when a free team has no place for this address. Call with the team locked."""
+async def count_people(session: AsyncSession, team_id: UUID) -> int:
+    count = select(func.count()).where(TeamMember.team_id == team_id)
+    return await session.scalar(count) or 0
+
+
+async def check_invite_room(session: AsyncSession, team_id: UUID, settings: Settings) -> None:
+    """An open invite holds a place in a free team. Call with the team locked."""
     if await is_pro(session, team_id):
         return
-    members = select(func.count()).where(TeamMember.team_id == team_id).scalar_subquery()
-    others = (
-        select(func.count()).where(open_invite(team_id), TeamInvite.email != email)
-    ).scalar_subquery()
-    taken = await session.scalar(select(members + others))
+    invited = await session.scalar(select(func.count()).where(open_invite(team_id)))
     limit = settings.free_team_people
-    if (taken or 0) >= limit:
+    if await count_people(session, team_id) + (invited or 0) >= limit:
         raise HTTPException(
             409,
             f"A free team holds {limit} people, counting open invites. "
             "Upgrade to Pro, or remove a person or an invite.",
         )
+
+
+async def check_join_room(session: AsyncSession, team_id: UUID, settings: Settings) -> None:
+    """Only the people count here, or open invites could keep each other out for good."""
+    if await is_pro(session, team_id):
+        return
+    limit = settings.free_team_people
+    if await count_people(session, team_id) >= limit:
+        raise HTTPException(409, f"A free team holds {limit} people, and this one is full.")
 
 
 async def keep_an_owner(session: AsyncSession, team_id: UUID) -> None:
@@ -243,11 +253,12 @@ async def delete_team(team_id: UUID, user: CurrentUser, session: Session) -> Non
     await session.commit()
 
 
-def invite_mail(settings: Settings, to: str, team: str, link: str) -> Mail:
+def invite_mail(settings: Settings, to: str, inviter: str, link: str) -> Mail:
+    # Not the team's name: the sender picks it, so it could say anything to a stranger.
     text = (
-        f"You are invited to join the team {team} on {settings.app_name}:\n\n{link}\n\n"
+        f"{inviter} invites you to join a team on {settings.app_name}:\n\n{link}\n\n"
         "Sign in with this email address to accept. The link is valid for 7 days and works once.\n"
-        "If you do not know the team, ignore this email.\n"
+        "If you do not know the sender, ignore this email.\n"
     )
     return Mail(
         sender=settings.email_from,
@@ -257,10 +268,32 @@ def invite_mail(settings: Settings, to: str, team: str, link: str) -> Mail:
     )
 
 
-async def send_invite(mailer: Sender | None, message: Mail) -> bool:
-    """True when a real sender has taken the email. The outbox only writes to disk."""
-    if mailer is None:
+async def may_email(
+    session: AsyncSession, user_id: UUID, mailer: Sender, settings: Settings
+) -> bool:
+    """Whether this person's invite may be emailed. A yes is counted against their day.
+
+    Locks the account, so parallel invites in two teams cannot both take the last send. Call
+    with the team already locked: everything that takes both locks takes the team's first.
+    """
+    user = await lock_user(session, User.id == user_id)
+    if user is None or user.email_confirmed_at is None:
         return False
+    # The outbox only writes to disk, so it reaches nobody.
+    if isinstance(mailer, Outbox):
+        return True
+    mine = InviteEmail.user_id == user_id
+    day_ago = func.now() - timedelta(days=1)
+    sent = await session.scalar(select(func.count()).where(mine, InviteEmail.created_at > day_ago))
+    if (sent or 0) >= settings.invite_emails_a_day:
+        return False
+    await session.execute(delete(InviteEmail).where(mine, InviteEmail.created_at <= day_ago))
+    session.add(InviteEmail(user_id=user_id))
+    return True
+
+
+async def send_invite(mailer: Sender, message: Mail) -> bool:
+    """True when a real sender has taken the email."""
     return await deliver(mailer, message) and not isinstance(mailer, Outbox)
 
 
@@ -273,7 +306,7 @@ async def invite(
     session: Session,
     settings: AppSettings,
 ) -> Invited:
-    team, _ = await find_team(session, team_id, user.id, "owner", lock=True)
+    await find_team(session, team_id, user.id, "owner", lock=True)
     member = await session.scalar(
         select(TeamMember.user_id)
         .join(User, User.id == TeamMember.user_id)
@@ -285,7 +318,7 @@ async def invite(
     # A new link for an open invite takes no new place, even in a full team.
     held = await session.scalar(select(TeamInvite.id).where(same, open_invite(team_id)))
     if held is None:
-        await check_room(session, team_id, body.email, settings)
+        await check_invite_room(session, team_id, settings)
     await session.execute(delete(TeamInvite).where(same))
     token = secrets.token_urlsafe(32)
     session.add(
@@ -299,10 +332,14 @@ async def invite(
     )
     # In the fragment, which no server and no log sees.
     link = f"{settings.web_origin}/invite#token={token}"
-    message = invite_mail(settings, body.email, team.name, link)
-    # Sent after the commit, so the lock is not held while the platform answers.
+    message = invite_mail(settings, body.email, user.email, link)
+    mailer: Sender | None = request.app.state.email
+    if mailer is not None and not await may_email(session, user.id, mailer, settings):
+        mailer = None
+    # Sent after the commit, so no lock is held while the platform answers.
     await session.commit()
-    return Invited(link=link, emailed=await send_invite(request.app.state.email, message))
+    emailed = mailer is not None and await send_invite(mailer, message)
+    return Invited(link=link, emailed=emailed)
 
 
 @router.delete("/{team_id}/invites/{invite_id}", status_code=204)
@@ -340,7 +377,7 @@ async def accept(
         raise HTTPException(400, INVITE_USED)
     role = await role_of(session, team_id, user.id)
     if role is None:
-        await check_room(session, team_id, email, settings)
+        await check_join_room(session, team_id, settings)
         role = invite.role
         session.add(TeamMember(team_id=team_id, user_id=user.id, role=role))
     await session.delete(invite)

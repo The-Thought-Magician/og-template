@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     # The limits of a team that has no owner on the pro plan.
     free_team_people: PositiveInt = 10
     free_team_boards: PositiveInt = 10
+    # Per inviter, so that invites cannot be used to mail strangers in bulk.
+    invite_emails_a_day: int = Field(default=20, ge=0)
     anthropic_api_key: str | None = None
     ai_model: str = "claude-haiku-5-5"
 

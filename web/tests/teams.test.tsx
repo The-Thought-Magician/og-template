@@ -178,7 +178,7 @@ test("removes a person after asking, and moves focus to the list", async () => {
   await click("Remove Bob B");
   await click("Yes, remove");
   await waitFor(() => expect(screen.queryByText("Bob B")).toBeNull());
-  expect(screen.getByRole("heading", { name: "People" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "People" })).toHaveFocus());
 });
 
 test("a removal that fails says why and returns to its button", async () => {
@@ -245,6 +245,8 @@ test("says when the link was not emailed, and why an invite failed", async () =>
   await click("Make an invite link");
   expect(await screen.findByText("It was not emailed. Send it to cyd@example.com yourself.")).toBeInTheDocument();
   await userEvent.type(screen.getByLabelText("Email"), "dee@example.com");
+  // The answer shows while the team is still being read again, with the button off.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Make an invite link" })).toBeEnabled());
   await click("Make an invite link");
   expect(await screen.findByRole("alert")).toHaveTextContent("A free team holds 10 people.");
   expect(screen.queryByLabelText("Invite link")).toBeNull();
@@ -258,7 +260,7 @@ test("removes an invite", async () => {
   });
   await click("Remove the invite for cyd@example.com");
   expect(await screen.findByText("No open invites.")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Invites" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Invites" })).toHaveFocus());
   expect(sent(calls)).toHaveLength(1);
 });
 

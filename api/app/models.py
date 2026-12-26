@@ -70,6 +70,16 @@ class TeamInvite(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class InviteEmail(Base):
+    """One invite email a person has sent, kept for a day to limit how many they send."""
+
+    __tablename__ = "invite_emails"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class Subscription(Base):
     __tablename__ = "subscriptions"
     __table_args__ = (

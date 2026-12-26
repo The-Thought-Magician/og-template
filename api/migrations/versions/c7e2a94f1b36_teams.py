@@ -57,9 +57,19 @@ def upgrade() -> None:
         sa.UniqueConstraint("team_id", "email"),
         sa.UniqueConstraint("token_hash"),
     )
+    op.create_table(
+        "invite_emails",
+        sa.Column("id", sa.BigInteger(), sa.Identity(always=False), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        created_at(),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index("ix_invite_emails_user_id", "invite_emails", ["user_id"])
 
 
 def downgrade() -> None:
+    op.drop_table("invite_emails")
     op.drop_table("team_invites")
     op.drop_table("team_members")
     op.drop_table("teams")

@@ -27,6 +27,9 @@ router = APIRouter(prefix="/api/auth")
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Token = Annotated[str | None, Cookie(alias="session")]
+# These turn the reading order around, so a name could show as something else. Joiners such as
+# U+200D stay allowed: Indian languages and emoji need them.
+OVERRIDES = frozenset(map(chr, (*range(0x202A, 0x202F), *range(0x2066, 0x206A))))
 
 
 def readable(name: str) -> str:
@@ -42,6 +45,8 @@ def trimmed(name: str) -> str:
         raise ValueError("Use at most 80 characters.")
     # Only spaces and invisible characters would show as nothing.
     if name and all(unicodedata.category(c)[0] in "CZ" for c in name):
+        raise ValueError("Use a name made of ordinary characters.")
+    if OVERRIDES.intersection(name):
         raise ValueError("Use a name made of ordinary characters.")
     return readable(name) if name else name
 

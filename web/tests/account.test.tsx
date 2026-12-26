@@ -235,6 +235,7 @@ test("saves the name and clears it", async () => {
   expect(await screen.findByText("Saved.")).toBeInTheDocument();
   expect(calls.at(-1)).toMatchObject({ route: "POST /api/auth/name", body: { name: "Ada L" } });
   await userEvent.clear(name);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save the name" })).toBeEnabled());
   await userEvent.click(screen.getByRole("button", { name: "Save the name" }));
   await waitFor(() => expect(calls.at(-1)).toMatchObject({ body: { name: "" } }));
 });

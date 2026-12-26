@@ -85,10 +85,12 @@ type Team = TeamSummary & { limits: { people: number; boards: number } | null; p
 ```
 
 - A team that the caller is not in answers 404, the same as one that does not exist. A role that is too low answers 403.
-- Names of people and teams are 1 to 80 readable characters after trimming.
+- Names of people and teams are 1 to 80 readable characters after trimming. The direction override characters U+202A to U+202E and U+2066 to U+2069 are refused; joiners such as U+200D are allowed.
 - `invites` holds the unexpired invites, and only owners get them.
-- A team is pro while one of its owners is on the pro plan; `limits` is then null. A free team has at most `FREE_TEAM_PEOPLE` people, counting unexpired invites. `FREE_TEAM_BOARDS` limits its boards. Falling back to free removes nobody and only stops adding.
+- A team is pro while one of its owners is on the pro plan; `limits` is then null. A free team has at most `FREE_TEAM_PEOPLE` people. Inviting counts members and unexpired invites; accepting counts members only. `FREE_TEAM_BOARDS` limits its boards. Falling back to free removes nobody and only stops adding.
 - An invite link is `WEB_ORIGIN/invite#token=...`, valid for 7 days, and works once, for the invited email address. The database stores only a hash. Inviting the address again replaces the link.
+- An invite is emailed only when the inviter's own address is confirmed, at most `INVITE_EMAILS_A_DAY` (20) times per inviter in 24 hours, over all their teams and repeats included. A send the platform refused counts too. Otherwise the invite is still made and the link returned.
+- The email names the inviter by their address and leaves out the team's name.
 - `emailed` is true when a real email sender took the message, which does not prove that it arrived. A failure to send does not fail the invite.
 - Accepting an invite does not confirm the email address.
 
