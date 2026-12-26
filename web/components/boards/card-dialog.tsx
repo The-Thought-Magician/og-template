@@ -124,6 +124,19 @@ export function CardDialog({
     else shell.current!.close();
   }
 
+  useEffect(() => {
+    // Chrome closes a dialog by force on Escape when the person has not clicked or typed since the last close, and then
+    // the cancel event cannot be stopped and unsaved text is lost. So Escape is taken here, from the document, with the
+    // newest unsaved names, and the listener goes away with the dialog.
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || !shell.current?.open) return;
+      event.preventDefault();
+      requestClose();
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  });
+
   const run: Run = async (change, done = "", note = "") => {
     setBusy(true);
     setNews("");
@@ -177,7 +190,9 @@ export function CardDialog({
               Close
             </button>
           </div>
-          <p role="status">{news}</p>
+          <p role="status" className="empty:-mt-6">
+            {news}
+          </p>
           {error && <p role="alert">{error}</p>}
           {failure && <p role="alert">{failure}</p>}
           {showQuestion && (
