@@ -16,7 +16,7 @@ from samples import (
 from app.config import Settings
 from app.main import create_app
 from app.platforms import PlatformError
-from app.platforms.sms import Sms, smsapi
+from app.platforms.sms import Sms, smsapi, vonage
 from app.platforms.sms.telnyx import Telnyx
 
 FEATURE = "sms"
@@ -54,6 +54,20 @@ async def test_an_error_inside_a_success_answer_is_a_platform_error(
     with pytest.raises(PlatformError) as caught:
         async with network.client() as http:
             await smsapi.connect(http).send(MESSAGE)
+    assert caught.value.code == "send_failed"
+    assert_nothing_private(caught.value, PRIVATE, "")
+
+
+async def test_a_refused_message_in_a_vonage_answer_is_a_platform_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sample = load_sample(FEATURE, "vonage")
+    use_settings(monkeypatch, sample)
+    sample["response"]["body"]["messages"][0]["status"] = "1"
+    network = Network(sample, None, PRIVATE)
+    with pytest.raises(PlatformError) as caught:
+        async with network.client() as http:
+            await vonage.connect(http).send(MESSAGE)
     assert caught.value.code == "send_failed"
     assert_nothing_private(caught.value, PRIVATE, "")
 

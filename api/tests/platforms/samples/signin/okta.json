@@ -1,0 +1,49 @@
+{
+  "docs": "https://developer.okta.com/docs/guides/implement-grant-type/authcodepkce/main/",
+  "settings": {
+    "OKTA_URL": "https://test-org.okta.com",
+    "OKTA_CLIENT_ID": "test-id",
+    "OKTA_CLIENT_SECRET": "test-secret"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://test-org.okta.com/oauth2/v1/token",
+    "headers": {
+      "Accept": "application/json",
+      "Authorization": "Basic dGVzdC1pZDp0ZXN0LXNlY3JldA==",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "grant_type": "authorization_code",
+      "redirect_uri": "https://app.test/callback",
+      "code": "test-code",
+      "code_verifier": "test-verifier"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "token_type": "Bearer",
+      "access_token": "test-access"
+    }
+  },
+  "userinfo": {
+    "request": {
+      "method": "GET",
+      "url": "https://test-org.okta.com/oauth2/v1/userinfo",
+      "headers": {
+        "Authorization": "Bearer test-access"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "sub": "test-user-id",
+        "email": "john.doe@example.com",
+        "email_verified": true
+      }
+    }
+  },
+  "email_verified": true
+}
