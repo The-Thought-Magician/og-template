@@ -42,6 +42,8 @@ PUSHER_URL=http://127.0.0.1:6001
 Restart the API and the assistant process.
 
 The server listens on this machine only and is limited to 512 MB.
+It used about 153 MiB with 2,000 open connections.
+The configuration allows 10,000 connections, which has not been tested under that limit.
 For other machines, put a web server with HTTPS in front that passes WebSocket upgrades, and set `PUSHER_WS_URL` to its `wss://` address.
 It keeps everything in memory, so a restart forgets cached events and presence members.
 It is one server: several behind a load balancer would need Redis, which is not set up here.
@@ -87,7 +89,8 @@ Each protocol needs a few dozen lines there.
 For Centrifugo, allow the web address in `client.allowed_origins`, and switch presence on if you call `state`.
 For Mercure, set `cors_origins` to the web address and `MERCURE_ISSUER` to an issuer the hub trusts.
 For Azure, the hub is `app` unless `AZURE_WEBPUBSUB_HUB` says otherwise.
-Azure's plain WebSocket has no ping, so a connection that dies without closing is noticed only when the browser closes it.
+The `pusher` and `centrifugo` browser halves give up a silent connection after a timer.
+The `azure`, `ably` and `mercure` halves have none, so a connection that dies without closing is noticed only when the browser closes it.
 
 Not added:
 

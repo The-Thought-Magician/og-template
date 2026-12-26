@@ -400,7 +400,7 @@ def refused_signatures() -> str:
 async def channel_queries() -> None:
     room, members = f"q-{RUN}", f"presence-q-{RUN}"
 
-    def get(path: str, **params: str) -> Any:  # noqa: ANN401  (any JSON)
+    def get(path: str, **params: str) -> dict[str, Any]:
         response = signed("GET", path, params=params)
         assert response.status_code == 200, f"{path} {response.status_code} {response.text[:90]}"
         return response.json()

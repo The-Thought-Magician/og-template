@@ -40,6 +40,7 @@ from app.platforms.realtime import (
     WebhookEvent,
     Webhooks,
 )
+from app.platforms.realtime.pusher import Pusher
 
 FEATURE = "realtime"
 NAMES = platform_names(FEATURE)
@@ -153,9 +154,10 @@ async def test_the_browser_gets_one_channel_and_no_secret(
     assert given == sample["connection"]
 
 
-def pusher(monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: ANN401  (one of its optional parts)
+def pusher(monkeypatch: pytest.MonkeyPatch) -> Pusher:
     prepared("pusher", monkeypatch)
     live, _ = connected("pusher", Network({"response": None}, None, []))
+    assert isinstance(live, Pusher)
     return live
 
 
@@ -236,7 +238,9 @@ async def test_pusher_addresses(
     assert (await live.connection("c"))["url"].startswith(f"{ws}/app/test-key?")
 
 
-def made(name: str, response: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: ANN401
+def made(
+    name: str, response: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> tuple[Realtime, httpx.AsyncClient, Network]:
     prepared(name, monkeypatch)
     network = Network({"response": response}, None, [])
     return (*connected(name, network), network)
@@ -276,13 +280,18 @@ async def test_an_answer_of_another_shape_is_refused(
     live, http, _ = made(name, {"status": 200, "body": body}, monkeypatch)
     async with http:
         with pytest.raises(PlatformError) as caught:
-            await (live.connection("c") if name == "azure" else live.state("c"))
+            if name == "azure":
+                await live.connection("c")
+            else:
+                assert isinstance(live, ChannelState)
+                await live.state("c")
     assert caught.value.code == "unexpected_answer"
 
 
 async def test_azure_nobody_connected_is_not_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     live, http, _ = made("azure", {"status": 404, "body": None}, monkeypatch)
     async with http:
+        assert isinstance(live, ChannelState)
         assert await live.state("user-7") == State(False)
 
 
