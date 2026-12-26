@@ -2,7 +2,7 @@
   "docs": "https://docs.opensearch.org/latest/api-reference/document-apis/index-document/",
   "settings": {
     "OPENSEARCH_URL": "https://search.test",
-    "OPENSEARCH_INDEX": "test-index",
+    "OPENSEARCH_SEARCH_INDEX": "test-index",
     "OPENSEARCH_USERNAME": "test-user",
     "OPENSEARCH_PASSWORD": "test-password"
   },

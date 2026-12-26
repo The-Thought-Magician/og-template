@@ -25,7 +25,7 @@ class Settings(PlatformSettings):
     opensearch_url: str
     opensearch_username: str
     opensearch_password: SecretStr
-    opensearch_index: str
+    opensearch_search_index: str
 
     @field_validator("opensearch_url")
     @classmethod
@@ -35,7 +35,7 @@ class Settings(PlatformSettings):
 
 def connect(http: httpx.AsyncClient) -> Search:
     settings = Settings.read()
-    index = f"{settings.opensearch_url}/{settings.opensearch_index}"
+    index = f"{settings.opensearch_url}/{settings.opensearch_search_index}"
     authorization = basic(
         settings.opensearch_username, settings.opensearch_password.get_secret_value()
     )

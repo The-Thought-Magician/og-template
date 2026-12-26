@@ -2,7 +2,7 @@
   "docs": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-index",
   "settings": {
     "ELASTICSEARCH_URL": "https://search.test",
-    "ELASTICSEARCH_INDEX": "test-index",
+    "ELASTICSEARCH_SEARCH_INDEX": "test-index",
     "ELASTICSEARCH_API_KEY": "test-key"
   },
   "add": {

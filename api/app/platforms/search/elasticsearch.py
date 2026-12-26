@@ -23,7 +23,7 @@ PLATFORM = Platform(
 class Settings(PlatformSettings):
     elasticsearch_url: str
     elasticsearch_api_key: SecretStr
-    elasticsearch_index: str
+    elasticsearch_search_index: str
 
     @field_validator("elasticsearch_url")
     @classmethod
@@ -33,6 +33,6 @@ class Settings(PlatformSettings):
 
 def connect(http: httpx.AsyncClient) -> Search:
     settings = Settings.read()
-    index = f"{settings.elasticsearch_url}/{settings.elasticsearch_index}"
+    index = f"{settings.elasticsearch_url}/{settings.elasticsearch_search_index}"
     authorization = f"ApiKey {settings.elasticsearch_api_key.get_secret_value()}"
     return ElasticApi(PLATFORM.name, http, index, authorization)
