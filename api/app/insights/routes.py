@@ -261,8 +261,12 @@ async def ask(
         if isinstance(outcome, Pair):
             yield event("done", outcome.model_dump_json())
         else:
-            async with sessions() as own:
-                await give_back(own, user)
+            # A refund that fails too must not leave the stream without its last event.
+            try:
+                async with sessions() as own:
+                    await give_back(own, user)
+            except Exception:
+                logger.exception("Could not give the unit back for insight %s", insight_id)
             yield event("error", json.dumps({"detail": outcome}))
 
     return StreamingResponse(

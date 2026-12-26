@@ -568,3 +568,21 @@ async def test_a_pair_is_not_split_by_another_writer(app: FastAPI, member: Async
         "Mine?",
         "Mine.",
     ]
+
+
+async def test_a_failed_refund_still_ends_the_stream_with_an_error(
+    app: FastAPI,
+    member: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    insight_id = (await made(app, member))["id"]
+    use_ai(app, stream(events("No", stop_reason="max_tokens")))
+
+    async def broken(*_: object) -> None:
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr("app.insights.routes.give_back", broken)
+    response = await ask(member, insight_id)
+    assert sent(response)[-1] == ("error", {"detail": "The answer was too long to finish."})
+    assert "Could not give the unit back" in caplog.text
