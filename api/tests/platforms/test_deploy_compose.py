@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import httpx
 import pytest
 
 from app.owner import Refused
@@ -92,7 +93,7 @@ def saved(deployer: compose.Compose) -> dict[str, object]:
 
 
 def test_it_takes_commits_and_can_go_back_plan_and_refuse(deployer: compose.Compose) -> None:
-    assert compose.connect(None).takes == "commit"  # pyright: ignore[reportArgumentType]
+    assert compose.connect(httpx.AsyncClient()).takes == "commit"
     assert isinstance(deployer, Rollbacker)
     assert isinstance(deployer, Planner)
     assert isinstance(deployer, OneWay)
@@ -199,6 +200,7 @@ async def test_a_one_way_migration_needs_the_flag_and_has_no_way_back(
     with pytest.raises(Refused, match="--one-way"):
         await deployer.start("two")
     deployer.one_way = True
+    assert "cannot go back" in " ".join(await deployer.plan("two"))
     machine.unhealthy.add("2" * 12)
     with pytest.raises(Refused, match="cannot go back"):
         await deployer.start("two")

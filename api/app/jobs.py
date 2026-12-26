@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.alerts import Alerts
 from app.config import Settings
+from app.metrics import Metrics
 from app.models import JobOutbox
 
 
@@ -24,6 +25,7 @@ class Services:
     http: httpx.AsyncClient
     settings: Settings
     alerts: Alerts | None = None
+    metrics: Metrics | None = None
 
 
 Job = Callable[[Services, dict[str, object]], Awaitable[None]]

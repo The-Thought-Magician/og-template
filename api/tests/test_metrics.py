@@ -1,15 +1,20 @@
 """Metrics are queued, added up and sent from a thread, and never slow or break a request."""
 
+import threading
 from collections.abc import Sequence
+from typing import Any, cast
 
 import httpx
 import pytest
 from fastapi import FastAPI
 
-from app import metrics
+from app import metrics, worker
 from app.config import Settings
+from app.jobs import JOBS, Services, message
+from app.main import create_app
 from app.platforms import PlatformError
 from app.platforms.metrics import Point, exposition
+from app.platforms.queue import Queue, Received
 
 
 class Kept:
@@ -53,8 +58,8 @@ def test_the_next_batch_has_every_series_with_only_what_is_new_as_change() -> No
     measured.close()
     measured.count("seen_total", 5)
     measured.timing("wait_seconds", 2.0)
-    measured._take()  # pyright: ignore[reportPrivateUsage]
-    again = by_name(measured._take())  # pyright: ignore[reportPrivateUsage]
+    measured.take()
+    again = by_name(measured.take())
     assert (again["seen_total"].value, again["seen_total"].change) == (5, 0)
     assert again["wait_seconds_max"].value == 0
 
@@ -64,7 +69,7 @@ def test_a_full_queue_drops_and_counts() -> None:
     measured.close()
     measured.count("a_total")
     measured.count("a_total")
-    found = by_name(measured._take())  # pyright: ignore[reportPrivateUsage]
+    found = by_name(measured.take())
     assert found["a_total"].value == 1
     assert found["metrics_dropped_total"].value == 1
 
@@ -75,7 +80,29 @@ def test_the_number_of_series_is_bounded() -> None:
     measured.count("a_total")
     measured.count("b_total")
     measured.timing("c_seconds", 1)
-    assert list(by_name(measured._take())) == ["a_total"]  # pyright: ignore[reportPrivateUsage]
+    assert list(by_name(measured.take())) == ["a_total"]
+
+
+def test_it_keeps_sending_until_closed() -> None:
+    twice = threading.Event()
+
+    class Twice(Kept):
+        async def send(self, points: Sequence[Point]) -> None:
+            await super().send(points)
+            if len(self.batches) > 1:
+                twice.set()
+
+    measured = metrics.Metrics(Twice(), every=0.01)
+    measured.gauge("level", 1)
+    assert twice.wait(5)
+    measured.close()
+
+
+async def test_a_level_past_the_bound_is_left_out() -> None:
+    measured = metrics.Metrics(Kept(), most=0, every=60)
+    measured.close()
+    measured.gauge("level", 1)
+    assert measured.take() == []
 
 
 def test_a_batch_that_fails_is_logged_without_its_text(caplog: pytest.LogCaptureFixture) -> None:
@@ -141,17 +168,56 @@ async def test_what_is_not_a_request_passes_through() -> None:
     assert called == ["lifespan"]
 
 
-def test_it_is_off_until_a_provider_is_set() -> None:
-    settings = Settings(_env_file=None, database_url="postgresql+psycopg://x/test")  # pyright: ignore[reportCallIssue]
+def test_it_is_off_until_a_provider_is_set(settings: Settings) -> None:
     assert metrics.install(settings) is None
     on = metrics.install(settings.model_copy(update={"metrics_provider": "victoriametrics"}))
     assert on
     on.close()
 
 
+async def test_the_api_measures_its_requests_when_a_provider_is_set(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = Kept()
+    monkeypatch.setattr(metrics, "connect", lambda *_: kept)
+    app = create_app(settings.model_copy(update={"metrics_provider": "some"}))
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            await client.get("/api/health")
+    assert "/api/health" in str(kept.batches)
+
+
+@pytest.mark.parametrize(
+    ("name", "label", "result"),
+    [("measured", "measured", "success"), ("private-name", "unknown", "failed")],
+)
+async def test_the_worker_measures_each_job(
+    name: str, label: str, result: str, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def ran(services: Services, data: dict[str, object]) -> None:
+        pass
+
+    class Settled:
+        async def finish(self, taken: Received) -> None:
+            pass
+
+        async def retry_later(self, taken: Received, seconds: int) -> None:
+            pass
+
+    monkeypatch.setitem(JOBS, "measured", ran)
+    kept = Kept()
+    measured = metrics.Metrics(kept, every=60)
+    services = Services(cast(Any, None), cast(Any, None), settings, None, measured)
+    await worker.perform(services, cast(Queue, Settled()), Received(message(name, {}), "1", 1))
+    measured.close()
+    count = by_name(kept.batches[-1])["job_seconds_count"]
+    assert (count.labels["job"], count.labels["result"]) == (label, result)
+
+
 def test_the_text_format_escapes_a_label() -> None:
     measured = metrics.Metrics(Kept(), every=60)
     measured.close()
     measured.count("a_total", route='x"y\\z\n')
-    line = exposition(measured._take(), timed=False)  # pyright: ignore[reportPrivateUsage]
+    line = exposition(measured.take(), timed=False)
     assert 'route="x\\"y\\\\z\\n"' in line

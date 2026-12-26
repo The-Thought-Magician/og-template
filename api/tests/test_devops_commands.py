@@ -1,5 +1,6 @@
 """The owner's commands for CI runs, the cache, image tags and branches."""
 
+import runpy
 from collections.abc import Sequence
 from types import ModuleType
 
@@ -131,3 +132,11 @@ def test_main_is_the_shared_start(command: ModuleType, monkeypatch: pytest.Monke
     monkeypatch.setattr(command, "start", started.append)
     command.main()
     assert started == [command.run]
+
+
+@pytest.mark.parametrize("name", ["deploy", "pipeline", "cdn", "registry", "repository", "uptime"])
+def test_each_module_runs_as_a_command(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[object] = []
+    monkeypatch.setattr("app.owner.start", started.append)
+    runpy.run_module(f"app.{name}", run_name="__main__")
+    assert len(started) == 1

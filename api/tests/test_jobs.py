@@ -250,6 +250,17 @@ async def test_the_file_cleanup_is_scheduled(
         assert json.loads(body) == {"job": "clean-files", "data": {}}
 
 
+async def test_our_own_checker_is_scheduled_when_chosen(
+    services: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    services.settings.uptime_provider = "database"
+    services.settings.schedule_provider = "eventbridge"
+    made = FakeScheduler()
+    monkeypatch.setattr(worker, "connect", lambda *_: made)
+    await worker.schedule(services)
+    assert [(name, cron) for name, cron, _, _ in made.made] == [("check-addresses", "*/5 * * * *")]
+
+
 @pytest.mark.parametrize("failed", [0, 2])
 async def test_the_cleanup_job_is_retried_when_a_file_stayed(
     services: Services, monkeypatch: pytest.MonkeyPatch, failed: int

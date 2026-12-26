@@ -9,13 +9,14 @@ import json
 import logging
 import signal
 import sys
+import time
 from collections.abc import Awaitable, Callable
 
 import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app import alerts, logs
+from app import alerts, logs, metrics
 from app.alerts import describe
 from app.cleanup import CLEAN
 from app.config import Settings
@@ -25,6 +26,7 @@ from app.platforms import PlatformError, connect
 from app.platforms.alerts import Alert
 from app.platforms.queue import Queue, Received
 from app.platforms.schedule import Scheduler
+from app.uptime_check import CHECK
 
 log = logging.getLogger("app.worker")
 
@@ -63,6 +65,8 @@ async def relay(sessions: async_sessionmaker[AsyncSession], queue: Queue) -> int
 async def perform(services: Services, queue: Queue, taken: Received) -> None:
     """Run one job. A failed one goes back to the queue, whose own rule ends the retries."""
     name = "unreadable"
+    result = "failed"
+    began = time.perf_counter()
     try:
         found = json.loads(taken.body)
         name = str(found["job"])
@@ -74,7 +78,13 @@ async def perform(services: Services, queue: Queue, taken: Received) -> None:
         if services.alerts and taken.attempts >= REPORT_AFTER:
             services.alerts.report(_failing(name, taken.attempts, error))
     else:
+        result = "success"
         step = queue.finish(taken)
+    if services.metrics:
+        # The name comes from the message, so only a job we have is a label.
+        known = name if name in JOBS else "unknown"
+        seconds = time.perf_counter() - began
+        services.metrics.timing("job_seconds", seconds, job=known, result=result)
     try:
         await step
     except PlatformError as error:
@@ -133,10 +143,16 @@ async def work(services: Services, queue: Queue, stop: asyncio.Event) -> None:
 async def schedule(services: Services) -> None:
     """Make the schedules of the app's own repeating jobs, when a schedule platform is set."""
     settings = services.settings
-    if not (settings.schedule_provider and settings.storage_provider):
+    wanted: list[tuple[str, str]] = []
+    if settings.storage_provider:
+        wanted.append((CLEAN, "17 * * * *"))
+    if settings.uptime_provider == "database":
+        wanted.append((CHECK, "*/5 * * * *"))
+    if not (settings.schedule_provider and wanted):
         return
     scheduler = connect("schedule", settings.schedule_provider, services.http, Scheduler)
-    await scheduler.put(CLEAN, "17 * * * *", "UTC", message(CLEAN, {}))
+    for name, cron in wanted:
+        await scheduler.put(name, cron, "UTC", message(name, {}))
 
 
 async def main() -> int:
@@ -146,6 +162,7 @@ async def main() -> int:
     if not settings.queue_provider:
         raise SystemExit("Set QUEUE_PROVIDER first.")
     shipping = logs.install(settings)
+    meters = metrics.install(settings)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for number in (signal.SIGTERM, signal.SIGINT):
@@ -156,7 +173,7 @@ async def main() -> int:
             queue = connect("queue", settings.queue_provider, http, Queue)
             sessions = async_sessionmaker(engine, expire_on_commit=False)
             reports = alerts.configured(settings, http, sessions)
-            services = Services(sessions, http, settings, reports)
+            services = Services(sessions, http, settings, reports, meters)
             await schedule(services)
             await work(services, queue, stop)
             if reports:
@@ -165,6 +182,8 @@ async def main() -> int:
         await engine.dispose()
         if shipping:
             logs.remove(shipping)
+        if meters:
+            meters.close()
     return 0
 
 

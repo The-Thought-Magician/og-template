@@ -96,6 +96,18 @@ class LoginFailure(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class UptimeCheck(Base):
+    """An address that our own checker watches."""
+
+    __tablename__ = "uptime_checks"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    url: Mapped[str]
+    name: Mapped[str]
+    # None until the first look.
+    up: Mapped[bool | None]
+
+
 class AlertSent(Base):
     """When each alert key was last sent, so all processes send it once an hour."""
 

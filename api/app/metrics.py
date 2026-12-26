@@ -90,7 +90,7 @@ class Metrics:
     async def _run(self) -> None:
         while True:
             stopping = self._stop.wait(self._every)
-            points = self._take()
+            points = self.take()
             if points:
                 try:
                     await self.meter.send(points)
@@ -101,7 +101,7 @@ class Metrics:
         if self._http:
             await self._http.aclose()
 
-    def _take(self) -> list[Point]:
+    def take(self) -> list[Point]:
         # Only what is there now, so a busy app cannot keep this from sending.
         for _ in range(self._queue.qsize()):
             self._add(*self._queue.get_nowait())
