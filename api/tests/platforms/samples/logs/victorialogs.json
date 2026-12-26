@@ -1,0 +1,31 @@
+{
+  "docs": "https://docs.victoriametrics.com/victorialogs/data-ingestion/#json-stream-api",
+  "settings": {
+    "VICTORIALOGS_URL": "http://127.0.0.1:9428"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:9428/insert/jsonline?_stream_fields=service&_time_field=time&_msg_field=message",
+        "headers": {
+          "Content-Type": "application/stream+json"
+        },
+        "body": [
+          {
+            "time": "2026-01-02T03:04:05+00:00",
+            "message": "job send-welcome failed",
+            "service": "og-template",
+            "level": "error",
+            "logger": "app.worker",
+            "job": "send-welcome"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "text": ""
+      }
+    }
+  ]
+}

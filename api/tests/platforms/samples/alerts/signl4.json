@@ -1,0 +1,44 @@
+{
+  "docs": "https://docs.signl4.com/integrations/webhook/",
+  "settings": {
+    "SIGNL4_WEBHOOK_URL": "https://connect.signl4.com/webhook/test-team-secret"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://connect.signl4.com/webhook/test-team-secret",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "Title": "Job failed 5 times",
+          "Message": "The job send-welcome failed.",
+          "X-S4-ExternalID": "job:send-welcome",
+          "X-S4-Status": "new"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    },
+    "resolve": {
+      "request": {
+        "method": "POST",
+        "url": "https://connect.signl4.com/webhook/test-team-secret",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "X-S4-ExternalID": "job:send-welcome",
+          "X-S4-Status": "resolved"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  }
+}

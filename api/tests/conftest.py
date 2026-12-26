@@ -1,5 +1,6 @@
 import os
 from collections.abc import AsyncIterator
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi import FastAPI
@@ -14,6 +15,9 @@ from app.platforms import load, payments
 from app.platforms.email import Email
 
 TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
+# The tests drop every table, so a mistaken address must not reach real data.
+if "test" not in urlsplit(TEST_DATABASE_URL).path:
+    raise pytest.UsageError("The database in TEST_DATABASE_URL must have test in its name.")
 
 
 class FakeMail:
@@ -56,6 +60,12 @@ def no_storage_platform(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def no_realtime_platform(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("REALTIME_PROVIDER", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_devops_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("ALERTS_PROVIDER", "LOGS_PROVIDER", "DNS_PROVIDER", "SECRETS_PROVIDER"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)

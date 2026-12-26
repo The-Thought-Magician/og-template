@@ -1,0 +1,40 @@
+{
+  "docs": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-bulk",
+  "settings": {
+    "ELASTICSEARCH_URL": "https://localhost:9200",
+    "ELASTICSEARCH_API_KEY": "test-key"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://localhost:9200/logs-ogtemplate-default/_bulk",
+        "headers": {
+          "Authorization": "ApiKey test-key",
+          "Content-Type": "application/x-ndjson"
+        },
+        "body": [
+          {
+            "create": {}
+          },
+          {
+            "@timestamp": "2026-01-02T03:04:05+00:00",
+            "message": "job send-welcome failed",
+            "service": "og-template",
+            "level": "error",
+            "logger": "app.worker",
+            "job": "send-welcome"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "took": 7,
+          "errors": false,
+          "items": []
+        }
+      }
+    }
+  ]
+}

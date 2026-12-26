@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     # For jobs on a timetable: a platform in app/platforms/schedule/ that feeds that queue.
     schedule_provider: str | None = None
     jobs_timeout_seconds: int = Field(default=240, ge=1, le=3600)
+
+    # Alerts are off until this names a platform in app/platforms/alerts/.
+    alerts_provider: str | None = None
+
+    # Log shipping is off until this names a platform in app/platforms/logs/.
+    logs_provider: str | None = None
+    logs_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # Our own queue and schedule server, `python -m app.cloud`, see docs/jobs.md.
     cloud_secret: SecretStr | None = None

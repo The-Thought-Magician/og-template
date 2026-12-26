@@ -1,0 +1,224 @@
+{
+  "docs": "https://desec.readthedocs.io/en/latest/dns/rrsets.html",
+  "settings": {
+    "DESEC_TOKEN": "test-token"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://desec.io/api/v1/domains/example.com/rrsets/?cursor=",
+        "headers": {
+          "Authorization": "Token test-token"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "subname": "www",
+            "type": "A",
+            "ttl": 3600,
+            "records": [
+              "192.0.2.1",
+              "192.0.2.2"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://desec.io/api/v1/domains/example.com/rrsets/?cursor=",
+          "headers": {
+            "Authorization": "Token test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "subname": "www",
+              "type": "A",
+              "ttl": 3600,
+              "records": [
+                "192.0.2.1",
+                "192.0.2.2"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://desec.io/api/v1/domains/example.com/rrsets/www/A/",
+          "headers": {
+            "Authorization": "Token test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "records": [
+              "192.0.2.1",
+              "192.0.2.2",
+              "192.0.2.3"
+            ],
+            "ttl": 3600
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://desec.io/api/v1/domains/example.com/rrsets/?cursor=",
+          "headers": {
+            "Authorization": "Token test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "subname": "www",
+              "type": "A",
+              "ttl": 3600,
+              "records": [
+                "192.0.2.1",
+                "192.0.2.2"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://desec.io/api/v1/domains/example.com/rrsets/www/A/",
+          "headers": {
+            "Authorization": "Token test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "records": [
+              "192.0.2.9",
+              "192.0.2.2"
+            ],
+            "ttl": 3600
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://desec.io/api/v1/domains/example.com/rrsets/?cursor=",
+          "headers": {
+            "Authorization": "Token test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "subname": "www",
+              "type": "A",
+              "ttl": 3600,
+              "records": [
+                "192.0.2.1",
+                "192.0.2.2"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://desec.io/api/v1/domains/example.com/rrsets/www/A/",
+          "headers": {
+            "Authorization": "Token test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "records": [
+              "192.0.2.2"
+            ],
+            "ttl": 3600
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  }
+}

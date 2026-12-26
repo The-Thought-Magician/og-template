@@ -1,0 +1,325 @@
+{
+  "docs": "https://cloud.google.com/dns/docs/reference/v1/changes/create",
+  "settings": {
+    "GOOGLE_APPLICATION_CREDENTIALS": "account.json",
+    "GOOGLE_DNS_PROJECT": "my-project",
+    "GOOGLE_DNS_ZONE": "my-zone"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": null,
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "test-access",
+          "expires_in": 3600
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://dns.googleapis.com/dns/v1/projects/my-project/managedZones/my-zone/rrsets",
+        "headers": {
+          "Authorization": "Bearer test-access"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "rrsets": [
+            {
+              "name": "www.example.com.",
+              "type": "A",
+              "ttl": 3600,
+              "rrdatas": [
+                "192.0.2.1",
+                "192.0.2.2"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dns.googleapis.com/dns/v1/projects/my-project/managedZones/my-zone/rrsets",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "rrsets": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "rrdatas": [
+                  "192.0.2.1",
+                  "192.0.2.2"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://dns.googleapis.com/dns/v1/projects/my-project/managedZones/my-zone/changes",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "additions": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "rrdatas": [
+                  "192.0.2.1",
+                  "192.0.2.2",
+                  "192.0.2.3"
+                ]
+              }
+            ],
+            "deletions": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "rrdatas": [
+                  "192.0.2.1",
+                  "192.0.2.2"
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dns.googleapis.com/dns/v1/projects/my-project/managedZones/my-zone/rrsets",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "rrsets": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "rrdatas": [
+                  "192.0.2.1",
+                  "192.0.2.2"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://dns.googleapis.com/dns/v1/projects/my-project/managedZones/my-zone/changes",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "additions": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "rrdatas": [
+                  "192.0.2.9",
+                  "192.0.2.2"
+                ]
+              }
+            ],
+            "deletions": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "rrdatas": [
+                  "192.0.2.1",
+                  "192.0.2.2"
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://dns.googleapis.com/dns/v1/projects/my-project/managedZones/my-zone/rrsets",
+          "headers": {
+            "Authorization": "Bearer test-access"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "rrsets": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "rrdatas": [
+                  "192.0.2.1",
+                  "192.0.2.2"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://dns.googleapis.com/dns/v1/projects/my-project/managedZones/my-zone/changes",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "additions": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "rrdatas": [
+                  "192.0.2.2"
+                ]
+              }
+            ],
+            "deletions": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "rrdatas": [
+                  "192.0.2.1",
+                  "192.0.2.2"
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  }
+}

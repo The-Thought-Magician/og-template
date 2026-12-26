@@ -1,0 +1,24 @@
+{
+  "docs": "https://developers.mattermost.com/integrate/webhooks/incoming/",
+  "settings": {
+    "MATTERMOST_WEBHOOK_URL": "https://your-mattermost-server.com/hooks/xxx-generatedkey-xxx"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://your-mattermost-server.com/hooks/xxx-generatedkey-xxx",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "text": "[error] Job failed 5 times\nThe job send-welcome failed."
+        }
+      },
+      "response": {
+        "status": 200,
+        "text": "ok"
+      }
+    }
+  }
+}

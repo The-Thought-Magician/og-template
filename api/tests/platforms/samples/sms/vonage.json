@@ -1,0 +1,35 @@
+{
+  "docs": "https://developer.vonage.com/en/api/sms",
+  "settings": {
+    "VONAGE_API_KEY": "test-key",
+    "VONAGE_API_SECRET": "test-secret",
+    "SMS_FROM": "+15550000000"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://rest.nexmo.com/sms/json",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "api_key": "test-key",
+      "api_secret": "test-secret",
+      "from": "+15550000000",
+      "to": "+15551234567",
+      "text": "Test body"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "message-count": "1",
+      "messages": [
+        {
+          "to": "15551234567",
+          "message-id": "test-message-id",
+          "status": "0"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,304 @@
+{
+  "docs": "https://doc.powerdns.com/authoritative/http-api/zone.html",
+  "settings": {
+    "POWERDNS_URL": "http://127.0.0.1:8081",
+    "POWERDNS_API_KEY": "test-key"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8081/api/v1/servers/localhost/zones/example.com.",
+        "headers": {
+          "X-API-Key": "test-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "name": "example.com.",
+          "rrsets": [
+            {
+              "name": "www.example.com.",
+              "type": "A",
+              "ttl": 3600,
+              "records": [
+                {
+                  "content": "192.0.2.1",
+                  "disabled": false
+                },
+                {
+                  "content": "192.0.2.2",
+                  "disabled": false
+                }
+              ],
+              "comments": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:8081/api/v1/servers/localhost/zones/example.com.",
+          "headers": {
+            "X-API-Key": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "example.com.",
+            "rrsets": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "records": [
+                  {
+                    "content": "192.0.2.1",
+                    "disabled": false
+                  },
+                  {
+                    "content": "192.0.2.2",
+                    "disabled": false
+                  }
+                ],
+                "comments": []
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "http://127.0.0.1:8081/api/v1/servers/localhost/zones/example.com.",
+          "headers": {
+            "X-API-Key": "test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "rrsets": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "changetype": "REPLACE",
+                "records": [
+                  {
+                    "content": "192.0.2.1",
+                    "disabled": false
+                  },
+                  {
+                    "content": "192.0.2.2",
+                    "disabled": false
+                  },
+                  {
+                    "content": "192.0.2.3",
+                    "disabled": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 204,
+          "text": ""
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:8081/api/v1/servers/localhost/zones/example.com.",
+          "headers": {
+            "X-API-Key": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "example.com.",
+            "rrsets": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "records": [
+                  {
+                    "content": "192.0.2.1",
+                    "disabled": false
+                  },
+                  {
+                    "content": "192.0.2.2",
+                    "disabled": false
+                  }
+                ],
+                "comments": []
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "http://127.0.0.1:8081/api/v1/servers/localhost/zones/example.com.",
+          "headers": {
+            "X-API-Key": "test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "rrsets": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "changetype": "REPLACE",
+                "records": [
+                  {
+                    "content": "192.0.2.9",
+                    "disabled": false
+                  },
+                  {
+                    "content": "192.0.2.2",
+                    "disabled": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 204,
+          "text": ""
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:8081/api/v1/servers/localhost/zones/example.com.",
+          "headers": {
+            "X-API-Key": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "name": "example.com.",
+            "rrsets": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "records": [
+                  {
+                    "content": "192.0.2.1",
+                    "disabled": false
+                  },
+                  {
+                    "content": "192.0.2.2",
+                    "disabled": false
+                  }
+                ],
+                "comments": []
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "http://127.0.0.1:8081/api/v1/servers/localhost/zones/example.com.",
+          "headers": {
+            "X-API-Key": "test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "rrsets": [
+              {
+                "name": "www.example.com.",
+                "type": "A",
+                "ttl": 3600,
+                "changetype": "REPLACE",
+                "records": [
+                  {
+                    "content": "192.0.2.2",
+                    "disabled": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 204,
+          "text": ""
+        }
+      }
+    ]
+  }
+}

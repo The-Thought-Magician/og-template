@@ -1,0 +1,266 @@
+{
+  "docs": "https://docs.digitalocean.com/reference/api/reference/domain-records/",
+  "settings": {
+    "DIGITALOCEAN_TOKEN": "test-token"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+        "headers": {
+          "Authorization": "Bearer test-token"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "domain_records": [
+            {
+              "id": 11,
+              "type": "A",
+              "name": "www",
+              "data": "192.0.2.1",
+              "ttl": 3600,
+              "priority": null
+            },
+            {
+              "id": 12,
+              "type": "A",
+              "name": "www",
+              "data": "192.0.2.2",
+              "ttl": 3600,
+              "priority": null
+            }
+          ],
+          "links": {},
+          "meta": {
+            "total": 2
+          }
+        }
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "domain_records": [
+              {
+                "id": 11,
+                "type": "A",
+                "name": "www",
+                "data": "192.0.2.1",
+                "ttl": 3600,
+                "priority": null
+              },
+              {
+                "id": 12,
+                "type": "A",
+                "name": "www",
+                "data": "192.0.2.2",
+                "ttl": 3600,
+                "priority": null
+              }
+            ],
+            "links": {},
+            "meta": {
+              "total": 2
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "type": "A",
+            "name": "www",
+            "data": "192.0.2.3",
+            "ttl": 3600
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "domain_records": [
+              {
+                "id": 11,
+                "type": "A",
+                "name": "www",
+                "data": "192.0.2.1",
+                "ttl": 3600,
+                "priority": null
+              },
+              {
+                "id": 12,
+                "type": "A",
+                "name": "www",
+                "data": "192.0.2.2",
+                "ttl": 3600,
+                "priority": null
+              }
+            ],
+            "links": {},
+            "meta": {
+              "total": 2
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "url": "https://api.digitalocean.com/v2/domains/example.com/records/11",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "type": "A",
+            "data": "192.0.2.9",
+            "ttl": 3600
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "domain_records": [
+              {
+                "id": 11,
+                "type": "A",
+                "name": "www",
+                "data": "192.0.2.1",
+                "ttl": 3600,
+                "priority": null
+              },
+              {
+                "id": 12,
+                "type": "A",
+                "name": "www",
+                "data": "192.0.2.2",
+                "ttl": 3600,
+                "priority": null
+              }
+            ],
+            "links": {},
+            "meta": {
+              "total": 2
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.digitalocean.com/v2/domains/example.com/records/11",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 204,
+          "text": ""
+        }
+      }
+    ]
+  }
+}

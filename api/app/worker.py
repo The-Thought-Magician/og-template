@@ -15,11 +15,14 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app import alerts, logs
+from app.alerts import describe
 from app.cleanup import CLEAN
 from app.config import Settings
 from app.jobs import JOBS, Services, message
 from app.models import JobOutbox
 from app.platforms import PlatformError, connect
+from app.platforms.alerts import Alert
 from app.platforms.queue import Queue, Received
 from app.platforms.schedule import Scheduler
 
@@ -31,18 +34,13 @@ WAIT = 10
 PAUSE = 1.0
 # Jobs sent to the queue at once, small enough for every platform, see MAX_BODY in app/jobs.py.
 BATCH = 10
+# A job that failed this often is reported. A queue that does not count attempts reports none.
+REPORT_AFTER = 5
 
 
 def later(attempts: int) -> int:
     """Seconds before a failed job is tried again: 10, 20, 40 and so on, up to 15 minutes."""
     return min(10 * 2 ** min(max(attempts - 1, 0), 10), 900)
-
-
-def describe(error: Exception) -> str:
-    # Never an error's text: it can quote the job's data.
-    if isinstance(error, PlatformError):
-        return f"{error.platform} {error.http_status} {error.code}"
-    return type(error).__name__
 
 
 async def relay(sessions: async_sessionmaker[AsyncSession], queue: Queue) -> int:
@@ -73,6 +71,8 @@ async def perform(services: Services, queue: Queue, taken: Received) -> None:
     except Exception as error:
         log.error("job %s failed: %s", name, describe(error))
         step = queue.retry_later(taken, later(taken.attempts))
+        if services.alerts and taken.attempts >= REPORT_AFTER:
+            services.alerts.report(_failing(name, taken.attempts, error))
     else:
         step = queue.finish(taken)
     try:
@@ -80,6 +80,16 @@ async def perform(services: Services, queue: Queue, taken: Received) -> None:
     except PlatformError as error:
         # The message comes back by itself once its hiding time ends.
         log.error("job %s could not be settled: %s", name, describe(error))
+
+
+def _failing(name: str, attempts: int, error: Exception) -> Alert:
+    # The name comes from the message, so only a job we have is named.
+    known = name if name in JOBS else "unknown"
+    return Alert(
+        key=f"job:{known}",
+        title="A background job keeps failing",
+        text=f"The job {known} has failed {attempts} times. Last error: {describe(error)}.",
+    )
 
 
 async def pause(stop: asyncio.Event) -> None:
@@ -135,6 +145,7 @@ async def main() -> int:
     settings = Settings()  # pyright: ignore[reportCallIssue]  (values come from the environment)
     if not settings.queue_provider:
         raise SystemExit("Set QUEUE_PROVIDER first.")
+    shipping = logs.install(settings)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for number in (signal.SIGTERM, signal.SIGINT):
@@ -143,11 +154,17 @@ async def main() -> int:
     try:
         async with httpx.AsyncClient(timeout=30) as http:
             queue = connect("queue", settings.queue_provider, http, Queue)
-            services = Services(async_sessionmaker(engine, expire_on_commit=False), http, settings)
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            reports = alerts.configured(settings, http, sessions)
+            services = Services(sessions, http, settings, reports)
             await schedule(services)
             await work(services, queue, stop)
+            if reports:
+                await reports.drain()
     finally:
         await engine.dispose()
+        if shipping:
+            logs.remove(shipping)
     return 0
 
 

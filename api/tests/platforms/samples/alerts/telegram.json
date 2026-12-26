@@ -1,0 +1,29 @@
+{
+  "docs": "https://core.telegram.org/bots/api",
+  "settings": {
+    "TELEGRAM_ALERTS_BOT_TOKEN": "123456:test-token",
+    "TELEGRAM_ALERTS_CHAT_ID": "-1000000000000"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot123456:test-token/sendMessage",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "chat_id": "-1000000000000",
+          "text": "[error] Job failed 5 times\nThe job send-welcome failed."
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {}
+        }
+      }
+    }
+  }
+}

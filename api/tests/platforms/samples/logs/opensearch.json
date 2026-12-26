@@ -1,0 +1,41 @@
+{
+  "docs": "https://docs.opensearch.org/latest/api-reference/document-apis/bulk/",
+  "settings": {
+    "OPENSEARCH_URL": "https://localhost:9200",
+    "OPENSEARCH_USERNAME": "admin",
+    "OPENSEARCH_PASSWORD": "test-password"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://localhost:9200/og-template-logs/_bulk",
+        "headers": {
+          "Authorization": "Basic YWRtaW46dGVzdC1wYXNzd29yZA==",
+          "Content-Type": "application/x-ndjson"
+        },
+        "body": [
+          {
+            "index": {}
+          },
+          {
+            "@timestamp": "2026-01-02T03:04:05+00:00",
+            "message": "job send-welcome failed",
+            "service": "og-template",
+            "level": "error",
+            "logger": "app.worker",
+            "job": "send-welcome"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "took": 7,
+          "errors": false,
+          "items": []
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "docs": "https://docs.incident.io/openapi/tags/alert-events-v2.json",
+  "settings": {
+    "INCIDENT_IO_ALERT_SOURCE_ID": "01GW2G3V0S59R238FAHPDS1R66",
+    "INCIDENT_IO_TOKEN": "test-token"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66",
+        "headers": {
+          "Authorization": "Bearer test-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "title": "Job failed 5 times",
+          "description": "The job send-welcome failed.",
+          "status": "firing",
+          "deduplication_key": "job:send-welcome",
+          "metadata": {
+            "severity": "error"
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "status": "success",
+          "message": "Event accepted for processing",
+          "deduplication_key": "job:send-welcome"
+        }
+      }
+    },
+    "resolve": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66",
+        "headers": {
+          "Authorization": "Bearer test-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "title": "Resolved",
+          "status": "resolved",
+          "deduplication_key": "job:send-welcome"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "status": "success",
+          "message": "Event accepted for processing",
+          "deduplication_key": "job:send-welcome"
+        }
+      }
+    }
+  }
+}

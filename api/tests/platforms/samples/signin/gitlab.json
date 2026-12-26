@@ -1,0 +1,49 @@
+{
+  "docs": "https://docs.gitlab.com/api/oauth2/",
+  "settings": {
+    "GITLAB_URL": "https://gitlab.example.com",
+    "GITLAB_CLIENT_ID": "test-id",
+    "GITLAB_CLIENT_SECRET": "test-secret"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://gitlab.example.com/oauth/token",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "client_id": "test-id",
+      "client_secret": "test-secret",
+      "code": "test-code",
+      "grant_type": "authorization_code",
+      "redirect_uri": "https://app.test/callback",
+      "code_verifier": "test-verifier"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "access_token": "test-access",
+      "token_type": "Bearer"
+    }
+  },
+  "userinfo": {
+    "request": {
+      "method": "GET",
+      "url": "https://gitlab.example.com/oauth/userinfo",
+      "headers": {
+        "Authorization": "Bearer test-access"
+      },
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "sub": "1",
+        "email": "john.doe@example.com",
+        "email_verified": true
+      }
+    }
+  },
+  "email_verified": true
+}

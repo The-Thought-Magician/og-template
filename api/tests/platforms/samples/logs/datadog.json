@@ -1,0 +1,33 @@
+{
+  "docs": "https://docs.datadoghq.com/api/latest/logs/send-logs/",
+  "settings": {
+    "DATADOG_API_KEY": "test-key"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://http-intake.logs.datadoghq.com/api/v2/logs",
+        "headers": {
+          "DD-API-KEY": "test-key",
+          "Content-Type": "application/json"
+        },
+        "body": [
+          {
+            "ddsource": "python",
+            "service": "og-template",
+            "status": "error",
+            "message": "job send-welcome failed",
+            "date": "2026-01-02T03:04:05+00:00",
+            "logger": "app.worker",
+            "job": "send-welcome"
+          }
+        ]
+      },
+      "response": {
+        "status": 202,
+        "body": {}
+      }
+    }
+  ]
+}

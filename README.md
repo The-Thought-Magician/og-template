@@ -34,6 +34,7 @@ To let users store files, set `STORAGE_PROVIDER` and follow [docs/storage.md](do
 To run work in the background or on a timetable, set `QUEUE_PROVIDER` and follow [docs/jobs.md](docs/jobs.md), which also has your own queue and schedule server.
 To make open pages update by themselves, set `REALTIME_PROVIDER` and follow [docs/live-updates.md](docs/live-updates.md).
 To add visitor statistics, browser error reports, a help chat or a captcha, follow [docs/browser-platforms.md](docs/browser-platforms.md), which also has your own statistics and error servers.
+To get alerts, ship logs, change DNS records or keep keys in a secrets server, follow [docs/operations.md](docs/operations.md).
 Use Test Mode keys while developing: keys that start with `rzp_live_` move real money.
 
 ## Make it your app
@@ -76,7 +77,7 @@ cd api && TEST_DATABASE_URL=postgresql+psycopg://... uv run pytest --cov
 cd web && pnpm test
 ```
 
-The tests empty the database in `TEST_DATABASE_URL`, so give them their own.
+The tests empty the database in `TEST_DATABASE_URL`, so give them their own, with `test` in its name.
 
 ## Limits
 

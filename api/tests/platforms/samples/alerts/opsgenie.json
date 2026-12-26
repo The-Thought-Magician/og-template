@@ -1,0 +1,51 @@
+{
+  "docs": "https://docs.opsgenie.com/docs/alert-api",
+  "settings": {
+    "OPSGENIE_API_KEY": "test-key"
+  },
+  "calls": {
+    "raise": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.opsgenie.com/v2/alerts",
+        "headers": {
+          "Authorization": "GenieKey test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "message": "Job failed 5 times",
+          "alias": "job:send-welcome",
+          "description": "The job send-welcome failed.",
+          "priority": "P2"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "result": "Request will be processed",
+          "took": 0.302,
+          "requestId": "43a29c5c-3dbf-4fa4-9c26-f4f71023e120"
+        }
+      }
+    },
+    "resolve": {
+      "request": {
+        "method": "POST",
+        "url": "https://api.opsgenie.com/v2/alerts/job%3Asend-welcome/close?identifierType=alias",
+        "headers": {
+          "Authorization": "GenieKey test-key",
+          "Content-Type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "result": "Request will be processed",
+          "took": 0.302,
+          "requestId": "43a29c5c-3dbf-4fa4-9c26-f4f71023e120"
+        }
+      }
+    }
+  }
+}

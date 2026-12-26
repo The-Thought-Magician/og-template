@@ -1,0 +1,277 @@
+{
+  "docs": "https://docs.hetzner.cloud/reference/cloud#tag/zone-rrsets",
+  "settings": {
+    "HETZNER_DNS_TOKEN": "test-token"
+  },
+  "zone": "example.com",
+  "records": [
+    [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    [
+      "www",
+      "A",
+      "192.0.2.2",
+      3600,
+      null
+    ]
+  ],
+  "list": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets?page=1&per_page=50",
+        "headers": {
+          "Authorization": "Bearer test-token"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "rrsets": [
+            {
+              "name": "www",
+              "type": "A",
+              "ttl": 3600,
+              "records": [
+                {
+                  "value": "192.0.2.1"
+                },
+                {
+                  "value": "192.0.2.2"
+                }
+              ]
+            }
+          ],
+          "meta": {
+            "pagination": {
+              "next_page": null
+            }
+          }
+        }
+      }
+    }
+  ],
+  "add": {
+    "after": [
+      "www",
+      "A",
+      "192.0.2.3",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets?page=1&per_page=50",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "rrsets": [
+              {
+                "name": "www",
+                "type": "A",
+                "ttl": 3600,
+                "records": [
+                  {
+                    "value": "192.0.2.1"
+                  },
+                  {
+                    "value": "192.0.2.2"
+                  }
+                ]
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "next_page": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/www/A/actions/set_records",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "records": [
+              {
+                "value": "192.0.2.1"
+              },
+              {
+                "value": "192.0.2.2"
+              },
+              {
+                "value": "192.0.2.3"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "change": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "after": [
+      "www",
+      "A",
+      "192.0.2.9",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets?page=1&per_page=50",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "rrsets": [
+              {
+                "name": "www",
+                "type": "A",
+                "ttl": 3600,
+                "records": [
+                  {
+                    "value": "192.0.2.1"
+                  },
+                  {
+                    "value": "192.0.2.2"
+                  }
+                ]
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "next_page": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/www/A/actions/set_records",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "records": [
+              {
+                "value": "192.0.2.9"
+              },
+              {
+                "value": "192.0.2.2"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {}
+        }
+      }
+    ]
+  },
+  "remove": {
+    "before": [
+      "www",
+      "A",
+      "192.0.2.1",
+      3600,
+      null
+    ],
+    "calls": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets?page=1&per_page=50",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "rrsets": [
+              {
+                "name": "www",
+                "type": "A",
+                "ttl": 3600,
+                "records": [
+                  {
+                    "value": "192.0.2.1"
+                  },
+                  {
+                    "value": "192.0.2.2"
+                  }
+                ]
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "next_page": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/www/A/actions/set_records",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "records": [
+              {
+                "value": "192.0.2.2"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {}
+        }
+      }
+    ]
+  }
+}
