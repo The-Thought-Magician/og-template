@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     user_max_bytes: PositiveInt = 1024 * 1024 * 1024
     user_max_files: PositiveInt = 200
 
+    # Our own queue and schedule server, `python -m app.cloud`, see docs/jobs.md.
+    cloud_secret: SecretStr | None = None
+    cloud_port: int = 8200
+    cloud_account_id: str = Field(default="000000000000", pattern=r"^\d{12}$")
+    cloud_region: str = "us-east-1"
+
     inbox_provider: str | None = None
     mail_addresses: str = ""
     mail_forward_to: str | None = None

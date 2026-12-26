@@ -312,3 +312,174 @@ class File(Base):
     size: Mapped[int] = mapped_column(BigInteger)
     state: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudKey(Base):
+    """An access key of our own queue and schedule server (app/cloud). The secret is encrypted,
+    because checking a signature needs the secret itself."""
+
+    __tablename__ = "cloud_keys"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    secret: Mapped[bytes] = mapped_column(LargeBinary)
+    # A name prefix the key is limited to. Empty means every name, NULL means none.
+    queue_prefix: Mapped[str | None]
+    group_prefix: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudQueue(Base):
+    __tablename__ = "cloud_queues"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+    # Only what was set. Defaults are filled in when read.
+    attributes: Mapped[dict[str, Any]]
+    tags: Mapped[dict[str, Any]]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    modified_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    purged_at: Mapped[datetime | None]
+
+
+class CloudDeletedQueue(Base):
+    """A name cannot be used again for 60 seconds."""
+
+    __tablename__ = "cloud_deleted_queues"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    deleted_at: Mapped[datetime]
+
+
+class CloudMessage(Base):
+    """`id` is the order of arrival and the FIFO sequence number."""
+
+    __tablename__ = "cloud_messages"
+    __table_args__ = (
+        Index("ix_cloud_messages_ready", "queue_id", "visible_at", "id"),
+        Index("ix_cloud_messages_group", "queue_id", "group_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    queue_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_queues.id", ondelete="CASCADE")
+    )
+    message_id: Mapped[UUID]
+    body: Mapped[str]
+    attributes: Mapped[dict[str, Any]]
+    system_attributes: Mapped[dict[str, Any]]
+    group_id: Mapped[str | None]
+    dedup_id: Mapped[str | None]
+    sender: Mapped[str]
+    sent_at: Mapped[datetime]
+    visible_at: Mapped[datetime]
+    # All receives, and those from the queue it is in now, which the redrive policy counts.
+    receives: Mapped[int] = mapped_column(default=0, server_default="0")
+    queue_receives: Mapped[int] = mapped_column(default=0, server_default="0")
+    first_received_at: Mapped[datetime | None]
+    received_at: Mapped[datetime | None]
+    # Set by each receive. Only the latest receipt handle deletes or changes the message.
+    receipt: Mapped[UUID | None]
+    attempt_id: Mapped[str | None] = mapped_column(index=True)
+    dead_letter_source: Mapped[str | None]
+
+
+class CloudGroup(Base):
+    """One row per FIFO message group, locked so that a group is handled by one request at a time."""
+
+    __tablename__ = "cloud_groups"
+
+    queue_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_queues.id", ondelete="CASCADE"), primary_key=True
+    )
+    group_id: Mapped[str] = mapped_column(primary_key=True)
+
+
+class CloudDedup(Base):
+    """FIFO deduplication, which must outlive the message."""
+
+    __tablename__ = "cloud_dedup"
+
+    queue_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_queues.id", ondelete="CASCADE"), primary_key=True
+    )
+    scope: Mapped[str] = mapped_column(primary_key=True)
+    dedup_id: Mapped[str] = mapped_column(primary_key=True)
+    message_id: Mapped[UUID]
+    sequence: Mapped[int] = mapped_column(BigInteger)
+    expires_at: Mapped[datetime]
+
+
+class CloudMoveTask(Base):
+    """A dead letter queue redrive. It is in the database, so it goes on after a restart."""
+
+    __tablename__ = "cloud_move_tasks"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    source_arn: Mapped[str] = mapped_column(index=True)
+    destination_arn: Mapped[str | None]
+    max_per_second: Mapped[int | None]
+    status: Mapped[str]
+    moved: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    to_move: Mapped[int] = mapped_column(BigInteger)
+    # Messages that arrive after the task started are left alone.
+    last_message: Mapped[int] = mapped_column(BigInteger)
+    failure: Mapped[str | None]
+    started_at: Mapped[datetime]
+    next_at: Mapped[datetime]
+    # The queue name prefix of the key that started it.
+    queue_prefix: Mapped[str]
+
+
+class CloudScheduleGroup(Base):
+    __tablename__ = "cloud_schedule_groups"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    tags: Mapped[dict[str, Any]]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    modified_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudSchedule(Base):
+    __tablename__ = "cloud_schedules"
+    __table_args__ = (UniqueConstraint("group_name", "name"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    group_name: Mapped[str] = mapped_column(
+        ForeignKey("cloud_schedule_groups.name", ondelete="CASCADE")
+    )
+    name: Mapped[str]
+    # The request's own fields, as GetSchedule gives them back.
+    config: Mapped[dict[str, Any]]
+    created_at: Mapped[datetime]
+    modified_at: Mapped[datetime]
+    # Rate expressions count from here.
+    anchor: Mapped[datetime]
+    # The next time the expression names that has not been planned yet. NULL when there is none.
+    next_at: Mapped[datetime | None] = mapped_column(index=True)
+
+
+class CloudOccurrence(Base):
+    """One time a schedule is due, until it is delivered or given up."""
+
+    __tablename__ = "cloud_occurrences"
+    __table_args__ = (UniqueConstraint("schedule_id", "scheduled_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    schedule_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_schedules.id", ondelete="CASCADE")
+    )
+    scheduled_at: Mapped[datetime]
+    run_at: Mapped[datetime] = mapped_column(index=True)
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+
+
+class CloudToken(Base):
+    """A ClientToken and the answer it got, so that a repeated request does nothing twice."""
+
+    __tablename__ = "cloud_tokens"
+
+    token: Mapped[str] = mapped_column(primary_key=True)
+    key_id: Mapped[str] = mapped_column(primary_key=True)
+    digest: Mapped[str]
+    answer: Mapped[dict[str, Any]]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
