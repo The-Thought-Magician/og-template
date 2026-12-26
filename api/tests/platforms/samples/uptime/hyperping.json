@@ -1,0 +1,81 @@
+{
+  "docs": "https://hyperping.com/docs/api/monitors",
+  "settings": {
+    "HYPERPING_API_KEY": "test-key"
+  },
+  "id": "mon_1",
+  "calls": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.hyperping.io/v1/monitors",
+          "headers": {
+            "Authorization": "Bearer test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "shop",
+            "url": "https://shop.example.com/health"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "uuid": "mon_1"
+          }
+        }
+      }
+    ],
+    "checks": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.hyperping.io/v1/monitors",
+          "headers": {
+            "Authorization": "Bearer test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "uuid": "mon_1",
+              "url": "https://shop.example.com/health",
+              "name": "shop",
+              "status": "up"
+            }
+          ]
+        }
+      }
+    ],
+    "remove": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.hyperping.io/v1/monitors/mon_1",
+          "headers": {
+            "Authorization": "Bearer test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  },
+  "returns": {
+    "create": "mon_1",
+    "checks": [
+      {
+        "id": "mon_1",
+        "url": "https://shop.example.com/health",
+        "name": "shop",
+        "up": true
+      }
+    ],
+    "remove": null
+  }
+}

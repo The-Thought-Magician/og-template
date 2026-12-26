@@ -1,0 +1,86 @@
+{
+  "docs": "https://ohdear.app/docs/api/monitors",
+  "settings": {
+    "OHDEAR_API_TOKEN": "test-token",
+    "OHDEAR_TEAM_ID": "7"
+  },
+  "id": "11",
+  "calls": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://ohdear.app/api/monitors",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "team_id": 7,
+            "type": "http",
+            "url": "https://shop.example.com/health",
+            "friendly_name": "shop"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "id": 11
+          }
+        }
+      }
+    ],
+    "checks": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://ohdear.app/api/monitors",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": [
+              {
+                "id": 11,
+                "url": "https://shop.example.com/health",
+                "friendly_name": "shop",
+                "summarized_check_result": "succeeded"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "remove": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://ohdear.app/api/monitors/11",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ]
+  },
+  "returns": {
+    "create": "11",
+    "checks": [
+      {
+        "id": "11",
+        "url": "https://shop.example.com/health",
+        "name": "shop",
+        "up": true
+      }
+    ],
+    "remove": null
+  }
+}

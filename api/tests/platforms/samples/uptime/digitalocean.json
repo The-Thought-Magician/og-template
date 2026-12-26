@@ -1,0 +1,90 @@
+{
+  "docs": "https://docs.digitalocean.com/reference/api/digitalocean/#tag/Uptime",
+  "settings": {
+    "DIGITALOCEAN_UPTIME_TOKEN": "test-token"
+  },
+  "id": "c1",
+  "calls": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.digitalocean.com/v2/uptime/checks",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "name": "shop",
+            "type": "https",
+            "target": "https://shop.example.com/health",
+            "regions": [
+              "us_east",
+              "eu_west"
+            ],
+            "enabled": true
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "check": {
+              "id": "c1"
+            }
+          }
+        }
+      }
+    ],
+    "checks": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.digitalocean.com/v2/uptime/checks",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "checks": [
+              {
+                "id": "c1",
+                "name": "shop",
+                "target": "https://shop.example.com/health"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "remove": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.digitalocean.com/v2/uptime/checks/c1",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ]
+  },
+  "returns": {
+    "create": "c1",
+    "checks": [
+      {
+        "id": "c1",
+        "url": "https://shop.example.com/health",
+        "name": "shop",
+        "up": null
+      }
+    ],
+    "remove": null
+  }
+}

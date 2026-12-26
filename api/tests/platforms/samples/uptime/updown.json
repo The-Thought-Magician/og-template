@@ -1,0 +1,84 @@
+{
+  "docs": "https://updown.io/api",
+  "settings": {
+    "UPDOWN_API_KEY": "test-key"
+  },
+  "id": "abcd",
+  "calls": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://updown.io/api/checks",
+          "headers": {
+            "X-API-KEY": "test-key",
+            "Content-Type": "application/x-www-form-urlencoded"
+          },
+          "body": {
+            "url": "https://shop.example.com/health",
+            "alias": "shop"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "token": "abcd"
+          }
+        }
+      }
+    ],
+    "checks": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://updown.io/api/checks",
+          "headers": {
+            "X-API-KEY": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": [
+            {
+              "token": "abcd",
+              "url": "https://shop.example.com/health",
+              "alias": "shop",
+              "down": false
+            }
+          ]
+        }
+      }
+    ],
+    "remove": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://updown.io/api/checks/abcd",
+          "headers": {
+            "X-API-KEY": "test-key"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "deleted": true
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "create": "abcd",
+    "checks": [
+      {
+        "id": "abcd",
+        "url": "https://shop.example.com/health",
+        "name": "shop",
+        "up": true
+      }
+    ],
+    "remove": null
+  }
+}

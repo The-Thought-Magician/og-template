@@ -1,0 +1,87 @@
+{
+  "docs": "https://developers.statuscake.com/api/",
+  "settings": {
+    "STATUSCAKE_API_TOKEN": "test-token"
+  },
+  "id": "11",
+  "calls": {
+    "create": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.statuscake.com/v1/uptime",
+          "headers": {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/x-www-form-urlencoded"
+          },
+          "body": {
+            "name": "shop",
+            "test_type": "HTTP",
+            "website_url": "https://shop.example.com/health",
+            "check_rate": "300"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "data": {
+              "new_id": "11"
+            }
+          }
+        }
+      }
+    ],
+    "checks": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.statuscake.com/v1/uptime",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "data": [
+              {
+                "id": "11",
+                "name": "shop",
+                "website_url": "https://shop.example.com/health",
+                "status": "up"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "remove": [
+      {
+        "request": {
+          "method": "DELETE",
+          "url": "https://api.statuscake.com/v1/uptime/11",
+          "headers": {
+            "Authorization": "Bearer test-token"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 204
+        }
+      }
+    ]
+  },
+  "returns": {
+    "create": "11",
+    "checks": [
+      {
+        "id": "11",
+        "url": "https://shop.example.com/health",
+        "name": "shop",
+        "up": true
+      }
+    ],
+    "remove": null
+  }
+}
