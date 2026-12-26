@@ -1,0 +1,59 @@
+{
+  "docs": "https://compute.googleapis.com/$discovery/rest?version=v1",
+  "settings": {
+    "GOOGLE_APPLICATION_CREDENTIALS": "account.json",
+    "GOOGLE_CDN_PROJECT": "my-project",
+    "GOOGLE_CDN_URL_MAP": "web"
+  },
+  "calls": {
+    "purge": [
+      {
+        "request": null,
+        "response": {
+          "status": 200,
+          "body": {
+            "access_token": "test-access",
+            "expires_in": 3600
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://compute.googleapis.com/compute/v1/projects/my-project/global/urlMaps/web/invalidateCache",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "host": "shop.example.com",
+            "path": "/a.css"
+          }
+        },
+        "response": {
+          "status": 200
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://compute.googleapis.com/compute/v1/projects/my-project/global/urlMaps/web/invalidateCache",
+          "headers": {
+            "Authorization": "Bearer test-access",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "host": "shop.example.com",
+            "path": "/img/b.png"
+          }
+        },
+        "response": {
+          "status": 200
+        }
+      }
+    ]
+  },
+  "returns": {
+    "purge": null
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "docs": "https://docs.aws.amazon.com/cloudfront/latest/APIReference/API_CreateInvalidation.html",
+  "settings": {
+    "CLOUDFRONT_DISTRIBUTION_ID": "E1",
+    "CLOUDFRONT_ACCESS_KEY_ID": "test-key-id",
+    "CLOUDFRONT_SECRET_ACCESS_KEY": "test-secret"
+  },
+  "calls": {
+    "purge": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://cloudfront.amazonaws.com/2020-05-31/distribution/E1/invalidation",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/xml"
+          },
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><InvalidationBatch xmlns=\"http://cloudfront.amazonaws.com/doc/2020-05-31/\"><CallerReference><uuid></CallerReference><Paths><Items><Path>/a.css</Path><Path>/img/b.png</Path></Items><Quantity>2</Quantity></Paths></InvalidationBatch>"
+        },
+        "response": {
+          "status": 201
+        }
+      }
+    ]
+  },
+  "returns": {
+    "purge": null
+  }
+}
