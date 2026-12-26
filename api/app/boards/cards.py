@@ -26,6 +26,7 @@ from app.models import (
     CardComment,
     CardFile,
     CardLabel,
+    CardLink,
     CardPerson,
     Checklist,
     ChecklistItem,
@@ -100,6 +101,12 @@ class Steps(BaseModel):
     items: list[Item]
 
 
+class Link(BaseModel):
+    id: UUID
+    name: str
+    url: str
+
+
 class Said(BaseModel):
     id: UUID
     user_id: UUID | None
@@ -131,6 +138,7 @@ class Shown(CardSummary):
     description: str
     archived: bool
     checklists: list[Steps]
+    links: list[Link]
     comments: list[Said]
     files: list[Attached]
     activity: list[Event]
@@ -286,6 +294,11 @@ async def show_card(card_id: UUID, user: CurrentUser, session: Session) -> Shown
             .order_by(CardComment.created_at, CardComment.id)
         )
     )
+    links = await session.scalars(
+        select(CardLink)
+        .where(CardLink.card_id == card_id)
+        .order_by(CardLink.created_at, CardLink.id)
+    )
     files = await session.scalars(
         select(File)
         .join(CardFile, CardFile.file_id == File.id)
@@ -323,11 +336,13 @@ async def show_card(card_id: UUID, user: CurrentUser, session: Session) -> Shown
             )
             for checklist in checklists
         ],
+        links=[Link(id=row.id, name=row.name, url=row.url) for row in links],
         comments=[
             Said(
                 id=row.id,
                 user_id=row.user_id,
-                name=shown_name(row.user_id),
+                # An imported comment has no account, so its writer's name is all there is.
+                name=row.writer or shown_name(row.user_id),
                 text=row.text,
                 created_at=row.created_at,
             )

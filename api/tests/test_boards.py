@@ -26,7 +26,7 @@ from test_teams import (
 from app.boards import boards, cards
 from app.config import Settings
 from app.main import create_app
-from app.models import Board, Card
+from app.models import Board, Card, CardLink
 from app.platforms.storage import Info
 
 
@@ -85,6 +85,15 @@ async def archive(client: AsyncClient, kind: str, id: str, archived: bool = True
 async def add_label(client: AsyncClient, board: str, name: str = "Bug") -> str:
     body = {"name": name, "colour": "red"}
     return (await ok(client.post(f"/api/boards/{board}/labels", json=body))).json()["id"]
+
+
+async def add_link(app: FastAPI, card: str) -> str:
+    link = uuid4()
+    async with app.state.sessions.begin() as session:
+        session.add(
+            CardLink(id=link, card_id=UUID(card), name="Spec", url="https://example.com/spec")
+        )
+    return str(link)
 
 
 async def upload(app: FastAPI, client: AsyncClient, name: str = "notes.txt") -> str:
@@ -464,9 +473,11 @@ ROUTES: list[tuple[str, str, Mapping[str, object] | None, str, int]] = [
     ("POST", "/api/cards/{card}/files", {"file_id": "{spare}"}, "member", 204),
     ("GET", "/api/cards/{card}/files/{file}/download", None, "viewer", 200),
     ("DELETE", "/api/cards/{card}/files/{file}", None, "member", 204),
+    ("DELETE", "/api/links/{link}", None, "member", 204),
 ]
 NAMES = {"lists": "list", "boards": "board", "labels": "label", "cards": "card"} | {
     "teams": "team",
+    "links": "link",
     "checklists": "checklist",
     "items": "item",
     "comments": "comment",
@@ -508,6 +519,7 @@ async def test_every_role_on_every_route(
         "comment": comment["id"],
         "file": file,
         "spare": spare,
+        "link": await add_link(app, card),
     }
     url = path.format(**ids)
     sent = body and {

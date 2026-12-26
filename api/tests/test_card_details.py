@@ -1,7 +1,7 @@
 """Checklists, comments, files and activity on a card, and who is told of a change."""
 
 import logging
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -23,7 +23,7 @@ from test_boards import (
 from test_teams import Join, add, codes_of, make_team, together, user_id
 
 from app.boards import cards, details
-from app.models import User
+from app.models import CardComment, CardLink, User
 
 NO_FILE = "That file does not exist."
 NOT_ALLOWED = "Your role in this team does not allow that."
@@ -283,6 +283,33 @@ async def test_every_member_is_told_after_each_change(app: FastAPI, join: Join) 
     members.discard(str(me))
     await ok(ada.delete(f"/api/teams/{team}/people/{me}"))
     told(other)
+
+
+async def test_a_card_shows_its_links_and_an_imported_comment_its_writer(
+    app: FastAPI, join: Join
+) -> None:
+    ada, bob = await join("ada"), await join("bob")
+    team = await make_team(ada)
+    await add(app, team, "bob", "member")
+    board = await make_board(ada, team)
+    card = await add_card(ada, (await lists_of(ada, board))[0])
+    link = uuid4()
+    async with app.state.sessions.begin() as session:
+        session.add(
+            CardLink(id=link, card_id=UUID(card), name="Spec", url="https://example.com/spec")
+        )
+        session.add(CardComment(card_id=UUID(card), user_id=None, writer="Old Writer", text="Hi"))
+    shown = await card_of(ada, card)
+    assert shown["links"] == [{"id": str(link), "name": "Spec", "url": "https://example.com/spec"}]
+    [comment] = shown["comments"]
+    assert (comment["name"], comment["user_id"]) == ("Old Writer", None)
+    # Nobody's account is behind it: a member cannot change or delete it, an owner can delete it.
+    await refused(ada.post(f"/api/comments/{comment['id']}", json={"text": "x"}), 403, NOT_ALLOWED)
+    await refused(bob.delete(f"/api/comments/{comment['id']}"), 403, NOT_ALLOWED)
+    await ok(ada.delete(f"/api/comments/{comment['id']}"))
+    await ok(ada.delete(f"/api/links/{link}"))
+    shown = await card_of(ada, card)
+    assert (shown["links"], shown["comments"]) == ([], [])
 
 
 async def test_a_failed_update_is_logged_and_changes_nothing(
