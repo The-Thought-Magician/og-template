@@ -20,6 +20,7 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "free_daily_limit": 5,
         "pro_daily_limit": 100,
         "pro_price": None,
+        "sign_in": [],
     }
 
 

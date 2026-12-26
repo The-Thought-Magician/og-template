@@ -8,18 +8,19 @@ from uuid import UUID
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pwdlib import PasswordHash
 from pydantic import AfterValidator, BaseModel, EmailStr, Field
-from sqlalchemy import delete, func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.models import LoginSession, User
+from app.models import LoginFailure, LoginSession, User
 from app.usage import daily_limit, used_today
 
 passwords = PasswordHash.recommended()
-# Checked when the email is unknown, so that login takes as long as for a wrong password.
+# Checked when the email is unknown or has no password, so login takes as long as a wrong password.
 UNKNOWN_HASH = passwords.hash(secrets.token_urlsafe())
+FAILURE_LIMIT = 10
+FAILURE_WINDOW = timedelta(minutes=15)
 
 router = APIRouter(prefix="/api/auth")
 
@@ -32,13 +33,10 @@ class Login(BaseModel):
     password: str = Field(max_length=128)
 
 
-class Signup(Login):
-    password: str = Field(min_length=8, max_length=128)
-
-
 class Account(BaseModel):
     id: UUID
     email: str
+    email_confirmed: bool
     plan: str
     used_today: int
     daily_limit: int
@@ -89,40 +87,61 @@ async def start_session(
     )
 
 
+async def lock_user(session: AsyncSession, condition: ColumnElement[bool]) -> User | None:
+    """Locks one account row until the transaction ends. Changes to an account take it first."""
+    return await session.scalar(
+        select(User).where(condition).with_for_update().execution_options(populate_existing=True)
+    )
+
+
 async def account(session: AsyncSession, user: User, settings: Settings) -> Account:
     return Account(
         id=user.id,
         email=user.email,
+        email_confirmed=user.email_confirmed_at is not None,
         plan=user.plan,
         used_today=await used_today(session, user),
         daily_limit=daily_limit(user, settings),
     )
 
 
-@router.post("/signup", status_code=201)
-async def signup(
-    body: Signup, response: Response, session: Session, settings: AppSettings
-) -> Account:
-    password_hash = await asyncio.to_thread(passwords.hash, body.password)
-    user = User(email=body.email, password_hash=password_hash)
-    session.add(user)
-    try:
-        await session.flush()
-    except IntegrityError as error:
-        raise HTTPException(409, "That email is already in use.") from error
-    await start_session(session, user, settings, response)
-    return await account(session, user, settings)
+async def reserve_attempt(session: AsyncSession, email: str) -> bool:
+    """Counts this attempt before the password is checked. False when the email is blocked."""
+    # The lock is held until the commit, so parallel attempts for one email are counted one by one.
+    await session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))
+    await session.execute(
+        delete(LoginFailure).where(
+            LoginFailure.email == email, LoginFailure.created_at <= func.now() - FAILURE_WINDOW
+        )
+    )
+    failures = await session.scalar(
+        select(func.count()).select_from(LoginFailure).where(LoginFailure.email == email)
+    )
+    if (failures or 0) >= FAILURE_LIMIT:
+        await session.commit()
+        return False
+    session.add(LoginFailure(email=email))
+    await session.commit()
+    return True
 
 
 @router.post("/login")
 async def login(
     body: Login, response: Response, session: Session, settings: AppSettings
 ) -> Account:
+    if not await reserve_attempt(session, body.email):
+        raise HTTPException(429, "Too many failed sign-ins. Try again in 15 minutes.")
     user = await session.scalar(select(User).where(User.email == body.email))
-    password_hash = UNKNOWN_HASH if user is None else user.password_hash
-    matches = await asyncio.to_thread(passwords.verify, body.password, password_hash)
-    if user is None or not matches:
+    stored = user.password_hash if user is not None else None
+    checked = UNKNOWN_HASH if stored is None else stored
+    matches = await asyncio.to_thread(passwords.verify, body.password, checked)
+    if user is None or stored is None or not matches:
         raise HTTPException(401, "Wrong email or password.")
+    # A reset, or a provider link that takes the account, may have run during the check.
+    user = await lock_user(session, User.id == user.id)
+    if user is None or user.password_hash != stored:
+        raise HTTPException(401, "Wrong email or password.")
+    await session.execute(delete(LoginFailure).where(LoginFailure.email == body.email))
     await session.execute(
         delete(LoginSession).where(
             LoginSession.user_id == user.id, LoginSession.expires_at <= func.now()

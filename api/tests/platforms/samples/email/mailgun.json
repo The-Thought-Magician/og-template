@@ -1,0 +1,29 @@
+{
+  "docs": "https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages/post-v3--domain-name--messages",
+  "settings": {
+    "MAILGUN_API_KEY": "test-key",
+    "MAILGUN_DOMAIN": "mail.example.com",
+    "MAILGUN_REGION": "us"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.mailgun.net/v3/mail.example.com/messages",
+    "headers": {
+      "Authorization": "Basic YXBpOnRlc3Qta2V5",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "from": "sender@example.com",
+      "to": "reader@example.com",
+      "subject": "Test subject",
+      "text": "Test body"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "message-id",
+      "message": "Queued. Thank you."
+    }
+  }
+}

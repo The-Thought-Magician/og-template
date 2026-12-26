@@ -5,13 +5,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
-from sqlalchemy import select, update
+from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth
 from app.auth import CurrentUser
 from app.config import Settings
 from app.db import Session
-from app.models import LoginSession, User
+from app.models import LoginFailure, LoginSession, User
 from app.usage import take
 
 CREDENTIALS = {"email": "Ada@Example.com", "password": "correct horse"}
@@ -45,6 +46,7 @@ async def test_signup_creates_the_account_and_signs_in(app: FastAPI, client: Asy
     assert body == {
         "id": body["id"],
         "email": "ada@example.com",
+        "email_confirmed": False,
         "plan": "free",
         "used_today": 0,
         "daily_limit": 5,
@@ -176,3 +178,154 @@ async def test_logout_ends_the_session(app: FastAPI, client: AsyncClient) -> Non
 
 async def test_logout_works_when_signed_out(client: AsyncClient) -> None:
     assert (await client.post("/api/auth/logout")).status_code == 204
+
+
+WRONG_PASSWORD = {**CREDENTIALS, "password": "wrong horse"}
+
+
+def count_checks(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    checked: list[str] = []
+    verify = auth.passwords.verify
+
+    def watch(password: str, password_hash: str) -> bool:
+        checked.append(password_hash)
+        return verify(password, password_hash)
+
+    monkeypatch.setattr(auth.passwords, "verify", watch)
+    return checked
+
+
+async def test_ten_failures_block_the_email_before_the_password_is_checked(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await signup(client)
+    client.cookies.clear()
+    for _ in range(10):
+        assert (await client.post("/api/auth/login", json=WRONG_PASSWORD)).status_code == 401
+    checked = count_checks(monkeypatch)
+
+    blocked = await client.post("/api/auth/login", json=CREDENTIALS)
+
+    assert blocked.status_code == 429
+    assert blocked.json() == {"detail": "Too many failed sign-ins. Try again in 15 minutes."}
+    assert checked == []
+
+
+async def test_parallel_wrong_logins_pass_the_limit_by_no_more_than_its_size(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await signup(client)
+    client.cookies.clear()
+    checked = count_checks(monkeypatch)
+
+    responses = await asyncio.gather(
+        *(client.post("/api/auth/login", json=WRONG_PASSWORD) for _ in range(30))
+    )
+
+    statuses = [response.status_code for response in responses]
+    assert statuses.count(401) == 10
+    assert statuses.count(429) == 20
+    assert len(checked) == 10
+
+
+async def test_another_email_is_not_blocked(client: AsyncClient) -> None:
+    await signup(client)
+    await client.post("/api/auth/signup", json={"email": "bob@example.com", "password": "bob pass"})
+    client.cookies.clear()
+    for _ in range(10):
+        await client.post("/api/auth/login", json=WRONG_PASSWORD)
+
+    response = await client.post(
+        "/api/auth/login", json={"email": "bob@example.com", "password": "bob pass"}
+    )
+
+    assert response.status_code == 200
+
+
+async def test_a_correct_login_clears_the_failures(client: AsyncClient) -> None:
+    await signup(client)
+    client.cookies.clear()
+    for _ in range(9):
+        await client.post("/api/auth/login", json=WRONG_PASSWORD)
+    assert (await client.post("/api/auth/login", json=CREDENTIALS)).status_code == 200
+    client.cookies.clear()
+
+    statuses = [
+        (await client.post("/api/auth/login", json=WRONG_PASSWORD)).status_code for _ in range(10)
+    ]
+    assert statuses == [401] * 10
+
+
+async def test_failures_older_than_fifteen_minutes_do_not_count(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    await signup(client)
+    client.cookies.clear()
+    for _ in range(10):
+        await client.post("/api/auth/login", json=WRONG_PASSWORD)
+    async with app.state.sessions.begin() as session:
+        old = datetime.now(UTC) - timedelta(minutes=16)
+        await session.execute(update(LoginFailure).values(created_at=old))
+
+    assert (await client.post("/api/auth/login", json=CREDENTIALS)).status_code == 200
+    async with app.state.sessions() as session:
+        assert await session.scalar(select(func.count()).select_from(LoginFailure)) == 0
+
+
+async def test_a_provider_only_account_answers_like_a_wrong_password(
+    app: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with app.state.sessions.begin() as session:
+        session.add(User(email="ada@example.com", email_confirmed_at=datetime.now(UTC)))
+    checked = count_checks(monkeypatch)
+
+    response = await client.post("/api/auth/login", json=CREDENTIALS)
+
+    assert response.status_code == 401
+    assert response.json() == WRONG
+    assert checked == [auth.UNKNOWN_HASH]
+
+
+async def test_a_password_changed_during_the_check_is_refused(
+    app: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await signup(client)
+    client.cookies.clear()
+    other_hash = auth.passwords.hash("other horse")
+    lock_user = auth.lock_user
+
+    async def reset_first(session: AsyncSession, condition: ColumnElement[bool]) -> User | None:
+        async with app.state.sessions.begin() as other:
+            await other.execute(update(User).values(password_hash=other_hash))
+        return await lock_user(session, condition)
+
+    monkeypatch.setattr(auth, "lock_user", reset_first)
+
+    response = await client.post("/api/auth/login", json=CREDENTIALS)
+
+    assert response.status_code == 401
+    assert "set-cookie" not in response.headers
+
+
+async def test_mixed_case_emails_share_one_limit(client: AsyncClient) -> None:
+    await signup(client)
+    client.cookies.clear()
+    variants = ["Ada@Example.com", "ADA@example.com", "ada@EXAMPLE.com"]
+    for index in range(10):
+        email = variants[index % 3]
+        await client.post("/api/auth/login", json={"email": email, "password": "wrong horse"})
+
+    response = await client.post("/api/auth/login", json=WRONG_PASSWORD)
+
+    assert response.status_code == 429
+
+
+async def test_an_unknown_email_is_limited_too(client: AsyncClient) -> None:
+    for _ in range(10):
+        await client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "x"})
+
+    response = await client.post(
+        "/api/auth/login", json={"email": "nobody@example.com", "password": "x"}
+    )
+
+    assert response.status_code == 429

@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 
     database_url: str
     app_name: str = "OG Template"
@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     insights_enabled: bool = True
     anthropic_api_key: str | None = None
     ai_model: str = "claude-haiku-5-5"
+
+    email_provider: str | None = None
+    email_from: str = "noreply@localhost"
 
     @property
     def payments_ready(self) -> bool:

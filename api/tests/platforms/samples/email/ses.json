@@ -1,0 +1,45 @@
+{
+  "docs": "https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html",
+  "settings": {
+    "AWS_ACCESS_KEY_ID": "test-key",
+    "AWS_SECRET_ACCESS_KEY": "test-key",
+    "AWS_REGION": "us-east-1"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://email.us-east-1.amazonaws.com/v2/email/outbound-emails",
+    "headers": {
+      "Authorization": "AWS4-HMAC-SHA256 Credential=test-key/*",
+      "X-Amz-Date": "*",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "FromEmailAddress": "sender@example.com",
+      "Destination": {
+        "ToAddresses": [
+          "reader@example.com"
+        ]
+      },
+      "Content": {
+        "Simple": {
+          "Subject": {
+            "Data": "Test subject",
+            "Charset": "UTF-8"
+          },
+          "Body": {
+            "Text": {
+              "Data": "Test body",
+              "Charset": "UTF-8"
+            }
+          }
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "MessageId": "string"
+    }
+  }
+}

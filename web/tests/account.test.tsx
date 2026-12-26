@@ -107,3 +107,30 @@ test("an expired session goes to log in", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Upgrade to Pro" }));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
 });
+
+test("an unconfirmed email is said so, and the email can be sent again", async () => {
+  const calls = open(<Account />, {
+    "GET /api/auth/me": me({ email_confirmed: false }),
+    "POST /api/auth/confirm/resend": () => new Response(null, { status: 202 }),
+  });
+  expect(await screen.findByText("Your email is not confirmed yet.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Send the email again" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Sent. Look in your inbox.");
+  expect(calls.map((call) => call.route)).toContain("POST /api/auth/confirm/resend");
+});
+
+test("a confirmed email shows no confirmation line", async () => {
+  open(<Account />);
+  await screen.findByText("ada@example.com");
+  expect(screen.queryByText("Your email is not confirmed yet.")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Send the email again" })).toBeNull();
+});
+
+test("sending the email again says when the API refuses it", async () => {
+  open(<Account />, {
+    "GET /api/auth/me": me({ email_confirmed: false }),
+    "POST /api/auth/confirm/resend": () => json({ detail: "A new email was sent a minute ago. Wait and try again." }, 429),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Send the email again" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("A new email was sent a minute ago. Wait and try again.");
+});

@@ -10,8 +10,17 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.config import Settings
 from app.main import create_app
 from app.models import Base
+from app.platforms.email import Email
 
 TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
+
+
+class FakeMail:
+    def __init__(self) -> None:
+        self.sent: list[Email] = []
+
+    async def send(self, email: Email) -> None:
+        self.sent.append(email)
 
 
 @pytest.fixture(scope="session")
@@ -32,6 +41,8 @@ def settings() -> Settings:
 @pytest.fixture
 async def app(tables: None, settings: Settings) -> AsyncIterator[FastAPI]:
     app = create_app(settings)
+    app.state.email = FakeMail()
+    app.state.sign_in = {}
     async with app.router.lifespan_context(app):
         async with app.state.sessions.begin() as session:
             names = ", ".join(table.name for table in Base.metadata.sorted_tables)

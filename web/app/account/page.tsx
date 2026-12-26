@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { Time } from "@/components/time";
-import { api, type ApiError, type User } from "@/lib/api";
+import { api, request, type ApiError, type User } from "@/lib/api";
 
 export default function Account() {
   const user = useSignedIn();
@@ -19,6 +19,7 @@ function Details({ user }: { user: User }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [endsAt, setEndsAt] = useState("");
+  const [sent, setSent] = useState(false);
 
   const run = useCallback(
     async (action: () => Promise<void>) => {
@@ -55,6 +56,12 @@ function Details({ user }: { user: User }) {
       setAsking(false);
     });
 
+  const resend = () =>
+    press(async () => {
+      await request("POST", "/api/auth/confirm/resend");
+      setSent(true);
+    });
+
   const signOut = () =>
     press(async () => {
       await api("POST", "/api/auth/logout");
@@ -73,6 +80,15 @@ function Details({ user }: { user: User }) {
           {user.used_today} of {user.daily_limit}
         </dd>
       </dl>
+      {!user.email_confirmed && (
+        <div className="mt-6">
+          <p className="mb-2">Your email is not confirmed yet.</p>
+          <button className="button-quiet" disabled={busy} onClick={resend}>
+            Send the email again
+          </button>
+          {sent && <p role="status" className="mt-2">Sent. Look in your inbox.</p>}
+        </div>
+      )}
       {error && (
         <p role="alert" className="mt-4">
           {error}
