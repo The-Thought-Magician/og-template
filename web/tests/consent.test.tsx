@@ -54,8 +54,12 @@ const choose = async (name: string) => userEvent.click(await screen.findByRole("
 const box = (name: RegExp) => screen.getByRole("checkbox", { name });
 
 test("before an answer nothing optional loads and no request leaves", async () => {
+  const listen = vi.spyOn(window, "addEventListener");
   start();
   await screen.findByRole("region", { name: "Privacy choices" });
+  // The banner can be seen a moment before the app listens for errors.
+  await waitFor(() => expect(listen).toHaveBeenCalledWith("error", expect.any(Function)));
+  listen.mockRestore();
   track("signed_up");
   await fail("early");
   await settle();

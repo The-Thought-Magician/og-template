@@ -154,6 +154,19 @@ async def test_a_used_up_limit_and_the_stop_switch_show_as_stopped(
     assert "stopped" in phone.sent[-1][1]
 
 
+async def test_a_stop_partway_shows_as_stopped_and_not_as_failed(
+    gate: Gate, phone: Phone, linked: UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def stopped(self: Gate, owner: UUID) -> bool:
+        return True
+
+    monkeypatch.setattr(Gate, "stopped", stopped)
+    worker, _ = make(gate, phone)
+    await say(worker)
+    assert final(phone) in DEFAULTS["stopped"]
+    assert phone.sent[-1][1] == "The assistant is stopped."
+
+
 async def test_ignored_and_forwarded_messages_get_no_reaction(
     gate: Gate, phone: Phone, linked: UUID
 ) -> None:
