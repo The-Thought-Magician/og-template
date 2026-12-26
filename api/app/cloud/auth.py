@@ -93,6 +93,9 @@ async def authenticate(
     signed = names.split(";")
     if "host" not in signed or "x-amz-date" not in signed:
         raise CloudError(mismatch, "The host and x-amz-date headers must be signed.")
+    # Such as x-amz-target, which names the operation: unsigned, anyone could change it.
+    if any(name.startswith("x-amz-") and name not in signed for name in headers):
+        raise CloudError(mismatch, "Every x-amz- header must be signed.")
     try:
         when = datetime.strptime(headers.get("x-amz-date", ""), "%Y%m%dT%H%M%SZ")
         when = when.replace(tzinfo=UTC)

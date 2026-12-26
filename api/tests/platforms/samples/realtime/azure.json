@@ -1,0 +1,107 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/azure/azure-web-pubsub/reference-rest-api-data-plane",
+  "settings": {
+    "AZURE_WEBPUBSUB_ENDPOINT": "https://example.webpubsub.azure.com",
+    "AZURE_WEBPUBSUB_KEY": "test-secret"
+  },
+  "now": 1700000000,
+  "channel": "user-7",
+  "calls": {
+    "publish": {
+      "request": {
+        "method": "POST",
+        "url": "https://example.webpubsub.azure.com/api/hubs/app/users/project-3/:send?api-version=2024-01-01",
+        "headers": {
+          "authorization": "Bearer *",
+          "content-type": "application/json"
+        },
+        "body": {
+          "event": "foo",
+          "data": {
+            "some": "data"
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {}
+      }
+    },
+    "publish_many": {
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://example.webpubsub.azure.com/api/hubs/app/users/project-3/:send?api-version=2024-01-01",
+          "headers": {
+            "authorization": "Bearer *",
+            "content-type": "application/json"
+          },
+          "body": {
+            "event": "foo",
+            "data": {
+              "some": "data"
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "url": "https://example.webpubsub.azure.com/api/hubs/app/users/project-4/:send?api-version=2024-01-01",
+          "headers": {
+            "authorization": "Bearer *",
+            "content-type": "application/json"
+          },
+          "body": {
+            "event": "bar",
+            "data": {
+              "n": "2"
+            }
+          }
+        }
+      ],
+      "response": {
+        "status": 202,
+        "body": {}
+      }
+    },
+    "state": {
+      "channel": "user-7",
+      "request": {
+        "method": "HEAD",
+        "url": "https://example.webpubsub.azure.com/api/hubs/app/users/user-7?api-version=2024-01-01",
+        "headers": {
+          "authorization": "Bearer *"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": null
+      },
+      "answer": {
+        "occupied": true
+      }
+    },
+    "connection": {
+      "channel": "user-7",
+      "request": {
+        "method": "POST",
+        "url": "https://example.webpubsub.azure.com/api/hubs/app/:generateToken?userId=user-7&minutesToExpire=60&api-version=2024-01-01",
+        "headers": {
+          "authorization": "Bearer *"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "token": "test-token"
+        }
+      }
+    }
+  },
+  "connection": {
+    "client": "azure",
+    "channel": "user-7",
+    "url": "wss://example.webpubsub.azure.com/client/hubs/app?access_token=test-token"
+  }
+}

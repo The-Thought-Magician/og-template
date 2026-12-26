@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import accounts, auth, billing, files, oauth
+from app import accounts, auth, billing, files, live, oauth
 from app.assistant import routes as assistant
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
@@ -33,6 +33,7 @@ class Config(BaseModel):
     app_name: str
     insights: bool
     files: bool
+    realtime: bool
     payments: bool
     invoices: bool
     portal: bool
@@ -97,6 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     if settings.storage_provider:
         app.state.storage = connect("storage", settings.storage_provider, http, Storage)
+    app.state.live = live.configured(settings.realtime_provider, http)
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.sign_in = oauth.configured()
     app.add_exception_handler(RequestValidationError, explain_invalid)
@@ -112,6 +114,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(files.router)
     if settings.assistant_owner:
         app.include_router(assistant.router)
+    if settings.realtime_provider:
+        app.include_router(live.router)
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:
@@ -124,6 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app_name=settings.app_name,
             insights=settings.insights_enabled,
             files=settings.storage_provider is not None,
+            realtime=settings.realtime_provider is not None,
             payments=offered.payments,
             invoices=offered.invoices,
             portal=offered.portal,

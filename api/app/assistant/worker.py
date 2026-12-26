@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from app import live
 from app.assistant import budget
 from app.assistant.access import find_owner
 from app.assistant.channel import Channel, Event, Pressed, Said
@@ -107,6 +108,7 @@ class Worker:
     async def say(self, owner: UUID, text: str) -> None:
         async with self.sessions.begin() as session:
             session.add(AssistantNotice(user_id=owner, text=text))
+        await self.gate.changed(owner)
         await self.deliver(owner)
 
     async def tick(self, now: datetime) -> None:
@@ -118,6 +120,7 @@ class Worker:
         await self.deliver(owner)
 
     async def _remind(self, owner: UUID, now: datetime) -> None:
+        sent = False
         async with self.sessions.begin() as session:
             if (await self.gate.state(session, owner)).stopped:
                 return
@@ -137,9 +140,12 @@ class Worker:
                 if now - reminder.due_at > LATE:
                     text += f"\n(It was due {local(reminder.due_at, self.settings)}.)"
                 session.add(AssistantNotice(user_id=owner, text=text))
+                sent = True
                 reminder.due_at = next_after(
                     reminder.starts_at, reminder.repeat, now, self.settings
                 )
+        if sent:
+            await self.gate.changed(owner)
 
     async def deliver(self, owner: UUID) -> None:
         state = await self._state(owner)
@@ -194,6 +200,7 @@ class Worker:
         owner = await self.owner()
         if owner is None:
             return
+        told = False
         async with self.sessions.begin() as session:
             cut = await session.scalars(
                 select(AssistantReminder).where(
@@ -210,6 +217,9 @@ class Worker:
                         f"Check before asking again.\n\n{visible(reminder.text)}",
                     )
                 )
+                told = True
+        if told:
+            await self.gate.changed(owner)
 
     async def _claim(self, session: AsyncSession, owner: UUID, now: datetime) -> (
         tuple[AssistantReminder, datetime] | None
@@ -273,6 +283,8 @@ class Worker:
             )
             if said:
                 session.add(AssistantNotice(user_id=owner, text=said))
+        if said:
+            await self.gate.changed(owner)
         await self.deliver(owner)
 
     async def _warn(self, owner: UUID, now: datetime) -> str:
@@ -453,7 +465,8 @@ async def run(
                 client = AsyncAnthropic(
                     api_key=settings.anthropic_api_key, timeout=120, max_retries=1
                 )
-            gate = Gate(sessions, settings, toolbox(), email_sender(settings, http))
+            updates = live.configured(settings.realtime_provider, http)
+            gate = Gate(sessions, settings, toolbox(), email_sender(settings, http), updates)
             worker = Worker(Assistant(gate, client), channel)
 
             async def tick() -> None:

@@ -231,6 +231,7 @@ async def finish_upload(
         raise HTTPException(400, "The upload is not the file you chose. It was removed.")
     row.state = "ready"
     await session.commit()
+    await request.app.state.live.changed(user.id, "files", row.id)
     return shown(row)
 
 
@@ -248,6 +249,7 @@ async def delete_file(file_id: UUID, request: Request, user: CurrentUser, sessio
     row = await own_file(session, user, file_id, "pending", "ready")
     row.state = "deleted"
     await session.commit()
+    await request.app.state.live.changed(user.id, "files", row.id)
     # If this fails, the command removes the object later.
     await try_delete(storage_of(request), row.key)
 

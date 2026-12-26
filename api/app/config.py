@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     cloud_account_id: str = Field(default="000000000000", pattern=r"^\d{12}$")
     cloud_region: str = "us-east-1"
 
+    # Live updates are off until this names a platform in app/platforms/realtime/.
+    realtime_provider: str | None = None
+
     inbox_provider: str | None = None
     mail_addresses: str = ""
     mail_forward_to: str | None = None

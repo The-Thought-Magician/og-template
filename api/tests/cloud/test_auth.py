@@ -54,6 +54,9 @@ async def test_a_changed_body_and_broken_headers_are_refused(aws: Aws) -> None:
     signed = headers["authorization"]
     assert await post(authorization=signed.replace("host;", "")) == mismatch
     assert await post(x_amz_date="yesterday") == mismatch
+    # The operation is part of what is signed, and an unsigned addition is refused.
+    assert await post(x_amz_target="AmazonSQS.PurgeQueue") == mismatch
+    assert await post(x_amz_extra="1") == mismatch
     # A header that was signed is gone.
     assert await post(content_type=None) == mismatch
 

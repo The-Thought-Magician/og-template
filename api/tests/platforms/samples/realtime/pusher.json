@@ -1,0 +1,50 @@
+{
+  "docs": "https://pusher.com/docs/channels/library_auth_reference/rest-api/",
+  "settings": {
+    "PUSHER_APP_ID": "3",
+    "PUSHER_KEY": "278d425bdf160c739803",
+    "PUSHER_SECRET": "7ad3773142a6692b25b8",
+    "PUSHER_URL": "http://api.pusherapp.com"
+  },
+  "now": 1353088179,
+  "channel": "private-user-7",
+  "calls": {
+    "publish": {
+      "request": {
+        "method": "POST",
+        "url": "http://api.pusherapp.com/apps/3/events?auth_key=278d425bdf160c739803&auth_timestamp=1353088179&auth_version=1.0&body_md5=ec365a775a4cd0599faeb73354201b6f&auth_signature=da454824c97ba181a32ccc17a72625ba02771f50b50e1e7430e47a1f3f457e6c",
+        "headers": {"content-type": "application/json"},
+        "body": {"name": "foo", "channels": ["project-3"], "data": "{\"some\":\"data\"}"}
+      },
+      "response": {"status": 200, "body": {}}
+    },
+    "publish_many": {
+      "request": {
+        "method": "POST",
+        "url": "http://api.pusherapp.com/apps/3/batch_events?auth_key=278d425bdf160c739803&auth_timestamp=1353088179&auth_version=1.0&body_md5=1cd447f3eec1ffd92a8b3e33d5f2e475&auth_signature=0002783c20a2eeed6cda49afa49cefcb8b03ed71017cee54e744834348f35fe7",
+        "headers": {"content-type": "application/json"},
+        "body": {"batch": [
+          {"name": "foo", "channel": "project-3", "data": "{\"some\":\"data\"}"},
+          {"name": "bar", "channel": "project-4", "data": "{\"n\":\"2\"}"}
+        ]}
+      },
+      "response": {"status": 200, "body": {}}
+    },
+    "state": {
+      "channel": "presence-project-3",
+      "request": {
+        "method": "GET",
+        "url": "http://api.pusherapp.com/apps/3/channels/presence-project-3?auth_key=278d425bdf160c739803&auth_timestamp=1353088179&auth_version=1.0&info=user_count&auth_signature=53790a3ddc4e3c85022f67cfedcb29aba713e45d89765328c8923c1d36a7bc19",
+        "headers": {},
+        "body": null
+      },
+      "response": {"status": 200, "body": {"occupied": true, "user_count": 2}},
+      "answer": {"occupied": true, "users": 2}
+    }
+  },
+  "connection": {
+    "client": "pusher",
+    "channel": "private-user-7",
+    "url": "ws://api.pusherapp.com/app/278d425bdf160c739803?protocol=7&client=og-template&version=1.0"
+  }
+}

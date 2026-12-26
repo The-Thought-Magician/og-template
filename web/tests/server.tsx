@@ -9,10 +9,10 @@ type Answer = () => Response | Promise<Response>;
 
 /** Answers fetch by "METHOD /path". A list is used in order and its last answer repeats. */
 export function serve(routes: Record<string, Answer | Answer[]>) {
-  const calls: { route: string; body: unknown; signal?: AbortSignal | null }[] = [];
+  const calls: { route: string; body: unknown; signal?: AbortSignal | null; headers?: HeadersInit }[] = [];
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     const route = `${init.method} ${path}`;
-    calls.push({ route, body: init.body && JSON.parse(init.body as string), signal: init.signal });
+    calls.push({ route, body: init.body && JSON.parse(init.body as string), signal: init.signal, headers: init.headers });
     const answers = [routes[route]].flat();
     const used = calls.filter((call) => call.route === route).length;
     const answer = answers[Math.min(used, answers.length) - 1];
@@ -36,7 +36,7 @@ export function stream(...chunks: (string | Uint8Array)[]) {
   );
 }
 
-export const config = { app_name: "Acme", insights: true, payments: true, invoices: false, portal: false, files: false, free_daily_limit: 5, pro_daily_limit: 50, pro_price: null, sign_in: [] };
+export const config = { app_name: "Acme", insights: true, payments: true, invoices: false, portal: false, files: false, free_daily_limit: 5, pro_daily_limit: 50, pro_price: null, sign_in: [], realtime: false };
 export const user = { id: "u1", email: "ada@example.com", email_confirmed: true, plan: "free", used_today: 2, daily_limit: 5, assistant: false };
 
 /** Renders a page inside the session, as the layout does. */

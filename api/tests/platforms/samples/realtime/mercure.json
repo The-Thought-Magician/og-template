@@ -1,0 +1,96 @@
+{
+  "docs": "https://mercure.rocks/spec",
+  "settings": {
+    "MERCURE_URL": "https://hub.example.com/.well-known/mercure",
+    "MERCURE_PUBLISHER_KEY": "test-publisher-secret",
+    "MERCURE_SUBSCRIBER_KEY": "test-secret",
+    "MERCURE_ISSUER": "https://app.example.com"
+  },
+  "now": 1700000000,
+  "channel": "urn:user:7",
+  "calls": {
+    "publish": {
+      "request": {
+        "method": "POST",
+        "url": "https://hub.example.com/.well-known/mercure",
+        "headers": {
+          "authorization": "Bearer *",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "body": {
+          "topic": "project-3",
+          "data": "{\"event\":\"foo\",\"data\":{\"some\":\"data\"}}",
+          "private": "on"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    },
+    "publish_many": {
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://hub.example.com/.well-known/mercure",
+          "headers": {
+            "authorization": "Bearer *",
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": {
+            "topic": "project-3",
+            "data": "{\"event\":\"foo\",\"data\":{\"some\":\"data\"}}",
+            "private": "on"
+          }
+        },
+        {
+          "method": "POST",
+          "url": "https://hub.example.com/.well-known/mercure",
+          "headers": {
+            "authorization": "Bearer *",
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": {
+            "topic": "project-4",
+            "data": "{\"event\":\"bar\",\"data\":{\"n\":\"2\"}}",
+            "private": "on"
+          }
+        }
+      ],
+      "response": {
+        "status": 200,
+        "body": {}
+      }
+    }
+  },
+  "token": {
+    "secret": "test-secret",
+    "header": {
+      "alg": "HS256",
+      "typ": "at+jwt"
+    },
+    "claims": {
+      "iss": "https://app.example.com",
+      "aud": "https://hub.example.com/.well-known/mercure",
+      "exp": 1700003600,
+      "authorization_details": [
+        {
+          "type": "https://mercure.rocks/authorization-detail",
+          "actions": [
+            "subscribe"
+          ],
+          "topics": [
+            {
+              "match": "urn:user:7"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "connection": {
+    "client": "mercure",
+    "channel": "urn:user:7",
+    "url": "https://hub.example.com/.well-known/mercure?match=urn%3Auser%3A7"
+  }
+}

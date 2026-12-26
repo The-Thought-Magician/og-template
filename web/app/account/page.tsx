@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useLive } from "@/components/live";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { Time } from "@/components/time";
@@ -45,10 +46,13 @@ function Details({ user }: { user: User }) {
     [fail, refresh],
   );
 
+  const reread = useCallback(() => refresh().catch((error) => setError(fail(error))), [refresh, fail]);
+
   // The usage count may be old by now.
   useEffect(() => {
-    refresh().catch((error) => setError(fail(error)));
-  }, [refresh, fail]);
+    reread();
+  }, [reread]);
+  useLive("account", reread);
 
   useEffect(() => {
     if (!config.invoices) return;

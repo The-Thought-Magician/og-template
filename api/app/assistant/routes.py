@@ -118,7 +118,7 @@ class Overview(BaseModel):
 
 def _assistant(request: Request) -> Assistant:
     state = request.app.state
-    gate = Gate(state.sessions, state.settings, toolbox(), state.email)
+    gate = Gate(state.sessions, state.settings, toolbox(), state.email, state.live)
     return Assistant(gate, state.ai)
 
 
