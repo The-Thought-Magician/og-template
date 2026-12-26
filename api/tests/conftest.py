@@ -1,5 +1,5 @@
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from urllib.parse import urlsplit
 
 import pytest
@@ -115,3 +115,22 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
         headers={"Origin": "http://localhost:3000"},
     ) as client:
         yield client
+
+
+@pytest.fixture
+async def join(app: FastAPI) -> AsyncIterator[Callable[[str], Awaitable[AsyncClient]]]:
+    """A signed up person with their own cookies. The email is <name>@example.com."""
+    clients: list[AsyncClient] = []
+
+    async def sign_up(name: str) -> AsyncClient:
+        client = AsyncClient(transport=ASGITransport(app), base_url="http://test")
+        clients.append(client)
+        response = await client.post(
+            "/api/auth/signup", json={"email": f"{name}@example.com", "password": "a long password"}
+        )
+        assert response.status_code == 201
+        return client
+
+    yield sign_up
+    for client in clients:
+        await client.aclose()

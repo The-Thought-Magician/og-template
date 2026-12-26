@@ -17,13 +17,14 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, Field
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.auth import CurrentUser, lock_user, readable
+from app.boards.updates import Teller
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.models import File, User
+from app.models import Board, Card, CardFile, File, User
 from app.platforms import PlatformError, connect
 from app.platforms.storage import Storage
 
@@ -238,10 +239,24 @@ async def download(
 
 
 @router.delete("/{file_id}", status_code=204)
-async def delete_file(file_id: UUID, request: Request, user: CurrentUser, session: Session) -> None:
+async def delete_file(
+    file_id: UUID, request: Request, user: CurrentUser, session: Session, tell: Teller
+) -> None:
     row = await own_file(session, user, file_id, "pending", "ready")
     row.state = "deleted"
+    # It leaves every card it is on.
+    cards = select(CardFile.card_id).where(CardFile.file_id == file_id)
+    on = await session.execute(
+        select(Board.team_id, Card.board_id)
+        .join(Board, Board.id == Card.board_id)
+        .where(Card.id.in_(cards))
+        .distinct()
+    )
+    boards = list(on)
+    await session.execute(delete(CardFile).where(CardFile.file_id == file_id))
     await session.commit()
+    for team_id, board_id in boards:
+        tell(team_id, board_id)
     await request.app.state.live.changed(user.id, "files", row.id)
     # If this fails, the command removes the object later.
     await try_delete(storage_of(request), row.key)

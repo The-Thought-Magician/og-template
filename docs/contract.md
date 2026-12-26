@@ -94,6 +94,62 @@ type Team = TeamSummary & { limits: { people: number; boards: number } | null; p
 - `emailed` is true when a real email sender took the message, which does not prove that it arrived. A failure to send does not fail the invite.
 - Accepting an invite does not confirm the email address.
 
+## Boards
+
+Only when `BOARDS_ENABLED=true`; `config.boards` is then true.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/boards` | viewer | | `BoardSummary[]`, oldest first, archived ones too | 401, 404 |
+| `POST /api/teams/{id}/boards` | member | `{title, colour}` | 201 `BoardSummary`, with the lists To do, Doing and Done | 401, 403, 404, 409 free limit, 422 |
+| `GET /api/teams/{id}/search?q=` | viewer | | `FoundCard[]`, up to 50, last changed first | 401, 404, 422 |
+| `GET /api/boards/{id}` | viewer | | `Board` | 401, 404 |
+| `POST /api/boards/{id}` | member | `{title?, colour?, archived?}` | 204 | 401, 403, 404, 409 free limit when brought back, 422 |
+| `DELETE /api/boards/{id}` | owner | | 204 | 401, 403, 404 |
+| `GET /api/boards/{id}/archive?offset=` | viewer | | `Archived[]`, newest first, 100 at a time | 401, 404, 422 |
+| `POST /api/boards/{id}/lists` | member | `{title}` | 201 `BoardList` | 401, 403, 404, 409 100 lists, 422 |
+| `POST /api/lists/{id}` | member | `{title?, archived?}` | 204 | 401, 403, 404, 409 changed meanwhile, 422 |
+| `POST /api/lists/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 409 changed meanwhile, 422 |
+| `POST /api/lists/{id}/cards` | member | `{title}` | 201 `CardSummary` | 401, 403, 404, 409 list archived, 5,000 cards or changed meanwhile, 422 |
+| `GET /api/cards/{id}` | viewer | | `Card` | 401, 404 |
+| `POST /api/cards/{id}` | member | `{title?, description?, due_at?, due_done?, archived?}` | 204 | 401, 403, 404, 409 changed meanwhile, 422 |
+| `POST /api/cards/{id}/move` | member | `{list_id, before}` | 204 | 401, 403, 404, 409 target board full or changed meanwhile, 422 |
+| `DELETE /api/cards/{id}` | member | | 204 | 401, 403, 404, 409 not archived or changed meanwhile |
+| `POST /api/boards/{id}/labels` | member | `{name, colour}` | 201 `Label` | 401, 403, 404, 409 50 labels, 422 |
+| `POST /api/labels/{id}` | member | `{name?, colour?}` | 204 | 401, 403, 404, 409 changed meanwhile, 422 |
+| `DELETE /api/labels/{id}` | member | | 204 | 401, 403, 404, 409 changed meanwhile |
+| `POST` and `DELETE /api/cards/{id}/labels/{label_id}` | member | | 204 | 401, 403, 404, 409 changed meanwhile, 422 |
+| `POST` and `DELETE /api/cards/{id}/people/{user_id}` | member | | 204 | 401, 403, 404, 409 changed meanwhile, 422 |
+| `POST /api/cards/{id}/checklists` | member | `{title}` | 201 `Checklist` | 401, 403, 404, 409 20 checklists or changed meanwhile, 422 |
+| `POST /api/checklists/{id}` | member | `{title}` | 204 | 401, 403, 404, 409 changed meanwhile, 422 |
+| `DELETE /api/checklists/{id}` | member | | 204 | 401, 403, 404, 409 changed meanwhile |
+| `POST /api/checklists/{id}/items` | member | `{text}` | 201 `{id, text, done}` | 401, 403, 404, 409 100 items or changed meanwhile, 422 |
+| `POST /api/items/{id}` | member | `{text?, done?, before?}` | 204 | 401, 403, 404, 409 changed meanwhile, 422 |
+| `DELETE /api/items/{id}` | member | | 204 | 401, 403, 404, 409 changed meanwhile |
+| `POST /api/cards/{id}/comments` | member | `{text}` | 201 `Comment` | 401, 403, 404, 409 changed meanwhile, 422 |
+| `POST /api/comments/{id}` | member who wrote it | `{text}` | 204 | 401, 403, 404, 409 changed meanwhile, 422 |
+| `DELETE /api/comments/{id}` | member who wrote it, or owner | | 204 | 401, 403, 404, 409 changed meanwhile |
+| `POST /api/cards/{id}/files` | member | `{file_id}` | 204 | 401, 403, 404, 409 50 files or changed meanwhile, 422 |
+| `GET /api/cards/{id}/files/{file_id}/download` | viewer | | `{url}`, valid for 5 minutes | 401, 404, 502 |
+| `DELETE /api/cards/{id}/files/{file_id}` | member | | 204 | 401, 403, 404, 409 changed meanwhile |
+
+The types are in `web/lib/api.ts`: `BoardSummary`, `Board`, `BoardList`, `Label`, `CardSummary`, `Card`, `Checklist`, `Comment`, `CardEvent`, `Archived` and `FoundCard`.
+Colours are `blue`, `green`, `yellow`, `orange`, `red`, `purple`, `pink` and `grey`.
+
+- A thing in a team that the caller is not in answers 404, the same as one that does not exist.
+- An id in a body or a path that belongs elsewhere answers 422 for a list, label, person, attached file or `before`. A file to download or remove that is not on the card answers 404.
+- Titles, label names and item texts are 1 to 200 characters after trimming, on one line. A description is at most 20,000 characters and a comment 1 to 20,000.
+- A board holds 100 lists (archived ones too), 5,000 cards (archived ones too) and 50 labels. A card holds 20 checklists of 100 items and 50 files.
+- A missing field changes nothing. `due_at: null` clears the date, and `due_at` needs a time zone. An item's `before: null` moves it to the end.
+- `before` is the row to go in front of, or null for the end. An archived one, or the row itself, is refused. Archived lists and cards keep their place.
+- A card can move to a list of another board of the same team. It then loses its labels and takes its history with it. A move to an archived list is refused.
+- `Board` leaves out archived lists, archived cards and the cards of archived lists. Search also leaves out archived boards.
+- Search finds cards whose title or description contains the text, in any letter case. `%` and `_` mean themselves. An empty text finds nothing.
+- A `name` of a comment, or `by` or `person` of an activity line, is null for a member without a name; the page then shows their email from `people`. It is `"Former member"` for someone without a name who left or whose account is gone.
+- A board keeps its newest 1,000 activity lines, and `Card` has the last 50 of the card.
+- The files routes exist only when files are on. An attached file is the attacher's own, stays in their space, and leaves every card when they delete it.
+- Removing a person from a team takes them off its cards. Their comments stay.
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).
@@ -125,7 +181,8 @@ Only when `REALTIME_PROVIDER` is set; `config.realtime` is then true. See [live-
 | `GET /api/realtime` | | `{client, url, channel, token?}`, for the user's own channel | 401 |
 | `POST /api/realtime/auth` | `{socket_id, channel_name}` | `{auth}` | 401, 403 not your channel, 404 the platform does not sign, 422 |
 
-- An event holds only `{kind, id}`, with kind `files`, `account` or `assistant`. The page then reads the data from the API.
+- An event holds only `{kind, id}`, with kind `files`, `account`, `assistant` or `board`. The page then reads the data from the API.
+- After a change to a board, every member of its team gets `board` with the board's id.
 - A failed publish never fails the request that caused it.
 
 ## Assistant

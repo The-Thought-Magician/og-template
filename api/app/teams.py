@@ -16,9 +16,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.accounts import deliver
 from app.auth import CurrentUser, Email, Name, digest, lock_user, readable
+from app.boards.updates import Teller
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.models import InviteEmail, Team, TeamInvite, TeamMember, User
+from app.models import (
+    Board,
+    Card,
+    CardPerson,
+    InviteEmail,
+    Team,
+    TeamInvite,
+    TeamMember,
+    User,
+)
 from app.platforms.email import Email as Mail
 from app.platforms.email import Sender
 from app.platforms.email.outbox import Outbox
@@ -402,7 +412,9 @@ async def change_role(
 
 
 @router.delete("/{team_id}/people/{user_id}", status_code=204)
-async def remove_person(team_id: UUID, user_id: UUID, user: CurrentUser, session: Session) -> None:
+async def remove_person(
+    team_id: UUID, user_id: UUID, user: CurrentUser, session: Session, tell: Teller
+) -> None:
     # Anyone may leave; only an owner removes someone else.
     needed: Role = "viewer" if user_id == user.id else "owner"
     await find_team(session, team_id, user.id, needed, lock=True)
@@ -411,7 +423,19 @@ async def remove_person(team_id: UUID, user_id: UUID, user: CurrentUser, session
         raise HTTPException(404, NO_PERSON)
     if role == "owner":
         await keep_an_owner(session, team_id)
+    theirs = await session.scalars(
+        delete(CardPerson)
+        .where(
+            CardPerson.user_id == user_id,
+            CardPerson.card_id == Card.id,
+            Card.board_id == Board.id,
+            Board.team_id == team_id,
+        )
+        .returning(Card.board_id)
+    )
+    boards = set(theirs)
     await session.execute(
         delete(TeamMember).where(TeamMember.team_id == team_id, TeamMember.user_id == user_id)
     )
     await session.commit()
+    tell(team_id, *boards)

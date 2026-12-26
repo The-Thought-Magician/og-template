@@ -19,7 +19,6 @@ from app.models import Base, InviteEmail, TeamInvite, TeamMember, User
 from app.platforms import PlatformError
 from app.platforms.email import Email, outbox
 
-PASSWORD = "a long password"
 Join = Callable[[str], Awaitable[AsyncClient]]
 
 
@@ -28,25 +27,6 @@ def settings(settings: Settings) -> Settings:
     settings.boards_enabled = True
     settings.free_team_people = 4
     return settings
-
-
-@pytest.fixture
-async def join(app: FastAPI) -> AsyncIterator[Join]:
-    """A signed up person with their own cookies. The email is <name>@example.com."""
-    clients: list[AsyncClient] = []
-
-    async def sign_up(name: str) -> AsyncClient:
-        client = AsyncClient(transport=ASGITransport(app), base_url="http://test")
-        clients.append(client)
-        response = await client.post(
-            "/api/auth/signup", json={"email": f"{name}@example.com", "password": PASSWORD}
-        )
-        assert response.status_code == 201
-        return client
-
-    yield sign_up
-    for client in clients:
-        await client.aclose()
 
 
 async def user_id(app: FastAPI, name: str) -> UUID:
