@@ -1,0 +1,51 @@
+{
+  "docs": "https://docs.honeybadger.io/api/reporting-exceptions/",
+  "settings": {
+    "PUBLIC_HONEYBADGER_API_KEY": "test-key"
+  },
+  "sites": {
+    "connect": [
+      "https://api.honeybadger.io"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://api.honeybadger.io/v1/notices",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-API-Key": "test-key",
+        "Accept": "application/json"
+      },
+      "body": {
+        "notifier": {
+          "name": "app",
+          "url": "http://localhost:3000",
+          "version": "1"
+        },
+        "error": {
+          "class": "TypeError",
+          "message": "x is undefined",
+          "backtrace": [
+            {
+              "number": "10",
+              "file": "https://app.test/a.js",
+              "method": "inner"
+            },
+            {
+              "number": "2",
+              "file": "https://app.test/b.js",
+              "method": "outer"
+            }
+          ]
+        },
+        "request": {
+          "url": "https://app.test/files",
+          "cgi_data": {
+            "HTTP_USER_AGENT": "test-agent"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,101 @@
+// @vitest-environment node
+import { afterEach, expect, test, vi } from "vitest";
+
+const none = { platforms: {}, settings: {}, connect_sites: [] };
+const directives = (value: string) => Object.fromEntries(value.split("; ").map((part) => [part.split(" ")[0], part.split(" ").slice(1)]));
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+async function policy(config: object, development = false) {
+  const { policy } = await import("@/lib/policy");
+  return directives(await policy({ ...none, ...config }, development));
+}
+
+test("with nothing chosen only our own site can be used", async () => {
+  expect(await policy({})).toEqual({
+    "default-src": ["'self'"],
+    "script-src": ["'self'", "'unsafe-inline'"],
+    "style-src": ["'self'", "'unsafe-inline'"],
+    "img-src": ["'self'", "data:", "blob:"],
+    "font-src": ["'self'", "data:"],
+    "connect-src": ["'self'"],
+    "frame-src": ["'self'"],
+    "worker-src": ["'self'"],
+    "media-src": ["'self'"],
+    "object-src": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "frame-ancestors": ["'none'"],
+  });
+});
+
+test("development may use eval", async () => {
+  expect((await policy({}, true))["script-src"]).toContain("'unsafe-eval'");
+});
+
+test("adds the chosen platforms' sites and the storage", async () => {
+  const found = await policy({
+    platforms: { analytics: "posthog", browser_errors: "posthog", captcha: "turnstile" },
+    settings: { PUBLIC_POSTHOG_KEY: "phc_test-key", PUBLIC_TURNSTILE_SITE_KEY: "test-sitekey" },
+    connect_sites: ["http://127.0.0.1:9000", "wss://live.example.com"],
+  });
+  expect(found["connect-src"]).toEqual(["'self'", "https://us.i.posthog.com", "http://127.0.0.1:9000", "wss://live.example.com"]);
+  expect(found["script-src"]).toEqual(["'self'", "'unsafe-inline'", "https://challenges.cloudflare.com"]);
+  expect(found["frame-src"]).toEqual(["'self'", "https://challenges.cloudflare.com"]);
+});
+
+test("leaves out an unknown platform and says so", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const found = await policy({ platforms: { analytics: "nobody" } });
+  expect(found["connect-src"]).toEqual(["'self'"]);
+  expect(error).toHaveBeenCalledOnce();
+});
+
+test.each(["https://x.test; script-src *", "javascript:alert(1)", "*"])("refuses the source %j", async (site) => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect((await policy({ connect_sites: [site] }))["connect-src"]).toEqual(["'self'"]);
+});
+
+async function answer() {
+  const { proxy } = await import("@/proxy");
+  return directives((await proxy()).headers.get("content-security-policy")!);
+}
+
+const chosen = { ...none, platforms: { analytics: "plausible" }, settings: { PUBLIC_PLAUSIBLE_DOMAIN: "app.test" } };
+
+test("the proxy sets the policy from the API's config and keeps it for a while", async () => {
+  vi.useFakeTimers();
+  vi.stubEnv("API_URL", "http://api.test");
+  const fetch = vi.fn(async () => Response.json(chosen));
+  vi.stubGlobal("fetch", fetch);
+  expect((await answer())["connect-src"]).toEqual(["'self'", "https://plausible.io"]);
+  await answer();
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledWith("http://api.test/api/config", expect.anything());
+  vi.advanceTimersByTime(31_000);
+  await answer();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  ["down", async () => Promise.reject(new TypeError("refused"))],
+  ["failing", async () => new Response("no", { status: 500 })],
+])("while the API is %s only our own site can be used, and it is asked again", async (_, reply) => {
+  const fetch = vi.fn(reply);
+  vi.stubGlobal("fetch", fetch);
+  expect((await answer())["connect-src"]).toEqual(["'self'"]);
+  await answer();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:8000/api/config", expect.anything());
+});
+
+test("the proxy leaves the API and built files alone", async () => {
+  const { config } = await import("@/proxy");
+  const matcher = new RegExp(`^${config.matcher[0]}$`);
+  expect(["/", "/signup", "/insights/1"].every((path) => matcher.test(path))).toBe(true);
+  expect(["/api/config", "/_next/static/a.js", "/_next/image", "/favicon.ico"].some((path) => matcher.test(path))).toBe(false);
+});

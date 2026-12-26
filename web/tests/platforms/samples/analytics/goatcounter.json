@@ -1,0 +1,23 @@
+{
+  "docs": "https://www.goatcounter.com/help/pixel",
+  "settings": {
+    "PUBLIC_GOATCOUNTER_URL": "https://code.goatcounter.com"
+  },
+  "sites": {
+    "connect": [
+      "https://code.goatcounter.com"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "GET",
+      "url": "https://code.goatcounter.com/count?p=%2Ffiles&rnd=11111111-2222-4333-8444-555555555555",
+      "headers": {}
+    },
+    "event": {
+      "method": "GET",
+      "url": "https://code.goatcounter.com/count?p=signed_up&event=true&rnd=11111111-2222-4333-8444-555555555555",
+      "headers": {}
+    }
+  }
+}

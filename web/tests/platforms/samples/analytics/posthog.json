@@ -1,0 +1,46 @@
+{
+  "docs": "https://posthog.com/docs/api/capture",
+  "settings": {
+    "PUBLIC_POSTHOG_KEY": "phc_test-key"
+  },
+  "sites": {
+    "connect": [
+      "https://us.i.posthog.com"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "POST",
+      "url": "https://us.i.posthog.com/i/v0/e/",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "api_key": "phc_test-key",
+        "event": "$pageview",
+        "distinct_id": "11111111-2222-4333-8444-555555555555",
+        "properties": {
+          "$process_person_profile": false,
+          "$current_url": "https://app.test/files"
+        }
+      }
+    },
+    "event": {
+      "method": "POST",
+      "url": "https://us.i.posthog.com/i/v0/e/",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "api_key": "phc_test-key",
+        "event": "signed_up",
+        "distinct_id": "11111111-2222-4333-8444-555555555555",
+        "properties": {
+          "$process_person_profile": false,
+          "method": "email",
+          "count": 2
+        }
+      }
+    }
+  }
+}

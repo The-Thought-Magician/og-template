@@ -1,0 +1,59 @@
+{
+  "docs": "https://docs.prosopo.io/en/basics/client-side-rendering/",
+  "settings": {
+    "PUBLIC_PROSOPO_SITE_KEY": "test-sitekey"
+  },
+  "sites": {
+    "script": [
+      "https://*.prosopo.io"
+    ],
+    "connect": [
+      "https://*.prosopo.io"
+    ],
+    "frame": [
+      "https://*.prosopo.io"
+    ],
+    "img": [
+      "https://*.prosopo.io"
+    ],
+    "style": [
+      "https://*.prosopo.io"
+    ],
+    "worker": [
+      "blob:"
+    ]
+  },
+  "script": "https://js.prosopo.io/js/procaptcha.bundle.js",
+  "globals": {
+    "procaptcha": [
+      "render"
+    ]
+  },
+  "calls": {
+    "render": [
+      [
+        "procaptcha.render",
+        "[element]",
+        {
+          "siteKey": "test-sitekey",
+          "callback": "[function]",
+          "expired-callback": "[function]"
+        }
+      ]
+    ],
+    "reset": [
+      [
+        "procaptcha.render",
+        "[element]",
+        {
+          "siteKey": "test-sitekey",
+          "callback": "[function]",
+          "expired-callback": "[function]"
+        }
+      ]
+    ]
+  },
+  "attributes": {
+    "type": "module"
+  }
+}

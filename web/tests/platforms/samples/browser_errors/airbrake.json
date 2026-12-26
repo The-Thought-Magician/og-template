@@ -1,0 +1,47 @@
+{
+  "docs": "https://docs.airbrake.io/docs/devops-tools/api/",
+  "settings": {
+    "PUBLIC_AIRBRAKE_PROJECT_ID": "42",
+    "PUBLIC_AIRBRAKE_PROJECT_KEY": "test-key"
+  },
+  "sites": {
+    "connect": [
+      "https://api.airbrake.io"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://api.airbrake.io/api/v3/projects/42/notices?key=test-key",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "errors": [
+          {
+            "type": "TypeError",
+            "message": "x is undefined",
+            "backtrace": [
+              {
+                "file": "https://app.test/a.js",
+                "line": 10,
+                "column": 5,
+                "function": "inner"
+              },
+              {
+                "file": "https://app.test/b.js",
+                "line": 2,
+                "column": 1,
+                "function": "outer"
+              }
+            ]
+          }
+        ],
+        "context": {
+          "url": "https://app.test/files",
+          "userAgent": "test-agent"
+        }
+      }
+    }
+  }
+}

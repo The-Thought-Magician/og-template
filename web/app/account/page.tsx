@@ -7,6 +7,7 @@ import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { Time } from "@/components/time";
 import { api, request, type ApiError, type Invoice, type User } from "@/lib/api";
+import { forgetVisitor } from "@/lib/platforms";
 
 const STATES = { open: "Not paid", paid: "Paid", void: "Cancelled" };
 
@@ -89,6 +90,7 @@ function Details({ user }: { user: User }) {
   const signOut = () =>
     press(async () => {
       await api("POST", "/api/auth/logout");
+      forgetVisitor();
       setUser(null);
     });
 

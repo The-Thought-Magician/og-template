@@ -1,0 +1,55 @@
+{
+  "docs": "https://olark.com/api",
+  "settings": {
+    "PUBLIC_OLARK_SITE_ID": "1234-567-89-0000"
+  },
+  "sites": {
+    "script": [
+      "https://*.olark.com"
+    ],
+    "connect": [
+      "https://*.olark.com"
+    ],
+    "frame": [
+      "https://*.olark.com"
+    ],
+    "img": [
+      "https://*.olark.com",
+      "https://olark-file-uploads.s3-us-west-1.amazonaws.com"
+    ],
+    "style": [
+      "https://*.olark.com"
+    ],
+    "font": [
+      "https://*.olark.com"
+    ]
+  },
+  "script": "https://static.olark.com/jsclient/loader.js",
+  "globals": {
+    "olark": "function"
+  },
+  "calls": {
+    "connect": [],
+    "open": [
+      [
+        "olark",
+        "api.box.expand"
+      ]
+    ],
+    "close": [
+      [
+        "olark",
+        "api.box.shrink"
+      ]
+    ],
+    "stop": [
+      [
+        "olark",
+        "api.box.hide"
+      ]
+    ]
+  },
+  "window": {
+    "olark._.i": "1234-567-89-0000"
+  }
+}

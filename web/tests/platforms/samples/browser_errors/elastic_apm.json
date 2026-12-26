@@ -1,0 +1,22 @@
+{
+  "docs": "https://www.elastic.co/docs/solutions/observability/apm/elastic-apm-events-intake-api",
+  "settings": {
+    "PUBLIC_ELASTIC_APM_URL": "https://apm.example.com",
+    "PUBLIC_ELASTIC_APM_SERVICE": "web"
+  },
+  "sites": {
+    "connect": [
+      "https://apm.example.com"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://apm.example.com/intake/v2/rum/events",
+      "headers": {
+        "Content-Type": "application/x-ndjson"
+      },
+      "body": "{\"metadata\":{\"service\":{\"name\":\"web\",\"agent\":{\"name\":\"app\",\"version\":\"1\"}}}}\n{\"error\":{\"id\":\"0123456789abcdef0123456789abcdef\",\"timestamp\":1893456000000000,\"exception\":{\"type\":\"TypeError\",\"message\":\"x is undefined\",\"stacktrace\":[{\"filename\":\"https://app.test/a.js\",\"lineno\":10,\"colno\":5,\"function\":\"inner\"},{\"filename\":\"https://app.test/b.js\",\"lineno\":2,\"colno\":1,\"function\":\"outer\"}]},\"context\":{\"page\":{\"url\":\"https://app.test/files\"}}}}\n"
+    }
+  }
+}

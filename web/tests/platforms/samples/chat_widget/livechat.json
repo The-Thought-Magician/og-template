@@ -1,0 +1,58 @@
+{
+  "docs": "https://platform.text.com/docs/extending-chat-widget/javascript-api",
+  "settings": {
+    "PUBLIC_LIVECHAT_LICENSE": "123"
+  },
+  "sites": {
+    "script": [
+      "https://*.livechatinc.com"
+    ],
+    "connect": [
+      "https://*.livechatinc.com",
+      "wss://*.livechatinc.com"
+    ],
+    "frame": [
+      "https://*.livechatinc.com"
+    ],
+    "img": [
+      "https://*.livechatinc.com",
+      "https://*.livechat-files.com"
+    ],
+    "style": [
+      "https://*.livechatinc.com"
+    ],
+    "font": [
+      "https://*.livechatinc.com"
+    ]
+  },
+  "script": "https://cdn.livechatinc.com/tracking.js",
+  "globals": {
+    "LiveChatWidget": [
+      "call"
+    ]
+  },
+  "calls": {
+    "connect": [],
+    "open": [
+      [
+        "LiveChatWidget.call",
+        "maximize"
+      ]
+    ],
+    "close": [
+      [
+        "LiveChatWidget.call",
+        "minimize"
+      ]
+    ],
+    "stop": [
+      [
+        "LiveChatWidget.call",
+        "destroy"
+      ]
+    ]
+  },
+  "window": {
+    "__lc.license": 123
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "docs": "https://usefathom.com/docs/script/script-advanced",
+  "settings": {
+    "PUBLIC_FATHOM_SITE_ID": "ABCDEFG"
+  },
+  "sites": {
+    "script": [
+      "https://cdn.usefathom.com"
+    ],
+    "connect": [
+      "https://cdn.usefathom.com"
+    ],
+    "img": [
+      "https://cdn.usefathom.com"
+    ]
+  },
+  "script": "https://cdn.usefathom.com/script.js",
+  "globals": {
+    "fathom": [
+      "trackPageview",
+      "trackEvent"
+    ]
+  },
+  "calls": {
+    "connect": [],
+    "pageView": [
+      [
+        "fathom.trackPageview",
+        {
+          "url": "https://app.test/files",
+          "referrer": ""
+        }
+      ]
+    ],
+    "event": [
+      [
+        "fathom.trackEvent",
+        "signed_up"
+      ]
+    ]
+  },
+  "attributes": {
+    "data-site": "ABCDEFG",
+    "data-auto": "false"
+  }
+}

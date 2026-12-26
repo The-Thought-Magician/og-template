@@ -1,0 +1,59 @@
+{
+  "docs": "https://chatra.com/help/api/",
+  "settings": {
+    "PUBLIC_CHATRA_ID": "test-id"
+  },
+  "sites": {
+    "script": [
+      "https://*.chatra.io"
+    ],
+    "connect": [
+      "https://*.chatra.io",
+      "wss://*.chatra.io"
+    ],
+    "frame": [
+      "https://*.chatra.io"
+    ],
+    "img": [
+      "https://*.chatra.io"
+    ],
+    "style": [
+      "https://*.chatra.io"
+    ],
+    "font": [
+      "https://*.chatra.io"
+    ],
+    "media": [
+      "https://*.chatra.io"
+    ]
+  },
+  "script": "https://call.chatra.io/chatra.js",
+  "globals": {
+    "Chatra": "function"
+  },
+  "calls": {
+    "connect": [],
+    "open": [
+      [
+        "Chatra",
+        "openChat",
+        true
+      ]
+    ],
+    "close": [
+      [
+        "Chatra",
+        "minimizeWidget"
+      ]
+    ],
+    "stop": [
+      [
+        "Chatra",
+        "kill"
+      ]
+    ]
+  },
+  "window": {
+    "ChatraID": "test-id"
+  }
+}

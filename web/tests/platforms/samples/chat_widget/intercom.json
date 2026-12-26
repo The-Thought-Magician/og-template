@@ -1,0 +1,78 @@
+{
+  "docs": "https://developers.intercom.com/installing-intercom/web/installation",
+  "settings": {
+    "PUBLIC_INTERCOM_APP_ID": "testapp"
+  },
+  "sites": {
+    "script": [
+      "https://app.intercom.io",
+      "https://widget.intercom.io",
+      "https://js.intercomcdn.com"
+    ],
+    "connect": [
+      "https://*.intercom.io",
+      "wss://*.intercom.io",
+      "https://*.intercom-messenger.com",
+      "wss://*.intercom-messenger.com",
+      "https://*.messenger.intercom-chat.com",
+      "wss://*.nexus.intercom-chat.com",
+      "https://*.intercomcdn.com",
+      "https://*.intercomcdn.eu",
+      "https://uploads.intercomusercontent.com"
+    ],
+    "frame": [
+      "https://intercom-sheets.com",
+      "https://www.intercom-reporting.com"
+    ],
+    "img": [
+      "https://*.intercomcdn.com",
+      "https://*.intercomcdn.eu",
+      "https://*.intercomusercontent.com",
+      "https://*.intercomassets.com"
+    ],
+    "font": [
+      "https://js.intercomcdn.com",
+      "https://fonts.intercomcdn.com"
+    ],
+    "worker": [
+      "blob:"
+    ],
+    "media": [
+      "https://js.intercomcdn.com",
+      "https://downloads.intercomcdn.com"
+    ]
+  },
+  "script": "https://widget.intercom.io/widget/testapp",
+  "globals": {
+    "Intercom": "function"
+  },
+  "calls": {
+    "connect": [
+      [
+        "Intercom",
+        "boot",
+        {
+          "app_id": "testapp"
+        }
+      ]
+    ],
+    "open": [
+      [
+        "Intercom",
+        "show"
+      ]
+    ],
+    "close": [
+      [
+        "Intercom",
+        "hide"
+      ]
+    ],
+    "stop": [
+      [
+        "Intercom",
+        "shutdown"
+      ]
+    ]
+  }
+}
