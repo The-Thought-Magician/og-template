@@ -158,6 +158,16 @@ test("a note that arrives during another answer waits in the box", async () => {
   expect(within(screen.getByRole("log")).getByText("Hello")).toBeInTheDocument();
 });
 
+test("a second recording does not start while a note is being read", async () => {
+  show({ [VOICE]: () => new Promise(() => {}) });
+  await press("Record a voice note");
+  await press("Stop and send");
+  expect(await screen.findByText("Reading your voice note.")).toBeInTheDocument();
+  await press("Record a voice note");
+  expect(microphone).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Recording.")).not.toBeInTheDocument();
+});
+
 test("leaving the page while recording releases the microphone and sends nothing", async () => {
   const calls = show();
   await press("Record a voice note");
