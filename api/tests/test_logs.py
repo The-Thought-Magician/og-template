@@ -172,13 +172,18 @@ def test_install_covers_uvicorn_and_close_takes_it_all_back(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, access = logging.getLogger(), logging.getLogger("uvicorn.access")
+    server = logging.getLogger("uvicorn")
     monkeypatch.setattr(access, "propagate", False)
+    # Another test may have started uvicorn, which changes this for the whole process.
+    monkeypatch.setattr(server, "propagate", True)
     monkeypatch.setattr(root, "handlers", [])
     level = root.level
     found = logs.install(settings.model_copy(update={"logs_provider": "victorialogs"}))
     assert found is not None
     assert isinstance(found.shipper, VictoriaLogs)
     assert found in root.handlers and found in access.handlers
+    # This one reaches root by itself, so a second handler would ship its lines twice.
+    assert found not in server.handlers
     # Warnings still reach the console, which Python did by itself while root had no handler.
     assert any(type(handler) is logging.StreamHandler for handler in root.handlers)
     assert root.level == logging.INFO
