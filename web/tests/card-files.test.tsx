@@ -215,6 +215,47 @@ test("says that the file is still in the person's files when it could not be att
   expect(await screen.findByRole("alert")).toHaveTextContent("A card holds 50 files. It is still in your files.");
 });
 
+test("attaching again after the attach failed sends only the attach, not the upload again", async () => {
+  const { calls } = mount({
+    "POST /api/files": started,
+    "POST /api/files/f9/finish": () => json({ id: "f9", name: "photo.png", size: 4, type: "image/png", created_at: "2026-05-02T10:00:00Z" }),
+    "POST /api/cards/c1/files": [refused("A card holds 50 files.", 409), saved],
+  });
+  await userEvent.upload(await screen.findByLabelText("Choose a file to attach"), new File(["data"], "photo.png", { type: "image/png" }));
+  await userEvent.click(screen.getByRole("button", { name: "Attach the file" }));
+  await waitFor(() => expect(Sent.all).toHaveLength(1));
+  Sent.all[0].answer(200);
+  expect(await screen.findByRole("alert")).toHaveTextContent("A card holds 50 files. It is still in your files.");
+  await userEvent.click(screen.getByRole("button", { name: "Attach the file" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Attached photo.png to this card.");
+  expect(Sent.all).toHaveLength(1);
+  expect(sent(calls).map((call) => call.route)).toEqual([
+    "POST /api/files",
+    "POST /api/files/f9/finish",
+    "POST /api/cards/c1/files",
+    "POST /api/cards/c1/files",
+  ]);
+  expect(sent(calls)[3].body).toEqual({ file_id: "f9" });
+});
+
+test("choosing another file after a failed attach uploads that file instead", async () => {
+  const { calls } = mount({
+    "POST /api/files": started,
+    "POST /api/files/f9/finish": () => json({ id: "f9", name: "photo.png", size: 4, type: "image/png", created_at: "2026-05-02T10:00:00Z" }),
+    "POST /api/cards/c1/files": refused("A card holds 50 files.", 409),
+  });
+  const input = await screen.findByLabelText("Choose a file to attach");
+  await userEvent.upload(input, new File(["data"], "photo.png", { type: "image/png" }));
+  await userEvent.click(screen.getByRole("button", { name: "Attach the file" }));
+  await waitFor(() => expect(Sent.all).toHaveLength(1));
+  Sent.all[0].answer(200);
+  expect(await screen.findByRole("alert")).toHaveTextContent("It is still in your files.");
+  await userEvent.upload(input, new File(["other"], "notes.pdf", { type: "application/pdf" }));
+  await userEvent.click(screen.getByRole("button", { name: "Attach the file" }));
+  await waitFor(() => expect(Sent.all).toHaveLength(2));
+  expect(sent(calls).filter((call) => call.route === "POST /api/files")).toHaveLength(2);
+});
+
 test("the attach button waits for a chosen file", async () => {
   mount();
   await screen.findByLabelText("Choose a file to attach");

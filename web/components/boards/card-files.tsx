@@ -11,21 +11,25 @@ export function Files({ board, card, run, busy }: { board: Board; card: Card; ru
   const heading = useRef<HTMLHeadingElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState<File>();
+  // The id of the chosen file when it is uploaded but its attaching failed. Pressing again only attaches it. Choosing another file forgets it.
+  const [kept, setKept] = useState<string>();
   const [percent, setPercent] = useState<number | null>(null);
 
   // The file is uploaded, then attached. If the attaching fails, the file is still in the person's files.
   async function attach(file: File) {
-    let stored = "";
-    const uploaded = await run(async () => {
-      const started = await api<Started>("POST", "/api/files", { name: file.name, size: file.size, type: file.type });
-      stored = started.file.id;
-      await put(started.upload, file, setPercent, new AbortController().signal).catch(async (error) => {
-        // Frees the space now. If this fails too, the server removes it within a day.
-        await request("DELETE", `/api/files/${stored}`).catch(() => {});
-        throw error;
-      });
-      await api("POST", `/api/files/${stored}/finish`);
-    }, `Uploaded ${file.name}.`);
+    let stored = kept ?? "";
+    const uploaded =
+      stored !== "" ||
+      (await run(async () => {
+        const started = await api<Started>("POST", "/api/files", { name: file.name, size: file.size, type: file.type });
+        stored = started.file.id;
+        await put(started.upload, file, setPercent, new AbortController().signal).catch(async (error) => {
+          // Frees the space now. If this fails too, the server removes it within a day.
+          await request("DELETE", `/api/files/${stored}`).catch(() => {});
+          throw error;
+        });
+        await api("POST", `/api/files/${stored}/finish`);
+      }, `Uploaded ${file.name}.`));
     setPercent(null);
     const attached =
       uploaded &&
@@ -36,7 +40,10 @@ export function Files({ board, card, run, busy }: { board: Board; card: Card; ru
       ));
     if (attached) {
       setChosen(undefined);
+      setKept(undefined);
       input.current!.value = "";
+    } else if (uploaded) {
+      setKept(stored);
     }
   }
 
@@ -89,7 +96,16 @@ export function Files({ board, card, run, busy }: { board: Board; card: Card; ru
           >
             <label className="flex flex-col gap-1">
               Choose a file to attach
-              <input ref={input} type="file" className="input py-2" disabled={busy} onChange={(event) => setChosen(event.target.files![0])} />
+              <input
+                ref={input}
+                type="file"
+                className="input py-2"
+                disabled={busy}
+                onChange={(event) => {
+                  setChosen(event.target.files![0]);
+                  setKept(undefined);
+                }}
+              />
             </label>
             <div className="flex flex-wrap items-center gap-3">
               <button className="button-quiet" disabled={busy || !chosen}>
