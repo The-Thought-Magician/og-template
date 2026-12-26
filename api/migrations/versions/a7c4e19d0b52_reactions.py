@@ -1,4 +1,4 @@
-"""the owner's choice of reactions
+"""the owner's choice of reactions, and what a chat was started with
 
 Revision ID: a7c4e19d0b52
 Revises: 38e5c9cf2b40
@@ -28,7 +28,17 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id"),
     )
+    op.add_column(
+        "assistant_conversations",
+        sa.Column("built_with", sa.String(), server_default="", nullable=False),
+    )
+    op.add_column(
+        "assistant_conversations",
+        sa.Column("after_update", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    )
 
 
 def downgrade() -> None:
+    op.drop_column("assistant_conversations", "after_update")
+    op.drop_column("assistant_conversations", "built_with")
     op.drop_table("assistant_reactions")

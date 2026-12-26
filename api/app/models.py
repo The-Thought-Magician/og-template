@@ -186,7 +186,9 @@ class AssistantState(Base):
 
 class AssistantConversation(Base):
     """`system` is fixed when the conversation starts, so later turns replay the same bytes.
-    `tainted` means text written by someone else has reached it."""
+    `tainted` means text written by someone else has reached it.
+    `built_with` marks the model and tools it was started with: its thinking blocks hold only for
+    those. `after_update` means it replaced a chat started with others, which the owner is told."""
 
     __tablename__ = "assistant_conversations"
 
@@ -196,6 +198,8 @@ class AssistantConversation(Base):
     scheduled: Mapped[bool] = mapped_column(default=False)
     system: Mapped[str]
     tainted: Mapped[bool] = mapped_column(default=False)
+    built_with: Mapped[str] = mapped_column(default="", server_default="")
+    after_update: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
 
 class AssistantMessage(Base):

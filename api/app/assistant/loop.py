@@ -5,6 +5,8 @@ notes from this app are the only other things added to a conversation.
 """
 
 import asyncio
+import hashlib
+import json
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -45,6 +47,7 @@ MAX_STEPS = 8
 # Keeps a request well under the 100,000 token price step.
 CHAT_LIMIT = 80_000
 STOP_CHECK = 1.0
+UPDATED = "I started a new chat because the assistant got an update."
 
 
 class Unavailable(Exception):
@@ -68,8 +71,28 @@ class Assistant:
     def settings(self) -> Settings:
         return self.gate.settings
 
+    def tools(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.params.model_json_schema(),
+            }
+            for tool in self.gate.registry.tools()
+        ]
+
+    def built_with(self) -> str:
+        """What a chat's thinking blocks hold for, besides its messages and its stored system."""
+        sent = json.dumps([self.settings.assistant_model, self.tools()], sort_keys=True)
+        return hashlib.sha256(sent.encode()).hexdigest()[:16]
+
     async def new_conversation(
-        self, owner: UUID, *, scheduled: bool = False, tainted: bool = False
+        self,
+        owner: UUID,
+        *,
+        scheduled: bool = False,
+        tainted: bool = False,
+        after_update: bool = False,
     ) -> UUID:
         async with self.sessions.begin() as session:
             # Memory written from text of others stays out of the instructions.
@@ -86,17 +109,21 @@ class Assistant:
             memory = "".join(f"\n- {content[:500]}" for content in notes)
             system = f"{RULES}\n\nWhat you remember about the owner:{memory}" if memory else RULES
             row = AssistantConversation(
-                user_id=owner, scheduled=scheduled, system=system, tainted=tainted
+                user_id=owner,
+                scheduled=scheduled,
+                system=system,
+                tainted=tainted,
+                built_with=self.built_with(),
+                after_update=after_update,
             )
             session.add(row)
             await session.flush()
             return row.id
 
-    async def conversation(self, owner: UUID) -> UUID:
-        """The chat that the web page and Telegram share."""
+    async def latest(self, owner: UUID) -> AssistantConversation | None:
         async with self.sessions() as session:
-            found = await session.scalar(
-                select(AssistantConversation.id)
+            return await session.scalar(
+                select(AssistantConversation)
                 .where(
                     AssistantConversation.user_id == owner,
                     AssistantConversation.scheduled.is_(False),
@@ -104,7 +131,14 @@ class Assistant:
                 .order_by(AssistantConversation.position.desc())
                 .limit(1)
             )
-        return found or await self.new_conversation(owner)
+
+    async def conversation(self, owner: UUID) -> UUID:
+        """The chat that the web page and Telegram share, for something the owner says now."""
+        found = await self.latest(owner)
+        if found and found.built_with == self.built_with():
+            return found.id
+        # Not tainted: no old message comes along, and memory from tainted chats is left out.
+        return await self.new_conversation(owner, after_update=found is not None)
 
     async def turn(self, owner: UUID, conversation_id: UUID, text: str) -> AsyncIterator[str]:
         """Yields the answer as it is written. Raises Unavailable, or budget.Spent when the
@@ -176,15 +210,15 @@ class Assistant:
         async with self.sessions() as session:
             conversation = await session.get_one(AssistantConversation, conversation_id)
             assert conversation.user_id == owner
-        tools = [
-            {
-                "name": tool.name,
-                "description": tool.description,
-                "input_schema": tool.params.model_json_schema(),
-            }
-            for tool in self.gate.registry.tools()
-        ]
+        tools = self.tools()
         history = await self._history(conversation_id)
+        # Said with the first answer, and again if that one never got written.
+        untold = conversation.after_update and not any(
+            block["type"] == "text"
+            for message in history
+            if message["role"] == "assistant"
+            for block in message["content"]
+        )
         told, notes = await self._decided(conversation_id)
         pending: list[Any] | None = [*notes, {"type": "text", "text": text}]
         model = self.settings.assistant_model
@@ -238,6 +272,9 @@ class Assistant:
                     if step:
                         yield "\n\n"
                     async for piece in stream.text_stream:
+                        if untold:
+                            untold = False
+                            yield f"{UPDATED}\n\n"
                         yield piece
                         if monotonic() - checked >= STOP_CHECK:
                             checked = monotonic()

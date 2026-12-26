@@ -125,10 +125,14 @@ The page does not list the current sets; ask the assistant.
 The fixed emoji cost no AI tokens of their own, but the three reaction tools are sent with every AI call.
 A chosen emoji costs a second call only when the AI wrote no answer in the same reply.
 
-## Upgrading from a version without reactions
+## After an update
 
-Run `uv run alembic upgrade head`, restart the API and `app.assistant`, then press "New chat" once.
-The list of tools changed, and Claude Haiku 5.5 can refuse a chat that was started with the old list.
+A chat only works with the model and the tools it was started with.
+When an update or a new `ASSISTANT_MODEL` changes them, your next message starts a new chat by itself, and the answer says so.
+The old messages are not carried over; your memory notes are.
+Approvals still waiting can be decided as before.
+
+To upgrade, run `uv run alembic upgrade head`, then restart both the API and `app.assistant`, so that they agree.
 
 ## Spending
 
