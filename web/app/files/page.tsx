@@ -2,6 +2,7 @@
 
 import { notFound } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLive } from "@/components/live";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { Time } from "@/components/time";
@@ -32,6 +33,7 @@ function Overview() {
   useEffect(() => {
     load();
   }, [load]);
+  useLive("files", load);
 
   async function remove(file: StoredFile) {
     setError("");

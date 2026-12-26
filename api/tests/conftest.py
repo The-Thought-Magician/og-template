@@ -52,6 +52,11 @@ def no_storage_platform(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("STORAGE_PROVIDER", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def no_realtime_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("REALTIME_PROVIDER", raising=False)
+
+
 @pytest.fixture
 def settings() -> Settings:
     return Settings(_env_file=None, database_url=TEST_DATABASE_URL)  # pyright: ignore[reportCallIssue]

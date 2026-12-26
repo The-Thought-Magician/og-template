@@ -8,6 +8,7 @@ import { History } from "@/components/assistant/history";
 import { Notes } from "@/components/assistant/notes";
 import { Schedule } from "@/components/assistant/schedule";
 import { Telegram } from "@/components/assistant/telegram";
+import { useLive } from "@/components/live";
 import { Page } from "@/components/page";
 import { useAssistantUser, useSession } from "@/components/session";
 import { api, request, type Overview } from "@/lib/api";
@@ -44,6 +45,7 @@ function Desk() {
     window.addEventListener("focus", load);
     return () => window.removeEventListener("focus", load);
   }, [load]);
+  useLive("assistant", load);
 
   const act: Act = async (path, body) => {
     setBusy(true);

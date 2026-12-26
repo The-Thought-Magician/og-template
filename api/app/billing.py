@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUser, lock_user
 from app.config import AppSettings, Settings
 from app.db import Session
+from app.live import Live
 from app.models import Payment, Subscription, User
 from app.platforms import payments as platforms
 from app.platforms.payments import (
@@ -262,7 +263,7 @@ async def portal(
 
 
 async def settle_subscription(
-    session: AsyncSession, name: str, provider: Payments, reference: str
+    session: AsyncSession, name: str, provider: Payments, reference: str, live: Live
 ) -> None:
     matches = (Subscription.provider == name, Subscription.external_id == reference)
     user_id = await session.scalar(select(Subscription.user_id).where(*matches))
@@ -278,6 +279,7 @@ async def settle_subscription(
         return
     record(user, row, await provider.read_subscription(reference))
     await session.commit()
+    await live.changed(user.id, "account", user.id)
 
 
 async def settle_payment(
@@ -304,7 +306,8 @@ async def receive(
     try:
         reference = await provider.check_webhook(body, headers)
         if reference is not None:
-            await settle_subscription(session, name, provider, reference)
+            live = request.app.state.live
+            await settle_subscription(session, name, provider, reference, live)
         elif isinstance(provider, OneTimePayments):
             paid = provider.payment_in_webhook(body)
             if paid is not None:
