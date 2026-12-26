@@ -17,7 +17,7 @@ function Line({ role, content, muted }: { role: keyof typeof SPEAKERS; content: 
     );
   }
   return (
-    <li>
+    <li className="max-w-prose">
       <span className="sr-only">{SPEAKERS.assistant}: </span>
       <span className={`whitespace-pre-wrap ${muted ? "text-muted" : ""}`}>{content}</span>
     </li>
@@ -58,28 +58,31 @@ export function Chat({ insight }: { insight: Insight }) {
   }
 
   return (
-    <section className="mt-10 border-t border-border pt-6">
-      <h2>Ask about this</h2>
-      <div role="log" aria-live="polite" aria-busy={pending !== null}>
-        <ul className="mt-3 flex flex-col gap-6">
-          {messages.map((message) => (
-            <Line key={message.id} role={message.role} content={message.content} />
+    <>
+      <section className="mt-10 border-t border-border pt-6">
+        <h2>Ask about this</h2>
+        <div role="log" aria-live="polite" aria-busy={pending !== null}>
+          <ul className="mt-3 flex flex-col gap-6">
+            {messages.map((message) => (
+              <Line key={message.id} role={message.role} content={message.content} />
+            ))}
+            {pending && (
+              <>
+                <Line role="user" content={pending.question} />
+                <Line role="assistant" content={pending.answer || "Writing"} muted={!pending.answer} />
+              </>
+            )}
+          </ul>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {insight.suggestions.map((suggestion) => (
+            <button key={suggestion} className="button-quiet" disabled={pending !== null} onClick={() => send(suggestion)}>
+              {suggestion}
+            </button>
           ))}
-          {pending && (
-            <>
-              <Line role="user" content={pending.question} />
-              <Line role="assistant" content={pending.answer || "Writing"} muted={!pending.answer} />
-            </>
-          )}
-        </ul>
-      </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {insight.suggestions.map((suggestion) => (
-          <button key={suggestion} className="button-quiet" disabled={pending !== null} onClick={() => send(suggestion)}>
-            {suggestion}
-          </button>
-        ))}
-      </div>
+        </div>
+      </section>
+      {/* Outside the section, so that it also stays in view while the report is read. */}
       <div className="sticky bottom-0 mt-4 border-t border-border bg-background pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {error && (
           <p role="alert" className="mb-4">
@@ -109,6 +112,6 @@ export function Chat({ insight }: { insight: Insight }) {
           </button>
         </form>
       </div>
-    </section>
+    </>
   );
 }
