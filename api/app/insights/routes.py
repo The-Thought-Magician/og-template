@@ -216,15 +216,14 @@ async def ask(
     snapshot = Snapshot.model_validate(row.snapshot)
     report = Report.model_validate(row.report)
     # Read everything before take(): a later query would hold a connection for the whole stream.
-    earlier: list[BetaMessageParam] = [
-        {"role": message.role, "content": message.content}
-        for message in await history(session, insight_id)
-    ]
+    earlier: list[BetaMessageParam] = []
+    for message in await history(session, insight_id):
+        earlier.append({"role": message.role, "content": message.content})
     await take(session, user, settings)
 
     async def events() -> AsyncIterator[str]:
         pieces: list[str] = []
-        failure = None
+        outcome: Pair | str
         try:
             async for piece in answer(
                 ai, settings.ai_model, source, snapshot, report, earlier, body.content
@@ -232,18 +231,18 @@ async def ask(
                 pieces.append(piece)
                 yield event("text", json.dumps({"text": piece}))
             async with sessions() as own:
-                pair = await save(own, insight_id, body.content, "".join(pieces))
+                outcome = await save(own, insight_id, body.content, "".join(pieces))
         except AIError as error:
-            failure = str(error)
+            outcome = str(error)
         except Exception:
             logger.exception("Could not answer a question on insight %s", insight_id)
-            failure = "Something went wrong. Try again."
-        if failure is None:
-            yield event("done", pair.model_dump_json())
+            outcome = "Something went wrong. Try again."
+        if isinstance(outcome, Pair):
+            yield event("done", outcome.model_dump_json())
         else:
             async with sessions() as own:
                 await give_back(own, user)
-            yield event("error", json.dumps({"detail": failure}))
+            yield event("error", json.dumps({"detail": outcome}))
 
     return StreamingResponse(
         events(),
