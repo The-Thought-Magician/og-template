@@ -43,6 +43,8 @@ def test_mailbox_leaves_out_an_empty_name() -> None:
         ("mailtrap", lambda body: body["from"]["name"]),
         ("mailersend", lambda body: body["from"]["name"]),
         ("zeptomail", lambda body: body["from"]["name"]),
+        ("sendgrid", lambda body: body["from"]["name"]),
+        ("brevo", lambda body: body["sender"]["name"]),
     ],
 )
 async def test_a_name_in_the_sender_is_sent_as_the_name(
@@ -63,6 +65,7 @@ async def test_a_name_in_the_sender_is_sent_as_the_name(
         ("mailjet", {"Messages": [{"Status": "error"}]}, "message_status"),
         ("postmark", {"ErrorCode": 300, "Message": "Rejected"}, "error_code"),
         ("sparkpost", {"results": {"total_accepted_recipients": 0}}, "no_recipient"),
+        ("smtp2go", {"data": {"failed": 1, "failures": ["refused"]}}, "send_failed"),
     ],
 )
 async def test_a_refusal_inside_a_success_status_is_a_platform_error(
@@ -103,3 +106,23 @@ async def test_an_unreadable_answer_is_a_platform_error(
             await platform(name).connect(http).send(NAMED)
     assert (caught.value.code, caught.value.http_status) == ("unexpected_answer", 200)
     assert_nothing_private(caught.value, PRIVATE, "")
+
+
+@pytest.mark.parametrize(
+    ("name", "setting", "value", "host"),
+    [
+        ("sendgrid", "SENDGRID_REGION", "eu", "https://api.eu.sendgrid.com/v3/mail/send"),
+        ("smtp2go", "SMTP2GO_REGION", "eu", "https://eu-api.smtp2go.com/v3/email/send"),
+    ],
+)
+async def test_a_region_setting_picks_its_host(
+    name: str, setting: str, value: str, host: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sample = load_sample("email", name)
+    use_settings(monkeypatch, sample)
+    monkeypatch.setenv(setting, value)
+    network = Network(sample, None, PRIVATE)
+    async with network.client() as http:
+        await platform(name).connect(http).send(NAMED)
+    [request] = network.requests
+    assert str(request.url) == host
