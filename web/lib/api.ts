@@ -1,0 +1,55 @@
+export type Config = { app_name: string; insights: boolean; payments: boolean; free_daily_limit: number; pro_daily_limit: number };
+export type User = { id: string; email: string; plan: "free" | "pro"; used_today: number; daily_limit: number };
+export type Field = { name: string; label: string; placeholder: string };
+export type Source = { id: string; name: string; description: string; fields: Field[]; suggestions: string[]; notice: string | null };
+export type Fact = { key: string; label: string; value: string | number; unit: string | null };
+export type Snapshot = { title: string; source_name: string; source_url: string; fetched_at: string; facts: Fact[] };
+export type Finding = { title: string; detail: string; evidence: string[] };
+export type Report = { summary: string; findings: Finding[] };
+export type Message = { id: string; role: "user" | "assistant"; content: string; created_at: string };
+export type InsightSummary = { id: string; source: string; title: string; created_at: string };
+export type Insight = InsightSummary & {
+  snapshot: Snapshot;
+  report: Report;
+  suggestions: string[];
+  notice: string | null;
+  messages: Message[];
+};
+
+export const UNREADABLE = "The server sent an answer the app could not read. Try again.";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    detail: string,
+  ) {
+    super(detail);
+  }
+}
+
+export async function request(method: "GET" | "POST", path: string, body?: object, signal?: AbortSignal) {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method,
+      body: body && JSON.stringify(body),
+      headers: body && { "content-type": "application/json" },
+      signal,
+    });
+  } catch {
+    throw new ApiError(0, "Could not reach the server. Check your connection and try again.");
+  }
+  if (response.ok) return response;
+  const error = await response.json().catch(() => null);
+  throw new ApiError(response.status, typeof error?.detail === "string" ? error.detail : UNREADABLE);
+}
+
+export async function api<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
+  const response = await request(method, path, body);
+  if (response.status === 204) return undefined as T;
+  try {
+    return await response.json();
+  } catch {
+    throw new ApiError(response.status, UNREADABLE);
+  }
+}
