@@ -1,0 +1,60 @@
+{
+  "docs": "https://posthog.com/docs/error-tracking/installation/manual",
+  "settings": {
+    "PUBLIC_POSTHOG_KEY": "phc_test-key"
+  },
+  "sites": {
+    "connect": [
+      "https://us.i.posthog.com"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://us.i.posthog.com/i/v0/e/",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "api_key": "phc_test-key",
+        "event": "$exception",
+        "distinct_id": "0123456789abcdef0123456789abcdef",
+        "properties": {
+          "$process_person_profile": false,
+          "$current_url": "https://app.test/files",
+          "$exception_list": [
+            {
+              "type": "TypeError",
+              "value": "x is undefined",
+              "mechanism": {
+                "handled": false,
+                "synthetic": false
+              },
+              "stacktrace": {
+                "type": "raw",
+                "frames": [
+                  {
+                    "platform": "custom",
+                    "lang": "javascript",
+                    "function": "inner",
+                    "filename": "https://app.test/a.js",
+                    "lineno": 10,
+                    "colno": 5
+                  },
+                  {
+                    "platform": "custom",
+                    "lang": "javascript",
+                    "function": "outer",
+                    "filename": "https://app.test/b.js",
+                    "lineno": 2,
+                    "colno": 1
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

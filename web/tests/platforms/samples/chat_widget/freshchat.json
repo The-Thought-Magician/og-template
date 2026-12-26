@@ -1,0 +1,62 @@
+{
+  "docs": "https://developers.freshchat.com/web-sdk/",
+  "settings": {
+    "PUBLIC_FRESHCHAT_TOKEN": "test-token"
+  },
+  "sites": {
+    "script": [
+      "https://wchat.freshchat.com"
+    ],
+    "connect": [
+      "https://wchat.freshchat.com",
+      "wss://*.freshchat.com"
+    ],
+    "frame": [
+      "https://wchat.freshchat.com"
+    ],
+    "img": [
+      "https://*.freshchat.com"
+    ],
+    "style": [
+      "https://wchat.freshchat.com"
+    ],
+    "font": [
+      "https://wchat.freshchat.com"
+    ]
+  },
+  "script": "https://wchat.freshchat.com/js/widget.js",
+  "globals": {
+    "fcWidget": [
+      "init",
+      "open",
+      "close",
+      "destroy"
+    ]
+  },
+  "calls": {
+    "connect": [
+      [
+        "fcWidget.init",
+        {
+          "token": "test-token",
+          "host": "https://wchat.freshchat.com"
+        }
+      ]
+    ],
+    "open": [
+      [
+        "fcWidget.open"
+      ]
+    ],
+    "close": [
+      [
+        "fcWidget.close"
+      ]
+    ],
+    "stop": [
+      [
+        "fcWidget.destroy"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "docs": "https://www.jivochat.com/docs/widget/",
+  "settings": {
+    "PUBLIC_JIVOCHAT_WIDGET_ID": "testwidget"
+  },
+  "sites": {
+    "script": [
+      "https://*.jivosite.com",
+      "https://*.jivochat.com"
+    ],
+    "connect": [
+      "https://*.jivosite.com",
+      "wss://*.jivosite.com",
+      "https://*.jivochat.com",
+      "wss://*.jivochat.com"
+    ],
+    "frame": [
+      "https://*.jivosite.com",
+      "https://*.jivochat.com"
+    ],
+    "img": [
+      "https://*.jivosite.com",
+      "https://*.jivochat.com"
+    ],
+    "style": [
+      "https://*.jivosite.com"
+    ],
+    "font": [
+      "https://*.jivosite.com"
+    ],
+    "media": [
+      "https://*.jivosite.com"
+    ]
+  },
+  "script": "https://code.jivosite.com/widget/testwidget",
+  "globals": {
+    "jivo_api": [
+      "open",
+      "close",
+      "clearHistory"
+    ],
+    "jivo_destroy": "function"
+  },
+  "calls": {
+    "connect": [],
+    "open": [
+      [
+        "jivo_api.open"
+      ]
+    ],
+    "close": [
+      [
+        "jivo_api.close"
+      ]
+    ],
+    "stop": [
+      [
+        "jivo_api.clearHistory"
+      ],
+      [
+        "jivo_destroy"
+      ]
+    ]
+  }
+}

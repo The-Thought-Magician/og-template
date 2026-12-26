@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import accounts, auth, billing, files, live, oauth
 from app.assistant import routes as assistant
+from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
 from app.platforms import connect, payments
+from app.platforms.captcha import Checker
 from app.platforms.email import Sender
 from app.platforms.payments import Payments
 from app.platforms.sms import Texter
@@ -41,6 +43,9 @@ class Config(BaseModel):
     pro_daily_limit: int
     pro_price: str | None
     sign_in: list[SignIn]
+    platforms: dict[str, str]
+    settings: dict[str, str]
+    connect_sites: list[str]
 
 
 async def explain_invalid(_: Request, error: Exception) -> JSONResponse:
@@ -99,6 +104,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.storage_provider:
         app.state.storage = connect("storage", settings.storage_provider, http, Storage)
     app.state.live = live.configured(settings.realtime_provider, http)
+    app.state.captcha = (
+        connect("captcha", settings.captcha_provider, http, Checker)
+        if settings.captcha_provider
+        else None
+    )
+    app.state.browser = Browser(
+        app.state.storage if settings.storage_provider else None, app.state.live.platform
+    )
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.sign_in = oauth.configured()
     app.add_exception_handler(RequestValidationError, explain_invalid)
@@ -138,6 +151,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             sign_in=[
                 SignIn(id=key, name=found.PLATFORM.name) for key, found in app.state.sign_in.items()
             ],
+            platforms=settings.browser_platforms,
+            settings=app.state.browser.settings,
+            connect_sites=await app.state.browser.connect_sites(),
         )
 
     return app

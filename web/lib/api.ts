@@ -1,4 +1,7 @@
-export type Config = { app_name: string; insights: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] };
+export type Config = {
+  app_name: string; insights: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
+  /** The chosen browser platform of each feature, their public settings, and where uploads and live updates go. */
+  platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] };
 export type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean };
 export type StoredFile = { id: string; name: string; size: number; type: string; created_at: string };
 export type Files = { files: StoredFile[]; used_bytes: number; max_total_bytes: number; max_file_bytes: number };

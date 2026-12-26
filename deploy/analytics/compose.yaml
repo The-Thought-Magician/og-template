@@ -1,0 +1,77 @@
+# Our own analytics (Umami) and error collector (GlitchTip). See docs/browser-platforms.md.
+name: og-analytics
+
+services:
+  umami:
+    # 3.5.1, pinned by digest.
+    image: ghcr.io/umami-software/umami@sha256:3a7d6bc4a873db874c0674fd38cddb2507d416dc7beccacd19e2d196d02222a0
+    restart: unless-stopped
+    init: true
+    ports:
+      # This machine only. To reach it from elsewhere, put a web server with HTTPS in front.
+      - "127.0.0.1:${UMAMI_PORT:-3300}:3000"
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:?Set it in deploy/analytics/.env}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:?Set it in deploy/analytics/.env}
+      DISABLE_TELEMETRY: "1"
+    depends_on:
+      umami-db:
+        condition: service_healthy
+    mem_limit: 512m
+
+  umami-db:
+    image: postgres@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD}
+    volumes:
+      - umami-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 5s
+      retries: 20
+    mem_limit: 256m
+
+  glitchtip:
+    # 7.0.3, MIT licence, pinned by digest. It speaks the Sentry protocol.
+    image: glitchtip/glitchtip@sha256:c25e1eb4cfdab78e58a9a32e6a91e2ba883151c3424ae82673b275318436150a
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GLITCHTIP_PORT:-8400}:8000"
+    environment:
+      DATABASE_URL: postgresql://glitchtip:${GLITCHTIP_DB_PASSWORD:?Set it in deploy/analytics/.env}@glitchtip-db:5432/glitchtip
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?Set it in deploy/analytics/.env}
+      GLITCHTIP_DOMAIN: http://127.0.0.1:${GLITCHTIP_PORT:-8400}
+      # One process for the web and the worker, with Postgres in place of Valkey.
+      SERVER_ROLE: all_in_one
+      VALKEY_URL: ""
+      GLITCHTIP_ENABLE_UPTIME: "False"
+      GLITCHTIP_ENABLE_LOGS: "False"
+      ENABLE_USER_REGISTRATION: "False"
+    depends_on:
+      glitchtip-db:
+        condition: service_healthy
+    mem_limit: 512m
+
+  glitchtip-db:
+    image: postgres@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1
+    restart: unless-stopped
+    # GlitchTip's tables are partitioned, so its queries take many locks.
+    command: postgres -c max_locks_per_transaction=512
+    environment:
+      POSTGRES_DB: glitchtip
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: ${GLITCHTIP_DB_PASSWORD}
+    volumes:
+      - glitchtip-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glitchtip -d glitchtip"]
+      interval: 5s
+      retries: 20
+    mem_limit: 256m
+
+volumes:
+  umami-data:
+  glitchtip-data:

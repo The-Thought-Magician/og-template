@@ -1,0 +1,52 @@
+{
+  "docs": "https://umami.is/docs/api/sending-stats",
+  "settings": {
+    "PUBLIC_UMAMI_WEBSITE_ID": "test-site"
+  },
+  "sites": {
+    "connect": [
+      "https://gateway.umami.is"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "POST",
+      "url": "https://gateway.umami.is/api/send",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "type": "event",
+        "payload": {
+          "website": "test-site",
+          "url": "/files",
+          "hostname": "localhost",
+          "language": "en-US",
+          "screen": "1024x768"
+        }
+      }
+    },
+    "event": {
+      "method": "POST",
+      "url": "https://gateway.umami.is/api/send",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "type": "event",
+        "payload": {
+          "website": "test-site",
+          "url": "/",
+          "hostname": "localhost",
+          "language": "en-US",
+          "screen": "1024x768",
+          "name": "signed_up",
+          "data": {
+            "method": "email",
+            "count": 2
+          }
+        }
+      }
+    }
+  }
+}

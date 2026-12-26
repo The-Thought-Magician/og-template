@@ -1,0 +1,50 @@
+{
+  "docs": "https://docs.hcaptcha.com/",
+  "settings": {
+    "PUBLIC_HCAPTCHA_SITE_KEY": "test-sitekey"
+  },
+  "sites": {
+    "script": [
+      "https://hcaptcha.com",
+      "https://*.hcaptcha.com"
+    ],
+    "connect": [
+      "https://hcaptcha.com",
+      "https://*.hcaptcha.com"
+    ],
+    "frame": [
+      "https://hcaptcha.com",
+      "https://*.hcaptcha.com"
+    ],
+    "style": [
+      "https://hcaptcha.com",
+      "https://*.hcaptcha.com"
+    ]
+  },
+  "script": "https://js.hcaptcha.com/1/api.js?render=explicit",
+  "globals": {
+    "hcaptcha": [
+      "render",
+      "reset"
+    ]
+  },
+  "calls": {
+    "render": [
+      [
+        "hcaptcha.render",
+        "[element]",
+        {
+          "sitekey": "test-sitekey",
+          "callback": "[function]",
+          "expired-callback": "[function]"
+        }
+      ]
+    ],
+    "reset": [
+      [
+        "hcaptcha.reset",
+        7
+      ]
+    ]
+  }
+}

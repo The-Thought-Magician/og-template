@@ -1,0 +1,44 @@
+{
+  "docs": "https://www.rudderstack.com/docs/api/http-api/",
+  "settings": {
+    "PUBLIC_RUDDERSTACK_DATA_PLANE_URL": "https://data.example.com",
+    "PUBLIC_RUDDERSTACK_WRITE_KEY": "test-key"
+  },
+  "sites": {
+    "connect": [
+      "https://data.example.com"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "POST",
+      "url": "https://data.example.com/v1/page",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Basic dGVzdC1rZXk6"
+      },
+      "body": {
+        "anonymousId": "11111111-2222-4333-8444-555555555555",
+        "properties": {
+          "url": "https://app.test/files"
+        }
+      }
+    },
+    "event": {
+      "method": "POST",
+      "url": "https://data.example.com/v1/track",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Basic dGVzdC1rZXk6"
+      },
+      "body": {
+        "anonymousId": "11111111-2222-4333-8444-555555555555",
+        "event": "signed_up",
+        "properties": {
+          "method": "email",
+          "count": 2
+        }
+      }
+    }
+  }
+}

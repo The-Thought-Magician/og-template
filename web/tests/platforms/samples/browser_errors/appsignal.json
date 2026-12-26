@@ -1,0 +1,39 @@
+{
+  "docs": "https://docs.appsignal.com/api/public-endpoint/errors.html",
+  "settings": {
+    "PUBLIC_APPSIGNAL_FRONTEND_KEY": "test-key"
+  },
+  "sites": {
+    "connect": [
+      "https://appsignal-endpoint.net"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://appsignal-endpoint.net/errors?api_key=test-key",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "timestamp": 1893456000,
+        "namespace": "frontend",
+        "language": "javascript",
+        "error": {
+          "name": "TypeError",
+          "message": "x is undefined",
+          "backtrace": [
+            "at inner (https://app.test/a.js:10:5)",
+            "at outer (https://app.test/b.js:2:1)"
+          ]
+        },
+        "tags": {
+          "url": "https://app.test/files"
+        },
+        "environment": {
+          "agent": "test-agent"
+        }
+      }
+    }
+  }
+}

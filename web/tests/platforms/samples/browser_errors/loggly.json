@@ -1,0 +1,31 @@
+{
+  "docs": "https://documentation.solarwinds.com/en/success_center/loggly/content/admin/http-endpoint.htm",
+  "settings": {
+    "PUBLIC_LOGGLY_CUSTOMER_TOKEN": "test-token"
+  },
+  "sites": {
+    "connect": [
+      "https://logs-01.loggly.com"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://logs-01.loggly.com/inputs/test-token/tag/http/",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "timestamp": "2030-01-01T00:00:00.000Z",
+        "name": "TypeError",
+        "message": "x is undefined",
+        "stack": [
+          "at inner (https://app.test/a.js:10:5)",
+          "at outer (https://app.test/b.js:2:1)"
+        ],
+        "url": "https://app.test/files",
+        "userAgent": "test-agent"
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "docs": "https://developers.google.com/tag-platform/gtagjs/reference",
+  "settings": {
+    "PUBLIC_GA4_MEASUREMENT_ID": "G-TEST"
+  },
+  "sites": {
+    "script": [
+      "https://www.googletagmanager.com"
+    ],
+    "connect": [
+      "https://www.googletagmanager.com",
+      "https://*.google-analytics.com",
+      "https://*.google.com"
+    ],
+    "img": [
+      "https://www.googletagmanager.com",
+      "https://*.google-analytics.com"
+    ]
+  },
+  "script": "https://www.googletagmanager.com/gtag/js?id=G-TEST",
+  "globals": {
+    "dataLayer": "array"
+  },
+  "calls": {
+    "connect": [
+      [
+        "dataLayer.push",
+        [
+          "js",
+          "2030-01-01T00:00:00.000Z"
+        ]
+      ],
+      [
+        "dataLayer.push",
+        [
+          "config",
+          "G-TEST",
+          {
+            "send_page_view": false
+          }
+        ]
+      ]
+    ],
+    "pageView": [
+      [
+        "dataLayer.push",
+        [
+          "set",
+          {
+            "page_location": "https://app.test/files",
+            "page_referrer": ""
+          }
+        ]
+      ],
+      [
+        "dataLayer.push",
+        [
+          "event",
+          "page_view",
+          {
+            "page_location": "https://app.test/files"
+          }
+        ]
+      ]
+    ],
+    "event": [
+      [
+        "dataLayer.push",
+        [
+          "event",
+          "signed_up",
+          {
+            "method": "email",
+            "count": 2
+          }
+        ]
+      ]
+    ]
+  }
+}

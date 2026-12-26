@@ -1,0 +1,48 @@
+{
+  "docs": "https://yandex.cloud/en/docs/smartcaptcha/concepts/widget-methods",
+  "settings": {
+    "PUBLIC_YANDEX_SMARTCAPTCHA_SITE_KEY": "test-sitekey"
+  },
+  "sites": {
+    "script": [
+      "https://smartcaptcha.cloud.yandex.ru"
+    ],
+    "connect": [
+      "https://smartcaptcha.cloud.yandex.ru"
+    ],
+    "frame": [
+      "https://smartcaptcha.cloud.yandex.ru"
+    ],
+    "img": [
+      "https://smartcaptcha.cloud.yandex.ru"
+    ],
+    "style": [
+      "https://smartcaptcha.cloud.yandex.ru"
+    ]
+  },
+  "script": "https://smartcaptcha.cloud.yandex.ru/captcha.js?render=onload",
+  "globals": {
+    "smartCaptcha": [
+      "render",
+      "reset"
+    ]
+  },
+  "calls": {
+    "render": [
+      [
+        "smartCaptcha.render",
+        "[element]",
+        {
+          "sitekey": "test-sitekey",
+          "callback": "[function]"
+        }
+      ]
+    ],
+    "reset": [
+      [
+        "smartCaptcha.reset",
+        7
+      ]
+    ]
+  }
+}

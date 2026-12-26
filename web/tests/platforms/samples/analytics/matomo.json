@@ -1,0 +1,24 @@
+{
+  "docs": "https://developer.matomo.org/api-reference/tracking-api",
+  "settings": {
+    "PUBLIC_MATOMO_URL": "https://matomo.example.com/",
+    "PUBLIC_MATOMO_SITE_ID": "1"
+  },
+  "sites": {
+    "connect": [
+      "https://matomo.example.com"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "GET",
+      "url": "https://matomo.example.com/matomo.php?idsite=1&rec=1&apiv=1&send_image=0&_id=1111111122224333&url=https%3A%2F%2Fapp.test%2Ffiles&action_name=%2Ffiles",
+      "headers": {}
+    },
+    "event": {
+      "method": "GET",
+      "url": "https://matomo.example.com/matomo.php?idsite=1&rec=1&apiv=1&send_image=0&_id=1111111122224333&url=http%3A%2F%2Flocalhost%3A3000%2F&ca=1&e_c=app&e_a=signed_up&e_n=%7B%22method%22%3A%22email%22%2C%22count%22%3A2%7D",
+      "headers": {}
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "docs": "https://docs.rollbar.com/reference/create-item",
+  "settings": {
+    "PUBLIC_ROLLBAR_CLIENT_TOKEN": "test-token"
+  },
+  "sites": {
+    "connect": [
+      "https://api.rollbar.com"
+    ]
+  },
+  "requests": {
+    "report": {
+      "method": "POST",
+      "url": "https://api.rollbar.com/api/1/item/",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Rollbar-Access-Token": "test-token"
+      },
+      "body": {
+        "data": {
+          "environment": "production",
+          "platform": "browser",
+          "uuid": "0123456789abcdef0123456789abcdef",
+          "request": {
+            "url": "https://app.test/files"
+          },
+          "client": {
+            "javascript": {
+              "browser": "test-agent"
+            }
+          },
+          "body": {
+            "trace": {
+              "exception": {
+                "class": "TypeError",
+                "message": "x is undefined"
+              },
+              "frames": [
+                {
+                  "filename": "https://app.test/b.js",
+                  "lineno": 2,
+                  "colno": 1,
+                  "method": "outer"
+                },
+                {
+                  "filename": "https://app.test/a.js",
+                  "lineno": 10,
+                  "colno": 5,
+                  "method": "inner"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

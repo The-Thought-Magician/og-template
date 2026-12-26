@@ -1,0 +1,40 @@
+{
+  "docs": "https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/",
+  "settings": {
+    "PUBLIC_TURNSTILE_SITE_KEY": "test-sitekey"
+  },
+  "sites": {
+    "script": [
+      "https://challenges.cloudflare.com"
+    ],
+    "frame": [
+      "https://challenges.cloudflare.com"
+    ]
+  },
+  "script": "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
+  "globals": {
+    "turnstile": [
+      "render",
+      "reset"
+    ]
+  },
+  "calls": {
+    "render": [
+      [
+        "turnstile.render",
+        "[element]",
+        {
+          "sitekey": "test-sitekey",
+          "callback": "[function]",
+          "expired-callback": "[function]"
+        }
+      ]
+    ],
+    "reset": [
+      [
+        "turnstile.reset",
+        7
+      ]
+    ]
+  }
+}

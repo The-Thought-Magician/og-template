@@ -1,0 +1,62 @@
+{
+  "docs": "https://www.chatwoot.com/docs/product/channels/live-chat/integrations/vue",
+  "settings": {
+    "PUBLIC_CHATWOOT_WEBSITE_TOKEN": "test-token"
+  },
+  "sites": {
+    "script": [
+      "https://app.chatwoot.com"
+    ],
+    "connect": [
+      "https://app.chatwoot.com",
+      "wss://app.chatwoot.com"
+    ],
+    "frame": [
+      "https://app.chatwoot.com"
+    ],
+    "img": [
+      "https://app.chatwoot.com"
+    ],
+    "style": [
+      "https://app.chatwoot.com"
+    ]
+  },
+  "script": "https://app.chatwoot.com/packs/js/sdk.js",
+  "globals": {
+    "chatwootSDK": [
+      "run"
+    ],
+    "$chatwoot": [
+      "toggle",
+      "reset"
+    ]
+  },
+  "calls": {
+    "connect": [
+      [
+        "chatwootSDK.run",
+        {
+          "websiteToken": "test-token",
+          "baseUrl": "https://app.chatwoot.com"
+        }
+      ]
+    ],
+    "open": [
+      [
+        "$chatwoot.toggle",
+        "open"
+      ]
+    ],
+    "close": [
+      [
+        "$chatwoot.toggle",
+        "close"
+      ]
+    ],
+    "stop": [
+      [
+        "$chatwoot.reset"
+      ]
+    ]
+  }
+}

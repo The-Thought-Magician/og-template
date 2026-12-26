@@ -1,0 +1,52 @@
+{
+  "docs": "https://docs.mixpanel.com/reference/track-event",
+  "settings": {
+    "PUBLIC_MIXPANEL_TOKEN": "test-token"
+  },
+  "sites": {
+    "connect": [
+      "https://api.mixpanel.com"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "POST",
+      "url": "https://api.mixpanel.com/track",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": [
+        {
+          "event": "page_view",
+          "properties": {
+            "url": "https://app.test/files",
+            "token": "test-token",
+            "time": 1893456000000,
+            "distinct_id": "11111111-2222-4333-8444-555555555555",
+            "$insert_id": "11111111-2222-4333-8444-555555555555"
+          }
+        }
+      ]
+    },
+    "event": {
+      "method": "POST",
+      "url": "https://api.mixpanel.com/track",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": [
+        {
+          "event": "signed_up",
+          "properties": {
+            "method": "email",
+            "count": 2,
+            "token": "test-token",
+            "time": 1893456000000,
+            "distinct_id": "11111111-2222-4333-8444-555555555555",
+            "$insert_id": "11111111-2222-4333-8444-555555555555"
+          }
+        }
+      ]
+    }
+  }
+}

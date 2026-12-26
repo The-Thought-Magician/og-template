@@ -1,0 +1,42 @@
+{
+  "docs": "https://swetrix.com/docs/events-api",
+  "settings": {
+    "PUBLIC_SWETRIX_PROJECT_ID": "test-project"
+  },
+  "sites": {
+    "connect": [
+      "https://api.swetrix.com"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "POST",
+      "url": "https://api.swetrix.com/log",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "pid": "test-project",
+        "lc": "en-US",
+        "pg": "/files"
+      }
+    },
+    "event": {
+      "method": "POST",
+      "url": "https://api.swetrix.com/log/custom",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "pid": "test-project",
+        "lc": "en-US",
+        "ev": "signed_up",
+        "pg": "/",
+        "meta": {
+          "method": "email",
+          "count": 2
+        }
+      }
+    }
+  }
+}

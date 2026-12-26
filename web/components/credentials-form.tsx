@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, type User } from "@/lib/api";
+import { track } from "@/lib/platforms";
+import { CaptchaBox } from "./captcha";
 import { Page } from "./page";
 import { useSession } from "./session";
 
@@ -32,6 +34,9 @@ export function CredentialsForm({ mode, children }: { mode: keyof typeof MODES; 
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [token, setToken] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const captcha = mode === "signup" ? config.platforms.captcha : undefined;
 
   useEffect(() => {
     if (user) router.replace("/");
@@ -42,11 +47,13 @@ export function CredentialsForm({ mode, children }: { mode: keyof typeof MODES; 
     setBusy(true);
     setError("");
     try {
-      setUser(await api<User>("POST", `/api/auth/${mode}`, { email, password }));
+      setUser(await api<User>("POST", `/api/auth/${mode}`, { email, password, ...(captcha && { captcha: token }) }));
+      track(mode === "signup" ? "signed_up" : "logged_in");
     } catch (error) {
       // Not fail(): a 401 here means a wrong password, not an expired session.
       setError((error as Error).message);
       setBusy(false);
+      setAttempt(attempt + 1);
     }
   }
 
@@ -89,8 +96,9 @@ export function CredentialsForm({ mode, children }: { mode: keyof typeof MODES; 
             </p>
           )}
         </div>
+        {captcha && <CaptchaBox name={captcha} settings={config.settings} attempt={attempt} onToken={setToken} />}
         {error && <p role="alert">{error}</p>}
-        <button className="button" disabled={busy}>
+        <button className="button" disabled={busy || (!!captcha && !token)}>
           {button}
         </button>
         {mode === "login" && (

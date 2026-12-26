@@ -1,5 +1,7 @@
 import { Schibsted_Grotesk } from "next/font/google";
+import { Consent, PrivacyLink } from "@/components/consent";
 import { Header } from "@/components/header";
+import { Platforms } from "@/components/platforms";
 import { SessionProvider } from "@/components/session";
 import "./globals.css";
 
@@ -10,8 +12,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={font.variable}>
       <body>
         <SessionProvider>
+          <Consent />
           <Header />
           <main>{children}</main>
+          <PrivacyLink />
+          <Platforms />
         </SessionProvider>
       </body>
     </html>

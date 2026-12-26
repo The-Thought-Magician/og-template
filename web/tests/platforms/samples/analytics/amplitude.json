@@ -1,0 +1,56 @@
+{
+  "docs": "https://amplitude.com/docs/apis/analytics/http-v2",
+  "settings": {
+    "PUBLIC_AMPLITUDE_API_KEY": "test-key"
+  },
+  "sites": {
+    "connect": [
+      "https://api2.amplitude.com"
+    ]
+  },
+  "requests": {
+    "pageView": {
+      "method": "POST",
+      "url": "https://api2.amplitude.com/2/httpapi",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "api_key": "test-key",
+        "events": [
+          {
+            "device_id": "11111111-2222-4333-8444-555555555555",
+            "event_type": "page_view",
+            "time": 1893456000000,
+            "insert_id": "11111111-2222-4333-8444-555555555555",
+            "event_properties": {
+              "url": "https://app.test/files"
+            }
+          }
+        ]
+      }
+    },
+    "event": {
+      "method": "POST",
+      "url": "https://api2.amplitude.com/2/httpapi",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "api_key": "test-key",
+        "events": [
+          {
+            "device_id": "11111111-2222-4333-8444-555555555555",
+            "event_type": "signed_up",
+            "time": 1893456000000,
+            "insert_id": "11111111-2222-4333-8444-555555555555",
+            "event_properties": {
+              "method": "email",
+              "count": 2
+            }
+          }
+        ]
+      }
+    }
+  }
+}
