@@ -28,6 +28,8 @@ async def require_owner(session: Session, settings: AppSettings, token: Token = 
         user = None
     if user is None or not is_owner(user, settings):
         raise HTTPException(404, "Not Found")
+    # A route that streams must not hold a connection for as long as the answer takes.
+    await session.commit()
     return user
 
 

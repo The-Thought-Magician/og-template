@@ -40,6 +40,8 @@ class Account(BaseModel):
     plan: str
     used_today: int
     daily_limit: int
+    # Whether this account is shown the Assistant page.
+    assistant: bool
 
 
 def digest(token: str) -> str:
@@ -102,6 +104,7 @@ async def account(session: AsyncSession, user: User, settings: Settings) -> Acco
         plan=user.plan,
         used_today=await used_today(session, user),
         daily_limit=daily_limit(user, settings),
+        assistant=user.email == settings.assistant_owner and user.email_confirmed_at is not None,
     )
 
 
