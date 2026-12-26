@@ -52,4 +52,4 @@ The tests empty the database in `TEST_DATABASE_URL`, so give them their own.
 
 - There is no password reset, email confirmation or limit on login attempts.
 - Open-Meteo's free service is for non-commercial use.
-- Claude Opus 5.6, the default model, needs 30-day data retention at Anthropic; set `AI_MODEL` to change it.
+- The default model is Claude Haiku 5.5, which is fast and cheap. Set `AI_MODEL` for a stronger one, and check that model's data retention rules first.

@@ -12,7 +12,7 @@ from app.insights.ai import AIError, answer, explain
 from app.insights.source import Fact, Finding, Report, Snapshot
 from app.insights.weather import weather
 
-MODEL = "claude-opus-5-6"
+MODEL = "claude-haiku-5-5"
 BUSY = "The AI service is busy. Try again in a minute."
 NOT_SET_UP = "The AI service is not set up correctly."
 UNREACHABLE = "The AI service could not be reached."
@@ -99,12 +99,11 @@ async def test_explain_returns_the_report_and_sends_the_request() -> None:
     api = Api(message(REPORT.model_dump_json()))
     assert await run_explain(api) == REPORT
     [request] = api.requests
-    assert request.headers["anthropic-beta"] == "server-side-fallback-2026-07-01"
+    assert "anthropic-beta" not in request.headers
     body = api.body()
-    assert set(body) == {"model", "max_tokens", "system", "messages", "output_config", "fallbacks"}
+    assert set(body) == {"model", "max_tokens", "system", "messages", "output_config"}
     assert body["model"] == MODEL
     assert body["max_tokens"] == 16000
-    assert body["fallbacks"] == "default"
     assert body["output_config"]["effort"] == "medium"
     assert body["output_config"]["format"]["type"] == "json_schema"
     assert set(body["output_config"]["format"]["schema"]["properties"]) == {"summary", "findings"}
@@ -258,7 +257,7 @@ async def test_answer_streams_text_and_sends_the_request() -> None:
     ]
     assert await run_answer(api, "Rain?", history) == (["No ", "rain."], None)
     [request] = api.requests
-    assert request.headers["anthropic-beta"] == "server-side-fallback-2026-07-01"
+    assert "anthropic-beta" not in request.headers
     body = api.body()
     assert set(body) == {
         "model",
@@ -266,12 +265,10 @@ async def test_answer_streams_text_and_sends_the_request() -> None:
         "system",
         "messages",
         "output_config",
-        "fallbacks",
         "stream",
     }
     assert body["model"] == MODEL
     assert body["max_tokens"] == 16000
-    assert body["fallbacks"] == "default"
     assert body["output_config"] == {"effort": "medium"}
     assert body["stream"] is True
     data, ready, *rest = body["messages"]

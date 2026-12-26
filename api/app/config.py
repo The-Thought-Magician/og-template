@@ -20,7 +20,7 @@ class Settings(BaseSettings):
 
     insights_enabled: bool = True
     anthropic_api_key: str | None = None
-    ai_model: str = "claude-opus-5-6"
+    ai_model: str = "claude-haiku-5-5"
 
     @property
     def payments_ready(self) -> bool:

@@ -16,8 +16,6 @@ from pydantic import ValidationError
 
 from app.insights.source import Report, Snapshot, Source
 
-BETAS = ["server-side-fallback-2026-07-01"]
-
 RULES = """You explain data to a person who is not an expert. Use plain words.
 Use only the facts in the data. When the data does not hold the answer, say so.
 When the data block holds only a snapshot, write a report: a short summary and a few findings.
@@ -86,8 +84,6 @@ async def explain(
                 messages=[data_message(snapshot=snapshot)],
                 output_format=Report,
                 output_config={"effort": "medium"},
-                betas=BETAS,
-                fallbacks="default",
             )
         except APIError as error:
             raise service_error(error) from error
@@ -137,8 +133,6 @@ async def answer(
                 {"role": "user", "content": question},
             ],
             output_config={"effort": "medium"},
-            betas=BETAS,
-            fallbacks="default",
         ) as stream:
             empty = True
             async for text in stream.text_stream:

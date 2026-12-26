@@ -22,6 +22,10 @@ async def test_config_without_keys(client: AsyncClient) -> None:
     }
 
 
+def test_default_ai_model_is_haiku() -> None:
+    assert Settings.model_fields["ai_model"].default == "claude-haiku-5-5"
+
+
 def test_payments_need_all_three_values(settings: Settings) -> None:
     settings.stripe_secret_key = "sk_test"
     settings.stripe_webhook_secret = "whsec"
