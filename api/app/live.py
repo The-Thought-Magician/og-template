@@ -67,7 +67,7 @@ class Subscribe(BaseModel):
 @router.get("")
 async def connection(request: Request, user: CurrentUser) -> dict[str, str]:
     platform = platform_of(request)
-    return platform.connection(platform.user_channel(str(user.id)))
+    return await platform.connection(platform.user_channel(str(user.id)))
 
 
 @router.post("/auth")

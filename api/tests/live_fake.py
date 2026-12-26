@@ -20,7 +20,7 @@ class Silent:
     def user_channel(self, user_id: str) -> str:
         return f"private-user-{user_id}"
 
-    def connection(self, channel: str) -> dict[str, str]:
+    async def connection(self, channel: str) -> dict[str, str]:
         return {"client": "fake", "url": "ws://live.test", "channel": channel}
 
     async def publish(self, channel: str, event: str, data: Mapping[str, str]) -> None:

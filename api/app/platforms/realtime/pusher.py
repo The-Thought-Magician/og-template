@@ -83,7 +83,7 @@ class Pusher:
     def user_channel(self, user_id: str) -> str:
         return f"private-user-{user_id}"
 
-    def connection(self, channel: str) -> dict[str, str]:
+    async def connection(self, channel: str) -> dict[str, str]:
         query = "protocol=7&client=og-template&version=1.0"
         return {
             "client": "pusher",

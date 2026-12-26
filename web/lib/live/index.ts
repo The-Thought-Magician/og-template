@@ -1,11 +1,15 @@
 import { api, type ApiError } from "../api";
+import { ably } from "./ably";
+import { azure } from "./azure";
+import { centrifugo } from "./centrifugo";
 import type { Client, Grant, Handlers, Retry } from "./client";
+import { mercure } from "./mercure";
 import { pusher } from "./pusher";
 
 export type { Change } from "./client";
 
 // Keyed by the `client` of the grant. Each matches a file in api/app/platforms/realtime/.
-const CLIENTS: Record<string, Client> = { pusher };
+const CLIENTS: Record<string, Client> = { ably, azure, centrifugo, mercure, pusher };
 const LONGEST_WAIT = 30_000;
 
 /** Listens to the signed in user's own channel, reconnecting, until the answer is called. */

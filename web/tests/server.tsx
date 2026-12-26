@@ -9,10 +9,10 @@ type Answer = () => Response | Promise<Response>;
 
 /** Answers fetch by "METHOD /path". A list is used in order and its last answer repeats. */
 export function serve(routes: Record<string, Answer | Answer[]>) {
-  const calls: { route: string; body: unknown; signal?: AbortSignal | null }[] = [];
+  const calls: { route: string; body: unknown; signal?: AbortSignal | null; headers?: HeadersInit }[] = [];
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     const route = `${init.method} ${path}`;
-    calls.push({ route, body: init.body && JSON.parse(init.body as string), signal: init.signal });
+    calls.push({ route, body: init.body && JSON.parse(init.body as string), signal: init.signal, headers: init.headers });
     const answers = [routes[route]].flat();
     const used = calls.filter((call) => call.route === route).length;
     const answer = answers[Math.min(used, answers.length) - 1];

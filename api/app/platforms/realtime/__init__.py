@@ -50,7 +50,7 @@ class Realtime(Protocol):
         """The private channel of one user, in the platform's way of naming."""
         ...
 
-    def connection(self, channel: str) -> dict[str, str]:
+    async def connection(self, channel: str) -> dict[str, str]:
         """What the browser needs to listen to this channel and no other. Never a secret key.
 
         `client` names the browser half. Ask again for every new connection: a token expires.
