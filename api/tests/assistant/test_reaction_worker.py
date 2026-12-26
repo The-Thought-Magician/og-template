@@ -35,7 +35,7 @@ async def drain(worker: Worker) -> None:
 
 async def say(worker: Worker, message: int = 41, words: str = "hi") -> None:
     await worker.handle(Said(ME, words, False, message))
-    await worker.answer(*worker.asked.get_nowait())
+    await worker.think()
     await drain(worker)
 
 

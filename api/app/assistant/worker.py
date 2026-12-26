@@ -24,9 +24,9 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app import live
-from app.assistant import budget, reactions
+from app.assistant import budget, reactions, voice
 from app.assistant.access import find_owner
-from app.assistant.channel import Channel, Event, Pressed, Said
+from app.assistant.channel import Channel, Event, Pressed, Said, Voice
 from app.assistant.gate import Gate, Refused
 from app.assistant.loop import Assistant, Halted, Unavailable
 from app.assistant.telegram import Telegram
@@ -43,6 +43,7 @@ from app.models import (
 )
 from app.platforms import PlatformError, connect
 from app.platforms.email import Sender
+from app.platforms.transcribe import MAX_BYTES, Audio, Transcriber, Unusable, too_long
 
 log = logging.getLogger("app.assistant")
 EVERY = 5.0
@@ -87,14 +88,19 @@ DECIDED = {
 
 
 class Worker:
-    def __init__(self, assistant: Assistant, channel: Channel | None) -> None:
+    def __init__(
+        self, assistant: Assistant, channel: Channel | None, transcriber: Transcriber | None = None
+    ) -> None:
+        self.transcriber = transcriber
         self.assistant = assistant
         self.channel = channel
         self.gate = assistant.gate
         self.sessions = assistant.sessions
         self.settings = assistant.settings
-        # The words, the message to react to, and whether "seen" was put on it.
-        self.asked: asyncio.Queue[tuple[str, tuple[int, int] | None, bool]] = asyncio.Queue()
+        # The words or the voice note, the message to react to, and whether "seen" was put on it.
+        self.asked: asyncio.Queue[tuple[str | Voice, tuple[int, int] | None, bool]] = (
+            asyncio.Queue()
+        )
         # One queue, so that a later reaction never arrives before an earlier one.
         self.reacting: asyncio.Queue[tuple[int, int, str]] = asyncio.Queue()
         self.last_reaction: dict[str, str] = {}
@@ -308,13 +314,15 @@ class Worker:
     async def mark(
         self,
         owner: UUID,
-        on: tuple[int, int],
+        on: tuple[int, int] | None,
         moment: reactions.Moment,
         chosen: str = "",
         seen: bool = False,
     ) -> bool:
         """Queue the reaction of a moment on the message `on`. True when an emoji was queued.
         With `seen`, a moment without one takes the earlier reaction off."""
+        if on is None:
+            return False
         try:
             async with self.sessions() as session:
                 sets = await reactions.load(session, owner)
@@ -424,11 +432,52 @@ class Worker:
             on = (event.sender, event.message_id) if event.message_id else None
             if state.stopped:
                 await self._reply(state.telegram_id, STOPPED)
-                if on:
-                    await self.mark(owner, on, "stopped")
+                await self.mark(owner, on, "stopped")
+            elif isinstance(event, Voice) and (refusal := self._unheard(event)):
+                await self.say(owner, refusal)
+                await self.mark(owner, on, "failed")
             else:
-                seen = on is not None and await self.mark(owner, on, "seen")
-                self.asked.put_nowait((event.text, on, seen))
+                seen = await self.mark(owner, on, "seen")
+                asked = event if isinstance(event, Voice) else event.text
+                self.asked.put_nowait((asked, on, seen))
+
+    def _unheard(self, note: Voice) -> str | None:
+        """Why a note is refused without downloading it."""
+        if self.transcriber is None:
+            return voice.OFF
+        if note.seconds > self.transcriber.max_seconds:
+            return too_long(self.transcriber.max_seconds)
+        return voice.TOO_BIG if note.size > MAX_BYTES else None
+
+    async def listen(
+        self, note: Voice, on: tuple[int, int] | None = None, seen: bool = False
+    ) -> None:
+        """The audio is only held in memory, until this returns."""
+        owner = await self.owner()
+        assert owner is not None and self.channel is not None and self.transcriber is not None
+        # Things may have changed while it waited.
+        state = await self._state(owner)
+        if note.sender != state.telegram_id:
+            return
+        if state.stopped:
+            await self._reply(state.telegram_id, STOPPED)
+            await self.mark(owner, on, "stopped", seen=seen)
+            return
+        try:
+            data = await self.channel.fetch(note.file_id, MAX_BYTES)
+            text = await voice.words(self.transcriber, Audio(data, "audio/ogg"))
+        except PlatformError as error:
+            log.warning("voice note not downloaded: %s %s", error.http_status, error.code)
+            problem = voice.TOO_BIG if error.code == "too_big" else voice.NOT_FETCHED
+        except Unusable as error:
+            problem = str(error)
+        else:
+            # Shown first, so that a wrong word is seen.
+            await self.say(owner, f"I heard: {visible(text)}")
+            await self.answer(text, on, seen)
+            return
+        await self.say(owner, problem)
+        await self.mark(owner, on, "failed", seen=seen)
 
     async def _link(self, owner: UUID, said: Said) -> bool:
         code = said.text.removeprefix("/start").strip()
@@ -500,7 +549,11 @@ class Worker:
         except TimeoutError:
             await self.scheduled(datetime.now(UTC))
         else:
-            await self.answer(*asked)
+            words, on, seen = asked
+            if isinstance(words, Voice):
+                await self.listen(words, on, seen)
+            else:
+                await self.answer(words, on, seen)
 
 
 async def _repeat(stop: asyncio.Event, step: Callable[[], Awaitable[None]], pause: float) -> None:
@@ -561,7 +614,9 @@ async def run(
                 )
             updates = live.configured(settings.realtime_provider, http)
             gate = Gate(sessions, settings, toolbox(), email_sender(settings, http), updates)
-            worker = Worker(Assistant(gate, client), channel)
+            name = settings.transcribe_provider
+            ears = connect("transcribe", name, http, Transcriber) if name else None
+            worker = Worker(Assistant(gate, client), channel, ears)
 
             async def tick() -> None:
                 await keep_lock(lock, stop)

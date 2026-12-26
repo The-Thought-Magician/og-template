@@ -98,7 +98,7 @@ function Desk() {
               {outcome}
             </p>
           )}
-          <AssistantChat messages={data.messages} stopped={data.stopped} reload={load} />
+          <AssistantChat messages={data.messages} stopped={data.stopped} voiceSeconds={data.voice_seconds} reload={load} />
           <Schedule reminders={data.reminders} events={data.events} busy={busy} act={act} />
           <Notes notes={data.notes} busy={busy} act={act} />
           <History notices={data.notices} activity={data.activity} busy={busy} act={act} />

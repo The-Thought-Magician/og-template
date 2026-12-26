@@ -1,0 +1,63 @@
+{
+  "docs": "https://docs.cloud.google.com/speech-to-text/docs/reference/rest/v1/speech/recognize",
+  "settings": {
+    "GOOGLE_APPLICATION_CREDENTIALS": "account.json"
+  },
+  "calls": [
+    {
+      "request": null,
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "test-access",
+          "expires_in": 3600
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://speech.googleapis.com/v1/speech:recognize",
+        "headers": {
+          "Authorization": "Bearer test-access",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "config": {
+            "encoding": "OGG_OPUS",
+            "sampleRateHertz": 48000,
+            "languageCode": "en-IN",
+            "alternativeLanguageCodes": [
+              "hi-IN"
+            ],
+            "enableAutomaticPunctuation": true
+          },
+          "audio": {
+            "content": "ZmFrZSBhdWRpbw=="
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "alternatives": [
+                {
+                  "transcript": "Call the bank "
+                }
+              ]
+            },
+            {
+              "alternatives": [
+                {
+                  "transcript": "tomorrow."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -26,6 +26,7 @@ from app.platforms.search import Search
 from app.platforms.search.postgres import PostgresSearch
 from app.platforms.sms import Texter
 from app.platforms.storage import Storage
+from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
 
@@ -127,6 +128,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     billing.offered(http, settings)
     app.state.sms = (
         connect("sms", settings.sms_provider, http, Texter) if settings.sms_provider else None
+    )
+    app.state.transcriber = (
+        connect("transcribe", settings.transcribe_provider, http, Transcriber)
+        if settings.transcribe_provider
+        else None
     )
     app.state.contacts = (
         connect("contacts", settings.contacts_provider, http, Contacts)

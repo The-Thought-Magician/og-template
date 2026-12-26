@@ -11,6 +11,7 @@ const owner = () => json({ ...user, assistant: true });
 const at = "2030-01-01T10:00:00Z";
 const empty = {
   stopped: false,
+  voice_seconds: null,
   telegram: { configured: false, linked: false },
   budget: { spent_usd: 0, limit_usd: 1, timezone: "Asia/Kolkata" },
   messages: [],
