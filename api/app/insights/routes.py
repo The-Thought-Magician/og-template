@@ -52,7 +52,8 @@ class InsightOut(BaseModel):
 
 def full(row: Insight) -> InsightOut:
     snapshot = Snapshot.model_validate(row.snapshot)
-    source = SOURCES[row.source]
+    # The source may have been removed since this insight was saved.
+    source = SOURCES.get(row.source)
     return InsightOut(
         id=row.id,
         source=row.source,
@@ -60,8 +61,8 @@ def full(row: Insight) -> InsightOut:
         created_at=row.created_at,
         snapshot=snapshot,
         report=Report.model_validate(row.report),
-        suggestions=source.suggestions,
-        notice=source.notice,
+        suggestions=source.suggestions if source else [],
+        notice=source.notice if source else None,
         messages=[],
     )
 

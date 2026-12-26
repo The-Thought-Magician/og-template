@@ -294,3 +294,13 @@ async def test_only_the_owner_can_open_an_insight(app: FastAPI, member: AsyncCli
         response = await member.get(f"/api/insights/{insight_id}")
         assert response.status_code == 404
         assert response.json() == {"detail": "No insight with that id was found."}
+
+
+async def test_an_insight_outlives_its_source(
+    app: FastAPI, member: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    insight = await made(app, member)
+    monkeypatch.delitem(SOURCES, "weather")
+    response = await member.get(f"/api/insights/{insight['id']}")
+    assert response.status_code == 200
+    assert response.json() == insight | {"suggestions": [], "notice": None}
