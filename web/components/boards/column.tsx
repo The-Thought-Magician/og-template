@@ -66,7 +66,7 @@ function Gap() {
 }
 
 /** The actions of a list: rename it, move it one place left or right, or archive it. */
-function ListMenu({ list, lists, index, act }: { list: BoardList; lists: BoardList[]; index: number; act: Act }) {
+function ListMenu({ list, lists, index, act, onArchived }: { list: BoardList; lists: BoardList[]; index: number; act: Act; onArchived: () => void }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   // A list moves in front of the list to its left, or in front of the one after the next (null at the end).
@@ -108,9 +108,9 @@ function ListMenu({ list, lists, index, act }: { list: BoardList; lists: BoardLi
           <button
             type="button"
             className="button-quiet self-start"
-            onClick={() =>
-              act(() => api("POST", `/api/lists/${list.id}`, { archived: true }), "Archived the list. It can be brought back from the Archive view.")
-            }
+            onClick={async () => {
+              if (await act(() => api("POST", `/api/lists/${list.id}`, { archived: true }), "Archived the list. It can be brought back from the Archive view.")) onArchived();
+            }}
           >
             Archive the list
           </button>
@@ -152,6 +152,7 @@ export function Column({
   filtered,
   drag,
   onStart,
+  onArchived,
 }: {
   board: Board;
   whole: Board;
@@ -164,6 +165,8 @@ export function Column({
   filtered: boolean;
   drag: Drag | null;
   onStart: (event: ReactPointerEvent<HTMLElement>, cardId: string) => void;
+  /** Called once the list is archived, when its menu goes with it. */
+  onArchived: () => void;
 }) {
   const titleId = useId();
   const editable = board.role !== "viewer";
@@ -176,7 +179,7 @@ export function Column({
         <h2 id={titleId} className="break-words text-lg font-semibold">
           {list.title}
         </h2>
-        {editable && <ListMenu list={list} lists={lists} index={index} act={act} />}
+        {editable && <ListMenu list={list} lists={lists} index={index} act={act} onArchived={onArchived} />}
       </header>
       <ul className="flex flex-col gap-2">
         {cardsOf(board, list.id).map((card) => (

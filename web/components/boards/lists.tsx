@@ -88,6 +88,7 @@ export function Lists({
           filtered={filtered}
           drag={drag}
           onStart={start}
+          onArchived={() => area.current!.focus()}
         />
       ))}
       {editable && (

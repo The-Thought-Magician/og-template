@@ -579,6 +579,22 @@ test("a board with no lists still offers a place to add one", () => {
   expect(screen.getByRole("textbox", { name: "Title of the new list" })).toBeInTheDocument();
 });
 
+test("after a list is archived, the focus goes to the lists, since the list's menu is gone", async () => {
+  board([plan(), plan({ lists: [todo, done] })], { "POST /api/lists/l2": () => empty() });
+  await userEvent.click(await screen.findByRole("button", { name: "Actions for Doing" }));
+  await userEvent.click(screen.getByRole("button", { name: "Archive the list" }));
+  await waitFor(() => expect(region("Lists")).toHaveFocus());
+  expect(screen.queryByRole("region", { name: "Doing" })).toBeNull();
+});
+
+test("a list that cannot be archived keeps the focus on its menu", async () => {
+  board(plan(), { "POST /api/lists/l2": refused(409, "Changed meanwhile.") });
+  await userEvent.click(await screen.findByRole("button", { name: "Actions for Doing" }));
+  await userEvent.click(screen.getByRole("button", { name: "Archive the list" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Changed meanwhile.");
+  expect(region("Lists")).not.toHaveFocus();
+});
+
 test("archiving a list says it can be brought back from the Archive view", async () => {
   board(plan(), { "POST /api/lists/l2": () => empty() });
   await userEvent.click(await screen.findByRole("button", { name: "Actions for Doing" }));
