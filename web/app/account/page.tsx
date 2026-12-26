@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
-import { api, type User } from "@/lib/api";
+import { api, type ApiError, type User } from "@/lib/api";
 
 export default function Account() {
   const user = useSignedIn();
@@ -25,10 +25,12 @@ function Details({ user }: { user: User }) {
         await action();
       } catch (error) {
         setError(fail(error));
+        // A conflict means that the plan shown here is out of date.
+        if ((error as ApiError).status === 409) await refresh().catch(fail);
       }
       setBusy(false);
     },
-    [fail],
+    [fail, refresh],
   );
 
   // The usage count may be old by now.

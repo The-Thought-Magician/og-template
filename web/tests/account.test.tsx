@@ -41,6 +41,16 @@ test("shows why the payment page could not open", async () => {
   expect(router.push).not.toHaveBeenCalled();
 });
 
+test("shows the new plan when checkout finds that it is already Pro", async () => {
+  open(<Account />, {
+    "GET /api/auth/me": [me({}), me({}), me({ plan: "pro" })],
+    "POST /api/billing/checkout": () => json({ detail: "You are already on Pro." }, 409),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Upgrade to Pro" }));
+  expect(await screen.findByRole("button", { name: "Manage subscription" })).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("You are already on Pro.");
+});
+
 test("says when payments are not set up and offers no button for them", async () => {
   open(<Account />, { "GET /api/config": () => json({ ...config, payments: false }) });
   expect(await screen.findByText("Payments are not set up.")).toBeInTheDocument();
