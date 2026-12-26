@@ -27,7 +27,7 @@ cd web && pnpm install && pnpm dev
 Open http://localhost:3000.
 `API_URL` tells the web app where the API is; it is read when the web app is built.
 Without `ANTHROPIC_API_KEY` or the Razorpay settings the app runs, and says that AI or payments are not set up.
-For payments, create a plan in the Razorpay dashboard and add a webhook to `/api/billing/webhook` with all `subscription` events.
+For payments, create a monthly plan in the Razorpay dashboard and add a webhook to `/api/billing/webhook` with all `subscription` events.
 Use Test Mode keys while developing: keys that start with `rzp_live_` move real money.
 
 ## Make it your app
