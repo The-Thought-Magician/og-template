@@ -100,7 +100,7 @@ Only when `BOARDS_ENABLED=true`; `config.boards` is then true.
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
-| `GET /api/teams/{id}/boards` | viewer | | `BoardSummary[]`, oldest first, archived ones too | 401, 404 |
+| `GET /api/teams/{id}/boards` | viewer | | `BoardSummary[]`, oldest first, archived ones too, templates left out | 401, 404 |
 | `POST /api/teams/{id}/boards` | member | `{title, colour}` | 201 `BoardSummary`, with the lists To do, Doing and Done | 401, 403, 404, 409 free limit, 422 |
 | `GET /api/teams/{id}/search?q=` | viewer | | `FoundCard[]`, up to 50, last changed first | 401, 404, 422 |
 | `GET /api/boards/{id}` | viewer | | `Board` | 401, 404 |
@@ -149,6 +149,22 @@ Colours are `blue`, `green`, `yellow`, `orange`, `red`, `purple`, `pink` and `gr
 - A board keeps its newest 1,000 activity lines, and `Card` has the last 50 of the card.
 - The files routes exist only when files are on. An attached file is the attacher's own, stays in their space, and leaves every card when they delete it.
 - Removing a person from a team takes them off its cards. Their comments stay.
+
+## Extras: base
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `DELETE /api/links/{id}` | member | | 204 | 401, 403, 404, 409 changed meanwhile |
+
+The types are in `web/lib/api.ts`: `Board` with `template` and `shared`, `Card` with `links`, and `CardLink`.
+
+- `Board` says whether it is a template (`template`) and whether a share link is on (`shared`). The link itself is never sent.
+- Templates are left out of the board list, the search and the free limit. A member can still archive one and bring it back when the team is full.
+- `Card.links` lists the card's links, `{id, name, url}`, oldest first.
+- A comment imported with no account has `user_id` null and its writer's name as `name`.
+- Leaving a team, or being removed from it, also deletes the board rules that assign that person.
 
 ## Files
 
