@@ -5,7 +5,15 @@ import { useCallback, useEffect, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { Time } from "@/components/time";
-import { api, request, type ApiError, type User } from "@/lib/api";
+import { api, request, type ApiError, type Invoice, type User } from "@/lib/api";
+
+const STATES = { open: "Not paid", paid: "Paid", void: "Cancelled" };
+
+// The amount arrives in the smallest unit, and currencies differ in how many of those make one.
+function money(amount: number, currency: string) {
+  const format = new Intl.NumberFormat(undefined, { style: "currency", currency });
+  return format.format(amount / 10 ** format.resolvedOptions().maximumFractionDigits!);
+}
 
 export default function Account() {
   const user = useSignedIn();
@@ -20,6 +28,7 @@ function Details({ user }: { user: User }) {
   const [asking, setAsking] = useState(false);
   const [endsAt, setEndsAt] = useState("");
   const [sent, setSent] = useState(false);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
 
   const run = useCallback(
     async (action: () => Promise<void>) => {
@@ -41,6 +50,14 @@ function Details({ user }: { user: User }) {
     refresh().catch((error) => setError(fail(error)));
   }, [refresh, fail]);
 
+  useEffect(() => {
+    if (!config.invoices) return;
+    api<Invoice[]>("GET", "/api/billing/invoices").then(setInvoices, (error: ApiError) => {
+      // Another service may have invoices while this account's has none.
+      if (error.status !== 501) setError(fail(error));
+    });
+  }, [config.invoices, fail]);
+
   function press(action: () => Promise<void>) {
     setBusy(true);
     run(action);
@@ -55,6 +72,9 @@ function Details({ user }: { user: User }) {
       setEndsAt(ends_at);
       setAsking(false);
     });
+
+  const manage = () =>
+    press(async () => router.push((await api<{ url: string }>("POST", "/api/billing/portal")).url));
 
   const resend = () =>
     press(async () => {
@@ -109,6 +129,11 @@ function Details({ user }: { user: User }) {
             </button>
           </div>
         )}
+        {config.portal && (user.plan === "pro" || invoices.length > 0) && (
+          <button className="button-quiet self-start" disabled={busy} onClick={manage}>
+            Manage payment
+          </button>
+        )}
         {config.payments && user.plan === "pro" && (
           <div>
             {endsAt ? (
@@ -135,6 +160,25 @@ function Details({ user }: { user: User }) {
           </div>
         )}
       </div>
+      {invoices.length > 0 && (
+        <section className="mt-10">
+          <h2>Invoices</h2>
+          <ul className="panel mt-4 divide-y divide-border">
+            {invoices.map((invoice) => (
+              <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
+                <Time at={invoice.created_at} />
+                <span className="tabular-nums">{money(invoice.amount, invoice.currency)}</span>
+                <span className="text-muted">{STATES[invoice.status]}</span>
+                {invoice.url && (
+                  <a className="link" href={invoice.url}>
+                    View
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="mt-10 border-t border-border pt-6">
         <button className="button-quiet" disabled={busy} onClick={signOut}>
           Sign out

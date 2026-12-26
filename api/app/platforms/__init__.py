@@ -5,6 +5,7 @@ A setting picks the file by name, such as EMAIL_PROVIDER=resend, and only that f
 
 import base64
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import import_module
 from importlib.util import find_spec
@@ -68,12 +69,19 @@ def connect[S](feature: str, name: str, http: httpx.AsyncClient, kind: type[S]) 
         raise ValueError(f"Set these {feature} settings: {', '.join(names)}.") from None
 
 
-async def call(platform: str, http: httpx.AsyncClient, request: httpx.Request) -> httpx.Response:
+async def call(
+    platform: str,
+    http: httpx.AsyncClient,
+    request: httpx.Request,
+    code_in: Callable[[httpx.Response], str | None] | None = None,
+) -> httpx.Response:
+    """`code_in` picks the platform's short error code out of a refusal, never its message."""
     try:
         response = await http.send(request)
     except httpx.HTTPError as error:
         # An httpx error can hold the address or key from the request, so only its type is kept.
         raise PlatformError(platform, code=type(error).__name__) from None
     if not response.is_success:
-        raise PlatformError(platform, response.status_code)
+        code = code_in(response) if code_in else None
+        raise PlatformError(platform, response.status_code, code)
     return response

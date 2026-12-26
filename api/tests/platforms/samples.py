@@ -1,7 +1,8 @@
 """Shared test code for the HTTP platforms of every feature.
 
 Each platform's sample lives in samples/<feature>/<name>.json. It holds the settings, the exact
-request from the platform's docs page with our values, and the response to fake.
+request from the platform's docs page with our values, and the response to fake. A feature with
+several operations holds named requests and responses under "calls".
 """
 
 import json
@@ -73,10 +74,27 @@ class Network:
             return httpx.Response(400, json={"error": self.private})
         if self.fault == "5xx":
             return httpx.Response(500, json={"error": self.private})
+        return self._success()
+
+    def _success(self) -> httpx.Response:
         return httpx.Response(self.response["status"], json=self.response["body"])
 
 
+class Script(Network):
+    """For an operation that sends several requests: each gets the next response."""
+
+    def __init__(self, calls: list[dict[str, Any]], fault: str | None, private: list[str]) -> None:
+        super().__init__({"response": None}, fault, private)
+        self.responses = [call["response"] for call in calls]
+
+    def _success(self) -> httpx.Response:
+        self.response = self.responses.pop(0)
+        return super()._success()
+
+
 def body_of(request: httpx.Request) -> object:
+    if not request.content:
+        return None
     if request.headers["content-type"].startswith("application/x-www-form-urlencoded"):
         return {key: values[0] for key, values in parse_qs(request.content.decode()).items()}
     return json.loads(request.content)

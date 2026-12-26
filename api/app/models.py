@@ -2,7 +2,16 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, func
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -19,8 +28,44 @@ class User(Base):
     password_hash: Mapped[str | None]
     email_confirmed_at: Mapped[datetime | None]
     plan: Mapped[str] = mapped_column(default="free", server_default="free")
-    razorpay_subscription_id: Mapped[str | None] = mapped_column(unique=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Subscription(Base):
+    __tablename__ = "subscriptions"
+    __table_args__ = (
+        UniqueConstraint("provider", "external_id"),
+        Index(
+            "ix_subscriptions_one_live_per_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status IN ('open', 'active')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str]
+    external_id: Mapped[str]
+    status: Mapped[str]
+    ends_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Payment(Base):
+    """A one-time payment. Amounts are in the smallest unit of the currency."""
+
+    __tablename__ = "payments"
+    __table_args__ = (UniqueConstraint("provider", "external_id"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str]
+    external_id: Mapped[str]
+    amount: Mapped[int] = mapped_column(BigInteger)
+    currency: Mapped[str]
+    status: Mapped[str]
+    refunded_amount: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
 
 
 class LoginSession(Base):

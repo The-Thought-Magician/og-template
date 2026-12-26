@@ -134,3 +134,87 @@ test("sending the email again says when the API refuses it", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Send the email again" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("A new email was sent a minute ago. Wait and try again.");
 });
+
+const withParts = (parts: object) => () => json({ ...config, ...parts });
+const invoice = { id: "in_1", amount: 99900, currency: "INR", status: "paid", created_at: "2026-11-01T00:00:00Z", url: "https://pay.example.com/in_1" };
+
+test("lists invoices with their amount, state and page", async () => {
+  open(<Account />, {
+    "GET /api/config": withParts({ invoices: true }),
+    "GET /api/billing/invoices": () =>
+      json([
+        invoice,
+        { ...invoice, id: "in_2", amount: 500, currency: "JPY", status: "open", url: null },
+        { ...invoice, id: "in_3", status: "void", url: null },
+      ]),
+  });
+  expect(await screen.findByRole("heading", { name: "Invoices" })).toBeInTheDocument();
+  const [first, second, third] = screen.getAllByRole("listitem");
+  expect(first).toHaveTextContent("999.00");
+  expect(first).toHaveTextContent("Paid");
+  expect(first.querySelector("time")).toHaveAttribute("dateTime", "2026-11-01T00:00:00Z");
+  expect(screen.getByRole("link", { name: "View" })).toHaveAttribute("href", "https://pay.example.com/in_1");
+  expect(second).toHaveTextContent(/¥500(?!\.)/);
+  expect(second).toHaveTextContent("Not paid");
+  expect(third).toHaveTextContent("Cancelled");
+});
+
+test("shows no invoice list when there are none", async () => {
+  const calls = open(<Account />, {
+    "GET /api/config": withParts({ invoices: true }),
+    "GET /api/billing/invoices": () => json([]),
+  });
+  await waitFor(() => expect(calls.map((call) => call.route)).toContain("GET /api/billing/invoices"));
+  expect(screen.queryByRole("heading", { name: "Invoices" })).not.toBeInTheDocument();
+});
+
+test("asks for no invoices when the server has none to give", async () => {
+  const calls = open(<Account />);
+  await screen.findByText("ada@example.com");
+  expect(calls.map((call) => call.route)).not.toContain("GET /api/billing/invoices");
+});
+
+test("says why the invoices could not be loaded", async () => {
+  open(<Account />, {
+    "GET /api/config": withParts({ invoices: true }),
+    "GET /api/billing/invoices": () => json({ detail: "The payment service did not answer. Try again." }, 502),
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent("The payment service did not answer.");
+  expect(screen.getByText("ada@example.com")).toBeInTheDocument();
+});
+
+test("says nothing when this account's payment service has no invoices", async () => {
+  const calls = open(<Account />, {
+    "GET /api/config": withParts({ invoices: true }),
+    "GET /api/billing/invoices": () => json({ detail: "This payment service has no invoices." }, 501),
+  });
+  await waitFor(() => expect(calls.map((call) => call.route)).toContain("GET /api/billing/invoices"));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("on the Pro plan, Manage payment opens the payment service's page", async () => {
+  open(<Account />, {
+    "GET /api/config": withParts({ portal: true }),
+    "GET /api/auth/me": me({ plan: "pro" }),
+    "POST /api/billing/portal": () => json({ url: "https://pay.example.com/portal" }),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Manage payment" }));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith("https://pay.example.com/portal"));
+});
+
+test("a free account with an invoice can still manage payment", async () => {
+  open(<Account />, {
+    "GET /api/config": withParts({ invoices: true, portal: true }),
+    "GET /api/billing/invoices": () => json([{ ...invoice, status: "open" }]),
+  });
+  expect(await screen.findByRole("button", { name: "Manage payment" })).toBeInTheDocument();
+});
+
+test.each([
+  ["a new free account", { portal: true }, {}],
+  ["a payment service without that page", { portal: false }, { plan: "pro" }],
+])("offers no Manage payment to %s", async (_, parts, changes) => {
+  open(<Account />, { "GET /api/config": withParts(parts), "GET /api/auth/me": me(changes) });
+  await screen.findByText("ada@example.com");
+  expect(screen.queryByRole("button", { name: "Manage payment" })).not.toBeInTheDocument();
+});

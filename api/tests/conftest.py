@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.config import Settings
 from app.main import create_app
 from app.models import Base
+from app.platforms import PlatformSettings
 from app.platforms.email import Email
 
 TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
@@ -31,6 +32,15 @@ async def tables() -> AsyncIterator[None]:
         await connection.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def no_payment_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The payment platforms read their own settings, so the developer's must not reach them."""
+    monkeypatch.setitem(PlatformSettings.model_config, "env_file", None)
+    for name in [*os.environ]:
+        if name.startswith(("RAZORPAY_", "STRIPE_")):
+            monkeypatch.delenv(name)
 
 
 @pytest.fixture
