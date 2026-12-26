@@ -55,6 +55,11 @@ class MessageOut(BaseModel):
     content: str
     created_at: UtcTime
 
+    def as_turn(self) -> BetaMessageParam:
+        if self.role == "user":
+            return {"role": "user", "content": self.content}
+        return {"role": "assistant", "content": self.content}
+
 
 class Pair(BaseModel):
     messages: list[MessageOut]
@@ -189,8 +194,19 @@ async def save(session: AsyncSession, insight_id: UUID, question: str, reply: st
     )
 
 
+def storable(text: str) -> str:
+    # Refused here because the save would fail after the answer, which gives the unit back.
+    if "\x00" in text:
+        raise ValueError("it must not hold a null character")
+    return text
+
+
 class Question(BaseModel):
-    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    content: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=2000),
+        AfterValidator(storable),
+    ]
 
 
 @router.post("/{insight_id}/messages")
@@ -218,7 +234,7 @@ async def ask(
     # Read everything before take(): a later query would hold a connection for the whole stream.
     earlier: list[BetaMessageParam] = []
     for message in await history(session, insight_id):
-        earlier.append({"role": message.role, "content": message.content})
+        earlier.append(message.as_turn())
     await take(session, user, settings)
 
     async def events() -> AsyncIterator[str]:

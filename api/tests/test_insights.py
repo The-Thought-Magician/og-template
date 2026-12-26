@@ -476,3 +476,19 @@ async def test_unexpected_error_while_answering(
     assert "Could not answer" in caplog.text
     assert await history_of(member, insight_id) == []
     assert await used(app) == 1
+
+
+@pytest.mark.parametrize("content", ["a\x00b", "a\ud800b"])
+async def test_text_the_database_cannot_store_is_refused_up_front(
+    app: FastAPI, member: AsyncClient, content: str
+) -> None:
+    insight_id = (await made(app, member))["id"]
+    use_ai(app, stream(events("Yes.")))
+    response = await member.post(
+        f"/api/insights/{insight_id}/messages",
+        content=json.dumps({"content": content}),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith("content: ")
+    assert await used(app) == 1
