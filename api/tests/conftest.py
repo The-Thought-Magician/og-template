@@ -20,10 +20,6 @@ if "test" not in urlsplit(TEST_DATABASE_URL).path:
     raise pytest.UsageError("The database in TEST_DATABASE_URL must have test in its name.")
 
 
-PASSWORD = "a long password"
-Join = Callable[[str], Awaitable[AsyncClient]]
-
-
 class FakeMail:
     def __init__(self) -> None:
         self.sent: list[Email] = []
@@ -122,7 +118,7 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
 
 
 @pytest.fixture
-async def join(app: FastAPI) -> AsyncIterator[Join]:
+async def join(app: FastAPI) -> AsyncIterator[Callable[[str], Awaitable[AsyncClient]]]:
     """A signed up person with their own cookies. The email is <name>@example.com."""
     clients: list[AsyncClient] = []
 
@@ -130,7 +126,7 @@ async def join(app: FastAPI) -> AsyncIterator[Join]:
         client = AsyncClient(transport=ASGITransport(app), base_url="http://test")
         clients.append(client)
         response = await client.post(
-            "/api/auth/signup", json={"email": f"{name}@example.com", "password": PASSWORD}
+            "/api/auth/signup", json={"email": f"{name}@example.com", "password": "a long password"}
         )
         assert response.status_code == 201
         return client

@@ -1,14 +1,13 @@
 import asyncio
 import logging
 import os
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import Join
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import func, select, text, update
@@ -19,6 +18,8 @@ from app.main import create_app
 from app.models import Base, InviteEmail, TeamInvite, TeamMember, User
 from app.platforms import PlatformError
 from app.platforms.email import Email, outbox
+
+Join = Callable[[str], Awaitable[AsyncClient]]
 
 
 @pytest.fixture

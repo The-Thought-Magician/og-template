@@ -5,7 +5,6 @@ from collections.abc import Awaitable
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import Join
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from sqlalchemy import select, text
@@ -23,7 +22,7 @@ from test_boards import (
     storage,  # noqa: F401  (a fixture)
     upload,
 )
-from test_teams import add, codes_of, holding, make_team, together, user_id, waiting
+from test_teams import Join, add, codes_of, holding, make_team, together, user_id, waiting
 
 from app.models import Card
 

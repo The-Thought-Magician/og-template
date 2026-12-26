@@ -7,12 +7,12 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import Join
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import event, text, update
 from test_files import FakeStorage, use_rustfs
 from test_teams import (
+    Join,
     add,
     codes_of,
     holding,

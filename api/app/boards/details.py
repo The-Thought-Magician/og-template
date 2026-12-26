@@ -140,7 +140,6 @@ async def create_comment(
     await record(session, card, user.id, "comment_added")
     await session.commit()
     tell(board.team_id, board.id)
-    await session.refresh(row)
     return Said(
         id=row.id, user_id=user.id, name=user.name, text=row.text, created_at=row.created_at
     )

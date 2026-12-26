@@ -4,7 +4,6 @@ import logging
 from uuid import uuid4
 
 import pytest
-from conftest import Join
 from fastapi import FastAPI
 from live_fake import Silent, use
 from sqlalchemy import delete
@@ -21,7 +20,7 @@ from test_boards import (
     storage,  # noqa: F401  (a fixture)
     upload,
 )
-from test_teams import add, codes_of, make_team, together, user_id
+from test_teams import Join, add, codes_of, make_team, together, user_id
 
 from app.boards import cards, details
 from app.models import User
