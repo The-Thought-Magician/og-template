@@ -94,3 +94,10 @@ export function useInsightsUser() {
   if (!useSession().config.insights) notFound();
   return user;
 }
+
+/** For the assistant page, which exists only for its owner. */
+export function useAssistantUser() {
+  const user = useSignedIn();
+  if (user && !user.assistant) notFound();
+  return user;
+}

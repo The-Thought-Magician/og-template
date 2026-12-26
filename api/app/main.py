@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -10,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import accounts, auth, billing, files, oauth
+from app.assistant import routes as assistant
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
 from app.platforms import connect, payments
@@ -71,6 +73,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
+        # An answer whose page was closed is still being written.
+        await asyncio.gather(*app.state.turns)
         await app.state.http.aclose()
         if app.state.ai:
             await app.state.ai.close()
@@ -80,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.http = http
     app.state.ai = ai
+    app.state.turns = set()
     name = settings.email_provider or (
         None if settings.web_origin.startswith("https://") else "outbox"
     )
@@ -105,6 +110,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(insights.router)
     if settings.storage_provider:
         app.include_router(files.router)
+    if settings.assistant_owner:
+        app.include_router(assistant.router)
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:

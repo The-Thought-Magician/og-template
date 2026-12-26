@@ -1,5 +1,5 @@
 export type Config = { app_name: string; insights: boolean; files: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] };
-export type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number };
+export type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean };
 export type StoredFile = { id: string; name: string; size: number; type: string; created_at: string };
 export type Files = { files: StoredFile[]; used_bytes: number; max_total_bytes: number; max_file_bytes: number };
 export type Started = { file: StoredFile; upload: { url: string; headers: Record<string, string> } };
@@ -60,3 +60,23 @@ export async function api<T>(method: Method, path: string, body?: object): Promi
     throw new ApiError(response.status, UNREADABLE);
   }
 }
+
+export type Said = { id: string; role: "user" | "assistant"; text: string };
+export type Approval = { id: string; preview: string; expires_at: string };
+export type Activity = { id: string; tool: string; status: string; preview: string; result: string; created_at: string; can_undo: boolean };
+export type Reminder = { id: string; text: string; ask_ai: boolean; due_at: string; repeat: string };
+export type CalendarEvent = { id: string; title: string; starts_at: string; ends_at: string | null; details: string };
+export type Note = { id: string; kind: "memory" | "note" | "draft"; content: string; from_others: boolean };
+export type Notice = { id: string; text: string; created_at: string; delivery: "waiting" | "sent" | "unconfirmed" };
+export type Overview = {
+  stopped: boolean;
+  telegram: { configured: boolean; linked: boolean };
+  budget: { spent_usd: number; limit_usd: number; timezone: string };
+  messages: Said[];
+  approvals: Approval[];
+  activity: Activity[];
+  reminders: Reminder[];
+  events: CalendarEvent[];
+  notes: Note[];
+  notices: Notice[];
+};

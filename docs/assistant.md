@@ -1,0 +1,136 @@
+# The personal assistant
+
+A chat assistant for one person, on the web and in Telegram.
+It reads the mail this app has received, writes and sends email, keeps a calendar, reminders and notes.
+It uses Claude Haiku 5.5 through Anthropic's official SDK.
+It has no shell and no browser.
+
+## Set it up
+
+1. Sign up in the web app and confirm your email.
+2. Set these in `api/.env`:
+
+```
+ASSISTANT_ENABLED=true
+ASSISTANT_OWNER_EMAIL=you@example.com
+ANTHROPIC_API_KEY=...
+EMAIL_PROVIDER=resend
+EMAIL_FROM=Your Name <you@your-domain.example>
+```
+
+3. In `api/`, run `uv run alembic upgrade head`, then restart the API.
+4. For reminders, scheduled prompts and Telegram, also run `uv run python -m app.assistant`.
+   `deploy/og-assistant.service` keeps it running.
+   Only one copy runs; a second one says so and ends.
+
+Without the first two settings there is no Assistant page and every `/api/assistant` route answers 404.
+It answers 404 to everyone except the owner's account with a confirmed email.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ASSISTANT_DAILY_LIMIT_USD` | `1` | The most the AI may cost in one day, in US dollars |
+| `ASSISTANT_TIMEZONE` | `Asia/Kolkata` | Where your day starts, and how times without a zone are read |
+| `ASSISTANT_MODEL` | `claude-haiku-5-5` | Only models with a price in `app/assistant/budget.py` are called |
+| `TELEGRAM_BOT_TOKEN` | none | Turns Telegram on |
+
+It reads the mail that `app.mail` collects, see [mail.md](mail.md).
+
+### Telegram
+
+1. In Telegram, ask `@BotFather` for a new bot and put its token in `TELEGRAM_BOT_TOKEN`.
+2. Restart `app.assistant`.
+3. On the Assistant page press "Get a link code" and send `/start <code>` to your bot within 10 minutes.
+
+Only that one account is heard.
+Messages from anyone else, from groups and from other bots are ignored without a reply.
+Forwarded messages are not read, because the words in them are not yours.
+
+## What it does alone and what it asks
+
+| It does alone | It asks first |
+|---|---|
+| Search and read mail | Send an email |
+| List, create and change calendar events | Delete an event |
+| List and create reminders | Delete a reminder |
+| List, save and change notes and memory | Delete a note |
+| Tell the time | Create a reminder or scheduled prompt after reading text from others |
+
+An approval shows the exact recipient, subject and text, built by the program and not by the AI.
+Only your press of Approve, on the page or in Telegram, runs it, and it runs exactly what was shown, once.
+"Yes" typed in the chat is not approval, and neither is anything written in an email.
+An approval expires after a day.
+
+Small actions have an Undo button in the activity list.
+Undo does not work after the thing has changed again.
+
+### Text from other people
+
+Email is written by strangers, and it can try to give the assistant orders.
+The assistant gets such text only as the result of a tool, marked as data.
+Once a chat has read any of it, creating a reminder or a scheduled prompt asks you first,
+because a reminder is sent to your phone later and a scheduled prompt runs by itself.
+Events, notes and memory written in such a chat are marked, stay out of the assistant's instructions,
+and make any later chat that reads them careful in the same way.
+Saving a note yourself on the page removes its mark.
+"New chat" starts a clean one.
+
+Calendar events and notes stay on your computer, so they still run alone.
+If a later version syncs the calendar or invites people, those tools must start asking.
+
+What a hostile email can still do:
+
+- Make the answer say false or misleading things, or include a bad link. Read links before opening them.
+- Fill your calendar and notes with junk, or overwrite them. Undo takes it back.
+- Put a convincing request in front of you to approve. Read the recipient and the text every time.
+- Use up the day's AI limit.
+
+Words you paste into the chat yourself are taken as your words.
+
+## Spending
+
+Before each AI call its worst possible cost is set aside, and the real cost replaces it afterwards.
+Two calls at the same moment cannot pass the limit together.
+The prices are Anthropic's, from [the pricing page](https://platform.claude.com/docs/en/about-claude/pricing), and are kept in `app/assistant/budget.py`.
+Check them when Anthropic changes its prices.
+If a call's cost is unknown, for example because the connection dropped, its worst cost stays counted.
+When the day's money is used up the assistant says so, scheduled prompts wait for the next day, and reminders still arrive.
+
+## Reminders, restarts and stopping
+
+A reminder that was due while the computer was off is sent once when it is back, and says when it was due.
+A repeating one is then sent at its next future time; the missed times in between are not sent one by one.
+A message to Telegram is never sent twice.
+If the program ends while sending, the page shows "May not have arrived on Telegram".
+Without Telegram, reminders are only listed on the page.
+Linking Telegram sends approvals that are still waiting and what happens from then on, not older messages.
+
+If the program ends while a tool is running, the tool is not run again.
+You are told that it is not known whether it happened, so check before you try again.
+A chat message that was waiting for an answer when the program stopped is dropped, so send it again.
+
+"Stop everything" refuses every tool call and approval, holds reminders and scheduled prompts,
+and takes effect in the running program too.
+Held reminders are sent late after you turn it on again.
+
+## Limits
+
+- Replies with the right headers need `EMAIL_PROVIDER` `resend`, `smtp` or the development outbox.
+  With another platform it can only send new emails.
+- It sends plain text to one address, with no attachments.
+- It reads mail text, not attachments.
+- Mail search looks at the newest 500 messages.
+- A very long chat stops answering; start a new one.
+
+## Not built yet
+
+Gmail, Google Calendar, a browser, voice, SMS, phone calls and payments.
+
+## For developers
+
+Every tool call passes `Gate.call` in `app/assistant/gate.py`.
+A tool is a `Tool` in a module's `TOOLS` list, and it cannot be registered without a level.
+A small tool must also say whether text from others makes it ask.
+A new way to talk to the assistant is a file with the three methods in `app/assistant/channel.py`.
+
+The page uses `/api/assistant` and `/api/assistant/...`, described by the types in `web/lib/api.ts`.
+`GET /api/auth/me` also returns `assistant`, true for the owner.

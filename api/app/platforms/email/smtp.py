@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from email.message import EmailMessage
+from typing import ClassVar
 
 import httpx
 from pydantic import SecretStr
@@ -36,6 +37,7 @@ def session(settings: Settings) -> Iterator[smtplib.SMTP]:
 
 @dataclass(frozen=True)
 class Smtp:
+    reply_headers: ClassVar[bool] = True
     settings: Settings
 
     async def send(self, email: Email) -> None:

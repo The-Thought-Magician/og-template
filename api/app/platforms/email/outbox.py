@@ -5,6 +5,7 @@ import uuid
 from dataclasses import dataclass
 from email.message import EmailMessage
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 
@@ -20,6 +21,7 @@ class Settings(PlatformSettings):
 
 @dataclass(frozen=True)
 class Outbox:
+    reply_headers: ClassVar[bool] = True
     folder: Path
 
     async def send(self, email: Email) -> None:

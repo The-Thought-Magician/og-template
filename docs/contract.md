@@ -31,7 +31,7 @@ Ids are UUID strings.
 
 ```ts
 type Config = { app_name: string; insights: boolean; files: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[] }
-type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number }
+type User = { id: string; email: string; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean }
 type Invoice = { id: string; amount: number; currency: string; status: "open" | "paid" | "void"; created_at: string; url: string | null }
 ```
 
@@ -80,6 +80,26 @@ type Files = { files: StoredFile[]; used_bytes: number; max_total_bytes: number;
 - An upload must start within 10 minutes. `finish` compares the stored size and type with what was announced, and removes the file if they differ.
 - Another user's file answers 404.
 - Every download is an attachment, sent from the storage's own address.
+
+## Assistant
+
+Only when `ASSISTANT_ENABLED` and `ASSISTANT_OWNER_EMAIL` are set.
+Every route answers 404 to anyone but that account with a confirmed email; `user.assistant` is true for it.
+[assistant.md](assistant.md) says what it does and asks. The answer types are in `web/lib/api.ts`.
+
+| Route | Body | Answer | Errors |
+|---|---|---|---|
+| `GET /api/assistant` | | everything on the page | |
+| `POST /api/assistant/messages` | `{content}` | event stream, as for insights | 409 stopped, 422, 503 AI not set up |
+| `POST /api/assistant/new` | | 204, a new chat | |
+| `POST /api/assistant/approvals/{id}/approve` or `/refuse` | | `{status}` | 409 no longer waiting, or stopped |
+| `POST /api/assistant/actions/{id}/undo` | | 204 | 409 cannot be undone |
+| `POST /api/assistant/stop` | `{stopped}` | 204 | |
+| `POST /api/assistant/notes` | `{kind, content}` | 201 | 422 |
+| `POST /api/assistant/notes/{id}` | `{content}` | 204 | 404, 422 |
+| `POST /api/assistant/notes/{id}/delete`, also `events` and `reminders` | | 204 | 404 |
+| `POST /api/assistant/telegram/code` | | `{code}`, valid for 10 minutes | |
+| `POST /api/assistant/telegram/unlink` | | 204 | |
 
 ## Insights feature
 

@@ -12,6 +12,10 @@ class Email:
     to: str
     subject: str
     text: str
+    # For a reply. A platform that cannot carry these must not be given them: its sender
+    # class says `reply_headers = True` when it can.
+    in_reply_to: str | None = None
+    references: str | None = None
 
 
 class Sender(Protocol):
@@ -20,11 +24,18 @@ class Sender(Protocol):
         ...
 
 
+def reply_headers(email: Email) -> dict[str, str]:
+    found = {"In-Reply-To": email.in_reply_to, "References": email.references}
+    return {name: value for name, value in found.items() if value}
+
+
 def to_message(email: Email) -> EmailMessage:
     message = EmailMessage()
     message["From"] = email.sender
     message["To"] = email.to
     message["Subject"] = email.subject
+    for name, value in reply_headers(email).items():
+        message[name] = value
     message.set_content(email.text)
     return message
 
