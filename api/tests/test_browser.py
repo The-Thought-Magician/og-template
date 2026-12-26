@@ -37,6 +37,11 @@ def test_public_settings_come_from_the_environment_and_the_env_file(
         ("PUBLIC_KEY", "ES_test-key"),
         ("PUBLIC_DSN", "https://test-key:test-secret@errors.example.com/1"),
         ("PUBLIC_CLIENT_SECRET", "test-value"),
+        ("PUBLIC_MAPBOX_ACCESS_TOKEN", "sk.test-key"),
+        ("PUBLIC_FLAGSMITH_ENVIRONMENT_KEY", "ser.test-key"),
+        ("PUBLIC_RADAR_PUBLISHABLE_KEY", "prj_live_sk_test-key"),
+        ("PUBLIC_LAUNCHDARKLY_CLIENT_SIDE_ID", "sdk-test-key"),
+        ("PUBLIC_DEVCYCLE_CLIENT_KEY", "dvc_server_test-key"),
     ],
 )
 def test_a_secret_is_never_sent_to_a_browser(
@@ -46,6 +51,22 @@ def test_a_secret_is_never_sent_to_a_browser(
     with pytest.raises(ValueError, match=name) as caught:
         public_settings()
     assert value not in str(caught.value)
+
+
+def test_keys_that_are_meant_for_browsers_are_published(monkeypatch: pytest.MonkeyPatch) -> None:
+    public = {
+        "PUBLIC_MAPBOX_ACCESS_TOKEN": "pk.test-key",
+        "PUBLIC_FLAGSMITH_ENVIRONMENT_KEY": "test-key",
+        "PUBLIC_RADAR_PUBLISHABLE_KEY": "prj_live_pk_test-key",
+        "PUBLIC_LAUNCHDARKLY_CLIENT_SIDE_ID": "test-id",
+        "PUBLIC_DEVCYCLE_CLIENT_KEY": "dvc_client_test-key",
+        "PUBLIC_GROWTHBOOK_CLIENT_KEY": "sdk-test-key",
+        "PUBLIC_UNLEASH_FRONTEND_TOKEN": "default:development.test-key",
+        "PUBLIC_PLAUSIBLE_DOMAIN": "sk.example.com",
+    }
+    for name, value in public.items():
+        monkeypatch.setenv(name, value)
+    assert public_settings() == public
 
 
 def test_a_secret_stops_the_start(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,11 +90,31 @@ async def test_config_names_the_chosen_platforms(
     monkeypatch.setenv("PUBLIC_UMAMI_WEBSITE_ID", "test-site")
     monkeypatch.setenv("TURNSTILE_SECRET_KEY", "test-secret")
     chosen = settings.model_copy(
-        update={"analytics_provider": "umami", "captcha_provider": "turnstile"}
+        update={
+            "analytics_provider": "umami",
+            "captcha_provider": "turnstile",
+            "video_provider": "own",
+            "maps_provider": "own",
+            "flags_provider": "own",
+            "content_provider": "own",
+            "scheduling_provider": "calendly",
+            "forms_provider": "tally",
+            "comments_provider": "giscus",
+        }
     )
     async with serving(chosen) as client:
         body = (await client.get("/api/config")).json()
-    assert body["platforms"] == {"analytics": "umami", "captcha": "turnstile"}
+    assert body["platforms"] == {
+        "analytics": "umami",
+        "captcha": "turnstile",
+        "video": "own",
+        "maps": "own",
+        "flags": "own",
+        "content": "own",
+        "scheduling": "calendly",
+        "forms": "tally",
+        "comments": "giscus",
+    }
     assert body["settings"] == {"PUBLIC_UMAMI_WEBSITE_ID": "test-site"}
     assert body["connect_sites"] == []
 

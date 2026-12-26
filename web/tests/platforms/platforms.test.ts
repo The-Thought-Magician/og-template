@@ -36,7 +36,9 @@ const samples = import.meta.glob<Sample>("./samples/*/*.json", { eager: true, im
 const files = Object.keys(import.meta.glob("../../platforms/*/*.ts"))
   .map((path) => path.split("/").slice(-2).join("/").replace(/\.ts$/, ""))
   .filter((name) => !name.endsWith("/index"));
-const names = files.map((name) => name.split("/") as [Feature, string]);
+// The other features have their own common test, in a file named after them.
+const HERE = ["analytics", "browser_errors", "chat_widget", "captcha"];
+const names = files.map((name) => name.split("/") as [Feature, string]).filter(([feature]) => HERE.includes(feature));
 const sampleOf = (feature: string, name: string) => samples[`./samples/${feature}/${name}.json`];
 
 test("every platform has a sample and every sample a platform", () => {
