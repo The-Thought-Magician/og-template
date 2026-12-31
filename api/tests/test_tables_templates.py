@@ -325,3 +325,21 @@ async def test_one_of_ours_past_the_free_limit_is_refused(join: Join, settings: 
     body = {"title": "Plan", "colour": "blue", "template": "clients"}
     response = await ada.post(f"/api/teams/{team}/books", json=body)
     assert (response.status_code, response.json()) == (409, {"detail": NO_ROOM})
+
+
+async def test_a_link_with_no_rows_to_copy_is_kept_as_a_link(
+    join: Join, app: FastAPI, settings: Settings
+) -> None:
+    settings.free_team_rows = 0
+    ada = await join("ada")
+    team = await make_team(ada)
+    book = await plain_book(ada, team)
+    first = await first_table(app, book)
+    second = (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Other"}))).json()
+    link = {"title": "Link", "kind": "link", "options": {"table": first}}
+    await ok(ada.post(f"/api/tables/{second['id']}/columns", json=link))
+    template = await keep(ada, book, rows=True)
+    copied = await make_from(ada, team, template, "Copy")
+    assert [table["rows"] for table in copied["tables"]] == [0, 0]
+    assert await links_in(app, copied["id"]) == 0
+    assert [column["kind"] for column in copied["tables"][1]["columns"]] == ["text", "link"]
