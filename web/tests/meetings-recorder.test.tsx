@@ -101,7 +101,7 @@ describe("the recorder", () => {
     await act(async () => start());
     expect(await screen.findByRole("status")).toHaveTextContent("Recording 0:00");
     expect(screen.queryByText(/Only the microphone is heard/)).toBeNull();
-    await act(async () => stop());
+    stop();
     expect(sent.add).toHaveBeenCalledWith(1, expect.any(Blob));
     expect(stopped).toHaveBeenCalledWith(0);
   });
@@ -155,7 +155,7 @@ describe("the recorder", () => {
     act(() => {
       vi.advanceTimersByTime(5000);
     });
-    await act(async () => stop());
+    stop();
     expect(sent.add).toHaveBeenLastCalledWith(2, expect.any(Blob));
   });
 
