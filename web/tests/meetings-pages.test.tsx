@@ -432,7 +432,7 @@ describe("the meeting page rules", () => {
       "POST /api/meetings/i1/parts/1/retry": () => json({ detail: "Try again later." }, 500),
     });
     await userEvent.click(await screen.findByRole("button", { name: "Try part 1 again" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Try again later.");
+    expect(await screen.findByText("Try again later.")).toHaveAttribute("role", "alert");
   });
 
   test("the owner corrects the text of a heard part, and saves it", async () => {
