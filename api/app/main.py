@@ -35,6 +35,9 @@ from app.tables import (
     columns,
     csv_import,
     export,
+    form_send,
+    form_share,
+    forms,
     history,
     query,
     row_comments,
@@ -230,6 +233,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(views.router)
         app.include_router(view_share.router)
         app.include_router(shared_views.router)
+        # Before the member's forms: /forms/show and /forms/send must not be read as a form's id.
+        app.include_router(form_send.router)
+        app.include_router(forms.router)
+        app.include_router(form_share.router)
         app.include_router(history.router)
         app.include_router(row_comments.router)
         app.include_router(search.router)
