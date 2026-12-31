@@ -172,6 +172,17 @@ async def test_a_form_refuses_the_kinds_a_person_cannot_fill(
     assert response.json()["detail"] == KIND_NOT_ASKED
 
 
+async def test_a_link_column_cannot_be_asked(join: Join, app: FastAPI) -> None:
+    ada, _, book, table = await setup(join, app)
+    other = (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Other"}))).json()
+    link = await column_named_or_new(ada, table, "Other", "link", {"table": other["id"]})
+    response = await ada.post(
+        f"/api/tables/{table}/forms", json={"title": "Join", "fields": [ask(link)]}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == KIND_NOT_ASKED
+
+
 async def test_a_field_names_a_column_of_this_table_once_and_with_a_label(
     join: Join, app: FastAPI
 ) -> None:

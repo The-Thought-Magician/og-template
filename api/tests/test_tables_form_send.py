@@ -18,7 +18,7 @@ from test_teams import Join, make_team, user_id
 
 from app.config import Settings
 from app.models import FormSend, TableForm, TableRow
-from app.tables import form_send
+from app.tables import form_send, rows
 from app.tables.form_rules import FULL
 from app.tables.form_send import address_hash
 from app.usage import today
@@ -411,6 +411,22 @@ async def test_answers_of_days_before_yesterday_are_deleted_on_the_next_answer(
     assert (today() - timedelta(days=2), "long ago") not in kept
     assert (today() - timedelta(days=1), "yesterday") in kept
     assert any(day == today() for day, _ in kept)
+
+
+async def test_a_full_table_takes_no_answer_either(
+    join: Join, app: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada, _, _, table = await setup(join, app)
+    name = await column_named(app, table, "Name")
+    form = await make(ada, table, [ask(name)])
+    token = await token_for(ada, form["id"])
+    # The first table holds three rows: a table of three is full.
+    monkeypatch.setattr(rows, "ROWS_PER_TABLE", 3)
+
+    response = await send(client, token, {name: "Late"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == FULL
 
 
 async def test_an_answer_tells_the_team_with_kind_book(
