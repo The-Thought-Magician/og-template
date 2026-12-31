@@ -16,7 +16,7 @@ from test_teams import Join
 
 from app.config import Settings
 from app.models import TableColumn, TableRow
-from app.tables.formula_parse import parse
+from app.tables.formula_parse import FormulaError, parse
 from app.tables.formula_sql import expression
 from app.tables.reads import Context
 
@@ -102,6 +102,23 @@ def nest(template: str, base: str, depth: int) -> str:
     return text
 
 
+def parses(text: str) -> bool:
+    try:
+        parse(text, typed=False)
+    except FormulaError:
+        return False
+    return True
+
+
+def deepest(template: str, ref: str) -> int:
+    """The most levels of the template the parser takes, at most DEPTH. A template that counts
+    more than one of the parser's levels for each of its own stops before DEPTH, at MAX_DEPTH."""
+    levels = 1
+    while levels < DEPTH and parses(nest(template, ref, levels + 1)):
+        levels += 1
+    return levels
+
+
 def compiled(text: str, ctx: Context) -> SQLCompiler:
     return expression(parse(text, typed=False), TableRow, ctx).compile(dialect=postgresql.dialect())
 
@@ -113,7 +130,7 @@ def test_nesting_adds_a_fixed_amount_of_sql(template: str, family: str) -> None:
     ctx = context_for(base)
     ref = f"{{{base.id}}}"
     one = len(str(compiled(nest(template, ref, 1), ctx)))
-    for depth in range(2, DEPTH + 1):
+    for depth in range(2, deepest(template, ref) + 1):
         size = len(str(compiled(nest(template, ref, depth), ctx)))
         assert size < GROWTH_LIMIT * one, f"depth {depth}: {size} against {one} characters"
 
@@ -124,7 +141,7 @@ def test_each_operand_is_written_once(template: str, family: str) -> None:
     base = base_of(family)
     ctx = context_for(base)
     ref = f"{{{base.id}}}"
-    for depth in range(1, DEPTH + 1):
+    for depth in range(1, deepest(template, ref) + 1):
         text = nest(template, ref, depth)
         values = list(compiled(text, ctx).params.values())
         assert values.count(str(base.id)) == 1, f"depth {depth}: {text}"
