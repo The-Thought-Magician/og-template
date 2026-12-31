@@ -250,7 +250,8 @@ type TrelloImport = { board: BoardSummary; counts: { lists: number; cards: numbe
 ## Tables
 
 Only when `TABLES_ENABLED=true`; `config.tables` is then true.
-This part has books, tables, columns and rows. The views come in a later part.
+This part has books, tables, columns and rows.
+The views come in a later part.
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
@@ -285,11 +286,11 @@ type Column = { id: string; title: string; kind: Kind; options: Record<string, u
   - `link`: `table`, a table of the same book. The column gets a partner column in that table, titled with this table's title, or with the next number after it when that title is taken ("Projects", "Projects 2"). The partner takes one of the 100 columns of its table; a link to this table needs two places.
 - The first column is the name of its table: `text`, `number` or `date`. It cannot be removed. A move or a kind change that would leave another kind first answers 422.
 - A `link` or `file` column keeps its kind, and a `link` keeps its table.
-- Titles of columns are unique in a table whatever their case, and a partner that would repeat one answers 409.
+- Titles of columns are unique in a table whatever their case (409).
 - Removing a choice clears it from the cells that held it.
 - A change of kind converts each value that its new kind can hold. A value is lost when it cannot, or when a choice it held was removed. `?dry=true` answers the number lost and changes nothing.
 - A choice or choices column changed without `options` keeps its choices and their ids. Any other kind changed to a choice or choices without `options` gets the choices made from its values: the 200 most used texts, most used first, one of each name whatever the case, with colours in turn. The other values are lost.
-- A date changes its time with `zone` (an IANA name, default `UTC`; an unknown one answers 422). A time becomes its day in that zone; a day becomes midnight in it. Nothing is lost.
+- A date changes its time with `zone` (an IANA name, default `UTC`; an unknown one answers 422). A time becomes its day in that zone; a day becomes midnight in it. A value is lost only when this takes it outside the years 1970 to 9000.
 - A change of kind writes only the changed cells, in batches of 1,000 rows.
 - Deleting a link column deletes its partner. Deleting a table deletes the link columns in it and those that lead to it, with their partners.
 - A `before` or a table or column from another book, or another team, answers 422 or 404.
