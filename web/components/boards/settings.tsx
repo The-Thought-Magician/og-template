@@ -7,6 +7,7 @@ import { useSession } from "@/components/session";
 import { api, type Board, type BoardColour } from "@/lib/api";
 import { colourName, COLOURS } from "@/lib/boards";
 import { canChange, Part } from "./card-parts";
+import { Share } from "./share";
 import type { Act } from "./use-board";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
@@ -93,6 +94,7 @@ export function Settings({ board, act }: { board: Board; act: Act }) {
           </button>
         </div>
       </Part>
+      <Share board={board} act={act} />
       {board.role === "owner" && (
         <Part title="Delete">
           <Ask
