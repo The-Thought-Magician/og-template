@@ -18,7 +18,7 @@ from test_teams import Join, add, make_team
 
 from app.automations import saved
 from app.config import Settings
-from app.models import AutomationRun, AutomationStop, Notice, User
+from app.models import Automation, AutomationRun, AutomationStop, Notice, User
 
 
 @pytest.fixture
@@ -419,3 +419,129 @@ async def test_notes_in_the_app_are_read_and_marked_read_by_their_person(
     async with app.state.sessions() as session:
         found = await session.scalar(select(Notice).where(Notice.id == note))
     assert found is not None and found.read_at is not None
+
+
+def change_url(automation: dict[str, Any]) -> str:
+    return f"/api/automations/{automation['id']}"
+
+
+async def test_a_change_of_title_keeps_a_switched_on_automation_live(
+    app: FastAPI, join: Join
+) -> None:
+    owner = await join("ada")
+    _, book, table = await book_with_table(app, owner)
+    name = await column_named(app, table, "Name")
+    made = await make_one(owner, book, row_made(table, [change_name(name)]))
+    on = {"turned_on": True, "test": False}
+    await ok(owner.post(f"/api/automations/{made['id']}/switch", json=on))
+    body = row_made(table, [change_name(name)], title="Hello")
+    changed = await ok(owner.post(change_url(made), json=body))
+    assert changed.json()["title"] == "Hello"
+    assert (changed.json()["turned_on"], changed.json()["test"]) == (True, False)
+    assert changed.json()["secret"] is None
+
+
+async def test_a_new_step_sends_a_switched_on_automation_back_to_test_mode(
+    app: FastAPI, join: Join
+) -> None:
+    owner = await join("ada")
+    _, book, table = await book_with_table(app, owner)
+    name = await column_named(app, table, "Name")
+    made = await make_one(owner, book, row_made(table, [change_name(name)]))
+    on = {"turned_on": True, "test": False}
+    await ok(owner.post(f"/api/automations/{made['id']}/switch", json=on))
+    notify = {"kind": "notify", "user_id": await owner_id(app, "ada"), "text": "x"}
+    body = row_made(table, [change_name(name), notify])
+    changed = await ok(owner.post(change_url(made), json=body))
+    assert (changed.json()["turned_on"], changed.json()["test"]) == (True, True)
+    assert len(changed.json()["steps"]) == 2
+
+
+async def test_a_change_of_trigger_or_conditions_drops_the_queued_runs_only(
+    app: FastAPI, join: Join
+) -> None:
+    owner = await join("ada")
+    _, book, table = await book_with_table(app, owner)
+    name = await column_named(app, table, "Name")
+    made = await make_one(owner, book, row_made(table, [change_name(name)]))
+    await ok(
+        owner.post(f"/api/automations/{made['id']}/switch", json={"turned_on": True, "test": False})
+    )
+    async with app.state.sessions.begin() as session:
+        for state in ("queued", "running", "done"):
+            session.add(
+                AutomationRun(
+                    id=uuid4(),
+                    automation_id=UUID(made["id"]),
+                    key=f"{made['id']}:{state}",
+                    state=state,
+                    depth=0,
+                    target_id=None,
+                    what="",
+                    created_at=datetime.now(UTC),
+                )
+            )
+    changed_trigger = {
+        "title": "Welcome",
+        "trigger": {"kind": "row_changed", "table_id": table, "columns": [name]},
+        "steps": [change_name(name)],
+    }
+    await ok(owner.post(change_url(made), json=changed_trigger))
+    async with app.state.sessions() as session:
+        left = list(
+            await session.scalars(
+                select(AutomationRun.state).where(AutomationRun.automation_id == UUID(made["id"]))
+            )
+        )
+    assert sorted(left) == ["done", "running"]
+    conditioned = {**changed_trigger, "conditions": {"column": name, "op": "is", "value": "x"}}
+    again = await ok(owner.post(change_url(made), json=conditioned))
+    assert again.json()["test"] is True
+
+
+async def test_a_web_step_added_later_gets_a_secret_once_and_the_old_one_stays(
+    app: FastAPI, join: Join
+) -> None:
+    owner = await join("ada")
+    _, book, table = await book_with_table(app, owner)
+    name = await column_named(app, table, "Name")
+    made = await make_one(owner, book, row_made(table, [change_name(name)]))
+    web = {"kind": "web", "url": "https://example.com/hook", "columns": []}
+    first = await ok(owner.post(change_url(made), json=row_made(table, [change_name(name), web])))
+    secret = first.json()["secret"]
+    assert isinstance(secret, str) and len(secret) > 20
+    sealed = await stored_secret(app, made["id"])
+    again = await ok(owner.post(change_url(made), json=row_made(table, [web])))
+    assert again.json()["secret"] is None
+    assert await stored_secret(app, made["id"]) == sealed
+
+
+async def stored_secret(app: FastAPI, automation: str) -> str | None:
+    async with app.state.sessions() as session:
+        found = await session.get(Automation, UUID(automation))
+    assert found is not None
+    return found.secret
+
+
+async def test_a_change_needs_a_member_and_an_owner_for_email_steps(
+    app: FastAPI, join: Join
+) -> None:
+    owner = await join("ada")
+    team, book, table = await book_with_table(app, owner)
+    name = await column_named(app, table, "Name")
+    made = await make_one(owner, book, row_made(table, [change_name(name)]))
+    mia = await join("mia")
+    await add(app, team, "mia", "member")
+    vic = await join("vic")
+    await add(app, team, "vic", "viewer")
+    oli = await join("oli")
+    body = row_made(table, [change_name(name)], title="Renamed")
+    assert (await vic.post(change_url(made), json=body)).status_code == 403
+    assert (await oli.post(change_url(made), json=body)).status_code == 404
+    unknown = await owner.post(f"/api/automations/{uuid4()}", json=body)
+    assert unknown.status_code == 404
+    email = {"kind": "email", "user_id": await owner_id(app, "ada"), "subject": "s", "text": "t"}
+    refused = await mia.post(change_url(made), json=row_made(table, [email]))
+    assert refused.status_code == 403
+    renamed = await ok(mia.post(change_url(made), json=body))
+    assert renamed.json()["title"] == "Renamed"

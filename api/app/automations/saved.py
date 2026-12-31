@@ -7,14 +7,14 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.automations.checks import check_body
 from app.automations.shapes import NewAutomation
 from app.automations.web import seal
 from app.config import Settings
-from app.models import Automation
+from app.models import Automation, AutomationRun
 from app.teams import Role
 
 PER_SCOPE = 50
@@ -98,3 +98,46 @@ async def make(
     session.add(row)
     await session.commit()
     return Made(**shown(row).model_dump(), secret=secret)
+
+
+async def change(
+    session: AsyncSession,
+    settings: Settings,
+    role: Role,
+    automation: Automation,
+    body: NewAutomation,
+) -> Made:
+    """Checks the body and saves it over the automation. A new trigger, condition or step sends it
+    back to test mode and drops the runs still queued. The secret stays. Commits."""
+    await check_body(
+        session,
+        automation.team_id,
+        role == "owner",
+        automation.book_id,
+        automation.board_id,
+        body,
+    )
+    trigger = body.trigger.model_dump(mode="json")
+    steps = [step.model_dump(mode="json") for step in body.steps]
+    rules_changed = (
+        trigger != automation.trigger
+        or body.conditions != automation.conditions
+        or steps != automation.steps
+    )
+    automation.title = body.title
+    automation.trigger = trigger
+    automation.conditions = body.conditions
+    automation.steps = steps
+    secret = None
+    if automation.secret is None and any(step.kind == "web" for step in body.steps):
+        secret = secrets.token_urlsafe(32)
+        automation.secret = seal(settings, secret)
+    if rules_changed:
+        automation.test = True
+        await session.execute(
+            delete(AutomationRun).where(
+                AutomationRun.automation_id == automation.id, AutomationRun.state == "queued"
+            )
+        )
+    await session.commit()
+    return Made(**shown(automation).model_dump(), secret=secret)

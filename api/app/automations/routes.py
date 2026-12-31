@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser, digest
 from app.automations.describe import describe
-from app.automations.saved import Made, Shown, make, shown
+from app.automations.saved import Made, Shown, change, make, shown
 from app.automations.shapes import OWNER_STEPS, NewAutomation
 from app.boards.access import find
 from app.config import AppSettings
@@ -160,6 +160,19 @@ async def describe_board_automation(
     return await describe(
         request, session, settings, user, board.team_id, role, None, board_id, body.text
     )
+
+
+@router.post("/automations/{automation_id}")
+async def change_automation(
+    automation_id: UUID,
+    body: NewAutomation,
+    user: CurrentUser,
+    session: Session,
+    settings: AppSettings,
+) -> Made:
+    """Changes the title, trigger, conditions or steps. The same checks and roles as making one."""
+    automation, role = await reach(session, automation_id, user.id, "member", lock=True)
+    return await change(session, settings, role, automation, body)
 
 
 @router.post("/automations/{automation_id}/switch")

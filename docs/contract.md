@@ -852,6 +852,7 @@ Only when `AUTOMATIONS_ENABLED=true`, and it needs `FORM_KEY`. Email steps send 
 | `POST /api/boards/{id}/automations` | member | `NewAutomation` | 201 `MadeAutomation` | 401, 403, 404, 409 50 a board, 422 |
 | `POST /api/books/{id}/automations/describe` | member | `{text}` | 201 `MadeAutomation` | 401, 403, 404 AI off, 422 the draft, 429 |
 | `POST /api/boards/{id}/automations/describe` | member | `{text}` | 201 `MadeAutomation` | 401, 403, 404 AI off, 422 the draft, 429 |
+| `POST /api/automations/{id}` | member (an owner for an email or web step) | `NewAutomation` | 200 `MadeAutomation`, `secret` only when a web step got one now | 401, 403, 404, 422 |
 | `POST /api/automations/{id}/switch` | member (an owner to turn on email or web steps) | `{turned_on, test}` | 200 `Automation` | 401, 403, 404 |
 | `DELETE /api/automations/{id}` | member | | 204 | 401, 403, 404 |
 | `GET /api/automations/{id}/runs` | viewer | | `AutomationRun[]`, the 50 newest | 401, 404 |
@@ -876,6 +877,7 @@ The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTr
 - Before each step its maker must still be in the team with a role that may change things (a member or an owner), and an email or web step needs an owner. Otherwise the run fails with a sentence.
 - An email or web step is marked before it is sent. If the job stops after that, the run says the step may not have been sent, and the step is not sent again. An unexpected error in a step ends the run as failed with a plain sentence, without the text of the error.
 - Runs and their `what` are deleted after 30 days, by the job that runs every 5 minutes.
+- `POST /api/automations/{id}` changes the title, trigger, conditions or steps, with the same checks and roles as making one. A new trigger, condition or step sets test mode and drops the runs still queued; a run that is running is not touched. A title alone changes nothing else. The secret stays, and a web step added to an automation without one gets a new secret, shown once in `secret`.
 - An automated change tells the open pages of its book or board, as a person's change does, once it is saved. Notices are deleted 30 days after they were made, by the same job.
 - Email: from `EMAIL_FROM`, the subject starts with the team's name, the text names the automation and the team, and it ends with a link `WEB_ORIGIN/stop#token=...`. It is plain text only: there is no html part. The link posts to `POST /api/automation-stops`, which stops that automation's emails to that address. The address is kept as a keyed hash.
 - Web address: https, no user or password, port 443 only. The name is resolved once and every address it gives must be public (no private, loopback, link-local, multicast, reserved, or cloud metadata address, IPv4 inside IPv6 included). The request goes to the checked address with the name as host and certificate, with no redirect and no proxy from the environment, 10 seconds for the whole call, at most 64 KB sent. The body of the answer is not read; only its status is kept. It is signed: `X-Signature` is HMAC-SHA256 over `X-Timestamp`, a dot and the body. Only the chosen columns are sent, by column id.
