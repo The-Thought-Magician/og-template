@@ -65,6 +65,23 @@ test("the table scrolls sideways inside its own area", () => {
   expect(screen.getByRole("table").parentElement).toHaveClass("overflow-x-auto");
 });
 
+test("a due date is followed by a comma and then the due state", () => {
+  render(<TableView board={plan()} onOpen={vi.fn()} />);
+  const write = within(screen.getByRole("rowheader", { name: "Write" }).closest("tr")!);
+  expect(write.getByText("Late").closest("td")).toHaveTextContent(/\d{4}, \d{1,2}:\d{2}\s?[AP]M, Late$/);
+});
+
+test("every cell of a row has the same vertical padding, so that the titles do not sit lower", () => {
+  render(<TableView board={plan()} onOpen={vi.fn()} />);
+  const row = screen.getByRole("rowheader", { name: "Write" }).closest("tr")!;
+  for (const cell of Array.from(row.children)) expect(cell).toHaveClass("py-2");
+});
+
+test("the sort buttons are plain header text that underline on hover and focus", () => {
+  render(<TableView board={plan()} onOpen={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Due" })).toHaveClass("hover:underline", "focus:underline");
+});
+
 test("a card title opens that card", async () => {
   const onOpen = vi.fn();
   render(<TableView board={plan()} onOpen={onOpen} />);

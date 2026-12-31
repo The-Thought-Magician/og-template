@@ -48,6 +48,8 @@ export function CardDialog({
   const [reading, setReading] = useState<Reading | null>(null);
   // What each part has not saved, by its key. An empty name means nothing is unsaved there.
   const [unsaved, setUnsaved] = useState<Record<string, string>>({});
+  // The same report, written at once, so Escape never reads a list that is a render behind the typing.
+  const pending = useRef<Record<string, string>>({});
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [news, setNews] = useState("");
@@ -110,7 +112,10 @@ export function CardDialog({
     if (moved) shell.current!.close();
   }, [moved]);
 
-  const report = useCallback<Report>((key, name) => setUnsaved((previous) => ({ ...previous, [key]: name })), []);
+  const report = useCallback<Report>((key, name) => {
+    pending.current = { ...pending.current, [key]: name };
+    setUnsaved((previous) => ({ ...previous, [key]: name }));
+  }, []);
   const unsavedNames = [...new Set(Object.values(unsaved).filter(Boolean))];
   const showQuestion = asking && unsavedNames.length > 0;
 
@@ -119,10 +124,24 @@ export function CardDialog({
     onClose();
   }
 
-  function requestClose() {
-    if (unsavedNames.length > 0) setAsking(true);
+  // It reads the newest names from the ref, so it never needs to be made again.
+  const requestClose = useCallback(() => {
+    if (Object.values(pending.current).some(Boolean)) setAsking(true);
     else shell.current!.close();
-  }
+  }, []);
+
+  useEffect(() => {
+    // Chrome closes a dialog by force on Escape when the person has not clicked or typed since the last close, and then
+    // the cancel event cannot be stopped and unsaved text is lost. So Escape is taken here, from the document, with the
+    // newest unsaved names, and the listener goes away with the dialog.
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || !shell.current?.open) return;
+      event.preventDefault();
+      requestClose();
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [requestClose]);
 
   const run: Run = async (change, done = "", note = "") => {
     setBusy(true);
@@ -177,7 +196,9 @@ export function CardDialog({
               Close
             </button>
           </div>
-          <p role="status">{news}</p>
+          <p role="status" className="empty:-mt-6">
+            {news}
+          </p>
           {error && <p role="alert">{error}</p>}
           {failure && <p role="alert">{failure}</p>}
           {showQuestion && (

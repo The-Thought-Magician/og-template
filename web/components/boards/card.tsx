@@ -65,7 +65,7 @@ export function CardItem({
           <span>{DUE_WORDS[state]}:</span> <Time at={card.due_at} />
         </p>
       )}
-      <div className="mt-2 flex flex-wrap gap-x-3 text-sm text-muted">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
         {card.checklist.total > 0 && (
           <span>
             <span aria-hidden="true">
@@ -84,24 +84,22 @@ export function CardItem({
             {card.file_count} {card.file_count === 1 ? "file" : "files"}
           </span>
         )}
-      </div>
-      {people.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {people.map((person) => (
-            <span key={person.user_id} className="rounded-full bg-border px-2 text-xs text-foreground">
-              <span aria-hidden="true">{initials(personName(person))}</span>
-              <span className="sr-only">{personName(person)}</span>
-            </span>
-          ))}
-        </div>
-      )}
-      {editable && (
-        <>
+        {people.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {people.map((person) => (
+              <span key={person.user_id} className="rounded-full bg-border px-2 text-xs text-foreground">
+                <span aria-hidden="true">{initials(personName(person))}</span>
+                <span className="sr-only">{personName(person)}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        {editable && (
           <button
             type="button"
             data-no-drag
             data-move-card={card.id}
-            className="button-quiet mt-2"
+            className="button-quiet ml-auto min-h-8 px-2 py-1 text-sm"
             aria-label={`Move ${card.title}`}
             aria-expanded={moving}
             aria-controls={form}
@@ -109,19 +107,21 @@ export function CardItem({
           >
             Move
           </button>
-          <div id={form} data-no-drag>
-            {moving && (
-              <MoveCard
-                board={whole}
-                card={card}
-                onMove={(listId, before) => {
-                  setMoving(false);
-                  onMove(listId, before);
-                }}
-              />
-            )}
-          </div>
-        </>
+        )}
+      </div>
+      {editable && (
+        <div id={form} data-no-drag>
+          {moving && (
+            <MoveCard
+              board={whole}
+              card={card}
+              onMove={(listId, before) => {
+                setMoving(false);
+                onMove(listId, before);
+              }}
+            />
+          )}
+        </div>
       )}
     </li>
   );
