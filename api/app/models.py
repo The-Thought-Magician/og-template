@@ -381,6 +381,19 @@ class TableView(Base):
     position: Mapped[int]
 
 
+class ViewLink(Base):
+    """The public link of a view: the hash of its token, and the columns it shows."""
+
+    __tablename__ = "view_links"
+
+    view_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_views.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    columns: Mapped[list[str]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class RowChange(Base):
     """What one change to a row set: each changed cell as [old, new, kind]."""
 
