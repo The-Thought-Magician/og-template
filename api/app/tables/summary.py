@@ -22,13 +22,19 @@ from app.auth import CurrentUser
 from app.boards.access import find
 from app.db import Session
 from app.models import BookTable, TableColumn, TableRow
+from app.tables.chart_rules import (
+    DATE_FAMILIES,
+    NO_COLUMN,
+    check_group,
+    check_measure,
+    check_step,
+)
 from app.tables.filters import TEXT_LIMIT, Ctx
 from app.tables.kinds import Scope, zone_of
 from app.tables.query import conditions_of, guarded
 from app.tables.reads import Context, family
 from app.tables.shape import columns_of, context_for, present
 from app.tables.summary_keys import (
-    DATE_FAMILIES,
     Grouping,
     grouping,
     names_of,
@@ -42,15 +48,8 @@ router = APIRouter(prefix="/api")
 MAX_MEASURES = 20
 MAX_GROUPS = 200
 MAX_SPLIT = 50
-NOT_GROUPED = frozenset({"long_text", "file", "lookup"})
 COUNTS = frozenset({"count", "filled", "empty", "checked"})
-NUMBER_OR_DATE = frozenset({"number", "date", "moment"})
-NO_COLUMN = "Count takes no column."
-NEEDS_COLUMN = "needs a column."
 UNKNOWN_COLUMN = "Pick a column of this table."
-NOT_GROUPABLE = "You cannot group by"
-STEP_NEEDED = "Pick a step for a date: day, week, month or year."
-STEP_FOR_DATES = "A step is only for a date column."
 
 Measure = Literal["count", "filled", "empty", "sum", "average", "min", "max", "checked"]
 Step = Literal["day", "week", "month", "year"]
@@ -90,38 +89,19 @@ def grouped(ctx: Ctx, column_id: UUID | None) -> TableColumn | None:
     column = ctx.own.get(str(column_id))
     if column is None:
         raise HTTPException(422, UNKNOWN_COLUMN)
-    if column.kind in NOT_GROUPED:
-        raise HTTPException(422, f"{NOT_GROUPABLE} {column.title}.")
+    check_group(column, ctx.context)
     return column
 
 
-def check_step(step: str | None, dates: list[TableColumn]) -> str | None:
-    """A date needs a step, and only a date takes one."""
-    if dates and step is None:
-        raise HTTPException(422, STEP_NEEDED)
-    if step is not None and not dates:
-        raise HTTPException(422, STEP_FOR_DATES)
-    return step
-
-
 def measure_of(ctx: Ctx, item: MeasureIn) -> tuple[str, TableColumn | None]:
-    """A measure and its column, checked: a count takes none, the others need a fitting kind."""
-    if item.measure == "count":
-        if item.column is not None:
-            raise HTTPException(422, NO_COLUMN)
-        return "count", None
-    if item.column is None:
-        raise HTTPException(422, f"{item.measure} {NEEDS_COLUMN}")
-    column = ctx.own.get(str(item.column))
-    if column is None:
-        raise HTTPException(422, UNKNOWN_COLUMN)
-    fitting = family(column, ctx.context)
-    if item.measure in ("sum", "average") and fitting != "number":
-        raise HTTPException(422, f"{item.measure} needs numbers, and {column.title} has none.")
-    if item.measure in ("min", "max") and fitting not in NUMBER_OR_DATE:
-        raise HTTPException(422, f"{item.measure} needs numbers or dates, not {column.title}.")
-    if item.measure == "checked" and fitting != "checkbox":
-        raise HTTPException(422, f"checked needs a checkbox, and {column.title} is not one.")
+    """A measure and its column, checked by the rules every chart shares."""
+    column = None
+    if item.column is not None:
+        column = ctx.own.get(str(item.column))
+        if column is None:
+            refused = UNKNOWN_COLUMN if item.measure != "count" else NO_COLUMN
+            raise HTTPException(422, refused)
+    check_measure(item.measure, column, ctx.context)
     return item.measure, column
 
 
@@ -171,7 +151,8 @@ async def run_summary(
     by_column = grouped(ctx, body.by)
     split_column = grouped(ctx, body.split)
     dates = [c for c in (by_column, split_column) if c and family(c, context) in DATE_FAMILIES]
-    step = check_step(body.step, dates)
+    check_step(body.step, bool(dates))
+    step = body.step
     measures = [measure_of(ctx, item) for item in body.measures]
     keys = [grouping(c, context, step) for c in (by_column, split_column) if c is not None]
     conditions = await conditions_of(ctx, table_id, body.filter, body.search)

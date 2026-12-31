@@ -18,6 +18,7 @@ from app.tables.computed import check_after
 from app.tables.formula_parse import FormulaError
 from app.tables.kinds import settle
 from app.tables.shape import context_for
+from app.tables.views_use import after_removal, grid_view
 
 router = APIRouter(prefix="/api")
 
@@ -80,6 +81,7 @@ async def make_table(
             position=1,
         )
     )
+    session.add(grid_view(table.id, 1))
     made = Made(id=table.id, title=table.title)
     await session.commit()
     tell(book.team_id, book.id)
@@ -119,6 +121,7 @@ async def remove_table(
         check_after(ctx, {gone: None for gone in [*ends, *own]})
     except FormulaError as error:
         raise HTTPException(409, str(error)) from None
+    await after_removal(session, book.team_id, ctx, [*ends, *own], skip_table=table.id)
     await session.execute(delete(TableColumn).where(TableColumn.id.in_(ends)))
     await session.execute(delete(BookTable).where(BookTable.id == table.id))
     await session.commit()

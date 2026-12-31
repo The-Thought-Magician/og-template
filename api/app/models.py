@@ -366,6 +366,50 @@ class RowFile(Base):
     )
 
 
+class TableView(Base):
+    """A saved way to look at a table. Its kind does not change."""
+
+    __tablename__ = "table_views"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    table_id: Mapped[UUID] = mapped_column(
+        ForeignKey("book_tables.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str]
+    kind: Mapped[str]
+    options: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    position: Mapped[int]
+
+
+class RowChange(Base):
+    """What one change to a row set: each changed cell as [old, new, kind]."""
+
+    __tablename__ = "row_changes"
+    __table_args__ = (Index("ix_row_changes_row_id", "row_id", "created_at"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    row_id: Mapped[UUID] = mapped_column(ForeignKey("table_rows.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    cells: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RowComment(Base):
+    __tablename__ = "row_comments"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    row_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    text: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class Subscription(Base):
     __tablename__ = "subscriptions"
     __table_args__ = (

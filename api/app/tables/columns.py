@@ -7,6 +7,7 @@ book is refused, because the total would no longer work out.
 """
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Any
@@ -49,6 +50,7 @@ from app.tables.kinds import settle as settle_basic
 from app.tables.reads import Context
 from app.tables.shape import context_for
 from app.tables.tables import Before
+from app.tables.views_use import after_removal, check_views
 
 router = APIRouter(prefix="/api")
 
@@ -431,7 +433,6 @@ async def change_column(
         raise HTTPException(422, NAME_ONLY)
     lost, changes = 0, []
     if kind != column.kind or options != column.options:
-        lost, changes = await reshape(session, book.team_id, ctx, column, kind, options, zone)
         changed = TableColumn(
             id=column.id,
             table_id=column.table_id,
@@ -440,10 +441,14 @@ async def change_column(
             options=options,
             position=column.position,
         )
+        # Every check runs before anything is written, dry runs included.
         try:
             check_after(ctx, {column.id: changed})
         except FormulaError as error:
             raise HTTPException(409, str(error)) from None
+        after = replace(ctx, columns={**ctx.columns, str(column.id): changed})
+        await check_views(session, book.team_id, column.table_id, after)
+        lost, changes = await reshape(session, book.team_id, ctx, column, kind, options, zone)
     if dry:
         return JSONResponse({"lost": lost})
     if changes:
@@ -469,10 +474,17 @@ async def move_column(
         raise HTTPException(422, NAME_ONLY)
     # The first column is the name that links and totals read, so a new order can make a loop.
     ctx = await context_for(session, column.table_id)
+    moved = in_order(ctx, order)
     try:
-        check_after(ctx, in_order(ctx, order))
+        check_after(ctx, moved)
     except FormulaError as error:
         raise HTTPException(409, str(error)) from None
+    await check_views(
+        session,
+        book.team_id,
+        column.table_id,
+        replace(ctx, columns={**ctx.columns, **{str(k): v for k, v in moved.items()}}),
+    )
     await place(session, TableColumn, among, column.id, body.before)
     await session.commit()
     tell(book.team_id, book.id)
@@ -494,6 +506,7 @@ async def remove_column(
         check_after(ctx, {gone: None for gone in ids})
     except FormulaError as error:
         raise HTTPException(409, str(error)) from None
+    await after_removal(session, book.team_id, ctx, ids)
     if column.kind != "link":
         await strip_cells(session, column.table_id, column.id)
     await session.execute(delete(TableColumn).where(TableColumn.id.in_(ids)))

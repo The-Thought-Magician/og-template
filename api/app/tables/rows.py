@@ -19,8 +19,9 @@ from app.boards.access import find
 from app.config import AppSettings
 from app.db import Session
 from app.live_changes import BookTeller
-from app.models import Book, BookTable, TableColumn, TableRow
+from app.models import Book, BookTable, RowComment, TableColumn, TableRow
 from app.order import BAD_BEFORE, end_of, ids_in_order, place, renumber
+from app.tables.history import record, state_of
 from app.tables.kinds import LinkEdit, Scope, check, store_links
 from app.tables.shape import RowOut, columns_of, context_for, shape
 from app.tables.tables import Before
@@ -202,8 +203,10 @@ async def change_rows(
     if len(found) != len(wanted):
         raise HTTPException(422, NOT_THIS_TABLE)
     columns = await columns_of(session, table_id)
+    context = await context_for(session, table_id)
     scope = Scope(session, book.team_id)
     now = datetime.now(UTC)
+    before = await state_of(session, context, columns, [found[change.id] for change in body.rows])
     changed: list[TableRow] = []
     for number, change in enumerate(body.rows, 1):
         row = found[change.id]
@@ -214,7 +217,9 @@ async def change_rows(
         for column, edit in pairs:
             await store_links(session, column, row.id, edit)
         changed.append(row)
-    shown = await shape(session, await context_for(session, table_id), columns, changed)
+    await session.flush()
+    await record(session, context, columns, changed, before, user.id)
+    shown = await shape(session, context, columns, changed)
     await session.commit()
     tell(book.team_id, book.id)
     return shown
@@ -246,9 +251,15 @@ async def move_row(
     tell(book.team_id, book.id)
 
 
+class ShownRow(RowOut):
+    comments: int
+
+
 @router.get("/rows/{row_id}")
-async def show_row(row_id: UUID, user: CurrentUser, session: Session) -> RowOut:
+async def show_row(row_id: UUID, user: CurrentUser, session: Session) -> ShownRow:
     row, _, _ = await find(session, TableRow, row_id, user.id, "viewer")
     columns = await columns_of(session, row.table_id)
     context = await context_for(session, row.table_id)
-    return (await shape(session, context, columns, [row]))[0]
+    shown = (await shape(session, context, columns, [row]))[0]
+    held = await session.scalar(select(func.count()).where(RowComment.row_id == row_id))
+    return ShownRow(id=shown.id, cells=shown.cells, comments=held or 0)

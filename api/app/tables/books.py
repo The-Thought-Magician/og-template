@@ -19,6 +19,8 @@ from app.tables.columns import ColumnOut, out
 from app.tables.kinds import settle
 from app.tables.rows import rows_room
 from app.tables.shape import context_of
+from app.tables.views import ViewOut, views_in_book
+from app.tables.views_use import grid_view
 from app.teams import Person, find_team
 
 router = APIRouter(prefix="/api")
@@ -65,6 +67,7 @@ class TableOut(BaseModel):
     title: str
     rows: int
     columns: list[ColumnOut]
+    views: list[ViewOut]
 
 
 class Shown(BookSummary):
@@ -93,6 +96,7 @@ async def build_book(
     table = BookTable(book_id=book.id, title="Table 1", position=1)
     session.add(table)
     await session.flush()
+    session.add(grid_view(table.id, 1))
     session.add_all(
         TableColumn(
             table_id=table.id,
@@ -168,6 +172,7 @@ async def show_book(book_id: UUID, user: CurrentUser, session: Session) -> Shown
         .group_by(TableRow.table_id)
     )
     counts = {table_id: count for table_id, count in rows}
+    views = await views_in_book(session, book_id)
     by_table: dict[UUID, list[ColumnOut]] = {table.id: [] for table in tables}
     loaded = list(columns)
     context = context_of(loaded)
@@ -187,6 +192,7 @@ async def show_book(book_id: UUID, user: CurrentUser, session: Session) -> Shown
                 title=table.title,
                 rows=counts.get(table.id, 0),
                 columns=by_table[table.id],
+                views=views.get(table.id, []),
             )
             for table in tables
         ],

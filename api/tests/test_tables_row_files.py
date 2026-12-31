@@ -191,3 +191,19 @@ async def test_attaching_and_detaching_a_file_sets_the_row_updated_at(
     attached = await stamp()
     await ok(ada.delete(f"{url}/{file}"))
     assert before < attached < await stamp()
+
+
+async def test_attaching_and_detaching_a_file_writes_history(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    row, column, _ = await docs_row(ada, team, app)
+    file = await upload(app, ada)
+    url = f"/api/rows/{row}/files/{column}"
+    await ok(ada.post(url, json={"file_id": file}))
+    await ok(ada.post(url, json={"file_id": file}))
+    await ok(ada.delete(f"{url}/{file}"))
+    changes = (await ok(ada.get(f"/api/rows/{row}/history"))).json()
+    assert len(changes) == 2
+    newest, oldest = changes[0]["cells"][0], changes[1]["cells"][0]
+    assert oldest["new"] == {"names": ["notes.txt"], "count": 1}
+    assert newest["new"] == {"names": [], "count": 0}

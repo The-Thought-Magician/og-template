@@ -19,13 +19,13 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import FromClause
 
 from app.models import TableColumn, TableRow, User
+from app.tables.chart_rules import DATE_FAMILIES
 from app.tables.filters import local_day
 from app.tables.formula_sql import as_text, reference, text_kind
 from app.tables.reads import Context, family, read
 from app.tables.shape import present
 
 NO_NAME = "Team member"
-DATE_FAMILIES = frozenset({"date", "moment"})
 ORDERED_FAMILIES = frozenset({"number", "date", "moment", "checkbox"})
 CHOICE_KINDS = frozenset({"choice", "choices"})
 
