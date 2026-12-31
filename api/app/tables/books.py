@@ -32,7 +32,6 @@ router = APIRouter(prefix="/api")
 BOOKS_PER_TEAM = 100
 TEMPLATES_PER_TEAM = 50
 NO_TEMPLATE = "That template does not exist."
-TEMPLATE_LIMIT = f"A team holds {TEMPLATES_PER_TEAM} templates. Delete some first."
 FIRST_COLUMNS: list[tuple[str, str, dict[str, Any]]] = [
     ("Name", "text", {}),
     ("Notes", "long_text", {}),
@@ -319,7 +318,7 @@ async def save_book_template(
         select(func.count()).where(Book.team_id == source.team_id, Book.is_template.is_(True))
     )
     if (held or 0) >= TEMPLATES_PER_TEAM:
-        raise HTTPException(409, TEMPLATE_LIMIT)
+        raise HTTPException(409, f"A team holds {TEMPLATES_PER_TEAM} templates. Delete some first.")
     template = await copy_book(
         session,
         settings,
