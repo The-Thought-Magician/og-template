@@ -87,6 +87,8 @@ async def test_a_recording_over_the_limit_is_refused_before_it_is_heard(
 async def test_recordings_past_the_hourly_limit_are_refused_before_they_are_heard(
     app: FastAPI, ada: AsyncClient
 ) -> None:
+    # Each of the two recordings that pass is tidied, so the model answers twice.
+    app.state.writer = Scripted(json.dumps({"text": TIDY}), json.dumps({"text": TIDY}))
     app.state.talk_limit = Window(2, 3600.0)
     assert (await ada.post(TALK, content=b"sound", headers=WEBM)).status_code == 200
     assert (await ada.post(TALK, content=b"sound", headers=WEBM)).status_code == 200
@@ -113,7 +115,7 @@ async def test_config_says_talk_only_while_a_transcriber_hears(
 
 
 def test_talk_is_a_route_only_when_its_setting_is_true(settings: Settings) -> None:
-    on = create_app(settings)
+    on = create_app(settings.model_copy(update={"talk_enabled": True}))
     off = create_app(settings.model_copy(update={"talk_enabled": False}))
     assert "/api/talk" in [getattr(route, "path", None) for route in on.routes]
     assert "/api/talk" not in [getattr(route, "path", None) for route in off.routes]

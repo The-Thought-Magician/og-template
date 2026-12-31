@@ -14,6 +14,7 @@ from test_ai_requests import Scripted
 from test_files import FakeStorage
 
 from app import worker
+from app.cleanup import CLEAN
 from app.config import Settings
 from app.jobs import Services
 from app.meetings import jobs as meeting_jobs
@@ -528,4 +529,4 @@ async def test_the_worker_schedules_the_daily_clean_up_only_with_storage_and_mee
     assert puts == []
     settings.storage_provider = "fake"
     await worker.schedule(services)
-    assert puts == [(meeting_jobs.CLEAN_AUDIO, "23 3 * * *")]
+    assert puts == [(CLEAN, "17 * * * *"), (meeting_jobs.CLEAN_AUDIO, "23 3 * * *")]

@@ -110,14 +110,16 @@ async def test_at_most_twenty_rows_a_table_and_a_hundred_in_all(join: Join, app:
     assert per_table == [20, 20, 20, 20, 20, 0]
 
 
-async def test_a_row_the_cells_do_not_show_is_not_a_hit(
+async def test_a_row_the_sql_finds_is_a_hit_even_when_no_cell_shows_its_text(
     join: Join, app: FastAPI, monkeypatch: MonkeyPatch
 ) -> None:
     ada, _, book = await setup(join, app)
     first = await first_table(app, book)
-    await rows_of(ada, first, await column_named(app, first, "Name"), ["Eggs"])
-    monkeypatch.setattr(search, "texts_of", lambda column, value: [])
-    assert await find(ada, book, "eggs") == []
+    name = await column_named(app, first, "Name")
+    await rows_of(ada, first, name, ["Eggs"])
+    monkeypatch.setattr(search, "texts_of", lambda column, ctx, value: [])
+    [hit] = await find(ada, book, "eggs")
+    assert (hit["column_id"], hit["text"]) == (name, "")
 
 
 async def test_a_search_that_takes_too_long_says_so_and_other_errors_are_not_hidden(
