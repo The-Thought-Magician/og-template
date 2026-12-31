@@ -337,3 +337,38 @@ async def test_the_public_route_refuses_another_site(client: AsyncClient) -> Non
         headers={"Origin": "https://elsewhere.example"},
     )
     assert response.status_code == 403
+
+
+async def test_a_lookup_and_a_rollup_show_values_and_keep_their_options_private(
+    app: FastAPI, client: AsyncClient, join: Join
+) -> None:
+    ada, book, table, view = await start(join, app)
+    name = await column_named(app, table, "Name")
+    contacts = str(
+        (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Contacts"}))).json()["id"]
+    )
+    contact = await column_named(app, contacts, "Name")
+    await put_rows(app, contacts, [{contact: "Jo"}])
+    link = await column_named_or_new(ada, table, "Contact", "link", {"table": contacts})
+    first = (await row_ids(ada, table))[0]
+    jo = (await row_ids(ada, contacts))[0]
+    await ok(
+        ada.post(
+            f"/api/tables/{table}/rows/change",
+            json={"rows": [{"id": first, "cells": {link: [jo]}}]},
+        )
+    )
+    looked = await column_named_or_new(
+        ada, table, "Who", "lookup", {"link": link, "column": contact}
+    )
+    counted = await column_named_or_new(
+        ada, table, "Count", "rollup", {"link": link, "count": "count"}
+    )
+    token = await share(ada, view)
+    await choose(ada, view, [name, looked, counted])
+    response = await read(client, token)
+    body = response.json()
+    assert [column["options"] for column in body["columns"][1:]] == [{}, {}]
+    assert body["rows"][0]["cells"][looked] == {"values": ["Jo"], "total": 1}
+    assert body["rows"][0]["cells"][counted] == "1"
+    assert link not in response.text
