@@ -136,6 +136,12 @@ test("shows each list with its cards in order", async () => {
   expect(titlesIn("Done")).toEqual(["Thank"]);
 });
 
+test("the lists box is the place the words of its cards are hidden in, so it is positioned and scrolls sideways", async () => {
+  board(plan());
+  expect(await screen.findByRole("heading", { name: "To do" })).toBeInTheDocument();
+  expect(region("Lists")).toHaveClass("relative", "overflow-x-auto");
+});
+
 test("a card shows its labels, due state, checklist, counts and people with names", async () => {
   board(plan());
   await screen.findByRole("heading", { name: "To do" });
