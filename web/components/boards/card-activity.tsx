@@ -26,9 +26,26 @@ export function sentence(event: CardEvent, board: Board): string {
     comment_added: `${by} commented.`,
     file_added: `${by} attached the file ${name}.`,
     file_removed: `${by} removed the file ${name} from the card.`,
+    rule: ruleSentence(name, person),
   };
   return says[event.kind];
 }
+
+/** A rule runs in the change that set it off, so the line says what it did, not who made the change. */
+function ruleSentence(action: string, person: string): string {
+  if (action === "assign") return `A rule added ${person} to the card.`;
+  return `A rule ${RULE_DOES[action]}.`;
+}
+
+const RULE_DOES: Record<string, string> = {
+  move: "moved this",
+  label: "added a label",
+  unlabel: "removed a label",
+  tick: "ticked all its items",
+  done: "marked the due date done",
+  due_in: "set the due date",
+  archive: "archived the card",
+};
 
 /** The card's activity, newest first. */
 export function Activity({ board, card }: { board: Board; card: Card }) {
