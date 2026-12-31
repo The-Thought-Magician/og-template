@@ -38,6 +38,7 @@ from app.tables.people import drop_person
 router = APIRouter(prefix="/api/teams")
 
 Role = Literal["owner", "member", "viewer"]
+ROLES: tuple[Role, ...] = ("owner", "member", "viewer")
 RANK: dict[str, int] = {"viewer": 0, "member": 1, "owner": 2}
 INVITE_LIFETIME = timedelta(days=7)
 
@@ -122,7 +123,7 @@ async def is_pro(session: AsyncSession, team_id: UUID) -> bool:
 
 async def find_team(
     session: AsyncSession, team_id: UUID, user_id: UUID, needed: Role, *, lock: bool = False
-) -> tuple[Team, str]:
+) -> tuple[Team, Role]:
     """The team and the person's role in it. Every route goes through here.
 
     With `lock`, the team row is locked until the transaction ends. The role is read in a new
@@ -141,6 +142,7 @@ async def find_team(
     if found is None:
         raise HTTPException(404, NOT_FOUND)
     team, role = found
+    assert role in ROLES
     if RANK[role] < RANK[needed]:
         raise HTTPException(403, NOT_ALLOWED)
     return team, role

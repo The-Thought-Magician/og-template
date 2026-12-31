@@ -103,7 +103,11 @@ async def people_of(session: AsyncSession, team_id: UUID | None) -> dict[str, UU
         .join(TeamMember, TeamMember.user_id == User.id)
         .where(TeamMember.team_id == team_id, User.name.is_not(None))
     )
-    named = [(user_id, name.strip().casefold()) for user_id, name in rows if name.strip()]
+    named = [
+        (user_id, name.strip().casefold())
+        for user_id, name in rows
+        if name is not None and name.strip()
+    ]
     counts = Counter(name for _, name in named)
     return {name: user_id for user_id, name in named if counts[name] == 1}
 

@@ -131,7 +131,7 @@ async def change(
     maker = maker_of(ctx)
     assert ctx.target is not None and ctx.table_id is not None
     texts = await texts_of(session, ctx)
-    filled = {key: fill(text, texts) for key, text in cells.items()}
+    filled: dict[str, object] = {key: fill(text, texts) for key, text in cells.items()}
     change_set = RowChange(id=ctx.target, cells=filled)
     book, _ = await write_changes(
         session, services.settings, maker, ctx.table_id, [change_set], chain_of(ctx)

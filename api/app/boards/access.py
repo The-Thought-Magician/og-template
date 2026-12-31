@@ -32,7 +32,7 @@ from app.models import (
     TableView,
     TeamMember,
 )
-from app.teams import NOT_ALLOWED, RANK, Role
+from app.teams import NOT_ALLOWED, RANK, ROLES, Role
 
 CHANGED = "This changed while you worked. Try again."
 
@@ -116,7 +116,7 @@ async def find[
     *,
     lock: bool = False,
     also: UUID | None = None,
-) -> tuple[Row, Board, str]: ...
+) -> tuple[Row, Board, Role]: ...
 @overload
 async def find[Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableView, RowComment)](
     session: AsyncSession,
@@ -127,7 +127,7 @@ async def find[Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableVie
     *,
     lock: bool = False,
     also: UUID | None = None,
-) -> tuple[Row, Book, str]: ...
+) -> tuple[Row, Book, Role]: ...
 async def find[
     Row: (
         Board,
@@ -155,7 +155,7 @@ async def find[
     *,
     lock: bool = False,
     also: UUID | None = None,
-) -> tuple[Row, Board | Book, str]:
+) -> tuple[Row, Board | Book, Role]:
     """The thing, its board or book, and the person's role in that team.
 
     With `lock`, the board or book, and `also` for a move to another board, stay locked until the
@@ -192,6 +192,7 @@ async def find[
     # A card moved to another board while this request waited: that board is not locked.
     if locked is not None and holder.id != locked:
         raise HTTPException(409, CHANGED)
+    assert role in ROLES
     if RANK[role] < RANK[needed]:
         raise HTTPException(403, NOT_ALLOWED)
     return row, holder, role

@@ -84,7 +84,7 @@ def _global(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
 def public(address: str) -> bool:
     """False for every address that is not on the public internet, metadata services included."""
     ip = ipaddress.ip_address(address)
-    if ip.version == 6 and (inside := embedded(ip)):
+    if isinstance(ip, ipaddress.IPv6Address) and (inside := embedded(ip)):
         # An IPv4 address carried inside an IPv6 one is judged as the IPv4 address it holds.
         return all(_global(each) for each in inside)
     return _global(ip)

@@ -5,6 +5,7 @@ transaction. So a change and the runs it sets off are saved together, or not at 
 repeated job finds its run done and does nothing.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -72,7 +73,7 @@ async def queue(
     settings: Settings,
     team_id: UUID,
     automations: list[Automation],
-    targets: list[UUID | None],
+    targets: Sequence[UUID | None],
     event: str,
     chain: Chain,
 ) -> None:
