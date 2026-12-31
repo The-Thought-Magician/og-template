@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     insights_enabled: bool = True
     boards_enabled: bool = False
     tables_enabled: bool = False
+    # Meetings are off until this is true. They also need storage, a queue and TRANSCRIBE_PROVIDER.
+    meetings_enabled: bool = False
+    # The audio of a meeting is deleted this many days after it was recorded.
+    meeting_audio_days: int = Field(default=30, ge=1)
     # The limits of a team that has no owner on the pro plan.
     free_team_people: PositiveInt = 10
     free_team_boards: PositiveInt = 10
@@ -147,7 +151,7 @@ class Settings(BaseSettings):
     @property
     def teams(self) -> bool:
         """On when any feature that uses teams is on."""
-        return self.boards_enabled or self.tables_enabled
+        return self.boards_enabled or self.tables_enabled or self.meetings_enabled
 
     @property
     def browser_platforms(self) -> dict[str, str]:

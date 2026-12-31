@@ -19,6 +19,7 @@ from sqlalchemy import (
     false,
     func,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -1033,3 +1034,59 @@ class SearchVector(Base):
     )
     id: Mapped[str] = mapped_column(primary_key=True)
     vector: Mapped[list[float]] = mapped_column(ARRAY(Double))
+
+
+class Meeting(Base):
+    """A meeting recorded or uploaded by its owner. Private until shared with one team."""
+
+    __tablename__ = "meetings"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    team_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="SET NULL"), index=True
+    )
+    title: Mapped[str]
+    started_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    seconds: Mapped[int] = mapped_column(default=0, server_default="0")
+    # recording until its owner stops it, then stopped.
+    state: Mapped[str] = mapped_column(default="recording", server_default="recording")
+    # none, writing, ready or failed.
+    notes_state: Mapped[str] = mapped_column(default="none", server_default="none")
+    notes: Mapped[dict[str, Any] | None]
+    problem: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MeetingPart(Base):
+    """One part of a meeting's audio, a complete file of its own, and its text once heard."""
+
+    __tablename__ = "meeting_parts"
+    __table_args__ = (UniqueConstraint("meeting_id", "number"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    meeting_id: Mapped[UUID] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    number: Mapped[int]
+    key: Mapped[str] = mapped_column(unique=True)
+    content_type: Mapped[str]
+    size: Mapped[int] = mapped_column(BigInteger)
+    # uploading, uploaded, transcribing, done or failed.
+    state: Mapped[str]
+    text: Mapped[str] = mapped_column(default="", server_default="")
+    problem: Mapped[str | None]
+    audio_kept: Mapped[bool] = mapped_column(default=True, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MeetingCard(Base):
+    """The card made from one proposed task of a meeting. A task has at most one."""
+
+    __tablename__ = "meeting_cards"
+
+    meeting_id: Mapped[UUID] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), primary_key=True
+    )
+    task_id: Mapped[UUID] = mapped_column(primary_key=True)
+    card_id: Mapped[UUID | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"))
