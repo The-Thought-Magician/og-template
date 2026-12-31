@@ -206,9 +206,21 @@ async def test_a_row_that_does_not_match_the_conditions_is_skipped(
     assert notes not in await cells_of(app, row)
 
 
-async def test_an_automation_does_not_set_itself_off_and_a_chain_stops_after_five(
-    app: FastAPI, join: Join
-) -> None:
+async def test_an_automation_does_not_set_itself_off(app: FastAPI, join: Join) -> None:
+    ada, _, book, table, name = await setup_book(app, join)
+    solo = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "make_row", "table_id": table, "cells": {name: "One"}}],
+    )
+    await add_row(ada, table, {name: "Start"})
+    await run_queued(app)
+    # Its own row is made in its run and is not what sets it off again: one run in all.
+    assert [(r.depth, r.state) for r in await runs_of(app, solo)] == [(1, "done")]
+
+
+async def test_a_chain_of_two_stops_after_five(app: FastAPI, join: Join) -> None:
     ada, _, book, table, name = await setup_book(app, join)
     first = await automation(
         ada,
@@ -224,9 +236,7 @@ async def test_an_automation_does_not_set_itself_off_and_a_chain_stops_after_fiv
     )
     await add_row(ada, table, {name: "Start"})
     await run_queued(app)
-    own = await runs_of(app, first)
-    assert all(r.depth % 2 == 1 for r in own if r.state == "done")
-    everything = own + await runs_of(app, second)
+    everything = await runs_of(app, first) + await runs_of(app, second)
     assert max(r.depth for r in everything if r.state == "done") == 5
     stopped = [r for r in everything if r.state == "skipped"]
     assert stopped and all(r.depth == 6 for r in stopped)
@@ -416,7 +426,7 @@ async def test_a_form_answer_sets_off_its_automation(app: FastAPI, join: Join) -
         [{"kind": "change", "cells": {notes: "Thanks"}}],
     )
     answer = await ada.post("/api/forms/send", json={"token": token, "cells": {name: "Cy"}})
-    assert answer.status_code == 200, answer.text
+    assert answer.status_code == 201, answer.text
     await run_queued(app)
     [found] = await runs_of(app, auto)
     assert found.state == "done"
@@ -573,12 +583,12 @@ async def test_the_timed_trigger_queues_one_run_per_day_and_a_date_one_per_row(
 async def test_the_clean_up_removes_runs_older_than_thirty_days_even_when_automations_are_off(
     app: FastAPI, join: Join
 ) -> None:
-    ada, _, book, table, _ = await setup_book(app, join)
+    ada, _, book, table, name = await setup_book(app, join)
     auto = await automation(
         ada,
         book,
         {"kind": "row_made", "table_id": table},
-        [{"kind": "change", "cells": {"x": "y"}}],
+        [{"kind": "change", "cells": {name: "y"}}],
     )
     async with app.state.sessions.begin() as session:
         session.add(
@@ -751,8 +761,9 @@ async def test_an_email_with_no_address_fails_and_the_limit_says_so(
 
 async def test_email_needs_a_platform_when_the_app_has_none(app: FastAPI, join: Join) -> None:
     app.state.settings.automation_email = True
-    app.state.settings.web_origin = "https://app.example.com"
     ada, _, book, table, name = await setup_book(app, join)
+    # Set after signing in: an https origin makes the session cookie secure, which the client keeps.
+    app.state.settings.web_origin = "https://app.example.com"
     auto = await automation(
         ada,
         book,
