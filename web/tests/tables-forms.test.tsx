@@ -40,7 +40,7 @@ afterEach(() => {
 
 async function openPanel(role: Book["role"], routes: Record<string, () => Response>) {
   const calls = open(<FormsPanel book={book(role)} table={table} />, { "GET /api/tables/t1/forms": list(join), ...routes });
-  await userEvent.click(screen.getByRole("button", { name: "Forms of this table" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Forms of this table" }));
   await screen.findByText("Join");
   return calls;
 }
@@ -55,7 +55,7 @@ describe("the forms of a table", () => {
 
   test("a member with no forms is told so", async () => {
     open(<FormsPanel book={book("member")} table={table} />, { "GET /api/tables/t1/forms": list() });
-    await userEvent.click(screen.getByRole("button", { name: "Forms of this table" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Forms of this table" }));
     expect(await screen.findByText("No forms yet.")).toBeInTheDocument();
   });
 
@@ -131,7 +131,7 @@ describe("the forms of a table", () => {
 
   test("a closed and a shared form say so in the list", async () => {
     open(<FormsPanel book={book("viewer")} table={table} />, { "GET /api/tables/t1/forms": list({ ...join, open: false, shared: true }) });
-    await userEvent.click(screen.getByRole("button", { name: "Forms of this table" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Forms of this table" }));
     expect(await screen.findByText("Join, closed, public link on")).toBeInTheDocument();
   });
 
@@ -194,7 +194,7 @@ describe("the forms of a table", () => {
       "GET /api/tables/t1/forms": list({ ...join, shared: true }),
       "DELETE /api/forms/f1/share": noContent,
     });
-    await userEvent.click(screen.getByRole("button", { name: "Forms of this table" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Forms of this table" }));
     await userEvent.click(await screen.findByRole("button", { name: "Public link and limit" }));
     expect(screen.getByText("The public link is on. Its address is not shown again.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Stop the public link" }));
@@ -208,7 +208,7 @@ describe("the forms of a table", () => {
       "POST /api/forms/f1/share": () => json({ link: "https://plan.example/form#token=new" }, 201),
       "DELETE /api/forms/f1/share": () => json({ detail: "The link could not be stopped." }, 500),
     });
-    await userEvent.click(screen.getByRole("button", { name: "Forms of this table" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Forms of this table" }));
     await userEvent.click(await screen.findByRole("button", { name: "Public link and limit" }));
     await userEvent.click(screen.getByRole("button", { name: "Make a new link" }));
     expect(await screen.findByRole("textbox", { name: "Public link to this form" })).toHaveValue("https://plan.example/form#token=new");
@@ -223,7 +223,7 @@ describe("the forms of a table", () => {
       "GET /api/tables/t1/forms": list({ ...join, shared: true }),
       "POST /api/forms/f1/share": () => json({ link: "https://plan.example/form#token=new" }, 201),
     });
-    await userEvent.click(screen.getByRole("button", { name: "Forms of this table" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Forms of this table" }));
     await userEvent.click(await screen.findByRole("button", { name: "Public link and limit" }));
     await userEvent.click(screen.getByRole("button", { name: "Make a new link" }));
     expect(await screen.findByRole("textbox", { name: "Public link to this form" })).toHaveValue("https://plan.example/form#token=new");
