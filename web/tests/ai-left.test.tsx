@@ -20,7 +20,7 @@ test("shows what is left for the person when no team is given", async () => {
 });
 
 test("says so when the number cannot be read", async () => {
-  open(<AiLeft />, { "GET /api/ai/usage": left({ detail: "Not found." }) });
+  open(<AiLeft />, { "GET /api/ai/usage": () => json({ detail: "Not found." }, 404) });
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not read the AI requests left today.");
 });
 

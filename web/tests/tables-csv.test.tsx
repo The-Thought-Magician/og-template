@@ -110,7 +110,7 @@ describe("importing a CSV file", () => {
       "POST /api/teams/t1/import/csv/look": () => json({ columns: [{ title: "Notes", kind: "text", samples: [] }], rows: 0 }),
     });
     await userEvent.upload(await screen.findByLabelText("CSV file"), file());
-    expect(await screen.findByText("no values")).toBeInTheDocument();
+    expect(await screen.findByText(/no values/)).toBeInTheDocument();
     expect(screen.getByText("0 rows, 1 column.")).toBeInTheDocument();
   });
 

@@ -155,7 +155,7 @@ describe("the meeting page rules", () => {
       "GET /api/meetings/i1": () => json(meeting({ parts: [] })),
       "POST /api/meetings/i1": empty,
     });
-    const title = await screen.findByLabelText("Title");
+    const title = await screen.findByRole("textbox", { name: "Title" });
     await userEvent.clear(title);
     await userEvent.type(title, "Monthly");
     await userEvent.click(screen.getByRole("button", { name: "Save the title" }));
@@ -172,7 +172,9 @@ describe("the meeting page rules", () => {
       "POST /api/meetings/i1/share": empty,
       "DELETE /api/meetings/i1/share": empty,
     });
-    await userEvent.selectOptions(await screen.findByLabelText("Team"), "t1");
+    const team = await screen.findByLabelText("Team");
+    await screen.findByRole("option", { name: "Crew" });
+    await userEvent.selectOptions(team, "t1");
     await userEvent.click(screen.getByRole("button", { name: "Share with the team" }));
     expect(await screen.findByRole("status")).toHaveTextContent("The meeting is shared with the team.");
     expect(calls.find((call) => call.route === "POST /api/meetings/i1/share")?.body).toEqual({ team_id: "t1" });
@@ -185,7 +187,7 @@ describe("the meeting page rules", () => {
     open(<MeetingPage />, {
       "GET /api/config": on,
       "GET /api/teams": () => json(crew),
-      "GET /api/meetings/i1": () => json(meeting({ missing: ["STORAGE_PROVIDER", "QUEUE_PROVIDER"] })),
+      "GET /api/meetings/i1": () => json(meeting({ missing: ["STORAGE_PROVIDER", "QUEUE_PROVIDER"], parts: [] })),
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("Meetings need these settings first: STORAGE_PROVIDER, QUEUE_PROVIDER.");
   });
@@ -222,7 +224,7 @@ describe("the meeting page rules", () => {
     const calls = open(<MeetingPage />, {
       "GET /api/config": on,
       "GET /api/teams": () => json(crew),
-      "GET /api/meetings/i1": () => json(meeting({ mine: true, notes_state: "none", parts: [] })),
+      "GET /api/meetings/i1": () => json(meeting({ mine: true, state: "recording", notes_state: "none", parts: [] })),
       "POST /api/meetings/i1/parts": () => json({ url: "https://storage.example.com/upload" }, 201),
     });
     await screen.findByRole("heading", { name: "Weekly" });
