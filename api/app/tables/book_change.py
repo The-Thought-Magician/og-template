@@ -167,9 +167,9 @@ async def removal_items(
             }
         )
     for gone in plan.remove_columns:
-        if gone.table in removing_tables:
-            continue
         table = await table_titled(session, book_id, gone.table)
+        if table is not None and gone.table in removing_tables:
+            continue
         column = None if table is None else await column_titled(session, table.id, gone.column)
         if table is None or column is None:
             left.append(f"Column {gone.column}: is not in {gone.table}.")
