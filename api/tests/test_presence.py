@@ -200,8 +200,9 @@ async def test_the_team_gets_the_place_with_ids_only_and_nothing_else(
 
 async def test_a_board_place_names_its_card_and_no_row(join: Join, app: FastAPI) -> None:
     ada, _, _, board = await setup(join, app)
-    platform = use(app, Silent())
+    # The card is made first: making it sends its own live update, which is not the place.
     card = await new_card(ada, board)
+    platform = use(app, Silent())
     assert (await say(ada, {"kind": "board", "id": board, "card": card})).status_code == 204
     ((_, _, data),) = platform.sent
     assert (
