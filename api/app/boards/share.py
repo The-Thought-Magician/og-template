@@ -14,9 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
 from app.boards.access import find
-from app.boards.cards import ATTACHED
 from app.config import AppSettings
 from app.db import Session
+from app.files import ATTACHED
 from app.inputs import storable
 from app.live_changes import Teller
 from app.models import (

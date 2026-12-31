@@ -38,6 +38,8 @@ DOWNLOAD_LIFETIME = timedelta(minutes=5)
 KEPT = timedelta(days=1)
 
 NOT_FOUND = "That file does not exist."
+# A file that was deleted, or whose account was, is on no card or cell.
+ATTACHED = (File.state == "ready") & File.user_id.is_not(None)
 PLAIN_TYPE = re.compile(r"[a-z0-9.+_-]+/[a-z0-9.+_-]+", re.ASCII)
 
 

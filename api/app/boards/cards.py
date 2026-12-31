@@ -16,6 +16,7 @@ from app.boards.access import find
 from app.boards.activity import record, trim
 from app.boards.rules import Happened, apply, lock_team
 from app.db import Session
+from app.files import ATTACHED
 from app.inputs import Description, Due, Title
 from app.live_changes import Teller
 from app.models import (
@@ -49,9 +50,6 @@ NO_LABEL = "That label does not exist."
 ARCHIVED_LIST = "That list is archived."
 ARCHIVE_FIRST = "Archive the card before you delete it."
 FORMER = "Former member"
-
-# A file that was deleted, or whose account was, is on no card.
-ATTACHED = (File.state == "ready") & File.user_id.is_not(None)
 
 
 class CardTitle(BaseModel):
