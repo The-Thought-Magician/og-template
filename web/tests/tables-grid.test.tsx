@@ -207,6 +207,27 @@ describe("keys", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Nothing in this block can be cleared here.");
     expect(edit).not.toHaveBeenCalled();
   });
+
+  test("F2 starts an edit, and Escape ends a block so that Delete clears only the active row", async () => {
+    const { user, edit } = setup();
+    await user.click(cell("Name: Ada"));
+    await user.keyboard("{F2}");
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(cell("Name: Ada"));
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}{Escape}{Delete}");
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(edit).toHaveBeenCalledWith([{ id: "r2", cells: { n1: null } }], "Cleared 1 row.");
+  });
+
+  test("Backspace clears the cell, and Control with a letter does not start an edit", async () => {
+    const { user, edit } = setup();
+    await user.click(cell("Name: Ada"));
+    await user.keyboard("{Control>}z{/Control}");
+    expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
+    await user.keyboard("{Backspace}");
+    expect(edit).toHaveBeenCalledWith([{ id: "r1", cells: { n1: null } }], "Cleared 1 row.");
+  });
 });
 
 describe("the editors", () => {
@@ -413,6 +434,30 @@ describe("paste and copy", () => {
     fireEvent.copy(screen.getByRole("button", { name: "Name" }), { clipboardData: { setData } });
     expect(setData).not.toHaveBeenCalled();
   });
+
+  test("a paste into a header control is left alone", () => {
+    const { edit } = setup();
+    fireEvent.paste(screen.getByRole("button", { name: "Name" }), { clipboardData: { getData: () => "x" } });
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  test("a paste wider than the columns keeps only the columns there are", async () => {
+    const { user, edit } = setup();
+    await user.click(cell("Stars: 3"));
+    fireEvent.paste(cell("Stars: 3"), { clipboardData: { getData: () => "5\t1\t2\t3\t4\t5" } });
+    expect(screen.getByRole("status")).toHaveTextContent("3 cells cannot take a paste and were left out.");
+    expect(edit).toHaveBeenCalledWith([{ id: "r1", cells: { r1: 5 } }], "Pasted 1 cell.");
+  });
+
+  test("a paste holds at most 500 rows, and says the rest did not fit", async () => {
+    const { user, edit } = setup({}, { rows: many(600) });
+    await user.click(cell("Name: Row 0"));
+    fireEvent.paste(cell("Name: Row 0"), { clipboardData: { getData: () => Array.from({ length: 501 }, () => "A").join("\n") } });
+    expect(screen.getByRole("status")).toHaveTextContent("1 row did not fit and was left out.");
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect((edit.mock.calls[0] as unknown[])[0]).toHaveLength(500);
+    expect((edit.mock.calls[0] as unknown[])[1]).toBe("Pasted 500 cells.");
+  });
 });
 
 describe("a viewer", () => {
@@ -498,5 +543,18 @@ describe("column widths", () => {
     const { user } = setup();
     await user.click(within(screen.getByRole("columnheader", { name: /Amount/ })).getByRole("button", { name: "Amount" }));
     expect(screen.getByRole("group", { name: "Options for Amount" })).toBeInTheDocument();
+  });
+
+  test("a sorted column says its order to a screen reader, and an unsorted one says nothing", () => {
+    setup({ view: { ...view, options: { sort: [{ column: "n1", dir: "desc" }, { column: "a1", dir: "asc" }] } } });
+    expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute("aria-sort", "descending");
+    expect(screen.getByRole("columnheader", { name: /Amount/ })).toHaveAttribute("aria-sort", "ascending");
+    expect(screen.getByRole("columnheader", { name: /Status/ })).not.toHaveAttribute("aria-sort");
+  });
+
+  test("a scroll draws the rows near the screen again", () => {
+    setup({}, { rows: many(100) });
+    fireEvent.scroll(window);
+    expect(screen.getByRole("checkbox", { name: "Select row 1" })).toBeInTheDocument();
   });
 });
