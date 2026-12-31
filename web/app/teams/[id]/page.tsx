@@ -2,6 +2,7 @@
 
 import { notFound, useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AiLeft } from "@/components/ai-left";
 import { Ask } from "@/components/ask";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
@@ -20,7 +21,7 @@ export default function TeamPage() {
 }
 
 function Detail({ id, userId }: { id: string; userId: string }) {
-  const { fail } = useSession();
+  const { config, fail } = useSession();
   const router = useRouter();
   const [team, setTeam] = useState<Team | null>(null);
   const [error, setError] = useState("");
@@ -89,6 +90,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
         <>
           {owner && <Rename team={team} busy={busy} act={act} />}
           <People team={team} userId={userId} busy={busy} act={act} />
+          {config.ai && <AiLeft team={id} />}
           {owner && <Invites team={team} busy={busy} act={act} />}
           <div className="mt-10 flex flex-col gap-6 border-t border-border pt-6">
             <Ask

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { AiLeft } from "@/components/ai-left";
 import { useLive } from "@/components/live";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
@@ -134,6 +135,7 @@ function Details({ user }: { user: User }) {
           {user.used_today} of {user.daily_limit}
         </dd>
       </dl>
+      {config.ai && <AiLeft />}
       <NameForm user={user} busy={busy} press={press} />
       {!user.email_confirmed && (
         <div className="mt-6">
