@@ -4,6 +4,7 @@ The card is made by the same route as on a board, so its rules and history apply
 locked first, so two requests for one task cannot both make a card.
 """
 
+from datetime import UTC, datetime, time
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -17,7 +18,7 @@ from app.inputs import TITLE_LENGTH
 from app.live_changes import Teller
 from app.meetings.access import find
 from app.meetings.notes import Notes
-from app.models import BoardList, MeetingCard
+from app.models import BoardList, Card, CardPerson, MeetingCard
 
 router = APIRouter(prefix="/api")
 
@@ -64,5 +65,13 @@ async def make_card(
     title = CardTitle(title=chosen[0].text[:TITLE_LENGTH])
     made = await create_card(body.list_id, title, user, session, tell)
     link.card_id = made.id
+    # The person and the date are kept only when the meeting matched them to a member and a day.
+    task = chosen[0]
+    if task.who is not None and task.who.user is not None:
+        session.add(CardPerson(card_id=made.id, user_id=task.who.user))
+    if task.when is not None and task.when.day is not None:
+        card = await session.get(Card, made.id)
+        assert card is not None
+        card.due_at = datetime.combine(task.when.day, time.min, tzinfo=UTC)
     await session.commit()
     return Made(card_id=made.id)

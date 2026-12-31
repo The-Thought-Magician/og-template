@@ -2,6 +2,7 @@
 stopping. The AI is a script of answers, so no model is called. Other meeting tests import the
 helpers below."""
 
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -25,6 +26,10 @@ NOT_READY = "The parts are not all heard yet, or the notes are being written."
 NOT_IN_TEAM = "The meeting is not shared with a team."
 OWNER_AI = "AI is set up for its owner only here."
 NOT_SET = "AI is not set up here."
+NOT_CORRECTABLE = "The notes can be corrected once they are written."
+NOT_THESE_TASKS = "Correct each task of the notes once, and no other."
+TASK_TEXT_EMPTY = "A task needs some text."
+TASK = "00000000-0000-4000-8000-000000000001"
 
 
 @pytest.fixture
@@ -473,3 +478,149 @@ async def test_a_meeting_made_without_setup_can_be_deleted(
     meeting = await start_meeting_without_setup(app, owner)
     assert (await owner.delete(f"/api/meetings/{meeting}")).status_code == 204
     assert (await owner.get(f"/api/meetings/{meeting}")).status_code == 404
+
+
+def sample_notes() -> dict[str, object]:
+    notes = {
+        "summary": "Plan the launch.",
+        "decisions": ["Launch on Monday"],
+        "tasks": [
+            {
+                "id": TASK,
+                "text": "Book the room",
+                "who": {"text": "Dana", "user": None},
+                "when": {"text": "Friday", "day": None},
+            }
+        ],
+    }
+    return Notes.model_validate(notes).model_dump(mode="json")
+
+
+async def ready_notes(app: FastAPI, meeting: str) -> None:
+    async with app.state.sessions.begin() as session:
+        row = await session.get(Meeting, UUID(meeting))
+        assert row is not None
+        row.notes = sample_notes()
+        row.notes_state = "ready"
+
+
+async def age_notes(app: FastAPI, meeting: str, minutes: int) -> None:
+    """Moves the time the notes state last changed back, as if it had waited that long."""
+    async with app.state.sessions.begin() as session:
+        row = await session.get(Meeting, UUID(meeting))
+        assert row is not None
+        row.notes_at = datetime.now(UTC) - timedelta(minutes=minutes)
+
+
+async def test_notes_left_writing_for_fifteen_minutes_are_written_again(
+    app: FastAPI, owner: AsyncClient
+) -> None:
+    equip(app)
+    meeting = await start_meeting(owner)
+    await add_part(app, meeting, 1)
+    await owner.post(f"/api/meetings/{meeting}/stop", json={"seconds": 240})
+    app.state.writer = Scripted()
+    async with app.state.sessions.begin() as session:
+        row = await session.get(Meeting, UUID(meeting))
+        assert row is not None
+        row.notes_state = "writing"
+        row.notes_at = datetime.now(UTC)
+    refused = await owner.post(f"/api/meetings/{meeting}/notes/write")
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == NOT_READY
+    await age_notes(app, meeting, 16)
+    again = await owner.post(f"/api/meetings/{meeting}/notes/write")
+    assert again.status_code == 204
+    assert (await meeting_of(app, meeting)).notes_state == "writing"
+
+
+async def test_the_owner_corrects_the_summary_decisions_and_task_texts(
+    app: FastAPI, owner: AsyncClient
+) -> None:
+    equip(app)
+    meeting = await start_meeting(owner)
+    await ready_notes(app, meeting)
+    body = {
+        "summary": "Plan the big launch.",
+        "decisions": ["Launch on Tuesday"],
+        "tasks": [{"id": TASK, "text": "Book the large room"}],
+    }
+    corrected = await owner.post(f"/api/meetings/{meeting}/notes", json=body)
+    assert corrected.status_code == 204
+    shown = (await owner.get(f"/api/meetings/{meeting}")).json()
+    assert shown["summary"] == "Plan the big launch."
+    assert shown["decisions"] == ["Launch on Tuesday"]
+    [task] = shown["tasks"]
+    assert task["text"] == "Book the large room"
+    assert task["who"]["text"] == "Dana"
+
+
+async def test_notes_are_corrected_only_once_they_are_written(
+    app: FastAPI, owner: AsyncClient
+) -> None:
+    equip(app)
+    meeting = await start_meeting(owner)
+    body = {"summary": "x", "decisions": [], "tasks": []}
+    refused = await owner.post(f"/api/meetings/{meeting}/notes", json=body)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == NOT_CORRECTABLE
+
+
+async def test_a_correction_names_each_task_once_and_keeps_some_text(
+    app: FastAPI, owner: AsyncClient
+) -> None:
+    equip(app)
+    meeting = await start_meeting(owner)
+    await ready_notes(app, meeting)
+    other = "00000000-0000-4000-8000-000000000002"
+    base = {"summary": "x", "decisions": []}
+    missing = await owner.post(f"/api/meetings/{meeting}/notes", json={**base, "tasks": []})
+    assert missing.status_code == 422
+    assert missing.json()["detail"] == NOT_THESE_TASKS
+    added = await owner.post(
+        f"/api/meetings/{meeting}/notes",
+        json={**base, "tasks": [{"id": TASK, "text": "a"}, {"id": other, "text": "b"}]},
+    )
+    assert added.status_code == 422
+    assert added.json()["detail"] == NOT_THESE_TASKS
+    twice = await owner.post(
+        f"/api/meetings/{meeting}/notes",
+        json={**base, "tasks": [{"id": TASK, "text": "a"}, {"id": TASK, "text": "b"}]},
+    )
+    assert twice.status_code == 422
+    assert twice.json()["detail"] == NOT_THESE_TASKS
+    blank = await owner.post(
+        f"/api/meetings/{meeting}/notes", json={**base, "tasks": [{"id": TASK, "text": " \x00 "}]}
+    )
+    assert blank.status_code == 422
+    assert blank.json()["detail"] == TASK_TEXT_EMPTY
+
+
+async def test_the_correction_drops_control_characters(app: FastAPI, owner: AsyncClient) -> None:
+    equip(app)
+    meeting = await start_meeting(owner)
+    await ready_notes(app, meeting)
+    body = {
+        "summary": "Plan\x00 it\x07",
+        "decisions": ["Launch\x1f", "\x00"],
+        "tasks": [{"id": TASK, "text": "Book\x0b the room"}],
+    }
+    assert (await owner.post(f"/api/meetings/{meeting}/notes", json=body)).status_code == 204
+    shown = (await owner.get(f"/api/meetings/{meeting}")).json()
+    assert shown["summary"] == "Plan it"
+    assert shown["decisions"] == ["Launch"]
+    assert shown["tasks"][0]["text"] == "Book the room"
+
+
+async def test_the_meeting_says_which_settings_are_missing(
+    app: FastAPI, owner: AsyncClient
+) -> None:
+    meeting = await start_meeting_without_setup(app, owner)
+    shown = (await owner.get(f"/api/meetings/{meeting}")).json()
+    assert shown["missing"] == [
+        "STORAGE_PROVIDER",
+        "QUEUE_PROVIDER",
+        "TRANSCRIBE_PROVIDER",
+    ]
+    equip(app)
+    assert (await owner.get(f"/api/meetings/{meeting}")).json()["missing"] == []

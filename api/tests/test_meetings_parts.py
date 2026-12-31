@@ -1,6 +1,7 @@
 """The audio parts of a meeting: a part is started, its file is checked when it arrives, a failed
 part is tried again, and its text can be corrected. The storage is a fake, so no bytes move."""
 
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -278,3 +279,24 @@ async def test_a_viewer_cannot_correct_a_part(app: FastAPI, owner: AsyncClient, 
     response = await viewer.post(f"/api/meetings/{meeting}/parts/1/text", json={"text": "No"})
     assert response.status_code == 403
     assert (await part_of(app, meeting, 1)).text == "Hello"
+
+
+async def test_a_part_left_transcribing_for_fifteen_minutes_is_tried_again(
+    app: FastAPI, owner: AsyncClient
+) -> None:
+    equip(app)
+    meeting = await start_meeting(owner)
+    await add_part(app, meeting, 1, state="transcribing", text="")
+    too_soon = await owner.post(f"/api/meetings/{meeting}/parts/1/retry")
+    assert too_soon.status_code == 409
+    assert too_soon.json()["detail"] == NOT_WAITING
+    async with app.state.sessions.begin() as session:
+        row = await session.scalar(
+            select(MeetingPart).where(MeetingPart.meeting_id == UUID(meeting))
+        )
+        assert row is not None
+        row.state_at = datetime.now(UTC) - timedelta(minutes=16)
+    retried = await owner.post(f"/api/meetings/{meeting}/parts/1/retry")
+    assert retried.status_code == 204
+    assert (await part_of(app, meeting, 1)).state == "uploaded"
+    assert len(await queued(app)) == 1

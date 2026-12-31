@@ -18,8 +18,8 @@ from app.db import Session
 from app.files import try_delete
 from app.inputs import Title
 from app.meetings.access import find
-from app.meetings.jobs import start_writing, write_when_ready
-from app.meetings.notes import Notes, When, Who, parts_done
+from app.meetings.jobs import start_writing, stuck, write_when_ready
+from app.meetings.notes import Notes, When, Who, clean, parts_done
 from app.meetings.setup import missing, sentence
 from app.models import Meeting, MeetingCard, MeetingPart, TeamMember
 from app.teams import find_team
@@ -33,6 +33,9 @@ NOT_RECORDING = "This meeting has stopped. Its parts can no longer be sent."
 ALREADY_STOPPED = "This meeting has already stopped."
 NOT_READY = "The parts are not all heard yet, or the notes are being written."
 NOT_IN_TEAM_SCOPE = "The meeting is not shared with a team."
+NOT_CORRECTABLE = "The notes can be corrected once they are written."
+NOT_THESE_TASKS = "Correct each task of the notes once, and no other."
+TASK_TEXT_EMPTY = "A task needs some text."
 
 
 class NewMeeting(BaseModel):
@@ -92,6 +95,7 @@ class Shown(BaseModel):
     decisions: list[str]
     tasks: list[TaskShown]
     parts: list[PartShown]
+    missing: list[str]
 
 
 class Share(BaseModel):
@@ -185,6 +189,7 @@ async def show_meeting(
             )
             for task in tasks
         ],
+        missing=missing(settings),
         parts=[
             PartShown(
                 number=part.number,
@@ -263,16 +268,48 @@ async def stop_meeting(
     await session.commit()
 
 
+class TaskText(BaseModel):
+    id: UUID
+    text: str = Field(max_length=300)
+
+
+class NotesIn(BaseModel):
+    summary: str = Field(max_length=2000)
+    decisions: list[str] = Field(max_length=30)
+    tasks: list[TaskText] = Field(max_length=30)
+
+
+@router.post("/meetings/{meeting_id}/notes", status_code=204)
+async def correct_notes(
+    meeting_id: UUID, body: NotesIn, user: CurrentUser, session: Session
+) -> None:
+    """The owner's correction of the notes: the summary, the decisions and the text of each task.
+    Tasks cannot be added or removed here."""
+    meeting = await find(session, meeting_id, user.id, owner=True, lock=True)
+    if meeting.notes_state != "ready" or meeting.notes is None:
+        raise HTTPException(409, NOT_CORRECTABLE)
+    notes = Notes.model_validate(meeting.notes)
+    texts = {item.id: clean(item.text).strip() for item in body.tasks}
+    if len(texts) != len(body.tasks) or set(texts) != {task.id for task in notes.tasks}:
+        raise HTTPException(422, NOT_THESE_TASKS)
+    if not all(texts.values()):
+        raise HTTPException(422, TASK_TEXT_EMPTY)
+    corrected = Notes(
+        summary=clean(body.summary).strip(),
+        decisions=[clean(text).strip() for text in body.decisions if clean(text).strip()],
+        tasks=[task.model_copy(update={"text": texts[task.id]}) for task in notes.tasks],
+    )
+    meeting.notes = corrected.model_dump(mode="json")
+    await session.commit()
+
+
 @router.post("/meetings/{meeting_id}/notes/write", status_code=204)
 async def write_notes_again(
     meeting_id: UUID, request: Request, user: CurrentUser, session: Session
 ) -> None:
     meeting = await find(session, meeting_id, user.id, owner=True, lock=True)
-    if (
-        meeting.state != "stopped"
-        or meeting.notes_state == "writing"
-        or not await parts_done(session, meeting.id)
-    ):
+    working = meeting.notes_state == "writing" and not stuck(meeting.notes_at)
+    if meeting.state != "stopped" or working or not await parts_done(session, meeting.id):
         raise HTTPException(409, NOT_READY)
     previous = meeting.notes_state
     meeting.notes_state = "writing"

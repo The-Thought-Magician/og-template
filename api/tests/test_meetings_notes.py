@@ -16,6 +16,7 @@ from app.meetings.notes import (
     Notes,
     Piece,
     ProposedTask,
+    clean,
     day_of,
     merge,
     parts_done,
@@ -233,3 +234,23 @@ def test_the_notes_model_keeps_the_shape_the_page_reads() -> None:
     )
     assert notes.tasks[0].id == task_id
     assert ProposedTask(text="t").due is None
+
+
+def test_control_characters_are_dropped_from_the_notes() -> None:
+    assert clean("a\x00b\tc\nd\x7f") == "ab\tc\nd"
+    answers = [
+        Piece(
+            summary="Sum\x01",
+            decisions=["Decide\x00", "\x00"],
+            tasks=[ProposedTask(text="Task\x0c", who=None, due=None)],
+        ),
+        Piece(
+            summary="\x00",
+            decisions=[],
+            tasks=[ProposedTask(text="\x00", who=None, due=None)],
+        ),
+    ]
+    notes = merge(answers, {})
+    assert notes.summary == "Sum"
+    assert notes.decisions == ["Decide"]
+    assert [task.text for task in notes.tasks] == ["Task"]

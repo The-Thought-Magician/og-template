@@ -190,6 +190,17 @@ async def test_a_heard_part_keeps_its_words(
     assert await queued(app) == []
 
 
+async def test_control_characters_are_dropped_from_a_heard_part(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
+) -> None:
+    wire(app, monkeypatch, storage=storage, heard=Heard("Hello\x00 \x07there"))
+    meeting_id, _ = await make_meeting(app, state="recording")
+    await insert_part(app, meeting_id, 1, state="uploaded")
+    storage.objects[f"meetings/{meeting_id}/1"] = Info(size=4, content_type="audio/webm")
+    await hear(app, meeting_id, 1, services_for(app))
+    assert (await part_row(app, meeting_id, 1)).text == "Hello there"
+
+
 async def test_the_last_part_starts_the_notes_when_the_meeting_has_stopped(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:

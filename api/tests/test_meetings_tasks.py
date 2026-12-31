@@ -1,5 +1,6 @@
 """A proposed task becomes a card on a board the person is in, once, in the list they pick."""
 
+from datetime import date
 from uuid import UUID
 
 import pytest
@@ -7,12 +8,12 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from test_boards import archive, board_of, lists_of, make_board
 from test_meetings_routes import equip, share_with, start_meeting
-from test_teams import Join, add, make_team
+from test_teams import Join, add, make_team, user_id
 
 from app.config import Settings
 from app.inputs import TITLE_LENGTH
 from app.meetings.notes import Notes
-from app.models import Meeting
+from app.models import Card, CardPerson, Meeting
 from app.teams import NOT_ALLOWED
 
 TASK = "00000000-0000-4000-8000-0000000000aa"
@@ -194,3 +195,34 @@ async def test_a_missing_list_is_said_as_missing(app: FastAPI, owner: AsyncClien
     response = await place(owner, meeting, board, "00000000-0000-4000-8000-0000000000ee")
     assert response.status_code == 404
     assert response.json()["detail"] == NO_LIST
+
+
+async def test_a_card_from_a_task_gets_the_person_and_day_that_matched(
+    app: FastAPI, owner: AsyncClient
+) -> None:
+    _, board, first_list, meeting = await setup(app, owner)
+    dana = await user_id(app, "dana")
+    matched = {
+        "summary": "",
+        "decisions": [],
+        "tasks": [
+            {
+                "id": TASK,
+                "text": "Book the room",
+                "who": {"text": "Dana", "user": str(dana)},
+                "when": {"text": "2027-01-08", "day": "2027-01-08"},
+            }
+        ],
+    }
+    async with app.state.sessions.begin() as session:
+        row = await session.get(Meeting, UUID(meeting))
+        assert row is not None
+        row.notes = Notes.model_validate(matched).model_dump(mode="json")
+    card_id = (await place(owner, meeting, board, first_list)).json()["card_id"]
+    async with app.state.sessions() as session:
+        person = await session.get(CardPerson, (UUID(card_id), dana))
+        card = await session.get(Card, UUID(card_id))
+    assert person is not None
+    assert card is not None
+    assert card.due_at is not None
+    assert card.due_at.date() == date(2027, 1, 8)

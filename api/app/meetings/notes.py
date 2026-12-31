@@ -25,6 +25,8 @@ TOO_LONG = (
     "This meeting is too long for notes. Its text is more than 40 pieces of 12,000 characters."
 )
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+# NUL and the other control characters, but not tab, line feed or return: a row cannot hold them.
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 PROMPT = (
     "Write the notes of one piece of a meeting's transcript: a short summary, the decisions made, "
     "and the tasks that people said they will do. Use only what the transcript says. For a task, "
@@ -70,6 +72,11 @@ class Notes(BaseModel):
     summary: str
     decisions: list[str]
     tasks: list[Task]
+
+
+def clean(text: str) -> str:
+    """The text without control characters, from a model's answer or a transcript."""
+    return CONTROL.sub("", text)
 
 
 def pieces(text: str) -> list[str]:
@@ -126,20 +133,20 @@ def when_of(text: str | None) -> When | None:
 
 def merge(answers: list[Piece], people: dict[str, UUID]) -> Notes:
     """The pieces joined in order: their summaries, decisions and tasks, one list each."""
-    summary = " ".join(item.summary.strip() for item in answers if item.summary.strip())
-    decisions = [text.strip() for item in answers for text in item.decisions if text.strip()]
+    summary = " ".join(text for text in (clean(item.summary).strip() for item in answers) if text)
+    decisions = [clean(text).strip() for item in answers for text in item.decisions]
     tasks = [
         Task(
             id=uuid4(),
-            text=task.text.strip(),
+            text=text,
             who=who_of(task.who, people),
             when=when_of(task.due),
         )
         for item in answers
         for task in item.tasks
-        if task.text.strip()
+        if (text := clean(task.text).strip())
     ]
-    return Notes(summary=summary, decisions=decisions, tasks=tasks)
+    return Notes(summary=summary, decisions=[text for text in decisions if text], tasks=tasks)
 
 
 async def write_notes(ai: Ai, transcript: str, people: dict[str, UUID]) -> Notes:

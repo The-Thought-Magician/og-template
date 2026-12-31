@@ -4,7 +4,7 @@ A part is one complete audio file of up to 5 minutes. The browser sends its byte
 storage platform, so this API only checks that the file arrived with the size it was sent with.
 """
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
@@ -20,7 +20,7 @@ from app.files import ask
 from app.inputs import Description
 from app.jobs import enqueue
 from app.meetings.access import find
-from app.meetings.jobs import TRANSCRIBE
+from app.meetings.jobs import TRANSCRIBE, stuck
 from app.meetings.setup import missing, sentence
 from app.models import Meeting, MeetingPart
 from app.platforms.transcribe import EXTENSIONS, MAX_BYTES
@@ -102,6 +102,7 @@ async def start_part(
             content_type=body.content_type,
             size=body.size,
             state="uploading",
+            state_at=datetime.now(UTC),
         )
         session.add(part)
     elif part.state != "uploading":
@@ -135,6 +136,7 @@ async def finish_part(
     if info is None or info.size != part.size:
         raise HTTPException(422, NOT_HERE)
     part.state = "uploaded"
+    part.state_at = datetime.now(UTC)
     enqueue(session, TRANSCRIBE, {"meeting": str(meeting.id), "number": part.number})
     await session.commit()
 
@@ -143,9 +145,11 @@ async def finish_part(
 async def retry_part(meeting_id: UUID, number: int, user: CurrentUser, session: Session) -> None:
     meeting = await find(session, meeting_id, user.id, owner=True, lock=True)
     part = await own_part(session, meeting, number)
-    if part.state != "failed":
+    # A part left transcribing for a while, by a job that did not finish, can be tried again too.
+    if not (part.state == "failed" or (part.state == "transcribing" and stuck(part.state_at))):
         raise HTTPException(409, NOT_WAITING)
     part.state = "uploaded"
+    part.state_at = datetime.now(UTC)
     part.problem = None
     enqueue(session, TRANSCRIBE, {"meeting": str(meeting.id), "number": part.number})
     await session.commit()

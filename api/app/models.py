@@ -1053,6 +1053,8 @@ class Meeting(Base):
     state: Mapped[str] = mapped_column(default="recording", server_default="recording")
     # none, writing, ready or failed.
     notes_state: Mapped[str] = mapped_column(default="none", server_default="none")
+    # When the notes state last changed. Notes left writing for a while can be written again.
+    notes_at: Mapped[datetime] = mapped_column(server_default=func.now())
     notes: Mapped[dict[str, Any] | None]
     problem: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -1062,18 +1064,23 @@ class MeetingPart(Base):
     """One part of a meeting's audio, a complete file of its own, and its text once heard."""
 
     __tablename__ = "meeting_parts"
-    __table_args__ = (UniqueConstraint("meeting_id", "number"),)
+    __table_args__ = (
+        UniqueConstraint("key", name="uq_meeting_parts_key"),
+        UniqueConstraint("meeting_id", "number", name="uq_meeting_parts_number"),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     meeting_id: Mapped[UUID] = mapped_column(
         ForeignKey("meetings.id", ondelete="CASCADE"), index=True
     )
     number: Mapped[int]
-    key: Mapped[str] = mapped_column(unique=True)
+    key: Mapped[str]
     content_type: Mapped[str]
     size: Mapped[int] = mapped_column(BigInteger)
     # uploading, uploaded, transcribing, done or failed.
     state: Mapped[str]
+    # When the state last changed. A part left transcribing for a while can be tried again.
+    state_at: Mapped[datetime] = mapped_column(server_default=func.now())
     text: Mapped[str] = mapped_column(default="", server_default="")
     problem: Mapped[str | None]
     audio_kept: Mapped[bool] = mapped_column(default=True, server_default=true())

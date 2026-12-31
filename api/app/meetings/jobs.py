@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.ai import Ai, take
 from app.files import DOWNLOAD_LIFETIME, try_delete
 from app.jobs import Services, enqueue, job
-from app.meetings.notes import Notes, parts_done, people_of, write_notes
+from app.meetings.notes import Notes, clean, parts_done, people_of, write_notes
 from app.models import Meeting, MeetingPart, User
 from app.platforms import call, connect
 from app.platforms.ai_text import Writer
@@ -35,12 +35,19 @@ FAILED_NOTES = "The notes could not be written. Try again."
 NO_TEXT = "There is no text to write notes from."
 NO_WRITER = "AI is not set up here."
 
+# A part or the notes left in a working state this long can be tried again.
+STUCK_AFTER = timedelta(minutes=15)
 log = logging.getLogger("app.meetings")
+
+
+def stuck(since: datetime) -> bool:
+    return datetime.now(UTC) - since >= STUCK_AFTER
 
 
 def start_writing(session: AsyncSession, meeting: Meeting, ai: Ai) -> None:
     """Marks the notes as being written and queues the job. The caller commits."""
     meeting.notes_state = "writing"
+    meeting.notes_at = datetime.now(UTC)
     meeting.problem = None
     enqueue(
         session,
@@ -69,6 +76,7 @@ async def write_when_ready(
         ai = await gate()
     except HTTPException as error:
         meeting.notes_state = "failed"
+        meeting.notes_at = datetime.now(UTC)
         meeting.problem = str(error.detail)
         return
     start_writing(session, meeting, ai)
@@ -91,7 +99,8 @@ async def _hear(services: Services, key: str, content_type: str, size: int) -> s
     transcriber = connect(
         "transcribe", settings.transcribe_provider or "", services.http, Transcriber
     )
-    return (await transcriber.transcribe(Audio(response.content, content_type))).strip()
+    heard = await transcriber.transcribe(Audio(response.content, content_type))
+    return clean(heard).strip()
 
 
 async def _locked_part(
@@ -115,6 +124,7 @@ async def transcribe(services: Services, data: dict[str, object]) -> None:
         if found is None or found[0].state != "uploaded":
             return
         found[0].state = "transcribing"
+        found[0].state_at = datetime.now(UTC)
         key, content_type, size = found[0].key, found[0].content_type, found[0].size
     problem: str | None = None
     text = ""
@@ -133,10 +143,12 @@ async def transcribe(services: Services, data: dict[str, object]) -> None:
         part, meeting = found
         if problem is not None:
             part.state = "failed"
+            part.state_at = datetime.now(UTC)
             part.problem = problem
             await session.commit()
             return
         part.state = "done"
+        part.state_at = datetime.now(UTC)
         part.text = text
         part.problem = None
         owner = await session.get(User, meeting.owner_id)
@@ -158,6 +170,7 @@ async def _set_notes(
         )
         if meeting is None or meeting.notes_state != "writing":
             return
+        meeting.notes_at = datetime.now(UTC)
         if notes is None:
             meeting.notes_state = "failed"
             meeting.problem = problem
