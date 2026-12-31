@@ -28,7 +28,7 @@ from app.inputs import Colour, Title
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn, TableRow
 from app.order import end_of
-from app.tables.books import BOOKS_PER_TEAM
+from app.tables.books import BOOKS_PER_TEAM, books_held
 from app.tables.csv_cells import stored
 from app.tables.csv_read import MAX_COLUMNS, Sheet, read_sheet
 from app.tables.kinds import Scope
@@ -292,8 +292,7 @@ async def into_new_book(
     where: IntoBook,
     sheet: Sheet,
 ) -> Written:
-    held = await session.scalar(select(func.count()).where(Book.team_id == team_id))
-    if (held or 0) >= BOOKS_PER_TEAM:
+    if await books_held(session, team_id, template=False) >= BOOKS_PER_TEAM:
         raise HTTPException(409, f"A team holds {BOOKS_PER_TEAM} books.")
     table_id = uuid4()
     await check_room(session, table_id, team_id, sheet.rows, settings)

@@ -197,6 +197,15 @@ async def from_template(
 
 
 @router.post("/teams/{team_id}/books", status_code=201)
+async def books_held(session: AsyncSession, team_id: UUID, *, template: bool) -> int:
+    """How many books, or how many templates, a team holds. The book limit and the template limit
+    both count with it, so a book made by a CSV file counts the same as one made by a route."""
+    held = await session.scalar(
+        select(func.count()).where(Book.team_id == team_id, Book.is_template.is_(template))
+    )
+    return held or 0
+
+
 async def create_book(
     team_id: UUID,
     body: NewBook,
@@ -206,10 +215,7 @@ async def create_book(
     tell: BookTeller,
 ) -> BookSummary:
     await find_team(session, team_id, user.id, "member", lock=True)
-    held = await session.scalar(
-        select(func.count()).where(Book.team_id == team_id, Book.is_template.is_(False))
-    )
-    if (held or 0) >= BOOKS_PER_TEAM:
+    if await books_held(session, team_id, template=False) >= BOOKS_PER_TEAM:
         raise HTTPException(409, f"A team holds {BOOKS_PER_TEAM} books.")
     if body.template is not None:
         book = await from_template(session, settings, team_id, user.id, body)
@@ -314,10 +320,7 @@ async def save_book_template(
     source, _, _ = await find(session, Book, book_id, user.id, "member")
     await find_team(session, source.team_id, user.id, "member", lock=True)
     source, _, _ = await find(session, Book, book_id, user.id, "member", lock=True)
-    held = await session.scalar(
-        select(func.count()).where(Book.team_id == source.team_id, Book.is_template.is_(True))
-    )
-    if (held or 0) >= TEMPLATES_PER_TEAM:
+    if await books_held(session, source.team_id, template=True) >= TEMPLATES_PER_TEAM:
         raise HTTPException(409, f"A team holds {TEMPLATES_PER_TEAM} templates. Delete some first.")
     template = await copy_book(
         session,

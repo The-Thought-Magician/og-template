@@ -365,6 +365,24 @@ async def test_a_new_book_is_not_made_past_the_book_limit(
     assert (await ok(ada.get(f"/api/teams/{team}/books"))).json() == []
 
 
+async def test_a_template_does_not_count_against_the_book_limit_of_an_import(
+    join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    monkeypatch.setattr(csv_import, "BOOKS_PER_TEAM", 2)
+    book = await book_made(ada, team)
+    await ok(ada.post(f"/api/books/{book['id']}/template"))
+    first = await import_into(
+        ada, team, b"a\n1\n", {"into": "book", "title": "X", "colour": "blue"}
+    )
+    assert first.status_code == 201
+    refused = await import_into(
+        ada, team, b"a\n1\n", {"into": "book", "title": "Y", "colour": "blue"}
+    )
+    assert (refused.status_code, refused.json()) == (409, {"detail": "A team holds 2 books."})
+
+
 async def test_a_book_is_not_given_more_tables_than_its_limit(
     join: Join, monkeypatch: pytest.MonkeyPatch
 ) -> None:
