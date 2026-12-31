@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ViewMenu } from "@/components/tables/view-menu";
@@ -61,6 +61,20 @@ describe("who sees the menu", () => {
   test("a viewer sees no view settings at all", () => {
     const { container } = render(<ViewMenu book={book("viewer", [grid])} table={table([grid])} view={grid} act={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("the public link in the menu", () => {
+  test("an owner sees the public link of the view, and a member does not", async () => {
+    const owner = await setup({ role: "owner" });
+    await openMenu(owner.user);
+    expect(await screen.findByRole("heading", { name: "Public link" })).toBeInTheDocument();
+    cleanup();
+
+    const member = await setup({ role: "member" });
+    await openMenu(member.user);
+    await screen.findByRole("button", { name: "Remove this view" });
+    expect(screen.queryByRole("heading", { name: "Public link" })).not.toBeInTheDocument();
   });
 });
 

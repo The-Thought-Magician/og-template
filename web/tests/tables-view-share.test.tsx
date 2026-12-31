@@ -65,6 +65,18 @@ describe("the public link of a view", () => {
     expect(calls.some((call) => call.route === "POST /api/views/v1/share")).toBe(true);
   });
 
+  test("clicking into the link selects all of it", async () => {
+    await show(<ViewShare table={table} view={plain} act={act} />, {
+      "POST /api/views/v1/share": () => json({ link: "https://plan.example/shared/view#token=abc" }, 201),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Make the link" }));
+    const field = await screen.findByRole("textbox", { name: "Link to this view" });
+    if (!(field instanceof HTMLInputElement)) throw new Error("the link is not an input");
+    field.focus();
+    expect(field.selectionStart).toBe(0);
+    expect(field.selectionEnd).toBe(field.value.length);
+  });
+
   test("says when the copy cannot be made", async () => {
     Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.reject(new Error("no"))) } });
     await show(<ViewShare table={table} view={plain} act={act} />, { "POST /api/views/v1/share": () => json({ link: "https://plan.example/x#token=a" }, 201) });
@@ -99,6 +111,37 @@ describe("the public link of a view", () => {
     expect(screen.getByText("The link is on. Its address is not shown again.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Make a new link" }));
     expect(await screen.findByRole("textbox", { name: "Link to this view" })).toHaveValue("https://plan.example/shared/view#token=new");
+  });
+
+  test("a stop that the server refuses keeps the link on the screen", async () => {
+    const refused: BookAct = async (change) => {
+      await change();
+      return false;
+    };
+    const calls = await show(<ViewShare table={table} view={public_} act={refused} />, {
+      "POST /api/views/v1/share": () => json({ link: "https://plan.example/shared/view#token=new" }, 201),
+      "DELETE /api/views/v1/share": noContent,
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Make a new link" }));
+    await screen.findByRole("textbox", { name: "Link to this view" });
+    await userEvent.click(screen.getByRole("button", { name: "Stop sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, stop" }));
+    await vi.waitFor(() => expect(calls.some((call) => call.route === "DELETE /api/views/v1/share")).toBe(true));
+    expect(screen.getByRole("textbox", { name: "Link to this view" })).toBeInTheDocument();
+  });
+
+  test("a save that the server refuses keeps the columns that are checked", async () => {
+    const refused: BookAct = async (change) => {
+      await change();
+      return false;
+    };
+    const calls = await show(<ViewShare table={table} view={public_} act={refused} />, {
+      "POST /api/views/v1/share/columns": noContent,
+    });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Email" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the public columns" }));
+    await vi.waitFor(() => expect(calls.some((call) => call.route === "POST /api/views/v1/share/columns")).toBe(true));
+    expect(screen.getByRole("button", { name: "Save the public columns" })).toBeEnabled();
   });
 
   test("the owner stops the link after asking", async () => {
