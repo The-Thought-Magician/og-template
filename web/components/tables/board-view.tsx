@@ -69,8 +69,10 @@ export function BoardView({ book, table, view, ctx, version, act, open, draft, s
       </div>
       <div ref={area} role="region" aria-label="Lanes" tabIndex={-1} className="flex items-start gap-4 overflow-x-auto pb-2">
         {lanes.map((lane) => (
-          <LaneColumn draft={draft} search={search}
+          <LaneColumn
             key={lane.id || "none"}
+            draft={draft}
+            search={search}
             lane={lane}
             lanes={lanes}
             table={table}

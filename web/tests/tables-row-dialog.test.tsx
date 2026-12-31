@@ -125,6 +125,21 @@ describe("the cells of the row", () => {
     expect(screen.getByText("First")).toBeInTheDocument();
   });
 
+  test("a linked row is picked in the panel and the change is saved", async () => {
+    const { user, calls } = setup({
+      routes: {
+        "POST /api/tables/t2/query": () => json({ rows: [{ id: "p1", cells: { n2: "Launch" } }], total: 1, next: null }),
+        "POST /api/tables/t1/rows/change": () => json([row]),
+      },
+    });
+    await screen.findByRole("heading", { name: "Ada task" });
+    await user.click(screen.getByRole("button", { name: "Change Projects" }));
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Launch" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/rows/change")!.body).toEqual({ rows: [{ id: "r1", cells: { l1: { add: ["p1"], remove: [] } } }] });
+  });
+
   test("a value is changed in its editor and saved when it is ended", async () => {
     const { user, act, calls } = setup({
       routes: { "POST /api/tables/t1/rows/change": () => json([row]) },
@@ -361,7 +376,7 @@ describe("moving between rows and closing", () => {
 
   test("a failed reading says why", async () => {
     setup({ routes: { "GET /api/rows/r1/comments": () => json({ detail: "Down." }, 500) } });
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Down.");
   });
 });
 

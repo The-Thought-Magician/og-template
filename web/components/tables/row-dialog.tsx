@@ -234,7 +234,7 @@ export function RowDialog({ book, table, ctx, rowId, ids, version, act, onRow }:
                       />
                     ) : (
                       <div className="flex flex-wrap items-center gap-3">
-                        <span>{column.kind === "link" ? <LinkNames book={book} column={column} value={value} /> : cellText(column, value, ctx) || "Empty"}</span>
+                        <span>{column.kind === "link" && !isEmpty(value) ? <LinkNames book={book} column={column} value={value} /> : cellText(column, value, ctx) || "Empty"}</span>
                         {isWorkedOut(column.kind) && <span className="text-sm text-muted">This value is worked out and cannot be changed.</span>}
                         {member && !isWorkedOut(column.kind) && (
                           <button type="button" className="button-quiet" aria-label={`Change ${column.title}`} onClick={() => setEditing(column.id)}>

@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { PublicNote, ViewShare } from "@/components/tables/view-share";
@@ -26,6 +27,13 @@ const act: BookAct = async (change) => {
 };
 const noContent = () => new Response(null, { status: 204 });
 
+/** The session draws nothing until its settings load, so a share is waited for before its text is looked at. */
+async function show(page: ReactNode, routes?: Parameters<typeof open>[1]) {
+  const calls = open(page, routes);
+  await screen.findByText(/They see only the columns checked here/);
+  return calls;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -35,8 +43,8 @@ afterEach(() => {
 });
 
 describe("the public link of a view", () => {
-  test("says in one sentence what others can see, and that a view is not public until made so", () => {
-    open(<ViewShare table={table} view={plain} act={act} />);
+  test("says in one sentence what others can see, and that a view is not public until made so", async () => {
+    await show(<ViewShare table={table} view={plain} act={act} />);
     expect(screen.getByText(/They see only the columns checked here, with names for people and never an email address/)).toBeInTheDocument();
     expect(screen.getByText("This view is not public.")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
@@ -45,7 +53,7 @@ describe("the public link of a view", () => {
   test("makes the link, shows it once and copies it", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.assign(navigator, { clipboard: { writeText } });
-    const calls = open(<ViewShare table={table} view={plain} act={act} />, {
+    const calls = await show(<ViewShare table={table} view={plain} act={act} />, {
       "POST /api/views/v1/share": () => json({ link: "https://plan.example/shared/view#token=abc" }, 201),
     });
     await userEvent.click(screen.getByRole("button", { name: "Make the link" }));
@@ -59,14 +67,14 @@ describe("the public link of a view", () => {
 
   test("says when the copy cannot be made", async () => {
     Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.reject(new Error("no"))) } });
-    open(<ViewShare table={table} view={plain} act={act} />, { "POST /api/views/v1/share": () => json({ link: "https://plan.example/x#token=a" }, 201) });
+    await show(<ViewShare table={table} view={plain} act={act} />, { "POST /api/views/v1/share": () => json({ link: "https://plan.example/x#token=a" }, 201) });
     await userEvent.click(screen.getByRole("button", { name: "Make the link" }));
     await userEvent.click(await screen.findByRole("button", { name: "Copy the link" }));
     expect(await screen.findByText("Could not copy. Select the link and copy it yourself.")).toBeInTheDocument();
   });
 
   test("a public view shows its columns as checkboxes, and saves them in the view's order", async () => {
-    const calls = open(<ViewShare table={table} view={public_} act={act} />, { "POST /api/views/v1/share/columns": noContent });
+    const calls = await show(<ViewShare table={table} view={public_} act={act} />, { "POST /api/views/v1/share/columns": noContent });
     expect(screen.getByRole("checkbox", { name: "Name" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Email" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Due" })).toBeChecked();
@@ -80,12 +88,12 @@ describe("the public link of a view", () => {
 
   test("a column added later is not public until it is checked", async () => {
     const more: BookTable = { ...table, columns: [...table.columns, { id: "c4", title: "Notes", kind: "long_text", options: {} }] };
-    open(<ViewShare table={more} view={public_} act={act} />);
+    await show(<ViewShare table={more} view={public_} act={act} />);
     expect(screen.getByRole("checkbox", { name: "Notes" })).not.toBeChecked();
   });
 
   test("the owner makes a new link, which replaces the old one", async () => {
-    open(<ViewShare table={table} view={public_} act={act} />, {
+    await show(<ViewShare table={table} view={public_} act={act} />, {
       "POST /api/views/v1/share": () => json({ link: "https://plan.example/shared/view#token=new" }, 201),
     });
     expect(screen.getByText("The link is on. Its address is not shown again.")).toBeInTheDocument();
@@ -94,7 +102,7 @@ describe("the public link of a view", () => {
   });
 
   test("the owner stops the link after asking", async () => {
-    const calls = open(<ViewShare table={table} view={public_} act={act} />, { "DELETE /api/views/v1/share": noContent });
+    const calls = await show(<ViewShare table={table} view={public_} act={act} />, { "DELETE /api/views/v1/share": noContent });
     await userEvent.click(screen.getByRole("button", { name: "Stop sharing" }));
     await userEvent.click(screen.getByRole("button", { name: "Yes, stop" }));
     await vi.waitFor(() => expect(calls.some((call) => call.route === "DELETE /api/views/v1/share")).toBe(true));
@@ -102,18 +110,19 @@ describe("the public link of a view", () => {
 });
 
 describe("the public note for members", () => {
-  test("names the public columns of a public view", () => {
+  test("names the public columns of a public view", async () => {
     open(<PublicNote table={table} view={public_} />);
-    expect(screen.getByText("Public: anyone with the link can read this view, with the columns Name, Due.")).toBeInTheDocument();
+    expect(await screen.findByText("Public: anyone with the link can read this view, with the columns Name, Due.")).toBeInTheDocument();
   });
 
-  test("says none when no column is public", () => {
+  test("says none when no column is public", async () => {
     open(<PublicNote table={table} view={{ ...public_, shared: [] }} />);
-    expect(screen.getByText(/with the columns none\./)).toBeInTheDocument();
+    expect(await screen.findByText(/with the columns none\./)).toBeInTheDocument();
   });
 
-  test("says nothing for a view that is not public", () => {
-    open(<PublicNote table={table} view={plain} />);
+  test("says nothing for a view that is not public", async () => {
+    open(<><PublicNote table={table} view={plain} /><p>Ready</p></>);
+    expect(await screen.findByText("Ready")).toBeInTheDocument();
     expect(screen.queryByText(/Public:/)).not.toBeInTheDocument();
   });
 });

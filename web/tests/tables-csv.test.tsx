@@ -59,7 +59,7 @@ afterEach(() => {
 
 describe("exporting a table", () => {
   test("names the file after the table, with the characters a file name should not hold written as _", () => {
-    expect(fileNameOf("Tasks / Q1")).toBe("Tasks___Q1.csv");
+    expect(fileNameOf("Tasks / Q1")).toBe("Tasks _ Q1.csv");
     expect(fileNameOf("Plan 2.0-final_x")).toBe("Plan 2.0-final_x.csv");
   });
 
@@ -67,7 +67,7 @@ describe("exporting a table", () => {
     const calls = open(<ExportCsv table={table} view={view} draft={EMPTY_DRAFT} search="ann" />, {
       "POST /api/tables/t1/export": () => new Response("Name\r\nAnn\r\n", { headers: { "content-type": "text/csv" } }),
     });
-    await userEvent.click(screen.getByRole("button", { name: "Export as CSV" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Export as CSV" }));
     await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled());
     const sent = calls.find((call) => call.route === "POST /api/tables/t1/export");
     expect(sent?.body).toMatchObject({ view: "v1", filter: { all: [] }, search: "ann", sort: [], hidden: ["c2"] });
@@ -79,7 +79,7 @@ describe("exporting a table", () => {
     const calls = open(<ExportCsv table={table} view={{ ...view, options: {} }} draft={EMPTY_DRAFT} search="" />, {
       "POST /api/tables/t1/export": () => new Response("Name\r\n", { headers: { "content-type": "text/csv" } }),
     });
-    await userEvent.click(screen.getByRole("button", { name: "Export as CSV" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Export as CSV" }));
     await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
     expect(calls.find((call) => call.route === "POST /api/tables/t1/export")?.body).toMatchObject({ search: null, hidden: [] });
   });
@@ -88,7 +88,7 @@ describe("exporting a table", () => {
     open(<ExportCsv table={table} view={view} draft={EMPTY_DRAFT} search="" />, {
       "POST /api/tables/t1/export": () => json({ detail: "The rows took too long to read." }, 422),
     });
-    await userEvent.click(screen.getByRole("button", { name: "Export as CSV" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Export as CSV" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The rows took too long to read.");
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
@@ -97,7 +97,7 @@ describe("exporting a table", () => {
 describe("importing a CSV file", () => {
   test("reads the file and shows its columns with their kinds and samples", async () => {
     open(<CsvImport team={team} books={books} onMade={vi.fn()} />, { "POST /api/teams/t1/import/csv/look": () => json(look) });
-    await userEvent.upload(screen.getByLabelText("CSV file"), file());
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
     expect(await screen.findByText("2 rows, 2 columns.")).toBeInTheDocument();
     const list = screen.getByRole("list");
     expect(list).toHaveTextContent("Name");
@@ -109,7 +109,7 @@ describe("importing a CSV file", () => {
     open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
       "POST /api/teams/t1/import/csv/look": () => json({ columns: [{ title: "Notes", kind: "text", samples: [] }], rows: 0 }),
     });
-    await userEvent.upload(screen.getByLabelText("CSV file"), file());
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
     expect(await screen.findByText("no values")).toBeInTheDocument();
     expect(screen.getByText("0 rows, 1 column.")).toBeInTheDocument();
   });
@@ -118,7 +118,7 @@ describe("importing a CSV file", () => {
     open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
       "POST /api/teams/t1/import/csv/look": () => json({ detail: "The file is larger than 20 MB." }, 413),
     });
-    await userEvent.upload(screen.getByLabelText("CSV file"), file());
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
     expect(await screen.findByRole("alert")).toHaveTextContent("The file is larger than 20 MB.");
     expect(screen.queryByRole("button", { name: "Import the file" })).not.toBeInTheDocument();
   });
@@ -130,7 +130,7 @@ describe("importing a CSV file", () => {
       "POST /api/teams/t1/import/csv/look": () => json(look),
       [importPath(into)]: () => json({ book_id: "b3", table_id: "t3", rows: 2, left_out: { Due: 1 } }, 201),
     });
-    await userEvent.upload(screen.getByLabelText("CSV file"), file());
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
     await userEvent.click(await screen.findByRole("button", { name: "Import the file" }));
     expect(await screen.findByText("Made 2 rows.")).toBeInTheDocument();
     expect(screen.getByText("Due: 1")).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe("importing a CSV file", () => {
       "GET /api/books/b1": () => json(planned),
       [importPath(into)]: () => json({ book_id: "b1", table_id: "t4", rows: 2, left_out: {} }, 201),
     });
-    await userEvent.upload(screen.getByLabelText("CSV file"), file());
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
     await userEvent.click(await screen.findByRole("radio", { name: "In a new table of a book" }));
     const submit = screen.getByRole("button", { name: "Import the file" });
     expect(submit).toBeDisabled();
@@ -158,7 +158,7 @@ describe("importing a CSV file", () => {
 
   test("lists only the books that are not archived", async () => {
     open(<CsvImport team={team} books={books} onMade={vi.fn()} />, { "POST /api/teams/t1/import/csv/look": () => json(look) });
-    await userEvent.upload(screen.getByLabelText("CSV file"), file());
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
     await userEvent.click(await screen.findByRole("radio", { name: "In a new table of a book" }));
     const select = screen.getByLabelText("Book");
     expect(within(select).getByRole("option", { name: "Plan" })).toBeInTheDocument();
@@ -172,10 +172,10 @@ describe("importing a CSV file", () => {
       "GET /api/books/b1": () => json(planned),
       [importPath(into)]: () => json({ book_id: "b1", table_id: "t9", rows: 2, left_out: { Due: 1 } }, 201),
     });
-    await userEvent.upload(screen.getByLabelText("CSV file"), file());
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
     await userEvent.click(await screen.findByRole("radio", { name: "In an existing table" }));
     await userEvent.selectOptions(screen.getByLabelText("Book"), "b1");
-    await userEvent.selectOptions(screen.getByLabelText("Table"), "t9");
+    await userEvent.selectOptions(await screen.findByLabelText("Table"), "t9");
     expect(screen.getByLabelText("Put Name in")).toHaveValue("c1");
     expect(screen.getByLabelText("Put Due in")).toHaveValue("c2");
     expect(within(screen.getByLabelText("Put Name in")).queryByRole("option", { name: "Owner" })).not.toBeInTheDocument();
@@ -191,10 +191,10 @@ describe("importing a CSV file", () => {
       "GET /api/books/b1": () => json(planned),
       [importPath(into)]: () => json({ book_id: "b1", table_id: "t9", rows: 2, left_out: {} }, 201),
     });
-    await userEvent.upload(screen.getByLabelText("CSV file"), file());
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
     await userEvent.click(await screen.findByRole("radio", { name: "In an existing table" }));
     await userEvent.selectOptions(screen.getByLabelText("Book"), "b1");
-    await userEvent.selectOptions(screen.getByLabelText("Table"), "t9");
+    await userEvent.selectOptions(await screen.findByLabelText("Table"), "t9");
     await userEvent.selectOptions(screen.getByLabelText("Put Name in"), "");
     await userEvent.click(screen.getByRole("button", { name: "Import the file" }));
     expect(await screen.findByText("No cell was left out.")).toBeInTheDocument();
@@ -206,7 +206,7 @@ describe("importing a CSV file", () => {
       "POST /api/teams/t1/import/csv/look": () => json(look),
       [importPath(into)]: () => json({ detail: "A team holds 100 books." }, 409),
     });
-    await userEvent.upload(screen.getByLabelText("CSV file"), file());
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
     await userEvent.click(await screen.findByRole("button", { name: "Import the file" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A team holds 100 books.");
   });

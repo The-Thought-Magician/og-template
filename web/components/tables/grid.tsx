@@ -259,7 +259,8 @@ export function Grid(props: GridProps) {
   const sorts = (view.options.sort as { column: string; dir: string }[] | undefined) ?? [];
   const sortOf = (column: TableColumn) => sorts.find((item) => item.column === column.id)?.dir;
   const selectedRows = rows.filter((row) => picked.has(row.id));
-  const cols = columns.length + 2;
+  // The select-and-open column, then one for each shown column.
+  const cols = columns.length + 1;
 
   return (
     <div className="flex flex-col gap-3">

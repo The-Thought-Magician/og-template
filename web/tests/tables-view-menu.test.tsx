@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ViewMenu } from "@/components/tables/view-menu";
 import type { Book, BookTable, Role, TableColumn, TableView } from "@/lib/api";
 import { json, serve } from "./server";
@@ -27,6 +27,11 @@ const book = (role: Role, views: TableView[]): Book => ({
   role,
   people: [],
   tables: [table(views)],
+});
+
+// The router is shared by the tests of this file, so its calls are cleared before each one.
+beforeEach(() => {
+  vi.clearAllMocks();
 });
 
 afterEach(() => {
@@ -118,7 +123,7 @@ describe("the view itself", () => {
   });
 
   test("a removal the server refuses does not move the page", async () => {
-    const { user } = setup({ view: board, routes: { "DELETE /api/views/v2": () => json({ detail: "No." }, 409) } });
+    const { user, calls } = setup({ view: board, routes: { "DELETE /api/views/v2": () => json({ detail: "No." }, 409) } });
     await openMenu(user);
     await user.click(screen.getByRole("button", { name: "Remove this view" }));
     await user.click(screen.getByRole("button", { name: "Remove the view" }));
@@ -224,9 +229,10 @@ describe("a new view", () => {
     await user.type(screen.getByRole("textbox", { name: "Name of the new view" }), "Days");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "calendar");
     await user.selectOptions(screen.getByRole("combobox", { name: "Date" }), "d1");
+    await user.selectOptions(screen.getByRole("combobox", { name: "End (optional)" }), "d1");
     await user.click(screen.getByRole("button", { name: "Add the view" }));
     await vi.waitFor(() => expect(calls.some((call) => call.route === "POST /api/tables/t1/views")).toBe(true));
-    expect(calls.find((call) => call.route === "POST /api/tables/t1/views")!.body).toEqual({ title: "Days", kind: "calendar", options: { date: "d1" } });
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/views")!.body).toEqual({ title: "Days", kind: "calendar", options: { date: "d1", end: "d1" } });
   });
 
   test("a gallery takes its picture column", async () => {
