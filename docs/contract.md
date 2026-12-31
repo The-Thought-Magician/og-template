@@ -799,6 +799,7 @@ type DescribeEvent = { event: 'title' | 'table' | 'form'; data: { id: string; ti
 - Undo of a describe deletes the book it made.
 - A sample row that does not fit its columns is left out alone and named in `left_out`. A link to a name that no row has is left out of that row and named.
 - Each change is kept in `book_actions`. A removal waits there, with state `waiting`, until its second call.
+- The second call counts the removals again. When one now takes more rows or values than its list said, or is gone, nothing is removed: the answer is the list again, with the new counts and the same `plan` id, and the person says yes again.
 
 ## AI for the app
 

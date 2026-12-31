@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI, HTTPException
 from httpx import AsyncClient, Response
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_ai_requests import Scripted
 from test_tables_describe import made_book, rows_of
@@ -507,3 +507,60 @@ async def test_undo_is_refused_when_something_it_made_was_renamed(
     refused = await undo(owner, book)
     assert refused.status_code == 409
     assert refused.json()["detail"] == "Someone changed these since, so Undo cannot take them back."
+
+
+async def table_id_of(client: AsyncClient, book: UUID, title: str) -> str:
+    shape = (await client.get(f"/api/books/{book}")).json()
+    return next(item["id"] for item in shape["tables"] if item["title"] == title)
+
+
+async def named_ana(app: FastAPI, book: UUID, name: UUID) -> int:
+    return sum(1 for row in await rows_of(app, book) if row.cells.get(str(name)) == "Ana")
+
+
+async def test_rows_added_after_the_list_wait_for_a_new_yes(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    name = await column_id(app, "Members", "Name")
+    members = await table_id_of(owner, book, "Members")
+    plan = {
+        "remove_rows": [
+            {"table": "Members", "filter": {"column": str(name), "op": "is", "value": "Ana"}}
+        ]
+    }
+    app.state.writer = Scripted(json.dumps(plan))
+    asked = (await change(owner, book, {"text": "Drop Ana"})).json()
+    assert asked["remove"] == ["Remove 1 row of Members that match the filter."]
+    added = await owner.post(
+        f"/api/tables/{members}/rows", json={"rows": [{"cells": {str(name): "Ana"}}]}
+    )
+    assert added.status_code == 201, added.text
+    again = (await change(owner, book, {"plan": asked["plan"]})).json()
+    assert again["done"] is None
+    assert again["plan"] == asked["plan"]
+    assert again["remove"] == ["Remove 2 rows of Members that match the filter."]
+    assert await named_ana(app, book, name) == 2
+    confirmed = await change(owner, book, {"plan": asked["plan"]})
+    assert confirmed.json()["done"] == "Removed 2 rows of Members that matched."
+    assert await named_ana(app, book, name) == 0
+
+
+async def test_a_removal_that_is_gone_is_not_run_and_the_list_is_made_again(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    app.state.writer = Scripted(json.dumps(REMOVALS))
+    asked = (await change(owner, book, {"text": "Drop Plans and Fee"})).json()
+    async with app.state.sessions.begin() as session:
+        await session.execute(delete(BookTable).where(BookTable.title == "Plans"))
+    again = (await change(owner, book, {"plan": asked["plan"]})).json()
+    assert again["done"] is None
+    assert again["plan"] == asked["plan"]
+    assert again["remove"] == ["Remove column Fee with 1 row."]
+    assert again["left_out"] == ["Table Plans: is not in this book."]
+    assert await column_exists(app, "Members", "Fee")

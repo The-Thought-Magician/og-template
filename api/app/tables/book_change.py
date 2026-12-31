@@ -6,6 +6,7 @@ The removal goes through the same route functions that remove a table or a colum
 the same checks and the same sentences apply.
 """
 
+import json
 from typing import Any, Self
 from uuid import UUID
 
@@ -48,6 +49,11 @@ CHANGE = (
     "views given for it. Use the same kinds and options as for a new book. Remove only what the "
     "request asks to remove. Make nothing else."
 )
+
+
+# The parts of a plan that remove or change what the book holds. They are kept with the waiting
+# removals, so that a second call can check them again before anything is removed.
+REMOVALS = {"remove_tables", "remove_columns", "remove_rows", "change_columns"}
 
 
 class ChangeIn(BaseModel):
@@ -117,6 +123,18 @@ async def column_titled(session: AsyncSession, table_id: UUID, title: str) -> Ta
     )
 
 
+def key_of(item: dict[str, Any]) -> str:
+    return json.dumps(
+        [item["kind"], item["id"], item.get("filter"), item.get("to")], sort_keys=True
+    )
+
+
+def changed(shown: list[dict[str, Any]], fresh: list[dict[str, Any]]) -> bool:
+    """True when a removal that was shown is gone, or now takes more rows or values than it did."""
+    now = {key_of(item): item["count"] for item in fresh}
+    return any(key_of(item) not in now or now[key_of(item)] > item["count"] for item in shown)
+
+
 async def removal_items(
     session: AsyncSession, team_id: UUID, book_id: UUID, plan: ChangePlan
 ) -> tuple[list[dict[str, Any]], list[str]]:
@@ -143,6 +161,7 @@ async def removal_items(
             {
                 "kind": "table",
                 "id": str(table.id),
+                "count": held or 0,
                 "sentence": f"Remove table {title} with {count}.",
                 "done": f"Removed table {title}.",
             }
@@ -169,6 +188,7 @@ async def removal_items(
             {
                 "kind": "column",
                 "id": str(column.id),
+                "count": held or 0,
                 "sentence": f"Remove column {gone.column} with {count}.",
                 "done": f"Removed column {gone.column}.",
             }
@@ -191,6 +211,7 @@ async def removal_items(
             {
                 "kind": "rows",
                 "id": str(table.id),
+                "count": held or 0,
                 "filter": gone_rows.filter,
                 "sentence": f"Remove {count} of {gone_rows.table} that match the filter.",
                 "done": f"Removed {count} of {gone_rows.table} that matched.",
@@ -225,6 +246,7 @@ async def removal_items(
             {
                 "kind": "kind",
                 "id": str(column.id),
+                "count": lost,
                 "to": changed.kind,
                 "options": changed.options,
                 "sentence": (
@@ -335,7 +357,7 @@ async def change_book_in_words(
             what=" ".join(item["sentence"] for item in items),
             state="waiting",
             made={},
-            plan={"items": items},
+            plan={"items": items, "removals": plan.model_dump(mode="json", include=REMOVALS)},
         )
         session.add(waiting)
     await session.commit()
@@ -372,7 +394,21 @@ async def confirm_removal(
     )
     if action is None:
         raise HTTPException(404, NO_PLAN)
-    items: list[dict[str, Any]] = action.plan["items"]
+    # The rows, values and tables are counted again. When a removal takes more now than was shown,
+    # nothing is removed: the list is made again with the new counts, and the person says yes to it.
+    removals = ChangePlan.model_validate(action.plan["removals"])
+    items, left = await removal_items(session, team_id, book_id, removals)
+    if changed(action.plan["items"], items):
+        if not items:
+            action.state = "done"
+        action.plan = {"items": items, "removals": action.plan["removals"]}
+        action.what = " ".join(item["sentence"] for item in items)
+        await session.commit()
+        return ChangeOut(
+            left_out=left,
+            plan=action.id if items else None,
+            remove=[item["sentence"] for item in items],
+        )
     for item in items:
         await apply_item(session, team_id, item)
     action.state = "done"
