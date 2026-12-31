@@ -255,7 +255,7 @@ Views, row history, row comments and search in a book are described after the ro
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
-| `GET /api/teams/{id}/books` | viewer | | `BookSummary[]`, oldest first, archived ones too | 401, 404 |
+| `GET /api/teams/{id}/books` | viewer | | `BookSummary[]`, oldest first, archived ones too, templates left out | 401, 404 |
 | `POST /api/teams/{id}/books` | member | `{title, colour}` | 201 `BookSummary`, with one table "Table 1": Name (text), Notes (long text), Status (choice: To do, Doing, Done) and three empty rows, or fewer when the free rows run out | 401, 403, 404, 409 100 books, 422 |
 | `GET /api/books/{id}` | viewer | | `Book` | 401, 404 |
 | `POST /api/books/{id}` | member | `{title?, colour?, archived?}` | 204 | 401, 403, 404, 422 |
@@ -456,6 +456,149 @@ type SearchHit = { table_id: string; row_id: string; name: string; column_id: st
 - A row the SQL finds is always shown with the piece of the value that holds the text. The name is the first column as the query route shows it.
 - A row gives one hit, at its first matching column. `text` is a piece of up to 200 characters around the hit. At most 20 rows a table and 100 in all.
 - A blank search answers an empty list. The ten seconds are for the whole search, not for each table: each table gets what is left, and with nothing left the answer is the query route's 422.
+
+### CSV export
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/tables/{id}/export` | viewer | `{view?, filter?, search?, sort?, hidden?, zone?}` | `text/csv`, streamed | 401, 404, 422 |
+
+```ts
+type TableExport = { view?: string | null; filter?: unknown; search?: string | null; sort?: { column: string; dir: "asc" | "desc" }[]; hidden?: string[]; zone?: string }
+```
+
+- The file starts with a UTF-8 byte order mark. Its name is the table's title, with each character that is not a letter, a digit, a space or one of `-_.` written as `_`; a header holds only plain text, so the name is also given in UTF-8 (`filename*`).
+- With `view`, the file takes the view's filter, sort, hidden columns and order. A field the body sends (even as `null` or `[]`) replaces the view's. `view` must be a view of this table (422).
+- The columns are those of the view's order, then the table's order, without the hidden columns. The first column cannot be hidden (422).
+- The rows are the query route's rows: the same filter, search, sort and zone, with its statement timeout (422). The first batch is read before the answer starts, so a timeout there is answered with the query route's sentence. A later batch that runs out of time ends the file early.
+- A choice shows its name, a choices column the names joined with `, `, a person their name (`Team member` when they have none, never an email address), a link the names of its linked rows (the first 100), a file its file names, a lookup its values, a checkbox `Yes` or `No`, a date as it is, a moment in the request's zone.
+- A number stays a number as stored. A text, name or formula text that begins with `=`, `+`, `-`, `@`, a tab, or a line break gets an apostrophe in front, so a spreadsheet does not run it. The header is written the same way.
+- Rows are written in batches of 200 and each is read in a session of its own.
+
+### CSV import
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/import/csv/look` | member | the file, as the raw body | `CsvLook` | 401, 403, 404, 413, 422 |
+| `POST /api/teams/{id}/import/csv?into=...` | member | the file, as the raw body; `into` in the query, as JSON | 201 `CsvImported` | 401, 403, 404, 409 a team holds 100 books, a book 50 tables, a free team or a table its rows, 413, 422 |
+
+```ts
+type CsvLook = { columns: { title: string; kind: string; samples: string[] }[]; rows: number }
+type CsvInto = { into: "book"; title: string; colour: string } | { into: "table"; book: string; title: string } | { into: "existing"; table: string; columns: { from: string; to: string }[] }
+type CsvImported = { book_id: string; table_id: string; rows: number; left_out: Record<string, number> }
+```
+
+- The file is refused when it is larger than 20 MB (413) before any of it is read. An empty file answers 422.
+- The separator is a comma, a semicolon or a tab: the one that gives the first line the most fields. The text is UTF-8 with or without its byte order mark, UTF-16 with its mark or, without one, when the empty bytes are every second byte, else Windows-1252.
+- The first line holds the titles. An empty title becomes `Column N`, N being its place, and a repeat gets ` 2`, ` 3` and so on, whatever the case. A title is cut to 200 characters.
+- A file has at most 100 columns (422). A line whose cells are all empty is not a row. A short line is filled with empty cells, and a cell past the last column is left out.
+- Each kind is guessed from every value of its column, in this order: `checkbox` (yes, no, true, false, in any case), `number`, `date` (all days `2026-12-31`, or all moments with their zone), `url`, `email`, `choice` (at most 20 different values, each used twice on average, at most 60 characters, each a readable name), `long_text` (a line break, or more than 1000 characters), else `text`. A date in another form, such as `01/02/2026`, stays text.
+- The first column is the name of its table, so a guess other than `text`, `number` or `date` becomes `text`.
+- `samples` are the first three values that are not empty, each cut to 100 characters.
+
+Import (`into` is one of three, as JSON in the query, so `into={"into":"book",...}`):
+
+- `book`: a new book, coloured as given, with one table of the same title holding the file's columns and rows. The importer is the creator of each row.
+- `table`: a new table of a book (a book of this team, else 422), with the file's columns and rows.
+- `existing`: an existing table of this team. `columns` pairs a title of the file (`from`, as the look gives it) with a column of the table (`to`), each title and each column once (422). A file column that is not paired is not imported. A link, person, file, `created_at`, `updated_at`, `created_by`, formula, lookup or rollup column cannot be a target (422).
+- A new book or table takes each file column with the kind it was guessed to be. Its choices are the names found in the file, in the order they first come, and no choice is made for an existing table.
+- A cell that does not fit its column's kind is left empty and counted in `left_out` under the column's title. An empty cell is not counted. Each kind is read as follows: a checkbox takes `yes`, `no`, `true` or `false`; a choice is found by its name, in any case; a choices column takes its names joined with `, ` (or one name that holds commas); a date takes `YYYY-MM-DD`, and a column that keeps a time takes that day at midnight UTC or a moment with its zone; every other kind takes its usual check.
+- A line whose cells are all empty is not a row.
+- The limits are checked under the team's lock before anything is made, and a refusal makes nothing: 100 books a team, 50 tables a book, the free team's rows and a table's 50,000 rows (409). A file of more than 100 columns is 422.
+- Rows are written in one transaction, in batches of 1,000, with the team and the book locked. The answer is sent after the commit, and the team's open pages are told with live kind `book`.
+
+### Public view link
+
+A view can be shared with anyone who has its link. Off by default.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/views/{id}/share` | owner | | 201 `ViewLink`, shown once; a new link replaces the old one | 401, 403, 404 |
+| `DELETE /api/views/{id}/share` | owner | | 204 | 401, 403, 404 |
+| `POST /api/views/{id}/share/columns` | owner | `{columns}` | 204 | 401, 403, 404, 409 the view is not shared, 422 |
+| `POST /api/shared/view` | nobody (no account) | `{token, search?, after?}` | `SharedView`, `Cache-Control: no-store` | 404, 422 |
+
+```ts
+type ViewLink = { link: string }
+type SharedView = { title: string; kind: ViewKind; options: Record<string, unknown>; columns: SharedColumn[]; rows: TableRow[]; next: TableCursor | null; summary: TableSummary | null }
+```
+
+- The link is `{web origin}/shared/view#token={token}`. The token is random; only its SHA-256 hash is stored. The book page's views say `shared`: the ids of the columns of the link, or `null` when the view is not shared.
+- A new link keeps the columns the view shows at that moment (not hidden, in the view's order). A column added later is not public until `share/columns` names it. `columns` must be columns of this table, each once (422); an empty list is allowed.
+- A column is public when the link keeps it, it still exists and the view does not hide it. Columns are answered in the order the link keeps them.
+- The view's options are answered without the filter, and without any column that is not public (its `sort`, `hidden`, `order`, `widths`, `group`, `cover`, `end`, `by`, `date`, `split` and `column` lose it). A formula, lookup or rollup column has `options: {}`, so neither its text nor the columns it reads are shown.
+- A cell shows a person's name (`Team member` when they have none), `created_by` likewise, a link `{names, total}`, a file its count, and a formula, lookup or rollup its value. Never a user id, an email address, a comment, a history entry or a file download.
+- `search` looks in the public columns only. The view's sort uses the public columns only. The view's filter applies even when it names a column that is not public, and the answer does not show it.
+- A page is 50 rows, paged by `next` as the query route pages. Nothing else is counted.
+- A chart answers `rows: []` and its `summary`, which is the summary route's shape, when its `by`, `split` and `column` are public; otherwise `summary` is `null`.
+- An unknown link, a stopped one, one whose view was removed, and one in an archived book answer the same 404 `That view does not exist.`
+- Every change to a link tells the team's open pages with live kind `book` and the book's id, after the commit.
+
+
+### Forms
+
+A form adds rows to its table. Set `FORM_KEY` when `TABLES_ENABLED` is true; the server does not start without it.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/tables/{id}/forms` | viewer | | `TableForm[]`, oldest first | 401, 404 |
+| `POST /api/tables/{id}/forms` | member | `{title, about?, thanks?, open?, fields}` | 201 `TableForm` | 401, 403, 404, 409 20 forms, 422 |
+| `POST /api/forms/{id}` | member | `{title?, about?, thanks?, open?, fields?}` | 204 | 401, 403, 404, 409 the form uses a column, 422 |
+| `POST /api/forms/{id}/copy` | member | | 201 `TableForm` | 401, 403, 404, 409 20 forms |
+| `DELETE /api/forms/{id}` | member | | 204 | 401, 403, 404 |
+| `POST /api/forms/{id}/limit` | owner | `{daily_limit}` | 204 | 401, 403, 404, 422 |
+| `POST /api/forms/{id}/share` | owner | | 201 `FormLink`, shown once; a new link replaces the old one | 401, 403, 404 |
+| `DELETE /api/forms/{id}/share` | owner | | 204 | 401, 403, 404 |
+| `POST /api/forms/show` | nobody (no account) | `{token}` | `PublicForm`, `Cache-Control: no-store` | 404 |
+| `POST /api/forms/send` | nobody (no account) | `{token, cells, trap?}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 and 429 "This form takes no more answers today.", 422 |
+
+```ts
+type FormField = { column: string; label: string; help: string; required: boolean }
+type TableForm = { id: string; title: string; about: string; thanks: string; open: boolean; daily_limit: number; shared: boolean; fields: FormField[] }
+type FormLink = { link: string }
+type PublicForm = { title: string; about: string; fields: { id: string; kind: TableKind; label: string; help: string; required: boolean; choices: { id: string; name: string }[] }[] }
+```
+
+- A field's `column` is a column of this table of kind `text`, `long_text`, `url`, `email`, `phone`, `number`, `checkbox`, `date`, `choice`, `choices` or `rating`; any other kind answers 422. Each column is asked once (422). `label` is 1 to 200 readable characters; `help`, `about` and `thanks` are up to 20,000 characters; `fields` holds 1 to 100 fields.
+- Removing a column that a form asks for, or changing its kind to one a form cannot take, answers 409 `The form "{title}" uses this column.`. A dry run answers the same, and nothing changes.
+- A new form has `daily_limit` 200 and no public link. A copy has the same fields, title "{title} copy" (cut to 200 characters), and no public link.
+- Members make, change, copy, delete and close forms. Only an owner makes or removes the public link, or changes `daily_limit` (0 to 100,000).
+- The public link is `{web origin}/form#token={token}`. Only the hash of its token is stored.
+- `show` answers the title, the about text and the fields, and nothing else of the table. A field's `id` is its column id, the key its answer uses. Only a choice field has choices, their ids and names.
+- `send` checks each value as a member's cell is checked. A `cells` key that is not a field of the form answers 422 `Pick a field of this form.`. An empty required field answers 422 `{label} is required.`. A value that does not fit answers 422 `{label}: {reason}`.
+- An answer adds one row with no `created_by`, and the team's open pages get the live change with kind `book`.
+- Each answer is counted per form per UTC day. `daily_limit` caps all answers of the day. `FORM_ANSWERS_A_DAY` (10) caps the answers of one email: the email is the first email field given in the answer. An answer with no email counts toward `daily_limit` only.
+- Over any limit, or with no row left in the table or the free team, the answer is refused with 429 (one email) or 409 (anything else), both with `This form takes no more answers today.`. No answer says why.
+- The email is kept only as an HMAC-SHA256, keyed with `FORM_KEY`, of the day and the lowercased email. Counts for days before yesterday are deleted on each answer to the form.
+- A filled `trap` answers 201 `{thanks}` as a real answer would, and keeps nothing and counts nothing.
+- An unknown link, a closed form (`open` false), a removed form and a form in an archived book answer the same 404 `That form does not exist.`.
+- The two public routes pass the Origin check as the shared board does.
+- Answers are written under the team's and the book's lock, so two answers for the last free row give one row.
+
+
+### Templates
+
+Six templates are ours, in code. A team can keep one of its books as a template.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/book-templates` | viewer | | `BookTemplates` | 401, 404 |
+| `POST /api/books/{id}/template` | member | `{rows?}`, optional | 201 `BookSummary`, a template of the team | 401, 403, 404, 409 50 templates |
+
+`POST /api/teams/{id}/books` also takes `template`: one of our keys, or the id of a template of the same team. Otherwise it answers 422 `That template does not exist.`
+
+```ts
+type OurBookTemplate = { key: string; title: string; about: string }
+type BookTemplates = { ours: OurBookTemplate[]; team: BookSummary[] }
+```
+
+- `ours` are Stock list, Clients, Spending, Content plan, Habits and Events. Each has tables with their columns, views and three to six example rows. Events also has a sign-up form, which is not public.
+- Dates in the examples are days from the day the book is made.
+- A book made from one of ours runs the same checks and writes as the routes, so a template cannot hold what a route would refuse. Its example rows are checked against the free row limit, and a team without room for them gets 409 with the usual sentence.
+- A book made from a template of the team copies its tables, columns, views, forms and rows, and its rows are checked against the free limit.
+- `POST /api/books/{id}/template` copies the tables, columns, views and forms. The rows are copied only when the body says `rows: true`. A copy takes no people (a person column keeps its kind, not its cells), no files, comments, history or public links, and no record of who made a row. Every id in a copy is new, and each choice, link, view option and formula refers to the new ids.
+- Templates are left out of the book list, the book limit (100 books) and the free row limit. A team holds 50 templates.
+
 
 ## Files
 

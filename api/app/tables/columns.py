@@ -36,6 +36,7 @@ from app.tables.computed import (
     shown_options,
 )
 from app.tables.computed_kinds import COMPUTED
+from app.tables.form_rules import FORM_KINDS, refuse_on_form
 from app.tables.formula_parse import FormulaError
 from app.tables.kinds import (
     CHOICE_KINDS,
@@ -431,6 +432,8 @@ async def change_column(
     options = await options_after(session, column.table_id, column, kind, body.options, ctx, title)
     if head is not None and head.id == column.id and not is_name(kind, options):
         raise HTTPException(422, NAME_ONLY)
+    if kind != column.kind and kind not in FORM_KINDS:
+        await refuse_on_form(session, column.table_id, column.id)
     lost, changes = 0, []
     if kind != column.kind or options != column.options:
         changed = TableColumn(
@@ -498,6 +501,7 @@ async def remove_column(
     head = await first_column(session, column.table_id)
     if head is not None and head.id == column.id:
         raise HTTPException(422, NAME_GONE)
+    await refuse_on_form(session, column.table_id, column.id)
     ids = [column.id]
     if column.kind == "link":
         ids.append(UUID(column.options["partner"]))

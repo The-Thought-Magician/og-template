@@ -166,16 +166,25 @@ def after_clause(
 
 
 async def conditions_of(
-    ctx: Ctx, table_id: UUID, filter: object | None, search: str | None
+    ctx: Ctx,
+    table_id: UUID,
+    filter: object | None,
+    search: str | None,
+    searched: dict[str, TableColumn] | None = None,
 ) -> list[ColumnElement[bool]]:
-    """The rows of a table that a filter and a search keep. Shared by the query and the summary."""
+    """The rows of a table that a filter and a search keep. Shared by the query and the summary.
+
+    The search looks in `searched` when it is given (a public view searches its public columns),
+    and in all the table's columns otherwise. A filter always names any column of the table.
+    """
     seen = [0]
     conditions: list[ColumnElement[bool]] = [TableRow.table_id == table_id]
     if filter is not None:
         conditions.append(await compile_tree(ctx, filter, 1, seen))
     text = (search or "").strip()
     if text:
-        conditions.append(search_condition(ctx, needed_text(text)))
+        scope = ctx if searched is None else Ctx(ctx.scope, ctx.context, searched)
+        conditions.append(search_condition(scope, needed_text(text)))
     return conditions
 
 
@@ -200,10 +209,11 @@ async def run(
     columns: list[TableColumn],
     body: QueryBody,
     zone: ZoneInfo,
+    searched: dict[str, TableColumn] | None = None,
 ) -> QueryOut:
     context = await context_for(session, table_id, zone)
     ctx = Ctx(Scope(session, team_id), context, {str(c.id): c for c in columns})
-    conditions = await conditions_of(ctx, table_id, body.filter, body.search)
+    conditions = await conditions_of(ctx, table_id, body.filter, body.search, searched)
     if len({item.column for item in body.sort}) != len(body.sort):
         raise HTTPException(422, SORTED_TWICE)
     sorts: list[tuple[ColumnElement[Any], bool]] = []

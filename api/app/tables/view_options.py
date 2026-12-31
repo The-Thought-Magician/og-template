@@ -238,3 +238,12 @@ def without(options: dict[str, Any], dropped: set[str]) -> dict[str, Any]:
         if shown.get(name) in dropped:
             del shown[name]
     return shown
+
+
+def in_view(columns: list[TableColumn], hidden: list[str], order: list[str]) -> list[TableColumn]:
+    """The columns a view shows: in its order, then the table's, without the hidden ones."""
+    place = {item: n for n, item in enumerate(order)}
+    ordered = sorted(
+        columns, key=lambda c: (place.get(str(c.id), len(place)), c.position, str(c.id))
+    )
+    return [column for column in ordered if str(column.id) not in hidden]

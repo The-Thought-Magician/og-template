@@ -97,7 +97,8 @@ async def lock_for_rows(
 
 
 async def rows_room(session: AsyncSession, team_id: UUID, settings: AppSettings) -> int | None:
-    """How many more rows the team's books can take, or None when a Pro team has no limit."""
+    """How many more rows the team's books can take, or None when a Pro team has no limit.
+    The rows of a template do not count."""
     if await is_pro(session, team_id):
         return None
     in_team = (
@@ -105,7 +106,7 @@ async def rows_room(session: AsyncSession, team_id: UUID, settings: AppSettings)
         .select_from(TableRow)
         .join(BookTable, BookTable.id == TableRow.table_id)
         .join(Book, Book.id == BookTable.book_id)
-        .where(Book.team_id == team_id)
+        .where(Book.team_id == team_id, Book.is_template.is_(False))
     )
     team_held = await session.scalar(in_team)
     return max(0, settings.free_team_rows - (team_held or 0))

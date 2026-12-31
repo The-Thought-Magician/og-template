@@ -285,6 +285,8 @@ class Book(Base):
     title: Mapped[str]
     colour: Mapped[str]
     archived_at: Mapped[datetime | None]
+    # A template is left out of the book list and the free limit; a copy of it is a new book.
+    is_template: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -379,6 +381,52 @@ class TableView(Base):
     kind: Mapped[str]
     options: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     position: Mapped[int]
+
+
+class ViewLink(Base):
+    """The public link of a view: the hash of its token, and the columns it shows."""
+
+    __tablename__ = "view_links"
+
+    view_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_views.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    columns: Mapped[list[str]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class TableForm(Base):
+    """A form that adds rows to a table. Its public link is kept as the hash of its token."""
+
+    __tablename__ = "table_forms"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    table_id: Mapped[UUID] = mapped_column(
+        ForeignKey("book_tables.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str]
+    about: Mapped[str]
+    # Each field: {column, label, help, required}. Keys are column ids.
+    fields: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    thanks: Mapped[str]
+    token_hash: Mapped[str | None] = mapped_column(unique=True)
+    open: Mapped[bool]
+    daily_limit: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class FormSend(Base):
+    """How many answers one address sent to a form on one day. The address is a keyed hash."""
+
+    __tablename__ = "form_sends"
+
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+    address_hash: Mapped[str] = mapped_column(primary_key=True)
+    count: Mapped[int]
 
 
 class RowChange(Base):

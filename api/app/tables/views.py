@@ -17,7 +17,7 @@ from app.boards.access import find
 from app.db import Session
 from app.inputs import TITLE_LENGTH, Title
 from app.live_changes import BookTeller
-from app.models import BookTable, TableView
+from app.models import BookTable, TableView, ViewLink
 from app.order import end_of, place
 from app.tables.shape import context_for
 from app.tables.tables import Before
@@ -46,10 +46,14 @@ class ViewOut(BaseModel):
     title: str
     kind: str
     options: dict[str, Any]
+    # The columns of the view's public link, or null when the view is not shared.
+    shared: list[str] | None = None
 
 
-def out(view: TableView) -> ViewOut:
-    return ViewOut(id=view.id, title=view.title, kind=view.kind, options=view.options)
+def out(view: TableView, shared: list[str] | None = None) -> ViewOut:
+    return ViewOut(
+        id=view.id, title=view.title, kind=view.kind, options=view.options, shared=shared
+    )
 
 
 async def count_views(session: AsyncSession, table_id: UUID) -> int:
@@ -61,15 +65,16 @@ async def count_views(session: AsyncSession, table_id: UUID) -> int:
 
 async def views_in_book(session: AsyncSession, book_id: UUID) -> dict[UUID, list[ViewOut]]:
     """The views of every table of a book, in one query, each table's in its order."""
-    found = await session.scalars(
-        select(TableView)
+    found = await session.execute(
+        select(TableView, ViewLink.columns)
         .join(BookTable, BookTable.id == TableView.table_id)
+        .outerjoin(ViewLink, ViewLink.view_id == TableView.id)
         .where(BookTable.book_id == book_id)
         .order_by(TableView.position, TableView.id)
     )
     shown: dict[UUID, list[ViewOut]] = {}
-    for view in found:
-        shown.setdefault(view.table_id, []).append(out(view))
+    for view, shared in found:
+        shown.setdefault(view.table_id, []).append(out(view, shared))
     return shown
 
 

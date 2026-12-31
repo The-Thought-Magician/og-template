@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from app.config import Settings
 from app.main import create_app
@@ -25,3 +26,17 @@ async def test_an_env_file_with_blank_values_starts_the_app(
     app = create_app(settings)
     async with app.router.lifespan_context(app):
         pass
+
+
+def test_tables_need_a_form_key_when_they_are_on() -> None:
+    url = "postgresql+psycopg://user:pass@127.0.0.1:1/none"
+    on = {"_env_file": None, "database_url": url, "tables_enabled": True}
+    with pytest.raises(ValidationError, match="FORM_KEY"):
+        Settings(**on)  # pyright: ignore[reportCallIssue]
+    with pytest.raises(ValidationError, match="FORM_KEY"):
+        Settings(**on, form_key="")  # pyright: ignore[reportCallIssue]
+    keyed = Settings(**on, form_key="a long random key")  # pyright: ignore[reportCallIssue]
+    assert keyed.form_key.get_secret_value() == "a long random key"
+    off = Settings(_env_file=None, database_url=url)  # pyright: ignore[reportCallIssue]
+    assert off.form_key.get_secret_value() == ""
+    assert off.form_answers_a_day == 10

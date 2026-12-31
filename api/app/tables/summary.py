@@ -145,6 +145,7 @@ async def run_summary(
     columns: list[TableColumn],
     body: SummaryBody,
     zone: ZoneInfo,
+    searched: dict[str, TableColumn] | None = None,
 ) -> SummaryOut:
     context = await context_for(session, table_id, zone)
     ctx = Ctx(Scope(session, team_id), context, {str(c.id): c for c in columns})
@@ -155,7 +156,7 @@ async def run_summary(
     step = body.step
     measures = [measure_of(ctx, item) for item in body.measures]
     keys = [grouping(c, context, step) for c in (by_column, split_column) if c is not None]
-    conditions = await conditions_of(ctx, table_id, body.filter, body.search)
+    conditions = await conditions_of(ctx, table_id, body.filter, body.search, searched)
     base = and_(*conditions)
     query = select(
         *(g.expr for g in keys), func.count(), *(aggregate(n, c, context) for n, c in measures)
