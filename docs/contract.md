@@ -250,7 +250,7 @@ type TrelloImport = { board: BoardSummary; counts: { lists: number; cards: numbe
 ## Tables
 
 Only when `TABLES_ENABLED=true`; `config.tables` is then true.
-This part has books, tables and columns. Rows, queries and the views come in later parts.
+This part has books, tables, columns and rows. The views come in a later part.
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
@@ -293,6 +293,42 @@ type Column = { id: string; title: string; kind: Kind; options: Record<string, u
 - The book page takes the same number of queries for any number of rows.
 - Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
 - `GET /api/config` says `tables`.
+
+### Rows and queries
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/tables/{id}/query` | viewer | `{filter?, sort?, search?, after?, limit?, zone?}` | `Page` | 401, 404, 422 |
+| `POST /api/tables/{id}/rows` | member | `{rows: [{cells}], before?}` | 201 `Row[]` | 401, 403, 404, 409 table or free team full, 422 |
+| `POST /api/tables/{id}/rows/change` | member | `{rows: [{id, cells}]}` | 200 `Row[]` | 401, 403, 404, 422 |
+| `POST /api/tables/{id}/rows/delete` | member | `{ids}` | 204 | 401, 403, 404, 422 |
+| `POST /api/rows/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 422 |
+| `GET /api/rows/{id}` | viewer | | `Row` | 401, 404 |
+| `POST /api/rows/{id}/files/{column_id}` | member | `{file_id}` | 204, only when files are on | 401, 403, 404, 409 20 files, 422 |
+| `GET /api/rows/{id}/files/{column_id}/{file_id}/download` | viewer | | `{url}`, valid for 5 minutes | 401, 404, 502 |
+| `DELETE /api/rows/{id}/files/{column_id}/{file_id}` | member | | 204 | 401, 403, 404 |
+
+```ts
+type Row = { id: string; cells: Record<string, unknown> }
+type Cursor = { sort: string | null; position: number; id: string }
+type Page = { rows: Row[]; total: number; next: Cursor | null }
+```
+
+- A row's `cells` has a key for every column of its table, `null` when empty. A link or file cell is a list of `{id, name}`, with the name of the linked row (its first column) or of the file. `created_at` and `updated_at` are ISO times, `created_by` a person's id or `null`.
+- A filter is `{all: [...]}` or `{any: [...]}`, or a condition `{column, op, value?}`. At most 50 conditions and 5 groups deep. An empty group matches every row.
+- Operators by kind. Text (`text`, `long_text`, `url`, `email`, `phone`): is, is_not, contains, not_contains, starts, ends, empty, not_empty. Number and rating: =, !=, <, <=, >, >=, empty, not_empty. Date (`date`, `created_at`, `updated_at`): is, before, after, on_or_before, on_or_after, within. Checkbox: is. Choice and person (`person`, `created_by`): any_of, none_of, empty, not_empty. Choices and link: any_of, none_of, all_of, empty, not_empty. File: empty, not_empty.
+- Negative operators (is_not, not_contains, !=, none_of) also match empty cells. An operator that does not fit the kind answers 422 with the column's title.
+- Text is compared without regard to case, and `%` and `_` mean themselves. `search` finds rows where a text column contains the text.
+- Dates are compared by the day in `zone`, an IANA name (default `UTC`). `within` takes `today`, `yesterday`, `tomorrow`, `last_7_days`, `next_7_days`, `last_30_days`, `next_30_days`, `this_week` (from Monday), `this_month` or `this_year`; the last days are the days before today and the next ones after it.
+- `sort` is `{column, dir}` with one column. A choice sorts by the order of its choices. Choices, link and file columns cannot be sorted. Empty values come last in both directions; ties go by position, then id.
+- `limit` is 1 to 200, 50 by default. `next` is the cursor of the last row: send it back as `after` for the next page. Paging never uses an offset.
+- A query that runs for more than 10 seconds answers 422.
+- Adding answers the rows as stored. A batch holds 1 to 500 rows; if one row is refused, nothing is stored and the sentence names it: `Row 2, Amount: ...`.
+- A change keeps a cell that is left out, and `null` empties one. A `link` cell lists the ids of rows of the linked table, and both sides stay in step.
+- Ids in a body or path that belong to another table, book or team answer 422, or 404 for a row or file the caller cannot see.
+- A table holds 50,000 rows (409). A free team holds `FREE_TEAM_ROWS` (10,000) rows in all its books (409), counted under the team lock; falling back to free deletes nothing.
+- A person cell holds team members only. When someone leaves the team, they leave every person cell of its books.
+- Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
 
 ## Files
 
