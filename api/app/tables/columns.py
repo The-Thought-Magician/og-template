@@ -1,0 +1,279 @@
+"""Columns of a table: what each holds, its options, its order, and its removal.
+
+The first column is the name of its table, so it must stay a name kind and cannot be removed.
+Changing a kind or the choices of a column converts its cells, and a dry run only counts the
+values that would be lost.
+"""
+
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
+from pydantic import AfterValidator, BaseModel, Field
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import CurrentUser
+from app.boards.access import find
+from app.config import AppSettings
+from app.db import Session
+from app.inputs import Title
+from app.live_changes import BookTeller
+from app.models import BookTable, TableColumn, TableRow
+from app.order import arrange, end_of, ids_in_order, place
+from app.tables.kinds import KINDS, NAME_KINDS, convert, settle
+from app.tables.tables import Before
+
+router = APIRouter(prefix="/api")
+
+COLUMNS_PER_TABLE = 100
+TAKEN = "A column in this table already has that title."
+OTHER_TAKEN = "That title is taken in the other table."
+NAME_ONLY = "The first column is the name of its table. Use text, a number or a date for it."
+NAME_GONE = "The first column is the name of its table. It cannot be removed."
+LINK_KIND = "A link or file column keeps its kind."
+LINK_TABLE = "A link keeps the table it leads to."
+LINK_BOOK = "Link to a table of this book."
+
+
+def known(kind: str) -> str:
+    if kind not in KINDS:
+        raise ValueError("Pick a kind from the list.")
+    return kind
+
+
+Kind = Annotated[str, AfterValidator(known)]
+
+
+class NewColumn(BaseModel):
+    title: Title
+    kind: Kind
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+class ColumnChange(BaseModel):
+    title: Title | None = None
+    kind: Kind | None = None
+    options: dict[str, Any] | None = None
+
+
+class ColumnOut(BaseModel):
+    id: UUID
+    title: str
+    kind: str
+    options: dict[str, Any]
+
+
+def out(column: TableColumn) -> ColumnOut:
+    return ColumnOut(id=column.id, title=column.title, kind=column.kind, options=column.options)
+
+
+def options_for(kind: str, raw: dict[str, Any], current: dict[str, Any] | None) -> dict[str, Any]:
+    try:
+        return settle(kind, raw, current)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+
+
+async def title_taken(
+    session: AsyncSession, table_id: UUID, title: str, *, except_id: UUID | None = None
+) -> bool:
+    """Titles are unique in a table whatever their case. Call with the book locked."""
+    query = select(TableColumn.id).where(
+        TableColumn.table_id == table_id, func.lower(TableColumn.title) == func.lower(title)
+    )
+    if except_id is not None:
+        query = query.where(TableColumn.id != except_id)
+    return await session.scalar(query) is not None
+
+
+async def first_column(session: AsyncSession, table_id: UUID) -> TableColumn | None:
+    return await session.scalar(
+        select(TableColumn)
+        .where(TableColumn.table_id == table_id)
+        .order_by(TableColumn.position, TableColumn.id)
+        .limit(1)
+    )
+
+
+async def pair_up(session: AsyncSession, table: BookTable, column: TableColumn) -> None:
+    """Makes the partner column in the linked table, and points each side at the other."""
+    other = await session.scalar(
+        select(BookTable).where(
+            BookTable.id == UUID(column.options["table"]), BookTable.book_id == table.book_id
+        )
+    )
+    if other is None:
+        raise HTTPException(422, LINK_BOOK)
+    if await title_taken(session, other.id, table.title):
+        raise HTTPException(409, OTHER_TAKEN)
+    partner = TableColumn(
+        id=uuid4(),
+        table_id=other.id,
+        title=table.title,
+        kind="link",
+        options={"table": str(table.id), "partner": str(column.id)},
+        position=await end_of(session, TableColumn, TableColumn.table_id == other.id),
+    )
+    column.options = {"table": str(other.id), "partner": str(partner.id)}
+    session.add(partner)
+
+
+async def strip_cells(session: AsyncSession, table_id: UUID, column_id: UUID) -> None:
+    """Takes the column's values out of every row of the table."""
+    await session.execute(
+        update(TableRow)
+        .where(TableRow.table_id == table_id, TableRow.cells.has_key(str(column_id)))
+        .values(cells=TableRow.cells.op("-", return_type=JSONB)(str(column_id)))
+    )
+
+
+async def reshape(
+    session: AsyncSession,
+    team_id: UUID,
+    column: TableColumn,
+    kind: str,
+    options: dict[str, Any],
+) -> tuple[int, list[dict[str, Any]]]:
+    """The rows whose value changes under the new kind and options, and how many values are lost."""
+    new = TableColumn(
+        id=column.id,
+        table_id=column.table_id,
+        title=column.title,
+        kind=kind,
+        options=options,
+        position=column.position,
+    )
+    key = str(column.id)
+    found = await session.execute(
+        select(TableRow.id, TableRow.cells).where(
+            TableRow.table_id == column.table_id, TableRow.cells.has_key(key)
+        )
+    )
+    lost = 0
+    changes: list[dict[str, Any]] = []
+    for row_id, cells in found.all():
+        value, gone = await convert(session, team_id, column, new, cells[key])
+        lost += gone
+        changed = dict(cells)
+        if value is None:
+            del changed[key]
+        else:
+            changed[key] = value
+        if changed != cells:
+            changes.append({"id": row_id, "cells": changed})
+    return lost, changes
+
+
+@router.post("/tables/{table_id}/columns", status_code=201)
+async def add_column(
+    table_id: UUID,
+    body: NewColumn,
+    user: CurrentUser,
+    session: Session,
+    settings: AppSettings,
+    tell: BookTeller,
+) -> ColumnOut:
+    table, book, _ = await find(session, BookTable, table_id, user.id, "member", lock=True)
+    held = await session.scalar(select(func.count()).where(TableColumn.table_id == table_id))
+    if (held or 0) >= COLUMNS_PER_TABLE:
+        raise HTTPException(409, f"A table holds {COLUMNS_PER_TABLE} columns.")
+    if await title_taken(session, table_id, body.title):
+        raise HTTPException(409, TAKEN)
+    if body.kind == "file" and settings.storage_provider is None:
+        raise HTTPException(422, "Files are off, so there are no file columns.")
+    if not held and body.kind not in NAME_KINDS:
+        raise HTTPException(422, NAME_ONLY)
+    column = TableColumn(
+        id=uuid4(),
+        table_id=table_id,
+        title=body.title,
+        kind=body.kind,
+        options=options_for(body.kind, body.options, None),
+        position=await end_of(session, TableColumn, TableColumn.table_id == table_id),
+    )
+    session.add(column)
+    if body.kind == "link":
+        await session.flush()
+        await pair_up(session, table, column)
+    await session.commit()
+    tell(book.team_id, book.id)
+    return out(column)
+
+
+@router.post("/columns/{column_id}", status_code=204, response_model=None)
+async def change_column(
+    column_id: UUID,
+    body: ColumnChange,
+    user: CurrentUser,
+    session: Session,
+    tell: BookTeller,
+    dry: bool = False,
+) -> JSONResponse | None:
+    column, book, _ = await find(session, TableColumn, column_id, user.id, "member", lock=True)
+    kind = body.kind or column.kind
+    if kind != column.kind and {"link", "file"} & {kind, column.kind}:
+        raise HTTPException(422, LINK_KIND)
+    if column.kind == "link" and body.options is not None:
+        raise HTTPException(422, LINK_TABLE)
+    if body.title is not None and await title_taken(
+        session, column.table_id, body.title, except_id=column.id
+    ):
+        raise HTTPException(409, TAKEN)
+    head = await first_column(session, column.table_id)
+    if head is not None and head.id == column.id and kind not in NAME_KINDS:
+        raise HTTPException(422, NAME_ONLY)
+    options = column.options
+    lost, changes = 0, []
+    if body.options is not None or kind != column.kind:
+        options = options_for(
+            kind, body.options or {}, None if kind != column.kind else column.options
+        )
+    if kind != column.kind or options != column.options:
+        lost, changes = await reshape(session, book.team_id, column, kind, options)
+    if dry:
+        return JSONResponse({"lost": lost})
+    if changes:
+        await session.execute(update(TableRow), changes)
+    column.kind = kind
+    column.options = options
+    if body.title is not None:
+        column.title = body.title
+    await session.commit()
+    tell(book.team_id, book.id)
+    return None
+
+
+@router.post("/columns/{column_id}/move", status_code=204)
+async def move_column(
+    column_id: UUID, body: Before, user: CurrentUser, session: Session, tell: BookTeller
+) -> None:
+    column, book, _ = await find(session, TableColumn, column_id, user.id, "member", lock=True)
+    among = TableColumn.table_id == column.table_id
+    order = arrange(await ids_in_order(session, TableColumn, among), column.id, body.before)
+    new_head = await session.get(TableColumn, order[0])
+    if new_head is None or new_head.kind not in NAME_KINDS:
+        raise HTTPException(422, NAME_ONLY)
+    await place(session, TableColumn, among, column.id, body.before)
+    await session.commit()
+    tell(book.team_id, book.id)
+
+
+@router.delete("/columns/{column_id}", status_code=204)
+async def remove_column(
+    column_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
+) -> None:
+    column, book, _ = await find(session, TableColumn, column_id, user.id, "member", lock=True)
+    head = await first_column(session, column.table_id)
+    if head is not None and head.id == column.id:
+        raise HTTPException(422, NAME_GONE)
+    ids = [column.id]
+    if column.kind == "link":
+        ids.append(UUID(column.options["partner"]))
+    else:
+        await strip_cells(session, column.table_id, column.id)
+    await session.execute(delete(TableColumn).where(TableColumn.id.in_(ids)))
+    await session.commit()
+    tell(book.team_id, book.id)

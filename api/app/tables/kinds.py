@@ -1,0 +1,475 @@
+"""What each kind of column holds: how a value is checked and stored, and how it reads in SQL.
+
+Only this file knows the kinds. Every write goes through `check`, so a stored value is always
+castable, and `read` gives the value as a typed SQL expression, null when the cell is empty.
+An empty value is not stored: the cell has no key in `cells`.
+
+Link cells are not in `cells` either. `check` returns the ids of a link, and `store_links` writes
+them to `row_links`, on both sides at once. A link is held once, by the side whose column id is
+the smaller, and the partner column reads the same rows the other way round. File cells are
+written by the file routes only.
+"""
+
+import re
+from collections.abc import Awaitable, Callable
+from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any, Literal, NamedTuple
+from urllib.parse import urlsplit
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationError
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Integer,
+    Numeric,
+    Uuid,
+    cast,
+    delete,
+    func,
+    select,
+)
+from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
+
+from app.inputs import TEXT_LENGTH as LONG_TEXT_LENGTH
+from app.inputs import Colour, Title, sensible, storable
+from app.models import RowFile, RowLink, TableColumn, TableRow, TeamMember
+
+TEXT_LENGTH = 1000
+URL_LENGTH = 2000
+EMAIL_LENGTH = 254
+PHONE = re.compile(r"\+?[0-9][0-9 ()\-]{5,24}")
+EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+CHOICES = 200
+LINKS_PER_CELL = 100
+NAME_KINDS = frozenset({"text", "number", "date"})
+
+
+class Strict(BaseModel):
+    """Options refuse fields that the kind does not name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class Nothing(Strict):
+    """A kind with no options."""
+
+
+class NumberOptions(Strict):
+    decimals: StrictInt = Field(default=0, ge=0, le=6)
+    sign: Literal["", "%", "$", "€", "£", "₹"] = ""
+
+
+class DateOptions(Strict):
+    time: StrictBool = False
+
+
+class NewChoice(Strict):
+    # An id is kept when it is one of the column's choices, and a new one is made otherwise.
+    id: UUID | None = None
+    name: Title
+    colour: Colour
+
+
+class ChoiceOptions(Strict):
+    choices: list[NewChoice] = Field(default_factory=list, max_length=CHOICES)
+
+
+class LinkOptions(Strict):
+    table: UUID
+
+
+class Scope(NamedTuple):
+    session: AsyncSession
+    team_id: UUID
+
+
+Checker = Callable[[Scope, dict[str, Any], object], Awaitable[object]]
+Reader = Callable[[TableColumn], ColumnElement[Any]]
+
+
+class Kind(NamedTuple):
+    options: type[Strict]
+    check: Checker
+    read: Reader
+
+
+def _text(value: object, limit: int) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Use text.")
+    text = storable(value.strip())
+    if len(text) > limit:
+        raise ValueError(f"Use at most {limit} characters.")
+    return text or None
+
+
+def _uuid(value: object) -> UUID:
+    if not isinstance(value, str):
+        raise ValueError("Pick from the list.")
+    try:
+        return UUID(value)
+    except ValueError:
+        raise ValueError("Pick from the list.") from None
+
+
+async def _words(_: Scope, __: dict[str, Any], value: object) -> object:
+    return _text(value, LONG_TEXT_LENGTH)
+
+
+async def _line(_: Scope, __: dict[str, Any], value: object) -> object:
+    text = _text(value, TEXT_LENGTH)
+    if text is not None and "\n" in text:
+        raise ValueError("Use one line.")
+    return text
+
+
+async def _url(_: Scope, __: dict[str, Any], value: object) -> object:
+    text = _text(value, URL_LENGTH)
+    if text is None:
+        return None
+    parts = urlsplit(text)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise ValueError("Use a web address that starts with http:// or https://.")
+    return text
+
+
+async def _email(_: Scope, __: dict[str, Any], value: object) -> object:
+    text = _text(value, EMAIL_LENGTH)
+    if text is not None and EMAIL.fullmatch(text) is None:
+        raise ValueError("Use an email address like name@example.com.")
+    return text
+
+
+async def _phone(_: Scope, __: dict[str, Any], value: object) -> object:
+    text = _text(value, 26)
+    if text is not None and PHONE.fullmatch(text) is None:
+        raise ValueError("Use a phone number with digits, spaces, brackets or dashes.")
+    return text
+
+
+async def _number(_: Scope, __: dict[str, Any], value: object) -> object:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | str):
+        raise ValueError("Use a number, as text like 12.5.")
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation:
+        raise ValueError("Use a number, as text like 12.5.") from None
+    if not number.is_finite():
+        raise ValueError("Use a number, as text like 12.5.")
+    whole, point, fraction = format(number, "f").lstrip("-").partition(".")
+    if len(whole.lstrip("0")) > 15 or len(fraction.rstrip("0")) > 6:
+        raise ValueError("Use at most 15 digits before the point and 6 after it.")
+    if number.is_zero():
+        return "0"
+    return format(number.normalize(), "f")
+
+
+async def _checkbox(_: Scope, __: dict[str, Any], value: object) -> object:
+    if value is None or value is False:
+        return None
+    if value is True:
+        return True
+    raise ValueError("Tick it or leave it empty.")
+
+
+def _year_ok(year: int) -> None:
+    if not 1970 <= year <= 9000:
+        raise ValueError("Use a year from 1970 to 9000.")
+
+
+async def _date(_: Scope, options: dict[str, Any], value: object) -> object:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Use a date like 2026-12-31.")
+    if options["time"]:
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError:
+            raise ValueError("Use a date and time like 2026-12-31T10:30:00+05:30.") from None
+        if moment.tzinfo is None:
+            raise ValueError("Use a time zone with the time.")
+        return sensible(moment).astimezone(UTC).isoformat()
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("Use a date like 2026-12-31.") from None
+    _year_ok(day.year)
+    return day.isoformat()
+
+
+async def _choice(_: Scope, options: dict[str, Any], value: object) -> object:
+    if value is None:
+        return None
+    if not isinstance(value, str) or value not in {c["id"] for c in options["choices"]}:
+        raise ValueError("Pick one of the choices.")
+    return value
+
+
+async def _choices(_: Scope, options: dict[str, Any], value: object) -> object:
+    if value is None:
+        return None
+    ids = {c["id"] for c in options["choices"]}
+    if not isinstance(value, list) or any(not isinstance(v, str) or v not in ids for v in value):
+        raise ValueError("Pick choices from the list.")
+    if len(set(value)) != len(value):
+        raise ValueError("Pick each choice once.")
+    return value or None
+
+
+async def _person(scope: Scope, _: dict[str, Any], value: object) -> object:
+    if value is None:
+        return None
+    member = await scope.session.scalar(
+        select(TeamMember.user_id).where(
+            TeamMember.team_id == scope.team_id, TeamMember.user_id == _uuid(value)
+        )
+    )
+    if member is None:
+        raise ValueError("Pick someone in the team.")
+    return str(member)
+
+
+async def _rating(_: Scope, __: dict[str, Any], value: object) -> object:
+    if value is None:
+        return None
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5:
+        raise ValueError("Use a rating from 1 to 5.")
+    return value
+
+
+async def _file(_: Scope, __: dict[str, Any], value: object) -> object:
+    if value is None:
+        return None
+    raise ValueError("Files are added with the file routes.")
+
+
+async def _links(scope: Scope, options: dict[str, Any], value: object) -> object:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > LINKS_PER_CELL:
+        raise ValueError(f"Pick at most {LINKS_PER_CELL} rows.")
+    ids = [_uuid(v) for v in value]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Pick each row once.")
+    found = await scope.session.scalars(
+        select(TableRow.id).where(TableRow.table_id == UUID(options["table"]), TableRow.id.in_(ids))
+    )
+    if len(list(found)) != len(ids):
+        raise ValueError("Pick rows from the linked table.")
+    return [str(i) for i in ids]
+
+
+async def _worked_out(_: Scope, __: dict[str, Any], value: object) -> object:
+    if value is None:
+        return None
+    raise ValueError("The table works this out. It cannot be set.")
+
+
+def _cell(column: TableColumn) -> ColumnElement[Any]:
+    return TableRow.cells[str(column.id)]
+
+
+def stores_links(column: TableColumn) -> bool:
+    """Whether this side of a link holds the rows. The side with the smaller column id does."""
+    return column.id < UUID(column.options["partner"])
+
+
+def _links_read(column: TableColumn) -> ColumnElement[Any]:
+    partner = UUID(column.options["partner"])
+    if stores_links(column):
+        return (
+            select(func.array_agg(aggregate_order_by(RowLink.target_id, RowLink.position)))
+            .where(RowLink.column_id == column.id, RowLink.row_id == TableRow.id)
+            .scalar_subquery()
+        )
+    return (
+        select(func.array_agg(aggregate_order_by(RowLink.row_id, RowLink.position)))
+        .where(RowLink.column_id == partner, RowLink.target_id == TableRow.id)
+        .scalar_subquery()
+    )
+
+
+def _files_read(column: TableColumn) -> ColumnElement[Any]:
+    return (
+        select(func.array_agg(RowFile.file_id))
+        .where(RowFile.column_id == column.id, RowFile.row_id == TableRow.id)
+        .scalar_subquery()
+    )
+
+
+def _text_read(column: TableColumn) -> ColumnElement[Any]:
+    return _cell(column).astext
+
+
+def _date_read(column: TableColumn) -> ColumnElement[Any]:
+    if column.options.get("time"):
+        return cast(_cell(column).astext, DateTime(timezone=True))
+    return cast(_cell(column).astext, Date)
+
+
+def _choices_read(column: TableColumn) -> ColumnElement[Any]:
+    return _cell(column)
+
+
+KINDS: dict[str, Kind] = {
+    "text": Kind(Nothing, _line, _text_read),
+    "long_text": Kind(Nothing, _words, _text_read),
+    "number": Kind(
+        NumberOptions,
+        _number,
+        lambda column: cast(_cell(column).astext, Numeric(21, 6)),
+    ),
+    "checkbox": Kind(Nothing, _checkbox, lambda column: cast(_cell(column).astext, Boolean)),
+    "date": Kind(DateOptions, _date, _date_read),
+    "choice": Kind(ChoiceOptions, _choice, _text_read),
+    "choices": Kind(ChoiceOptions, _choices, _choices_read),
+    "person": Kind(Nothing, _person, lambda column: cast(_cell(column).astext, Uuid)),
+    "url": Kind(Nothing, _url, _text_read),
+    "email": Kind(Nothing, _email, _text_read),
+    "phone": Kind(Nothing, _phone, _text_read),
+    "rating": Kind(Nothing, _rating, lambda column: cast(_cell(column).astext, Integer)),
+    "file": Kind(Nothing, _file, _files_read),
+    "link": Kind(LinkOptions, _links, _links_read),
+    "created_at": Kind(Nothing, _worked_out, lambda _: TableRow.created_at.expression),
+    "updated_at": Kind(Nothing, _worked_out, lambda _: TableRow.updated_at.expression),
+    "created_by": Kind(Nothing, _worked_out, lambda _: TableRow.created_by.expression),
+}
+
+
+def settle(kind: str, raw: dict[str, Any], current: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The options to store for a kind. Choices keep the ids they had, and get new ones otherwise.
+
+    Raises ValueError with a sentence when the options do not fit the kind.
+    """
+    try:
+        model = KINDS[kind].options.model_validate(raw)
+    except ValidationError as error:
+        raise ValueError(error.errors()[0]["msg"]) from None
+    if isinstance(model, ChoiceOptions):
+        given = [str(choice.id) for choice in model.choices if choice.id is not None]
+        if len(set(given)) != len(given):
+            raise ValueError("Give each choice once.")
+        known = {choice["id"] for choice in (current or {}).get("choices", [])}
+        choices: list[dict[str, str]] = []
+        for choice in model.choices:
+            kept = str(choice.id) if choice.id is not None and str(choice.id) in known else None
+            choices.append(
+                {
+                    "id": kept or str(uuid4()),
+                    "name": choice.name,
+                    "colour": choice.colour,
+                }
+            )
+        return {"choices": choices}
+    if isinstance(model, LinkOptions):
+        return {"table": str(model.table)}
+    return model.model_dump(mode="json")
+
+
+async def check(session: AsyncSession, team_id: UUID, column: TableColumn, value: object) -> object:
+    """What to store for a value: None for an empty one, and for a link, its list of row ids.
+
+    Raises ValueError with a sentence when the value is refused.
+    """
+    return await KINDS[column.kind].check(Scope(session, team_id), column.options, value)
+
+
+async def store_links(
+    session: AsyncSession, column: TableColumn, row_id: UUID, ids: list[str]
+) -> None:
+    """Replaces what this row links to in the column, so that both sides stay in step."""
+    partner = UUID(column.options["partner"])
+    if stores_links(column):
+        await session.execute(
+            delete(RowLink).where(RowLink.column_id == column.id, RowLink.row_id == row_id)
+        )
+        session.add_all(
+            RowLink(column_id=column.id, row_id=row_id, target_id=UUID(i), position=n)
+            for n, i in enumerate(ids)
+        )
+        return
+    await session.execute(
+        delete(RowLink).where(RowLink.column_id == partner, RowLink.target_id == row_id)
+    )
+    session.add_all(
+        RowLink(column_id=partner, row_id=UUID(i), target_id=row_id, position=n)
+        for n, i in enumerate(ids)
+    )
+
+
+def _choice_id(column: TableColumn, name: str) -> str | None:
+    for choice in column.options["choices"]:
+        if choice["name"].casefold() == name.strip().casefold():
+            return str(choice["id"])
+    return None
+
+
+def as_text(column: TableColumn, value: object) -> str | None:
+    """The text a stored value shows as, for another kind to check. None when it shows none."""
+    if column.kind == "choice" and isinstance(value, str):
+        names = [c["name"] for c in column.options["choices"] if c["id"] == value]
+        return names[0] if names else None
+    if column.kind == "choices" and isinstance(value, list):
+        names = [c["name"] for c in column.options["choices"] if c["id"] in value]
+        return ", ".join(names) if names else None
+    if column.kind == "checkbox" and value is True:
+        return "true"
+    if column.kind in {"text", "long_text", "url", "email", "phone", "number", "date", "rating"}:
+        return str(value) if isinstance(value, str | int) else None
+    return None
+
+
+def keep(column: TableColumn, value: object) -> object:
+    """The value without the choices that the column no longer has. None when none is left."""
+    known = {c["id"] for c in column.options.get("choices", [])}
+    if column.kind == "choice":
+        return value if value in known else None
+    if column.kind == "choices" and isinstance(value, list):
+        return [i for i in value if i in known] or None
+    return value
+
+
+async def convert(
+    session: AsyncSession,
+    team_id: UUID,
+    old: TableColumn,
+    new: TableColumn,
+    value: object,
+) -> tuple[object, bool]:
+    """What a stored value becomes in the new column, and whether something was lost on the way.
+
+    Within one kind only choices that the new options dropped are lost. Across kinds, the value
+    goes as text into the new kind's check, and a choice is matched by its name.
+    """
+    if old.kind == new.kind:
+        kept = keep(new, value)
+        return kept, kept != value
+    text = as_text(old, value)
+    if text is None:
+        return None, True
+    target: object = text
+    if new.kind == "choice":
+        found = _choice_id(new, text)
+        if found is None:
+            return None, True
+        target = found
+    elif new.kind == "choices":
+        ids = [_choice_id(new, part) for part in text.split(",")]
+        if None in ids:
+            return None, True
+        target = ids
+    try:
+        return await check(session, team_id, new, target), False
+    except ValueError:
+        return None, True

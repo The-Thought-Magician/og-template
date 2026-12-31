@@ -30,6 +30,7 @@ from app.platforms.storage import Storage
 from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
+from app.tables import books, columns, tables
 
 # The platforms cannot send our Origin, and their signature is checked instead.
 WEBHOOKS = {"/api/billing/webhook", *(f"/api/billing/webhook/{name}" for name in payments.NAMES)}
@@ -44,6 +45,7 @@ class Config(BaseModel):
     app_name: str
     insights: bool
     boards: bool
+    tables: bool
     teams: bool
     files: bool
     realtime: bool
@@ -202,6 +204,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(trello.router)
         if settings.storage_provider:
             app.include_router(details.files_router)
+    if settings.tables_enabled:
+        app.include_router(books.router)
+        app.include_router(tables.router)
+        app.include_router(columns.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.assistant_owner:
@@ -220,6 +226,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app_name=settings.app_name,
             insights=settings.insights_enabled,
             boards=settings.boards_enabled,
+            tables=settings.tables_enabled,
             teams=settings.teams,
             files=settings.storage_provider is not None,
             realtime=settings.realtime_provider is not None,
