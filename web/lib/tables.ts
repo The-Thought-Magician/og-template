@@ -358,6 +358,9 @@ export function parseText(column: TableColumn, text: string, ctx: Context): Pars
   }
 }
 
+/** A count with the noun that goes with it: "1 row", "2 rows", "0 rows". */
+export const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
 /** Rows of cells as tab-separated text, one row a line. */
 export function toTsv(rows: string[][]): string {
   return rows.map((row) => row.join("\t")).join("\n");

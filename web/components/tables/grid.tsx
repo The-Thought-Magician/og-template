@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } 
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
 import { api, type Book, type BookTable, type TableColumn, type TableRow, type TableView } from "@/lib/api";
-import { cellText, type Context, copyText, fromTsv, isEmpty, isWorkedOut, orderedColumns, parseText, rowHeightOf, shownColumns, toTsv, widthOf, WIDTH_LIMITS } from "@/lib/tables";
+import { cellText, counted, type Context, copyText, fromTsv, isEmpty, isWorkedOut, orderedColumns, parseText, rowHeightOf, shownColumns, toTsv, widthOf, WIDTH_LIMITS } from "@/lib/tables";
 import { ColumnMenu } from "./column-menu";
 import { Editor } from "./editors";
 import { LinkNames } from "./link-names";
@@ -164,7 +164,7 @@ export function Grid(props: GridProps) {
       setNote("Nothing in this block can be cleared here.");
       return;
     }
-    void edit(edits, `Cleared ${edits.length} rows.`);
+    void edit(edits, `Cleared ${counted(edits.length, "row", "rows")}.`);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTableElement>) {
@@ -231,9 +231,12 @@ export function Grid(props: GridProps) {
       return;
     }
     const pasted = edits.reduce((sum, item) => sum + Object.keys(item.cells).length, 0);
-    const messages = [skipped ? `${skipped} cells cannot take a paste and were left out.` : "", left ? `${left} rows did not fit and were left out.` : ""];
+    const messages = [
+      skipped ? `${counted(skipped, "cell", "cells")} cannot take a paste and ${skipped === 1 ? "was" : "were"} left out.` : "",
+      left ? `${counted(left, "row", "rows")} did not fit and ${left === 1 ? "was" : "were"} left out.` : "",
+    ];
     setNote(messages.filter(Boolean).join(" "));
-    await edit(edits, `Pasted ${pasted} cells.`);
+    await edit(edits, `Pasted ${counted(pasted, "cell", "cells")}.`);
   }
 
   function resize(column: TableColumn, width: number) {
@@ -380,14 +383,14 @@ export function Grid(props: GridProps) {
           Add a row
         </button>
         <Ask
-          label={`Remove ${selectedRows.length} selected rows`}
-          name={`Remove ${selectedRows.length} selected rows`}
-          question={`Remove ${selectedRows.length} rows? They cannot be brought back.`}
+          label={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
+          name={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
+          question={`Remove ${counted(selectedRows.length, "row", "rows")}? They cannot be brought back.`}
           yes="Remove the rows"
           no="Keep them"
           disabled={selectedRows.length === 0}
           onYes={async () => {
-            if (await remove(selectedRows.map((row) => row.id), `Removed ${selectedRows.length} rows.`)) setPicked(new Set());
+            if (await remove(selectedRows.map((row) => row.id), `Removed ${counted(selectedRows.length, "row", "rows")}.`)) setPicked(new Set());
           }}
         />
       </div>

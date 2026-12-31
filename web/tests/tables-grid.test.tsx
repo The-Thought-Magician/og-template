@@ -165,7 +165,7 @@ describe("keys", () => {
     const { user, edit } = setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{Delete}");
-    expect(edit).toHaveBeenCalledWith([{ id: "r1", cells: { n1: null } }], "Cleared 1 rows.");
+    expect(edit).toHaveBeenCalledWith([{ id: "r1", cells: { n1: null } }], "Cleared 1 row.");
   });
 
   test("a value that is the same as before is not sent", async () => {
@@ -375,8 +375,16 @@ describe("paste and copy", () => {
     const { user, edit } = setup({}, { rows: [first] });
     await user.click(cell("Amount: $12.50"));
     fireEvent.paste(cell("Amount: $12.50"), { clipboardData: { getData: () => "5\n6" } });
-    expect(screen.getByRole("status")).toHaveTextContent("1 rows did not fit and were left out.");
-    expect(edit).toHaveBeenCalledWith([{ id: "r1", cells: { a1: "5" } }], "Pasted 1 cells.");
+    expect(screen.getByRole("status")).toHaveTextContent("1 row did not fit and was left out.");
+    expect(edit).toHaveBeenCalledWith([{ id: "r1", cells: { a1: "5" } }], "Pasted 1 cell.");
+  });
+
+  test("a paste that goes past the rows says how many rows were left out, in the plural", async () => {
+    const { user, edit } = setup({}, { rows: [first] });
+    await user.click(cell("Amount: $12.50"));
+    fireEvent.paste(cell("Amount: $12.50"), { clipboardData: { getData: () => "5\n6\n7" } });
+    expect(screen.getByRole("status")).toHaveTextContent("2 rows did not fit and were left out.");
+    expect(edit).toHaveBeenCalledWith([{ id: "r1", cells: { a1: "5" } }], "Pasted 1 cell.");
   });
 
   test("a paste into a file or a link cell says those cells were left out", async () => {
@@ -441,9 +449,9 @@ describe("rows", () => {
   test("rows are selected and removed after asking", async () => {
     const { user, remove } = setup();
     await user.click(screen.getByRole("checkbox", { name: "Select row 1" }));
-    await user.click(screen.getByRole("button", { name: "Remove 1 selected rows" }));
+    await user.click(screen.getByRole("button", { name: "Remove 1 selected row" }));
     await user.click(screen.getByRole("button", { name: "Remove the rows" }));
-    expect(remove).toHaveBeenCalledWith(["r1"], "Removed 1 rows.");
+    expect(remove).toHaveBeenCalledWith(["r1"], "Removed 1 row.");
     expect(await screen.findByRole("button", { name: "Remove 0 selected rows" })).toBeDisabled();
   });
 

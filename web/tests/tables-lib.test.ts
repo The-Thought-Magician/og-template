@@ -6,6 +6,7 @@ import {
   columnsById,
   contextOf,
   copyText,
+  counted,
   dayText,
   DEFAULT_WIDTH,
   familyOf,
@@ -117,6 +118,12 @@ describe("cells as text", () => {
     expect(numberText("12", { decimals: 1, sign: "%" })).toBe("12.0%");
     expect(numberText("3", {})).toBe("3");
     expect(numberText("3", { decimals: 0, sign: "€" })).toBe("€3");
+  });
+
+  test("counts with the noun that goes with the number", () => {
+    expect(counted(0, "row", "rows")).toBe("0 rows");
+    expect(counted(1, "row", "rows")).toBe("1 row");
+    expect(counted(2, "row", "rows")).toBe("2 rows");
   });
 
   test("shows days and moments", () => {
