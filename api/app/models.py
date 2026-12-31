@@ -285,6 +285,8 @@ class Book(Base):
     title: Mapped[str]
     colour: Mapped[str]
     archived_at: Mapped[datetime | None]
+    # A template is left out of the book list and the free limit; a copy of it is a new book.
+    is_template: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
