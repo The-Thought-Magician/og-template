@@ -1,5 +1,5 @@
 export type Config = {
-  app_name: string; insights: boolean; ai: boolean; boards: boolean; tables: boolean; meetings: boolean; talk: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
+  app_name: string; insights: boolean; ai: boolean; boards: boolean; tables: boolean; meetings: boolean; talk: boolean; automations: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
   /** The chosen browser platform of each feature, their public settings, and where uploads and live updates go. */
   platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] };
 /** What is left of a day's AI requests, for a team or for the person. */
@@ -185,3 +185,10 @@ export type MeetingWhen = { text: string; day: string | null } | null;
 export type MeetingTask = { id: string; text: string; who: MeetingWho; when: MeetingWhen; made: boolean; card_id: string | null };
 export type Meeting = MeetingSummary & { problem: string | null; summary: string; decisions: string[]; tasks: MeetingTask[]; parts: MeetingPart[]; missing: string[] };
 export type MeetingStarted = { url: string; headers: Record<string, string> };
+export type AutomationTrigger = { kind: "row_made"; table_id: string } | { kind: "row_changed"; table_id: string; columns: string[] } | { kind: "row_matches"; table_id: string; filter: unknown } | { kind: "date_arrives"; table_id: string; column: string; zone: string } | { kind: "form_answer"; table_id: string; form_id: string } | { kind: "every"; time: string; weekday: number | null; zone: string } | { kind: "card_made" } | { kind: "card_moved"; list_id: string | null };
+export type AutomationStep = { kind: "change"; cells: Record<string, string> } | { kind: "make_row"; table_id: string; cells: Record<string, string> } | { kind: "make_card"; list_id: string; title: string } | { kind: "give"; user_id: string; column: string | null } | { kind: "notify"; user_id: string; text: string } | { kind: "email"; column: string | null; user_id: string | null; subject: string; text: string } | { kind: "web"; url: string; columns: string[] };
+export type Automation = { id: string; title: string; book_id: string | null; board_id: string | null; turned_on: boolean; test: boolean; trigger: AutomationTrigger; conditions: unknown; steps: AutomationStep[]; failures: number; created_at: string };
+/** The secret is in this answer only, once: it signs the web address steps. */
+export type MadeAutomation = Automation & { secret: string | null };
+export type AutomationRun = { id: string; state: "queued" | "running" | "done" | "tested" | "failed" | "skipped"; depth: number; target_id: string | null; what: string; created_at: string };
+export type Notice = { id: string; team_id: string | null; text: string; read_at: string | null; created_at: string };

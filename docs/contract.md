@@ -806,3 +806,39 @@ type Talked = { exact: string; tidy: string; note: string | null }
 - A tidy that fails (the AI is off, not allowed for this person, out of its day's requests, unavailable, not in the shape, empty, or more than twice the exact length plus 100 characters) gives `tidy` equal to `exact`, with `note` saying "Tidying did not run." and why. A tidy takes one of the person's AI requests, as the other AI routes do.
 - The page puts `tidy` in at the cursor, offers "Use my exact words" to put back `exact`, and "Undo" to remove what Talk put in.
 - The person's own requests are counted, not a team's: a recording is not tied to a team.
+
+## Automations
+
+Only when `AUTOMATIONS_ENABLED=true`, and it needs `FORM_KEY`. Email steps send mail only when `AUTOMATION_EMAIL=true`.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/books/{id}/automations` | viewer | | `Automation[]`, oldest first | 401, 404 |
+| `POST /api/books/{id}/automations` | member | `NewAutomation` | 201 `MadeAutomation` | 401, 403 (an email or web step by a member), 404, 409 50 a book, 422 |
+| `GET /api/boards/{id}/automations` | viewer | | `Automation[]` | 401, 404 |
+| `POST /api/boards/{id}/automations` | member | `NewAutomation` | 201 `MadeAutomation` | 401, 403, 404, 409 50 a board, 422 |
+| `POST /api/books/{id}/automations/describe` | member | `{text}` | 201 `MadeAutomation` | 401, 403, 404 AI off, 422 the draft, 429 |
+| `POST /api/boards/{id}/automations/describe` | member | `{text}` | 201 `MadeAutomation` | 401, 403, 404 AI off, 422 the draft, 429 |
+| `POST /api/automations/{id}/switch` | member (an owner to turn on email or web steps) | `{turned_on, test}` | 200 `Automation` | 401, 403, 404 |
+| `DELETE /api/automations/{id}` | member | | 204 | 401, 403, 404 |
+| `GET /api/automations/{id}/runs` | viewer | | `AutomationRun[]`, the 50 newest | 401, 404 |
+| `POST /api/automation-stops` | nobody (the link's token) | `{token}` | 204 | 404 |
+| `GET /api/notices` | signed in | | `Notice[]`, the 50 newest | 401 |
+| `POST /api/notices/{id}/read` | the person | | 204 | 401, 404 |
+
+The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTrigger`, `AutomationStep`, `AutomationRun` and `Notice`.
+
+- A book takes row triggers (`row_made`, `row_changed`, `row_matches`, `date_arrives`, `form_answer`) and `every`. A board takes `card_made`, `card_moved` and `every`.
+- `every` is `{time: "HH:MM", weekday: 0-6 or null, zone}`, checked every 5 minutes. `date_arrives` is a date column without a time, when its value is today in the zone.
+- `row_matches` fires when a row comes to match its filter: it did not match before the change and matches after. `conditions` (a book only) must hold when a run starts.
+- Steps run in order, up to 10. `change` and `give` need a row or card to act on, so they are not allowed with `every`. A step's value may hold `{Column}` (its title in braces), put in as text; a time trigger has no row, so it may not.
+- A book's steps: `change`, `make_row`, `make_card`, `give` (a person column of the row), `notify`, `email`, `web`. A board's: `make_card`, `give` (the card's people), `notify`, `email`, `web`.
+- A new automation is turned off and in test mode. A test run's `what` says what each step would do and changes nothing. Turning it on takes a member; an email or web step needs an owner to make it and to turn it on.
+- `POST /api/books/{id}/automations` and `POST /api/boards/{id}/automations` return the secret of a web step once, in `secret`. It is kept sealed and never shown again.
+- Each run is a job with a key `automation:target:event`, queued in the same transaction as the change that set it off. A repeated job does nothing. A run's `depth` counts the automations in its chain; a chain stops at 5, and the run says so. An automation never sets off itself.
+- A team has `AUTOMATION_RUNS_A_DAY` runs a day (1000), and `FREE_TEAM_AUTOMATION_EMAILS` (20) or `PRO_TEAM_AUTOMATION_EMAILS` (50) emails. A run over the limit is skipped with a sentence.
+- After 10 failed runs in a row an automation is turned off and its maker is told in a note. A step that fails stops the run; the steps before it stay done.
+- Runs and their `what` are deleted after 30 days, by the job that runs every 5 minutes.
+- Email: from `EMAIL_FROM`, the subject starts with the team's name, the text names the automation and the team, and it ends with a link `WEB_ORIGIN/stop#token=...`. The link posts to `POST /api/automation-stops`, which stops that automation's emails to that address. The address is kept as a keyed hash.
+- Web address: https, no user or password, port 443 only. The name is resolved once and every address it gives must be public (no private, loopback, link-local, multicast, reserved, or cloud metadata address, IPv4 inside IPv6 included). The request goes to the checked address with the name as host and certificate, with no redirect, 10 seconds at most, at most 64 KB sent and 64 KB read. It is signed: `X-Signature` is HMAC-SHA256 over `X-Timestamp`, a dot and the body. Only the chosen columns are sent, by column id.
+- `describe` drafts an automation from a sentence. The model may name only the ids listed for the book or board, and the draft gets the same checks as a body.
