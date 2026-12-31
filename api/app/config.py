@@ -47,8 +47,13 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     ai_model: str = "claude-haiku-5-5"
 
-    # Text from a model for `python -m app.ask`: a platform in app/platforms/ai_text/.
+    # Text from a model: a platform in app/platforms/ai_text/. See app/ai.py.
     ai_text_provider: str | None = None
+    # With claude_cli, the one email that may use it: a personal plan is for its owner only.
+    claude_cli_owner_email: str | None = None
+    # AI requests a day for a team, and for each person outside any team. Pro applies as for teams.
+    free_team_ai_requests: int = Field(default=10, ge=0)
+    pro_team_ai_requests: int = Field(default=200, ge=0)
 
     # Each is off until it names a platform in app/platforms/<feature>/. See docs/features.md.
     contacts_provider: str | None = None
@@ -127,6 +132,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Set FORM_KEY when TABLES_ENABLED is true: a long random text, made with "
                 'python3 -c "import secrets; print(secrets.token_urlsafe(32))".'
+            )
+        return self
+
+    @model_validator(mode="after")
+    def claude_cli_needs_its_owner(self) -> Self:
+        if self.ai_text_provider == "claude_cli" and not self.claude_cli_owner_email:
+            raise ValueError(
+                "Set CLAUDE_CLI_OWNER_EMAIL when AI_TEXT_PROVIDER is claude_cli: "
+                "it is the one email that may use it."
             )
         return self
 

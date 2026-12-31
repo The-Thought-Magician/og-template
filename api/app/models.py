@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     DDL,
     BigInteger,
+    CheckConstraint,
     Computed,
     DateTime,
     Double,
@@ -675,6 +676,35 @@ class AssistantAction(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     started_at: Mapped[datetime | None]
     expires_at: Mapped[datetime | None]
+
+
+class AiRequests(Base):
+    """AI requests made on one day, by a team, or by one person outside any team."""
+
+    __tablename__ = "ai_requests"
+    __table_args__ = (
+        CheckConstraint("(team_id IS NULL) <> (user_id IS NULL)", name="one_scope"),
+        Index(
+            "ix_ai_requests_team_day",
+            "team_id",
+            "day",
+            unique=True,
+            postgresql_where=text("team_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_ai_requests_user_day",
+            "user_id",
+            "day",
+            unique=True,
+            postgresql_where=text("team_id IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    day: Mapped[date]
+    used: Mapped[int]
 
 
 class AssistantSpend(Base):

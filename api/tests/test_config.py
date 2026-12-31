@@ -40,3 +40,14 @@ def test_tables_need_a_form_key_when_they_are_on() -> None:
     off = Settings(_env_file=None, database_url=url)  # pyright: ignore[reportCallIssue]
     assert off.form_key.get_secret_value() == ""
     assert off.form_answers_a_day == 10
+
+
+def test_claude_cli_needs_the_owner_email() -> None:
+    url = "postgresql+psycopg://user:pass@127.0.0.1:1/none"
+    values = {"_env_file": None, "database_url": url, "ai_text_provider": "claude_cli"}
+    with pytest.raises(ValidationError, match="CLAUDE_CLI_OWNER_EMAIL"):
+        Settings(**values)
+    owned = Settings(**values, claude_cli_owner_email="owner@example.com")
+    assert (owned.free_team_ai_requests, owned.pro_team_ai_requests) == (10, 200)
+    other = Settings(_env_file=None, database_url=url, ai_text_provider="groq")
+    assert other.claude_cli_owner_email is None

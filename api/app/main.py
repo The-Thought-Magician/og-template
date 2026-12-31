@@ -17,6 +17,7 @@ from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
 from app.platforms import connect, payments
+from app.platforms.ai_text import Writer
 from app.platforms.alerts import Alert
 from app.platforms.captcha import Checker
 from app.platforms.contacts import Contacts
@@ -160,6 +161,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.transcribe_provider
         else None
     )
+    app.state.writer = (
+        connect("ai_text", settings.ai_text_provider, http, Writer)
+        if settings.ai_text_provider
+        else None
+    )
     app.state.contacts = (
         connect("contacts", settings.contacts_provider, http, Contacts)
         if settings.contacts_provider
@@ -212,6 +218,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(billing.router)
     if settings.insights_enabled:
         app.include_router(insights.router)
+    if settings.ai_text_provider:
+        app.include_router(ai.router)
     if settings.teams:
         app.include_router(teams.router)
     if settings.boards_enabled:
