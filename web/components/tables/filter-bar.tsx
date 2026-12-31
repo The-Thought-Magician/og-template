@@ -28,7 +28,7 @@ import { cellText, type Context, type Family, OPERATORS } from "@/lib/tables";
 import { Talk } from "@/components/talk";
 
 /** What every part of the bar reads: the book, the table, what a cell reads as, and who is looking. */
-type Scope = { book: Book; table: BookTable; ctx: Context; member: boolean; self: string };
+export type Scope = { book: Book; table: BookTable; ctx: Context; member: boolean; self: string };
 
 export type BarProps = {
   book: Book;
@@ -101,7 +101,7 @@ export function FilterBar({ book, table, view, ctx, member, draft, onDraft, sear
 }
 
 /** A group of conditions, all or any. A nested group holds conditions only. */
-function GroupBox({ scope, group, nested, onChange, onRemove }: { scope: Scope; group: Group; nested: boolean; onChange: (group: Group) => void; onRemove?: () => void }) {
+export function GroupBox({ scope, group, nested, onChange, onRemove }: { scope: Scope; group: Group; nested: boolean; onChange: (group: Group) => void; onRemove?: () => void }) {
   const { table, ctx } = scope;
   const items = itemsOf(group);
   const mode = "all" in group ? "all" : "any";
