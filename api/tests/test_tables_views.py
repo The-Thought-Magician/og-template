@@ -522,7 +522,8 @@ async def test_the_book_page_takes_the_same_queries_for_any_number_of_tables(
 
 async def test_a_removed_choice_leaves_a_board_view_working(join: Join, app: FastAPI) -> None:
     ada, team, table, ids = await setup_table(join, app)
-    board = (await add_view(ada, table, "board", fill({"by": "STATUS"}, ids), "Board")).json()
+    options = cast(dict[str, Any], fill({"by": "STATUS"}, ids))
+    board = (await add_view(ada, table, "board", options, "Board")).json()
     book = (await ok(ada.get(f"/api/teams/{team}/books"))).json()[0]["id"]
     columns = (await shown(ada, book))["tables"][0]["columns"]
     status = next(column for column in columns if column["title"] == "Status")
