@@ -15,9 +15,11 @@ export function ChangeBook({ book, act }: { book: Book; act: BookAct }) {
   const [result, setResult] = useState<ChangeOut | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function send(body: { text: string } | { plan: string }, done: string) {
+  // The server says what it made in `done`, so the page does not add its own sentence. A plan that
+  // is only listed changes nothing, so no sentence says so either.
+  async function send(body: { text: string } | { plan: string }) {
     setBusy(true);
-    await act(async () => setResult(await api<ChangeOut>("POST", `/api/books/${book.id}/change`, body)), done);
+    await act(async () => setResult(await api<ChangeOut>("POST", `/api/books/${book.id}/change`, body)));
     setBusy(false);
   }
 
@@ -28,7 +30,7 @@ export function ChangeBook({ book, act }: { book: Book; act: BookAct }) {
         className="mt-3 flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          void send({ text }, "Changed the book.");
+          void send({ text });
         }}
       >
         <label htmlFor="change-text">What should change?</label>
@@ -65,7 +67,7 @@ export function ChangeBook({ book, act }: { book: Book; act: BookAct }) {
             yes="Make them"
             no="Keep the book"
             disabled={busy}
-            onYes={() => send({ plan: result.plan! }, "Made the changes.")}
+            onYes={() => send({ plan: result.plan! })}
           />
         </div>
       )}

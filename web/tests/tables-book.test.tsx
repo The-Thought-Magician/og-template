@@ -106,7 +106,8 @@ describe("the book page", () => {
 
   test("a loading book says so", async () => {
     open(<BookPage />, { ...on, "GET /api/books/i1": () => new Promise(() => undefined) });
-    expect(await screen.findByText("Loading")).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Book" });
+    expect(screen.getByText("Loading")).toBeInTheDocument();
   });
 });
 
@@ -114,7 +115,8 @@ describe("tables of the book", () => {
   test("adds a table and opens it", async () => {
     const user = userEvent.setup();
     const calls = open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/books/i1/tables": () => json({ id: "t9", title: "Stock" }, 201) });
-    await user.type(await screen.findByRole("textbox", { name: "Table name" }), "Stock");
+    const add = await screen.findByRole("form", { name: "New table" });
+    await user.type(within(add).getByRole("textbox", { name: "Table name" }), "Stock");
     await user.click(screen.getByRole("button", { name: "Add the table" }));
     expect(router.push).toHaveBeenCalledWith("/tables/i1?table=t9");
     expect(calls.find((call) => call.route === "POST /api/books/i1/tables")?.body).toEqual({ title: "Stock" });
@@ -123,7 +125,8 @@ describe("tables of the book", () => {
   test("a table that cannot be added shows its sentence", async () => {
     const user = userEvent.setup();
     open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/books/i1/tables": () => json({ detail: "This book has 50 tables." }, 409) });
-    await user.type(await screen.findByRole("textbox", { name: "Table name" }), "Stock");
+    const add = await screen.findByRole("form", { name: "New table" });
+    await user.type(within(add).getByRole("textbox", { name: "Table name" }), "Stock");
     await user.click(screen.getByRole("button", { name: "Add the table" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This book has 50 tables.");
   });
@@ -173,7 +176,7 @@ describe("tables of the book", () => {
   test("keeps the table when its removal is refused", async () => {
     const user = userEvent.setup();
     url.search = "table=t2";
-    open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "DELETE /api/tables/t2": () => json({ detail: "Not allowed." }, 403) });
+    open(<BookPage />, { ...on, ...page, "POST /api/tables/t2/query": () => json({ rows: [], total: 0, next: null }), "GET /api/books/i1": () => json(book()), "DELETE /api/tables/t2": () => json({ detail: "Not allowed." }, 403) });
     await user.click(await screen.findByRole("button", { name: "Remove this table" }));
     await user.click(screen.getByRole("button", { name: "Remove the table" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not allowed.");
