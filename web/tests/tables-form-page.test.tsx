@@ -161,6 +161,27 @@ describe("the public form page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("That form does not exist.");
   });
 
+  test("a long text is a text area, and the other text kinds take their own inputs", async () => {
+    const kinds = [
+      { id: "d1", kind: "long_text", label: "Story", help: "", required: false, choices: [] },
+      { id: "d2", kind: "url", label: "Site", help: "", required: false, choices: [] },
+      { id: "d3", kind: "email", label: "Mail", help: "", required: false, choices: [] },
+      { id: "d4", kind: "phone", label: "Call", help: "", required: false, choices: [] },
+      { id: "d5", kind: "date", label: "Day", help: "", required: false, choices: [] },
+    ] as const;
+    open(<Form />, { ...on, "POST /api/forms/show": () => json({ title: "Ask", about: "", fields: kinds }) });
+    expect(await screen.findByRole("textbox", { name: "Story" })).toBeInstanceOf(HTMLTextAreaElement);
+    expect(screen.getByRole("textbox", { name: "Site" })).toHaveAttribute("type", "url");
+    expect(screen.getByRole("textbox", { name: "Mail" })).toHaveAttribute("type", "email");
+    expect(screen.getByRole("textbox", { name: "Call" })).toHaveAttribute("type", "tel");
+    expect(screen.getByLabelText("Day")).toHaveAttribute("type", "date");
+  });
+
+  test("says why the form cannot be read, when the reason is not that it is gone", async () => {
+    open(<Form />, { ...on, "POST /api/forms/show": () => json({ detail: "The server is busy." }, 503) });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The server is busy.");
+  });
+
   test("says that the link does not work when it has no token", async () => {
     window.location.hash = "";
     open(<Form />, on);
