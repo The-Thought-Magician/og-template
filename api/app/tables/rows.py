@@ -21,7 +21,7 @@ from app.db import Session
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn, TableRow
 from app.order import BAD_BEFORE, end_of, ids_in_order, place, renumber
-from app.tables.kinds import Scope, check, store_links
+from app.tables.kinds import LinkEdit, Scope, check, store_links
 from app.tables.shape import RowOut, columns_of, shape
 from app.tables.tables import Before
 from app.teams import find_team, is_pro
@@ -62,14 +62,14 @@ async def cells_to_store(
     columns: list[TableColumn],
     cells: dict[str, object],
     number: int,
-) -> tuple[dict[str, object], list[tuple[TableColumn, list[str]]]]:
-    """What each given cell stores, and the link columns with the row ids to link to.
+) -> tuple[dict[str, object], list[tuple[TableColumn, LinkEdit]]]:
+    """What each given cell stores, and the link columns with what to write to them.
 
     A cell that is empty is left out of the first part, so it has no key in the row.
     """
     by_key = {str(column.id): column for column in columns}
     kept: dict[str, object] = {}
-    links: list[tuple[TableColumn, list[str]]] = []
+    links: list[tuple[TableColumn, LinkEdit]] = []
     for key, value in cells.items():
         column = by_key.get(key)
         if column is None:
@@ -79,7 +79,7 @@ async def cells_to_store(
         except ValueError as error:
             raise HTTPException(422, f"Row {number}, {column.title}: {error}") from None
         if column.kind == "link":
-            links.append((column, cast(list[str], stored)))
+            links.append((column, cast(LinkEdit, stored)))
         elif stored is not None:
             kept[key] = stored
     return kept, links
@@ -161,7 +161,7 @@ async def add_rows(
     scope = Scope(session, book.team_id)
     now = datetime.now(UTC)
     new: list[TableRow] = []
-    links: list[tuple[UUID, list[tuple[TableColumn, list[str]]]]] = []
+    links: list[tuple[UUID, list[tuple[TableColumn, LinkEdit]]]] = []
     for number, given in enumerate(body.rows, 1):
         kept, pairs = await cells_to_store(scope, columns, given.cells, number)
         row = TableRow(
@@ -177,8 +177,8 @@ async def add_rows(
         links.append((row.id, pairs))
     await place_new(session, table_id, new, body.before)
     for row_id, pairs in links:
-        for column, ids in pairs:
-            await store_links(session, column, row_id, ids)
+        for column, edit in pairs:
+            await store_links(session, column, row_id, edit)
     shown = await shape(session, columns, new)
     await session.commit()
     tell(book.team_id, book.id)
@@ -211,8 +211,8 @@ async def change_rows(
         others = {key: value for key, value in row.cells.items() if key not in change.cells}
         row.cells = {**others, **kept}
         row.updated_at = now
-        for column, ids in pairs:
-            await store_links(session, column, row.id, ids)
+        for column, edit in pairs:
+            await store_links(session, column, row.id, edit)
         changed.append(row)
     shown = await shape(session, columns, changed)
     await session.commit()
