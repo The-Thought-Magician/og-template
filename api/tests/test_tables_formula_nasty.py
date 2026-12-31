@@ -128,3 +128,15 @@ async def test_choices_read_their_names_in_the_order_of_the_cell(app: FastAPI, j
     await add_rows(ada, table, [{"cells": {mine["id"]: [blue, red]}}])
     assert await evaluate(ada, table, "{Mine}") == "Blue, Red"
     assert await evaluate(ada, table, "LOWER({Mine})") == "blue, red"
+
+
+async def test_a_formula_of_the_longest_size_keeps_working_with_its_titles_as_ids(
+    app: FastAPI, join: Join
+) -> None:
+    """Typed with titles it is under 5,000 characters; with ids in braces it is longer. Reading
+    it back must not refuse the longer text."""
+    ada, table = await table_with_ana(join, app)
+    groups = ", ".join("MIN(" + ", ".join(["{Amount}"] * 20) + ")" for _ in range(20))
+    formula = f"MIN({groups})"
+    assert len(formula) < 5000
+    assert await evaluate(ada, table, formula) == "2.5"

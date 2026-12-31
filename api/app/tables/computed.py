@@ -95,7 +95,7 @@ def check_rollup(column: TableColumn, ctx: Context) -> None:
 
 
 def formula_tree(column: TableColumn) -> Expr:
-    return parse(column.options["formula"])
+    return parse(column.options["formula"], typed=False)
 
 
 def column_parts(column: TableColumn, ctx: Context) -> list[UUID]:
@@ -112,6 +112,14 @@ def column_parts(column: TableColumn, ctx: Context) -> list[UUID]:
     if "column" in column.options:
         return [UUID(str(column.options["column"]))]
     return []
+
+
+def step_count(column: TableColumn) -> int:
+    """The steps a column adds once it is put in line: a formula's own nodes, one for a lookup or
+    rollup, and none for a plain column, whose reference is already a node of the formula."""
+    if column.kind == "formula":
+        return steps_of(formula_tree(column))
+    return 1 if column.kind in ("lookup", "rollup") else 0
 
 
 def walk(ctx: Context, start: TableColumn) -> None:
@@ -131,7 +139,7 @@ def walk(ctx: Context, start: TableColumn) -> None:
         column = ctx.columns[str(column_id)]
         if depth > MAX_CHAIN:
             raise FormulaError(TOO_DEEP)
-        steps += steps_of(formula_tree(column)) if column.kind == "formula" else 1
+        steps += step_count(column)
         if steps > MAX_STEPS:
             raise FormulaError(TOO_LONG)
         path.append(column_id)
@@ -164,7 +172,7 @@ def check_formula(table_id: UUID, ctx: Context, text: str, column_id: UUID) -> t
     )
     scoped = replace(ctx, columns={**ctx.columns, str(column_id): draft})
     walk(scoped, draft)
-    result = typeof(parse(stored), scoped)
+    result = typeof(parse(stored, typed=False), scoped)
     if result not in RESULTS:
         raise FormulaError(f"A formula must give {RESULT_WORDS}.")
     return stored, result

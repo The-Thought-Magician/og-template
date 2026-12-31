@@ -69,12 +69,13 @@ async def test_a_page_of_200_from_50000_rows_with_formulas_a_filter_and_a_sort_i
     ada, _, _, table, name = await made_table(app, join)
     amount = (await new_column(ada, table, "Amount", "number"))["id"]
     await fill(app, table, amount, name, 50_000)
-    for number, formula in enumerate(FORMULAS, start=1):
-        await new_column(ada, table, f"F{number}", "formula", {"formula": formula})
-    third = (await new_column(ada, table, "Third", "formula", {"formula": FORMULAS[3]}))["id"]
+    made = [
+        (await new_column(ada, table, f"F{number}", "formula", {"formula": formula}))["id"]
+        for number, formula in enumerate(FORMULAS, start=1)
+    ]
     body = {
         "filter": {"column": name, "op": "contains", "value": "row 1"},
-        "sort": [{"column": third, "dir": "desc"}],
+        "sort": [{"column": made[3], "dir": "desc"}],
         "limit": 200,
     }
     started = time.perf_counter()

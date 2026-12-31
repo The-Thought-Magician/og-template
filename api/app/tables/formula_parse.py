@@ -337,9 +337,13 @@ def number_value(token: Token) -> Decimal:
         raise fail(token.at, str(error)) from None
 
 
-def parse(source: str) -> Expr:
-    """The tree of a formula text. Raises FormulaError with a place when the text is not valid."""
-    if len(source) > MAX_LENGTH:
+def parse(source: str, *, typed: bool = True) -> Expr:
+    """The tree of a formula text. Raises FormulaError with a place when the text is not valid.
+
+    A typed text (with titles) is at most MAX_LENGTH characters. A stored text has column ids in
+    braces, which are longer, so its length is not checked again: its size was checked when typed.
+    """
+    if typed and len(source) > MAX_LENGTH:
         raise FormulaError(f"A formula holds at most {MAX_LENGTH} characters.")
     if not source.strip():
         raise FormulaError("Write a formula.")
