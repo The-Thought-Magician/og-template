@@ -564,3 +564,22 @@ async def test_a_removal_that_is_gone_is_not_run_and_the_list_is_made_again(
     assert again["remove"] == ["Remove column Fee with 1 row."]
     assert again["left_out"] == ["Table Plans: is not in this book."]
     assert await column_exists(app, "Members", "Fee")
+
+
+async def test_a_removal_whose_every_part_is_gone_closes_the_plan(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    app.state.writer = Scripted(json.dumps({"remove_tables": ["Plans"]}))
+    asked = (await change(owner, book, {"text": "Drop Plans"})).json()
+    async with app.state.sessions.begin() as session:
+        await session.execute(delete(BookTable).where(BookTable.title == "Plans"))
+    again = (await change(owner, book, {"plan": asked["plan"]})).json()
+    assert again["done"] is None
+    assert again["plan"] is None
+    assert again["remove"] == []
+    assert again["left_out"] == ["Table Plans: is not in this book."]
+    confirmed = await change(owner, book, {"plan": asked["plan"]})
+    assert confirmed.status_code == 404

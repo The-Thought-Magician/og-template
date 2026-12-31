@@ -476,3 +476,30 @@ async def test_a_lookup_and_a_rollup_show_values_and_keep_their_options_private(
     assert body["rows"][0]["cells"][looked] == {"values": ["Jo"], "total": 1}
     assert body["rows"][0]["cells"][counted] == "1"
     assert link not in response.text
+
+
+async def test_a_chart_by_a_choice_gives_the_choice_id_as_its_key(
+    app: FastAPI, client: AsyncClient, join: Join
+) -> None:
+    ada, book, table, _ = await start(join, app)
+    status = await column_named(app, table, "Status")
+    chart = str(
+        (
+            await add_view(ada, table, "chart", {"chart": "bar", "measure": "count", "by": status})
+        ).json()["id"]
+    )
+    [status_shown] = [
+        column
+        for column in (await shown(ada, book))["tables"][0]["columns"]
+        if column["title"] == "Status"
+    ]
+    choices = status_shown["options"]["choices"]
+    doing = next(choice["id"] for choice in choices if choice["name"] == "Doing")
+    await put_rows(app, table, [{status: doing}])
+    token = await share(ada, chart)
+    await choose(ada, chart, [status])
+    response = await read(client, token)
+    assert response.status_code == 200, response.text
+    keys = [group["key"] for group in response.json()["summary"]["groups"]]
+    assert doing in keys
+    assert {key for key in keys if key is not None} <= {choice["id"] for choice in choices}

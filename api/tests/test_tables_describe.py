@@ -15,7 +15,7 @@ from test_ai_requests import Scripted
 from test_teams import Join, add, make_team
 
 from app.config import Settings
-from app.models import BookAction, BookTable, TableRow
+from app.models import BookAction, BookTable, TableColumn, TableRow
 from app.tables import describe
 
 PLAN: dict[str, Any] = {
@@ -313,3 +313,68 @@ async def test_a_link_to_a_name_no_row_has_is_left_out_and_said(
     ]
     book = UUID(pieces[0][1]["id"])
     assert len(await rows_of(app, book)) == 2
+
+
+async def test_a_plan_over_the_free_row_limit_is_made_without_its_rows_and_says_why(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    settings.free_team_rows = 1
+    owner = await join("owner")
+    team = await make_team(owner)
+    plan = deepcopy(PLAN)
+    plan["tables"][0]["rows"].append({"Name": "Bo", "Plan": "Monthly", "Paid on": 2, "Fee": "5.00"})
+    app.state.writer = Scripted(json.dumps(plan), json.dumps(plan))
+    pieces = await describe_with(owner, team)
+    assert pieces[-1][1]["left_out"] == [
+        "Rows: A free team holds 1 rows in all its books. Upgrade to Pro, or delete rows."
+    ]
+    assert pieces_named(pieces, "rows") == []
+    assert await rows_of(app, UUID(pieces[0][1]["id"])) == []
+
+
+async def test_a_lookup_whose_link_is_missing_is_left_out_and_said(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    plan = deepcopy(PLAN)
+    plan["tables"][1]["columns"].append(
+        {"title": "Fee lookup", "kind": "lookup", "options": {"link": "Nowhere", "column": "Fee"}}
+    )
+    app.state.writer = Scripted(json.dumps(plan), json.dumps(plan))
+    pieces = await describe_with(owner, team)
+    assert pieces[-1][1]["left_out"] == ["Column Fee lookup: Sample column Nowhere is missing."]
+    assert "Fee lookup" not in [data["title"] for data in pieces_named(pieces, "column")]
+
+
+async def test_a_choices_column_takes_its_names_and_a_row_with_another_name_is_left_out(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    plan = deepcopy(PLAN)
+    plan["tables"][0]["columns"].append(
+        {
+            "title": "Tags",
+            "kind": "choices",
+            "options": {
+                "choices": [
+                    {"name": "Gym", "colour": "green"},
+                    {"name": "Pool", "colour": "blue"},
+                ]
+            },
+        }
+    )
+    plan["tables"][0]["rows"].append({"Name": "Bo", "Plan": "Monthly", "Tags": ["Gym", "Pool"]})
+    plan["tables"][0]["rows"].append({"Name": "Cy", "Plan": "Yearly"})
+    app.state.writer = Scripted(json.dumps(plan), json.dumps(plan))
+    pieces = await describe_with(owner, team)
+    assert pieces[-1][1]["left_out"] == ["Row 3 of Members is left out: a value does not fit."]
+    book = UUID(pieces[0][1]["id"])
+    async with app.state.sessions() as session:
+        tags = await session.scalar(select(TableColumn).where(TableColumn.title == "Tags"))
+    assert tags is not None
+    ids = {choice["name"]: choice["id"] for choice in tags.options["choices"]}
+    cells = [row.cells for row in await rows_of(app, book)]
+    assert len(cells) == 2
+    assert [ids["Gym"], ids["Pool"]] in [cell.get(str(tags.id)) for cell in cells]
