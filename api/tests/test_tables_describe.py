@@ -187,7 +187,7 @@ async def test_describe_names_each_part_it_cannot_make(
     assert "Table Members: its title is used twice." in left
     assert "Table Empty: A new table needs at least one column." in left
     assert "View Bad view: Missing is missing here." in left
-    assert "Rows: Nope is missing here." in left
+    assert "Row 2 of Members is left out: a value does not fit." in left
     assert "Form Lost: Sample table Nowhere is missing." in left
     assert any(item.startswith("Column Broken: ") for item in left)
 
