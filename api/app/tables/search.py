@@ -2,6 +2,7 @@
 holds it. It finds rows with the same condition as the query route, and checks each row's cells
 here so that a hit can be shown."""
 
+from time import monotonic
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -16,7 +17,7 @@ from app.db import Session
 from app.models import Book, BookTable, TableColumn, TableRow
 from app.tables.filters import SEARCHED, TEXT_LIMIT, needed_text, search_condition
 from app.tables.kinds import CHOICE_KINDS
-from app.tables.query import QUERY_CANCELED, SLOW, STATEMENT_TIMEOUT
+from app.tables.query import QUERY_CANCELED, SLOW
 from app.tables.views_use import table_columns
 
 router = APIRouter(prefix="/api")
@@ -24,6 +25,7 @@ router = APIRouter(prefix="/api")
 PER_TABLE = 20
 IN_ALL = 100
 PIECE = 200
+TOTAL_MS = 10_000  # the statement timeout of the query route, for the whole search
 CONTEXT = 60
 
 
@@ -77,12 +79,19 @@ def hit_of(
 async def search_tables(session: AsyncSession, book_id: UUID, text: str) -> list[Hit]:
     needle = text.casefold()
     hits: list[Hit] = []
+    started = monotonic()
     tables = await session.scalars(
         select(BookTable)
         .where(BookTable.book_id == book_id)
         .order_by(BookTable.position, BookTable.id)
     )
     for table in tables:
+        # Each table gets what is left of the ten seconds, so a book of many tables cannot take
+        # ten seconds per table.
+        left = TOTAL_MS - round((monotonic() - started) * 1000)
+        if left <= 0:
+            raise HTTPException(422, SLOW)
+        await session.execute(select(func.set_config("statement_timeout", f"{left}ms", True)))
         columns = await table_columns(session, table.id)
         found = await session.scalars(
             select(TableRow)
@@ -122,7 +131,6 @@ async def search_book(
     text = body.search.strip()
     if not text:
         return []
-    await session.execute(select(func.set_config("statement_timeout", STATEMENT_TIMEOUT, True)))
     try:
         return await search_tables(session, book_id, text)
     except DBAPIError as error:

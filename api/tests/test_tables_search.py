@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from pytest import MonkeyPatch
+from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from test_tables_books import (
     column_named,
@@ -17,6 +18,7 @@ from test_tables_books import (
 )
 from test_teams import Join, add, make_team
 
+from app.models import BookTable
 from app.tables import search
 from app.tables.query import SLOW
 
@@ -171,3 +173,39 @@ async def test_a_column_that_is_not_searched_is_passed_over(join: Join, app: Fas
     await ok(ada.post(f"/api/tables/{first}/rows", json={"rows": [{"cells": cells}]}))
     [hit] = await find(ada, book, "needle")
     assert hit["column_id"] == extra
+
+
+async def two_tables_with_eggs(join: Join, app: FastAPI) -> tuple[AsyncClient, str, str, str]:
+    ada, _, book = await setup(join, app)
+    first = await first_table(app, book)
+    await rows_of(ada, first, await column_named(app, first, "Name"), ["Eggs"])
+    await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Second"}))
+    async with app.state.sessions() as session:
+        second = await session.scalar(
+            select(BookTable.id).where(BookTable.book_id == book, BookTable.position == 2)
+        )
+    assert second is not None
+    second_name = await column_named(app, str(second), "Name")
+    await rows_of(ada, str(second), second_name, ["Eggs too"])
+    return ada, book, first, str(second)
+
+
+async def test_the_whole_search_has_ten_seconds_and_a_table_after_that_is_not_read(
+    join: Join, app: FastAPI, monkeypatch: MonkeyPatch
+) -> None:
+    ada, book, _, _ = await two_tables_with_eggs(join, app)
+    ticks = iter([0.0, 0.0, 10.0])
+    monkeypatch.setattr(search, "monotonic", lambda: next(ticks))
+    response = await ada.post(f"/api/books/{book}/search", json={"search": "eggs"})
+    assert response.status_code == 422
+    assert response.json()["detail"] == SLOW
+
+
+async def test_a_search_with_time_left_finds_the_rows_of_every_table(
+    join: Join, app: FastAPI, monkeypatch: MonkeyPatch
+) -> None:
+    ada, book, _, _ = await two_tables_with_eggs(join, app)
+    ticks = iter([0.0, 0.0, 9.5])
+    monkeypatch.setattr(search, "monotonic", lambda: next(ticks))
+    hits = await find(ada, book, "eggs")
+    assert [hit["name"] for hit in hits] == ["Eggs", "Eggs too"]

@@ -379,7 +379,7 @@ type HistoryChange = { id: string; who: string; at: string; cells: { column_id: 
 ```
 
 - `who` is the name of the person who made the change, or "Former member" when they left the team, or "Team member" when they have no name.
-- A choice shows its present name, "Removed choice" when it is gone; a person shows their present name, or "Former member" when they left. A column that is gone is left out.
+- A value is shown as the kind it had when it was written, so a text that became a person shows its text. A choice shows its present name, "Removed choice" when it is gone; a person shows their present name, or "Former member" when they left. A column that is gone is left out.
 - No email address is ever shown.
 
 ### Row comments
@@ -407,7 +407,7 @@ type SearchHit = { table_id: string; row_id: string; name: string; column_id: st
 
 - A text column, a number as written, and a choice's name are searched, in any letter case; `%` and `_` mean themselves.
 - A row gives one hit, at its first matching column. `text` is a piece of up to 200 characters around the hit. At most 20 rows a table and 100 in all.
-- A blank search answers an empty list. The statement timeout and its 422 are those of the query route.
+- A blank search answers an empty list. The ten seconds are for the whole search, not for each table: each table gets what is left, and with nothing left the answer is the query route's 422.
 
 ## Files
 
