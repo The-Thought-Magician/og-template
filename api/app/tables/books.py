@@ -196,7 +196,6 @@ async def from_template(
     )
 
 
-@router.post("/teams/{team_id}/books", status_code=201)
 async def books_held(session: AsyncSession, team_id: UUID, *, template: bool) -> int:
     """How many books, or how many templates, a team holds. The book limit and the template limit
     both count with it, so a book made by a CSV file counts the same as one made by a route."""
@@ -206,6 +205,7 @@ async def books_held(session: AsyncSession, team_id: UUID, *, template: bool) ->
     return held or 0
 
 
+@router.post("/teams/{team_id}/books", status_code=201)
 async def create_book(
     team_id: UUID,
     body: NewBook,
