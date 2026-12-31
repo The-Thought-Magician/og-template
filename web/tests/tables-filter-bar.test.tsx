@@ -243,6 +243,13 @@ describe("groups", () => {
     expect(onDraft).toHaveBeenCalledWith(draft({ any: [cond("n1", "is", "x"), cond("a1", "=", "2")] }));
   });
 
+  test("a group of any goes back to all of them", async () => {
+    const { onDraft, user } = await setup({ draft: draft({ any: [cond("n1", "is", "x"), cond("a1", "=", "2")] }) });
+    await openPanel(user);
+    await user.selectOptions(screen.getByLabelText("Match"), "all");
+    expect(onDraft).toHaveBeenCalledWith(draft({ all: [cond("n1", "is", "x"), cond("a1", "=", "2")] }));
+  });
+
   test("a group is added at the top, and a group inside one holds conditions only", async () => {
     const { onDraft, user } = await setup({ draft: draft({ all: [{ any: [cond("n1", "is", "x")] }] }) });
     await openPanel(user);
