@@ -312,3 +312,28 @@ async def test_a_link_that_is_off_answers_the_same_404(
 async def test_a_request_without_a_token_is_refused(client: AsyncClient) -> None:
     response = await client.post("/api/shared/view", json={})
     assert response.status_code == 422
+
+
+async def test_a_sort_sent_by_the_reader_is_ignored(
+    app: FastAPI, client: AsyncClient, join: Join
+) -> None:
+    ada, _, table, view = await start(join, app)
+    name = await column_named(app, table, "Name")
+    secret = await column_named_or_new(ada, table, "Secret", "text")
+    token = await share(ada, view)
+    await choose(ada, view, [name])
+    await put_rows(app, table, [{name: "Ada", secret: "zebra"}, {name: "Bob", secret: "apple"}])
+    sent = {"token": token, "sort": [{"column": secret, "dir": "asc"}]}
+    response = await client.post("/api/shared/view", json=sent)
+    assert response.status_code == 200
+    assert secret not in response.text
+    assert "apple" not in response.text
+
+
+async def test_the_public_route_refuses_another_site(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/shared/view",
+        json={"token": "unknown-token-value"},
+        headers={"Origin": "https://elsewhere.example"},
+    )
+    assert response.status_code == 403
