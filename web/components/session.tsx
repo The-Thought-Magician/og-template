@@ -1,6 +1,6 @@
 "use client";
 
-import { notFound, useRouter } from "next/navigation";
+import { notFound, usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, ApiError, type Config, type User } from "@/lib/api";
 
@@ -21,21 +21,28 @@ const currentUser = () =>
     throw error;
   });
 
+// The forms and shared pages open from a link, and they never ask who the person is.
+const PUBLIC_PAGE = /^\/(form|shared)(\/|$)/;
+
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<Config | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState("");
+  const publicPage = PUBLIC_PAGE.test(usePathname());
 
   const load = useCallback(
     () =>
-      Promise.all([api<Config>("GET", "/api/config"), currentUser()]).then(
+      Promise.all([
+        api<Config>("GET", "/api/config"),
+        publicPage ? Promise.resolve<User | null>(null) : currentUser(),
+      ]).then(
         ([config, user]) => {
           setUser(user);
           setConfig(config);
         },
         (error: ApiError) => setError(error.message),
       ),
-    [],
+    [publicPage],
   );
   const refresh = useCallback(() => currentUser().then(setUser), []);
   const fail = useCallback((error: unknown) => {

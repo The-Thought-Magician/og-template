@@ -1,0 +1,23 @@
+import { screen } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { url } from "./navigation";
+import { open } from "./server";
+
+test.each(["/form/abc", "/form", "/shared/board", "/shared/view/x"])(
+  "%s loads the config and never asks who the person is",
+  async (path) => {
+    url.pathname = path;
+    const calls = open(<p>Public page</p>);
+    expect(await screen.findByText("Public page")).toBeInTheDocument();
+    const routes = calls.map((call) => call.route);
+    expect(routes).toContain("GET /api/config");
+    expect(routes).not.toContain("GET /api/auth/me");
+  },
+);
+
+test.each(["/tables", "/account", "/formal", "/sharedx"])("%s still asks who the person is", async (path) => {
+  url.pathname = path;
+  const calls = open(<p>Private page</p>);
+  expect(await screen.findByText("Private page")).toBeInTheDocument();
+  expect(calls.map((call) => call.route)).toContain("GET /api/auth/me");
+});
