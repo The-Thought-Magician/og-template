@@ -167,18 +167,27 @@ class Ai:
         raise HTTPException(502, UNUSABLE)
 
 
-async def ai_for(request: Request, session: AsyncSession, user: User, team_id: UUID | None) -> Ai:
-    """The AI for one request by this person, for this team or for no team.
+def owner_allowed(settings: Settings, user: User) -> bool:
+    """With claude_cli, only the owner's email may ask: a personal plan is for its owner."""
+    owner = (settings.claude_cli_owner_email or "").strip().casefold()
+    return settings.ai_text_provider != "claude_cli" or user.email.casefold() == owner
 
-    The caller has already checked that the person may see the team. Raises 404 when AI is off,
-    403 for anyone but the owner when claude_cli is the platform, and 429 when the day is used up.
+
+async def take(
+    session: AsyncSession,
+    settings: Settings,
+    writer: Writer | None,
+    user: User,
+    team_id: UUID | None,
+) -> Ai:
+    """Checks who may ask, then takes one of the day's requests. Used by routes and jobs alike.
+
+    Raises 404 when AI is off, 403 for anyone but the owner when claude_cli is the platform, and
+    429 when the day is used up.
     """
-    writer: Writer | None = request.app.state.writer
-    settings: Settings = request.app.state.settings
     if writer is None:
         raise HTTPException(404, NOT_SET)
-    owner = (settings.claude_cli_owner_email or "").strip().casefold()
-    if settings.ai_text_provider == "claude_cli" and user.email.casefold() != owner:
+    if not owner_allowed(settings, user):
         raise HTTPException(403, OWNER_ONLY)
     day = today()
     limit = await _limit(session, settings, user, team_id)
@@ -187,6 +196,16 @@ async def ai_for(request: Request, session: AsyncSession, user: User, team_id: U
             429, f"The AI limit of {limit} requests a day is used up. Try again tomorrow."
         )
     return Ai(session, writer, team_id, user.id, day)
+
+
+async def ai_for(request: Request, session: AsyncSession, user: User, team_id: UUID | None) -> Ai:
+    """The AI for one request by this person, for this team or for no team.
+
+    The caller has already checked that the person may see the team. See `take` for the errors.
+    """
+    writer: Writer | None = request.app.state.writer
+    settings: Settings = request.app.state.settings
+    return await take(session, settings, writer, user, team_id)
 
 
 @router.get("/usage")
