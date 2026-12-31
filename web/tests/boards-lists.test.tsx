@@ -49,6 +49,8 @@ const plan = (over: Partial<Board> = {}, shown = cards): Board => ({
   title: "Plan",
   colour: "blue",
   archived: false,
+  template: false,
+  shared: false,
   team_id: "t1",
   role: "member",
   lists: [todo, doing, done],

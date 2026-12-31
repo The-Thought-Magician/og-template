@@ -21,6 +21,7 @@ from app.config import AppSettings, Settings
 from app.db import Session
 from app.models import (
     Board,
+    BoardRule,
     Card,
     CardPerson,
     InviteEmail,
@@ -433,7 +434,17 @@ async def remove_person(
         )
         .returning(Card.board_id)
     )
-    boards = set(theirs)
+    # A rule that assigns them would have no one to assign to.
+    ruled = await session.scalars(
+        delete(BoardRule)
+        .where(
+            BoardRule.user_id == user_id,
+            BoardRule.board_id == Board.id,
+            Board.team_id == team_id,
+        )
+        .returning(BoardRule.board_id)
+    )
+    boards = set(theirs) | set(ruled)
     await session.execute(
         delete(TeamMember).where(TeamMember.team_id == team_id, TeamMember.user_id == user_id)
     )

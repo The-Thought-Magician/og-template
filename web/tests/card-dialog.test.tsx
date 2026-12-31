@@ -16,6 +16,8 @@ const plan: Board = {
   title: "Plan",
   colour: "blue",
   archived: false,
+  template: false,
+  shared: false,
   team_id: "t1",
   role: "member",
   lists: [
@@ -42,6 +44,7 @@ const sheet = (over: Partial<Card> = {}): Card => ({
   description: "",
   archived: false,
   checklists: [],
+  links: [],
   comments: [],
   files: [],
   activity: [],

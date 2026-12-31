@@ -17,6 +17,7 @@ from app.models import (
     BoardList,
     Card,
     CardComment,
+    CardLink,
     Checklist,
     ChecklistItem,
     TeamMember,
@@ -35,6 +36,10 @@ PATHS: dict[type, tuple[str, tuple[tuple[type, Any], ...]]] = {
         "comment",
         ((Card, Card.id == CardComment.card_id), (Board, Board.id == Card.board_id)),
     ),
+    CardLink: (
+        "link",
+        ((Card, Card.id == CardLink.card_id), (Board, Board.id == Card.board_id)),
+    ),
     Checklist: (
         "checklist",
         ((Card, Card.id == Checklist.card_id), (Board, Board.id == Card.board_id)),
@@ -50,7 +55,9 @@ PATHS: dict[type, tuple[str, tuple[tuple[type, Any], ...]]] = {
 }
 
 
-async def find[Row: (Board, BoardList, BoardLabel, Card, CardComment, Checklist, ChecklistItem)](
+async def find[
+    Row: (Board, BoardList, BoardLabel, Card, CardComment, CardLink, Checklist, ChecklistItem)
+](
     session: AsyncSession,
     model: type[Row],
     id: UUID,

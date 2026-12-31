@@ -109,6 +109,8 @@ class Board(Base):
     title: Mapped[str]
     colour: Mapped[str]
     archived_at: Mapped[datetime | None]
+    is_template: Mapped[bool] = mapped_column(default=False, server_default=false())
+    share_hash: Mapped[str | None] = mapped_column(unique=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -203,6 +205,42 @@ class CardComment(Base):
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     text: Mapped[str]
+    # The name of someone imported with no account here.
+    writer: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CardLink(Base):
+    __tablename__ = "card_links"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    card_id: Mapped[UUID] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str]
+    url: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BoardRule(Base):
+    """A rule: when something happens to a card, do one thing to it."""
+
+    __tablename__ = "board_rules"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    board_id: Mapped[UUID] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"), index=True)
+    trigger: Mapped[str]
+    list_id: Mapped[UUID | None] = mapped_column(ForeignKey("board_lists.id", ondelete="CASCADE"))
+    label_id: Mapped[UUID | None] = mapped_column(ForeignKey("board_labels.id", ondelete="CASCADE"))
+    action: Mapped[str]
+    to_list_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("board_lists.id", ondelete="CASCADE")
+    )
+    with_label_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("board_labels.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    days: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

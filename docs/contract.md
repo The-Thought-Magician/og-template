@@ -100,7 +100,7 @@ Only when `BOARDS_ENABLED=true`; `config.boards` is then true.
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
-| `GET /api/teams/{id}/boards` | viewer | | `BoardSummary[]`, oldest first, archived ones too | 401, 404 |
+| `GET /api/teams/{id}/boards` | viewer | | `BoardSummary[]`, oldest first, archived ones too, templates left out | 401, 404 |
 | `POST /api/teams/{id}/boards` | member | `{title, colour}` | 201 `BoardSummary`, with the lists To do, Doing and Done | 401, 403, 404, 409 free limit, 422 |
 | `GET /api/teams/{id}/search?q=` | viewer | | `FoundCard[]`, up to 50, last changed first | 401, 404, 422 |
 | `GET /api/boards/{id}` | viewer | | `Board` | 401, 404 |
@@ -149,6 +149,103 @@ Colours are `blue`, `green`, `yellow`, `orange`, `red`, `purple`, `pink` and `gr
 - A board keeps its newest 1,000 activity lines, and `Card` has the last 50 of the card.
 - The files routes exist only when files are on. An attached file is the attacher's own, stays in their space, and leaves every card when they delete it.
 - Removing a person from a team takes them off its cards. Their comments stay.
+
+## Extras: base
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `DELETE /api/links/{id}` | member | | 204 | 401, 403, 404, 409 changed meanwhile |
+
+The types are in `web/lib/api.ts`: `Board` with `template` and `shared`, `Card` with `links`, and `CardLink`.
+
+- `Board` says whether it is a template (`template`) and whether a share link is on (`shared`). The link itself is never sent.
+- Templates are left out of the board list, the search and the free limit. A member can still archive one and bring it back when the team is full.
+- `Card.links` lists the card's links, `{id, name, url}`, oldest first.
+- A comment imported with no account has `user_id` null and its writer's name as `name`.
+- Leaving a team, or being removed from it, also deletes the board rules that assign that person.
+
+## Extras: rules
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/boards/{id}/rules` | viewer | | `Rule[]`, oldest first | 401, 404 |
+| `POST /api/boards/{id}/rules` | member | `{trigger, action}` | 201 `Rule` | 401, 403, 404, 409 50 rules, 422 |
+| `DELETE /api/rules/{id}` | member | | 204 | 401, 403, 404 |
+
+The types are in `web/lib/api.ts`: `Rule`, `RuleTrigger` and `RuleAction`.
+
+- A trigger is `created` in a list, `moved` to a list, `labelled` with a label, or `checklists_done` (`list_id` may be null for any list). An action is `move` (to the end of `to_list_id`), `label` or `unlabel` (`with_label_id`), `assign` (`user_id`), `tick` (every item), `done` (the due date), `due_in` (`days` from 0 to 365) or `archive`.
+- A body holds exactly the fields its kind names. A missing or extra field answers 422, as does an unknown kind.
+- Every list, label or person in a body must belong to the board, or to its team for a person. Otherwise 422.
+- A rule cannot be edited. Delete it and make it again.
+- Rules run in the same transaction as the change that set them off, oldest first. A rule never starts another rule.
+- A rule with nothing to do is passed over, with no error and no activity line: a label already there, a list archived or the same as the card's, a card already archived, a person no longer in the team, a due date missing or already done.
+- A rule that does something writes one activity line, kind `rule`, with the action's name (`move`, `label`, and so on) and the person it assigned.
+- A `checklists_done` rule runs when a tick finishes the last open item of the card.
+- Removing a person from a team, or leaving it, deletes the rules that assign them.
+
+## Extras: share link
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/boards/{id}/share` | owner | | 201 `{link}`, shown once; a new one replaces the old | 401, 403, 404, 409 template |
+| `DELETE /api/boards/{id}/share` | owner | | 204 | 401, 403, 404 |
+| `POST /api/shared` | nobody, no sign-in | `{token}` | 200 `SharedBoard`, `Cache-Control: no-store` | 404, 422 |
+
+The types are in `web/lib/api.ts`: `ShareLink`, `SharedBoard`, `SharedCard`, `SharedChecklist`, `SharedComment` and `SharedUrl`.
+
+- The link is `WEB_ORIGIN/shared#token=...`, with 256 random bits. Only the SHA-256 of the token is stored, so the link cannot be shown again; a new one replaces it.
+- A link that is unknown, switched off or whose board is archived gets the same 404: "That board does not exist."
+- The shared board has no user ids, no email addresses, no activity and nothing archived. Files are a count only.
+- A person without a name is "Team member". A comment by someone who left is "Former member", and a comment imported from Trello keeps its writer's name.
+- No limit per address applies to `POST /api/shared`, because it takes no address; the token is too long to guess.
+
+## Extras: templates
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/templates` | viewer | | `Templates` | 401, 404 |
+| `POST /api/boards/{id}/template` | member | | 201 `BoardSummary`, a template of the team | 401, 403, 404, 409 50 templates |
+
+`POST /api/teams/{id}/boards` also takes `template`: one of our keys, or the id of a template of the same team. Otherwise it answers 422 `That template does not exist.`
+
+```ts
+type OurTemplate = { key: string; title: string; about: string }
+type TeamTemplate = { id: string; title: string; colour: string; archived: boolean }
+type Templates = { ours: OurTemplate[]; team: TeamTemplate[] }
+```
+
+- `ours` are the six templates we keep: Weekly plan, Product launch, Hiring, Content calendar, Bug tracker and Event. Each has lists, labels and two to five example cards, one with a checklist.
+- A team holds 50 templates, archived ones too. A template is left out of the board list, the search and the free limit.
+- A board made from a template copies its lists, labels, cards with their labels, links, checklists with nothing ticked, and rules, except rules that assign a person and rules that name an archived list. It copies no people, due dates, comments, files, activity, archived things or share link.
+- An owner deletes a template with `DELETE /api/boards/{id}`, as any board.
+
+## Extras: Trello import
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/import/trello` | member | the JSON file that Trello's menu exports | 201 `TrelloImport` | 401, 403, 404, 409 free limit, 413 over 20 MB, 422 not valid JSON, not a Trello export or over a limit |
+
+```ts
+type TrelloImport = { board: BoardSummary; counts: { lists: number; cards: number; comments: number; links: number }; left_out: Record<string, number> }
+```
+
+- Only the fields we use are read. Every field is checked by hand: a value of the wrong type, an id that repeats or points nowhere, or a date out of range is left out or dropped, and counted.
+- `left_out` counts, by reason, what was not imported or was cut: `unreadable`, `repeated`, `dangling` (points to a list or card not in the file), `due` (a date that cannot be read or is out of range), `not_web` (an attachment that is not an http or https link), `extra_links` (past 50 on a card), `extra_checklists` (past 20 on a card), `extra_items` (past 100 on a checklist) and `cut` (a text longer than ours, cut to length). A reason appears only when it happened.
+- Closed lists and cards come over archived. A comment keeps its writer's name as text, and `Trello member` when there is none. People are not matched to accounts.
+- Trello's export holds only the latest 1,000 actions, so older comments may be missing.
+- Over 100 lists, 50 labels or 5,000 cards answers 422, and nothing is made.
+- The file is refused with 413 once it passes 20 MB, before anything is read. Reading runs off the event loop, and the whole import is one transaction in batches.
 
 ## Files
 

@@ -13,8 +13,10 @@ from sqlalchemy.orm import aliased
 
 from app.auth import CurrentUser
 from app.boards.access import find
+from app.boards.activity import record, trim
 from app.boards.fields import Description, Due, Title
 from app.boards.order import check_not_archived, end_of, ids_in_order, place, renumber
+from app.boards.rules import Happened, apply, lock_team
 from app.boards.updates import Teller
 from app.db import Session
 from app.models import (
@@ -26,6 +28,7 @@ from app.models import (
     CardComment,
     CardFile,
     CardLabel,
+    CardLink,
     CardPerson,
     Checklist,
     ChecklistItem,
@@ -39,7 +42,6 @@ from app.teams import NO_PERSON, role_of
 router = APIRouter(prefix="/api")
 
 CARDS_PER_BOARD = 5000
-ACTIVITY_KEPT = 1000
 ACTIVITY_SHOWN = 50
 
 NO_LIST = "That list does not exist."
@@ -100,6 +102,12 @@ class Steps(BaseModel):
     items: list[Item]
 
 
+class Link(BaseModel):
+    id: UUID
+    name: str
+    url: str
+
+
 class Said(BaseModel):
     id: UUID
     user_id: UUID | None
@@ -131,6 +139,7 @@ class Shown(CardSummary):
     description: str
     archived: bool
     checklists: list[Steps]
+    links: list[Link]
     comments: list[Said]
     files: list[Attached]
     activity: list[Event]
@@ -187,40 +196,6 @@ async def summaries(
     ]
 
 
-async def record(
-    session: AsyncSession,
-    card: Card,
-    user_id: UUID,
-    kind: str,
-    *,
-    name: str | None = None,
-    person_id: UUID | None = None,
-) -> None:
-    """Call with the board locked."""
-    session.add(
-        BoardActivity(
-            board_id=card.board_id,
-            card_id=card.id,
-            user_id=user_id,
-            kind=kind,
-            name=name,
-            person_id=person_id,
-        )
-    )
-    await session.flush()
-    await trim(session, card.board_id)
-
-
-async def trim(session: AsyncSession, board_id: UUID) -> None:
-    old = (
-        select(BoardActivity.id)
-        .where(BoardActivity.board_id == board_id)
-        .order_by(BoardActivity.id.desc())
-        .offset(ACTIVITY_KEPT)
-    )
-    await session.execute(delete(BoardActivity).where(BoardActivity.id.in_(old)))
-
-
 async def names(session: AsyncSession, team_id: UUID, ids: set[UUID]) -> dict[UUID, str | None]:
     """The name to show for each. None is a member without one: the page has their email."""
     rows = await session.execute(
@@ -241,6 +216,7 @@ async def check_card_room(session: AsyncSession, board_id: UUID) -> None:
 async def create_card(
     list_id: UUID, body: CardTitle, user: CurrentUser, session: Session, tell: Teller
 ) -> CardSummary:
+    await lock_team(session, select(BoardList.board_id).where(BoardList.id == list_id))
     row, board, _ = await find(session, BoardList, list_id, user.id, "member", lock=True)
     if row.archived_at is not None:
         raise HTTPException(409, ARCHIVED_LIST)
@@ -254,6 +230,7 @@ async def create_card(
     session.add(card)
     await session.flush()
     await record(session, card, user.id, "card_created", name=row.title)
+    await apply(session, board, card, Happened(user.id, "created", card.list_id))
     [made] = await summaries(session, Card.id == card.id)
     await session.commit()
     tell(board.team_id, board.id)
@@ -285,6 +262,11 @@ async def show_card(card_id: UUID, user: CurrentUser, session: Session) -> Shown
             .where(CardComment.card_id == card_id)
             .order_by(CardComment.created_at, CardComment.id)
         )
+    )
+    links = await session.scalars(
+        select(CardLink)
+        .where(CardLink.card_id == card_id)
+        .order_by(CardLink.created_at, CardLink.id)
     )
     files = await session.scalars(
         select(File)
@@ -323,11 +305,13 @@ async def show_card(card_id: UUID, user: CurrentUser, session: Session) -> Shown
             )
             for checklist in checklists
         ],
+        links=[Link(id=row.id, name=row.name, url=row.url) for row in links],
         comments=[
             Said(
                 id=row.id,
                 user_id=row.user_id,
-                name=shown_name(row.user_id),
+                # An imported comment has no account, so its writer's name is all there is.
+                name=row.writer or shown_name(row.user_id),
                 text=row.text,
                 created_at=row.created_at,
             )
@@ -387,6 +371,7 @@ async def change_card(
 async def move_card(
     card_id: UUID, body: Move, user: CurrentUser, session: Session, tell: Teller
 ) -> None:
+    await lock_team(session, select(Card.board_id).where(Card.id == card_id))
     # The other board must be locked together with this one. Only a board of the same team.
     here = aliased(Board)
     target = await session.scalar(
@@ -425,6 +410,7 @@ async def move_card(
     if source != to.id:
         await renumber(session, Card, await ids_in_order(session, Card, Card.list_id == source))
         await record(session, card, user.id, "card_moved", name=to.title)
+        await apply(session, board, card, Happened(user.id, "moved", to.id))
     await session.commit()
     tell(board.team_id, *{board.id, to.board_id})
 
@@ -455,6 +441,7 @@ async def label_of(session: AsyncSession, board_id: UUID, label_id: UUID) -> str
 async def add_label(
     card_id: UUID, label_id: UUID, user: CurrentUser, session: Session, tell: Teller
 ) -> None:
+    await lock_team(session, select(Card.board_id).where(Card.id == card_id))
     card, board, _ = await find(session, Card, card_id, user.id, "member", lock=True)
     name = await label_of(session, board.id, label_id)
     added = await session.scalar(
@@ -465,6 +452,7 @@ async def add_label(
     )
     if added:
         await record(session, card, user.id, "label_added", name=name)
+        await apply(session, board, card, Happened(user.id, "labelled", card.list_id, label_id))
     await session.commit()
     tell(board.team_id, board.id)
 

@@ -57,6 +57,8 @@ const plan: Board = {
   title: "Plan",
   colour: "blue",
   archived: false,
+  template: false,
+  shared: false,
   team_id: "t1",
   role: "member",
   lists: [
@@ -245,6 +247,11 @@ test("says that an archived board is archived", async () => {
   expect(await screen.findByText("This board is archived.")).toBeInTheDocument();
 });
 
+test("says that a template is a template", async () => {
+  page({ "GET /api/boards/i1": () => json({ ...plan, template: true }) });
+  expect(await screen.findByText("This board is a template. New boards can start from it.")).toBeInTheDocument();
+});
+
 test("links to the views, and marks the one that is open", async () => {
   page();
   expect(await view("Lists")).toHaveAttribute("aria-current", "page");
@@ -253,6 +260,7 @@ test("links to the views, and marks the one that is open", async () => {
   expect(await view("Table")).toHaveAttribute("href", "/boards/i1?view=table");
   expect(await view("Table")).not.toHaveAttribute("aria-current");
   expect(await view("Calendar")).toHaveAttribute("href", "/boards/i1?view=calendar");
+  expect(await view("Rules")).toHaveAttribute("href", "/boards/i1?view=rules");
   expect(await view("Archive")).toHaveAttribute("href", "/boards/i1?view=archive");
   expect(await view("Settings")).toHaveAttribute("href", "/boards/i1?view=settings");
 });
@@ -278,6 +286,13 @@ test("the calendar view shows the calendar", async () => {
   Object.assign(url, { search: "view=calendar" });
   page();
   expect(await screen.findByRole("region", { name: "Calendar stand-in" })).toBeInTheDocument();
+});
+
+test("the rules view shows the rules", async () => {
+  Object.assign(url, { search: "view=rules" });
+  page({ "GET /api/boards/i1/rules": () => json([]) });
+  expect(await screen.findByText("No rules yet.")).toBeInTheDocument();
+  expect(await view("Rules")).toHaveAttribute("aria-current", "page");
 });
 
 test("a view it does not know shows the lists", async () => {

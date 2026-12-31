@@ -9,7 +9,8 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import event, text, update
+from live_fake import Silent, use
+from sqlalchemy import delete, event, func, select, text, update
 from test_files import FakeStorage, use_rustfs
 from test_teams import (
     Join,
@@ -26,7 +27,7 @@ from test_teams import (
 from app.boards import boards, cards
 from app.config import Settings
 from app.main import create_app
-from app.models import Card
+from app.models import Board, BoardLabel, BoardList, BoardRule, Card, CardLink, User
 from app.platforms.storage import Info
 
 
@@ -87,6 +88,15 @@ async def add_label(client: AsyncClient, board: str, name: str = "Bug") -> str:
     return (await ok(client.post(f"/api/boards/{board}/labels", json=body))).json()["id"]
 
 
+async def add_link(app: FastAPI, card: str) -> str:
+    link = uuid4()
+    async with app.state.sessions.begin() as session:
+        session.add(
+            CardLink(id=link, card_id=UUID(card), name="Spec", url="https://example.com/spec")
+        )
+    return str(link)
+
+
 async def upload(app: FastAPI, client: AsyncClient, name: str = "notes.txt") -> str:
     body = {"name": name, "size": 5, "type": "text/plain"}
     started = (await ok(client.post("/api/files", json=body))).json()
@@ -95,6 +105,11 @@ async def upload(app: FastAPI, client: AsyncClient, name: str = "notes.txt") -> 
     app.state.storage.objects[f"files/{owner}/{file}"] = Info(5, "text/plain")
     await ok(client.post(f"/api/files/{file}/finish"))
     return file
+
+
+async def make_template(app: FastAPI, board: str) -> None:
+    async with app.state.sessions.begin() as session:
+        await session.execute(update(Board).where(Board.id == UUID(board)).values(is_template=True))
 
 
 async def test_a_new_board_has_three_lists(app: FastAPI, join: Join) -> None:
@@ -111,6 +126,8 @@ async def test_a_new_board_has_three_lists(app: FastAPI, join: Join) -> None:
         "team_id": team,
         "role": "owner",
         "lists": shown["lists"],
+        "template": False,
+        "shared": False,
         "labels": [],
         "people": [
             {
@@ -122,6 +139,23 @@ async def test_a_new_board_has_three_lists(app: FastAPI, join: Join) -> None:
         ],
         "cards": [],
     }
+
+
+async def test_a_board_says_if_it_is_a_template_or_shared_and_never_shows_the_share_hash(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    board, model = await make_board(ada, team), await make_board(ada, team, "Model")
+    await make_template(app, model)
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(Board).where(Board.id == UUID(board)).values(share_hash="test-share-hash")
+        )
+    shared = await ok(ada.get(f"/api/boards/{board}"))
+    assert (shared.json()["template"], shared.json()["shared"]) == (False, True)
+    assert "test-share-hash" not in shared.text
+    assert (await board_of(ada, model))["template"] is True
 
 
 @pytest.mark.parametrize("title", ["", "  ", "a" * 201, "a\nb", "a\x00b"], ids=repr)
@@ -169,6 +203,30 @@ async def test_a_free_team_holds_a_limited_number_of_boards(
     await make_pro(app, "ada")
     await ok(ada.post(f"/api/boards/{first}", json={"archived": False}))
     await make_board(ada, team, "Fourth")
+
+
+async def test_a_template_is_left_out_of_the_list_the_search_and_the_free_limit(
+    app: FastAPI, settings: Settings, join: Join
+) -> None:
+    settings.free_team_boards = 2
+    ada = await join("ada")
+    team = await make_team(ada)
+    plan = await make_board(ada, team, "Plan")
+    model = await make_board(ada, team, "Model")
+    await make_template(app, model)
+    await add_card(ada, (await lists_of(ada, model))[0], "fence in template")
+    await add_card(ada, (await lists_of(ada, plan))[0], "fence in plan")
+    assert [row["title"] for row in (await ok(ada.get(f"/api/teams/{team}/boards"))).json()] == [
+        "Plan"
+    ]
+    assert await found(ada, team, "fence") == ["fence in plan"]
+    # The template does not use a place, so a second board fits.
+    await make_board(ada, team, "Second")
+    limit = "A free team holds 2 boards. Upgrade to Pro, or archive a board."
+    await refused(ada.post(f"/api/teams/{team}/boards", json=BOARD), 409, limit)
+    # A template can be archived and brought back even when the team is full.
+    await ok(ada.post(f"/api/boards/{model}", json={"archived": True}))
+    await ok(ada.post(f"/api/boards/{model}", json={"archived": False}))
 
 
 async def test_two_boards_made_at_once_for_the_last_place_give_one(
@@ -416,9 +474,11 @@ ROUTES: list[tuple[str, str, Mapping[str, object] | None, str, int]] = [
     ("POST", "/api/cards/{card}/files", {"file_id": "{spare}"}, "member", 204),
     ("GET", "/api/cards/{card}/files/{file}/download", None, "viewer", 200),
     ("DELETE", "/api/cards/{card}/files/{file}", None, "member", 204),
+    ("DELETE", "/api/links/{link}", None, "member", 204),
 ]
 NAMES = {"lists": "list", "boards": "board", "labels": "label", "cards": "card"} | {
     "teams": "team",
+    "links": "link",
     "checklists": "checklist",
     "items": "item",
     "comments": "comment",
@@ -460,6 +520,7 @@ async def test_every_role_on_every_route(
         "comment": comment["id"],
         "file": file,
         "spare": spare,
+        "link": await add_link(app, card),
     }
     url = path.format(**ids)
     sent = body and {
@@ -485,7 +546,7 @@ async def test_every_role_on_every_route(
 async def test_signed_out_visitors_are_refused(client: AsyncClient) -> None:
     ids = dict.fromkeys(
         ("team", "board", "list", "card", "archived", "label", "person", "checklist"), uuid4()
-    ) | dict.fromkeys(("item", "comment", "file", "spare"), uuid4())
+    ) | dict.fromkeys(("item", "comment", "file", "spare", "link"), uuid4())
     for method, path, body, *_ in ROUTES:
         sent = body and {
             key: value.format(**ids) if isinstance(value, str) else value
@@ -545,3 +606,115 @@ async def test_a_board_holds_a_limited_number_of_cards(
     await refused(
         ada.post(f"/api/cards/{card}/move", json={"list_id": there, "before": None}), 409, full
     )
+
+
+async def test_leaving_a_team_takes_the_rules_that_assign_that_person(
+    app: FastAPI, join: Join
+) -> None:
+    ada, bob = await join("ada"), await join("bob")
+    await join("cyd")
+    team, other = await make_team(ada), await make_team(ada, "Other")
+    await add(app, team, "bob", "member")
+    await add(app, team, "cyd", "member")
+    await add(app, other, "bob", "member")
+    board, elsewhere = await make_board(ada, team), await make_board(ada, other)
+    todo, there = (await lists_of(ada, board))[0], (await lists_of(ada, elsewhere))[0]
+    bob_id, cyd_id = await user_id(app, "bob"), await user_id(app, "cyd")
+    async with app.state.sessions.begin() as session:
+        session.add_all(
+            [
+                BoardRule(
+                    board_id=UUID(board),
+                    trigger="created",
+                    list_id=UUID(todo),
+                    action="assign",
+                    user_id=bob_id,
+                ),
+                BoardRule(
+                    board_id=UUID(board),
+                    trigger="created",
+                    list_id=UUID(todo),
+                    action="assign",
+                    user_id=cyd_id,
+                ),
+                BoardRule(
+                    board_id=UUID(board), trigger="created", list_id=UUID(todo), action="tick"
+                ),
+                BoardRule(
+                    board_id=UUID(elsewhere),
+                    trigger="created",
+                    list_id=UUID(there),
+                    action="assign",
+                    user_id=bob_id,
+                ),
+            ]
+        )
+    platform = use(app, Silent())
+
+    await ok(bob.delete(f"/api/teams/{team}/people/{bob_id}"))
+
+    async with app.state.sessions() as session:
+        rows = await session.execute(
+            select(BoardRule.board_id, BoardRule.action, BoardRule.user_id)
+        )
+    kept = {(str(row.board_id), row.action, row.user_id and str(row.user_id)) for row in rows}
+    assert kept == {
+        (board, "assign", str(cyd_id)),
+        (board, "tick", None),
+        (elsewhere, "assign", str(bob_id)),
+    }
+    # The board that lost only a rule is still told.
+    assert {data["id"] for _, _, data in platform.sent if data["kind"] == "board"} == {board}
+
+
+@pytest.mark.parametrize(
+    ("gone", "left"),
+    [
+        ("board", 0),
+        ("list", 0),
+        ("to_list", 0),
+        ("label", 0),
+        ("with_label", 0),
+        ("person", 0),
+        ("other", 1),
+    ],
+)
+async def test_a_rule_goes_with_anything_it_names(
+    app: FastAPI, join: Join, gone: str, left: int
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    await join("bob")
+    await add(app, team, "bob", "member")
+    board = await make_board(ada, team)
+    todo, doing = (await lists_of(ada, board))[:2]
+    bug, urgent = await add_label(ada, board, "Bug"), await add_label(ada, board, "Urgent")
+    spare = await add_label(ada, board, "Spare")
+    targets: dict[str, tuple[type[Board | BoardList | BoardLabel | User], str]] = {
+        "board": (Board, board),
+        "list": (BoardList, todo),
+        "to_list": (BoardList, doing),
+        "label": (BoardLabel, bug),
+        "with_label": (BoardLabel, urgent),
+        "person": (User, str(await user_id(app, "bob"))),
+        "other": (BoardLabel, spare),
+    }
+    async with app.state.sessions.begin() as session:
+        session.add(
+            BoardRule(
+                board_id=UUID(board),
+                trigger="labelled",
+                list_id=UUID(todo),
+                label_id=UUID(bug),
+                action="move",
+                to_list_id=UUID(doing),
+                with_label_id=UUID(urgent),
+                user_id=UUID(targets["person"][1]),
+                days=3,
+            )
+        )
+    model, id = targets[gone]
+    async with app.state.sessions.begin() as session:
+        await session.execute(delete(model).where(model.id == UUID(id)))
+    async with app.state.sessions() as session:
+        assert await session.scalar(select(func.count()).select_from(BoardRule)) == left

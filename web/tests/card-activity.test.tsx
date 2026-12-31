@@ -16,6 +16,8 @@ const plan: Board = {
   title: "Plan",
   colour: "blue",
   archived: false,
+  template: false,
+  shared: false,
   team_id: "t1",
   role: "member",
   lists: [{ id: "l1", title: "To do" }],
@@ -55,6 +57,8 @@ const cases: [CardEvent["kind"], Partial<CardEvent>, string][] = [
   ["comment_added", {}, "Ada commented."],
   ["file_added", { name: "notes.txt" }, "Ada attached the file notes.txt."],
   ["file_removed", { name: "notes.txt" }, "Ada removed the file notes.txt from the card."],
+  ["rule", { name: "tick" }, "A rule ticked all its items."],
+  ["rule", { name: "assign", person_id: "u2", person: "Cy" }, "A rule added Cy to the card."],
 ];
 
 test.each(cases)("%s says its own plain sentence", (kind, extra, words) => {
@@ -63,7 +67,7 @@ test.each(cases)("%s says its own plain sentence", (kind, extra, words) => {
 
 test("every kind the API can record has a sentence of its own", () => {
   const sentences = cases.map(([kind, extra]) => sentence(event({ kind, ...extra }), plan));
-  expect(new Set(sentences).size).toBe(17);
+  expect(new Set(sentences).size).toBe(19);
   expect(cases.map(([kind]) => kind).sort()).toEqual(
     [
       "card_archived",
@@ -83,6 +87,8 @@ test("every kind the API can record has a sentence of its own", () => {
       "label_removed",
       "person_added",
       "person_removed",
+      "rule",
+      "rule",
     ].sort(),
   );
   for (const words of sentences) expect(words).toMatch(/\.$/);
@@ -124,6 +130,7 @@ test("shows the card's activity, newest first, each with its time", async () => 
         description: "",
         archived: false,
         checklists: [],
+        links: [],
         comments: [],
         files: [],
         activity: [event({ id: 2, kind: "card_moved", name: "Doing" }), event({ id: 1, kind: "card_created", name: "Write the plan" })],
@@ -164,6 +171,7 @@ test("says when a card has no activity yet", async () => {
         description: "",
         archived: false,
         checklists: [],
+        links: [],
         comments: [],
         files: [],
         activity: [],
