@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from app.auth import CurrentUser
 from app.boards.access import find as find_on_board
 from app.boards.cards import CardTitle, create_card
+from app.config import AppSettings
 from app.db import Session
 from app.inputs import TITLE_LENGTH
 from app.live_changes import Teller
@@ -43,6 +44,7 @@ async def make_card(
     body: Placed,
     user: CurrentUser,
     session: Session,
+    settings: AppSettings,
     tell: Teller,
 ) -> Made:
     meeting = await find(session, meeting_id, user.id, lock=True)
@@ -63,7 +65,7 @@ async def make_card(
     link = MeetingCard(meeting_id=meeting.id, task_id=task_id, card_id=None)
     session.add(link)
     title = CardTitle(title=chosen[0].text[:TITLE_LENGTH])
-    made = await create_card(body.list_id, title, user, session, tell)
+    made = await create_card(body.list_id, title, user, session, settings, tell)
     link.card_id = made.id
     # The person and the date are kept only when the meeting matched them to a member and a day.
     task = chosen[0]
