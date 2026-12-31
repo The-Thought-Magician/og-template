@@ -7,6 +7,7 @@ import { TableBody } from "@/components/tables/table-body";
 import { TableTabs } from "@/components/tables/table-tabs";
 import { useBook } from "@/components/tables/use-book";
 import { ViewMenu } from "@/components/tables/view-menu";
+import { ViewBody } from "@/components/tables/view-body";
 import { useSession, useSignedIn } from "@/components/session";
 import Link from "next/link";
 
@@ -63,7 +64,7 @@ function Detail({ id }: { id: string }) {
           )}
           {table && view && <ViewMenu key={view.id} book={book} table={table} view={view} act={act} />}
           {table && view && view.kind === "grid" && <TableBody key={view.id} book={book} table={table} view={view} act={act} version={version} />}
-          {table && view && view.kind !== "grid" && <p>This view is not shown yet.</p>}
+          {table && view && view.kind !== "grid" && <ViewBody key={view.id} book={book} table={table} view={view} act={act} version={version} />}
           <BookSearch book={book} />
         </div>
       )}

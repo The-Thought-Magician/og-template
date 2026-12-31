@@ -69,10 +69,10 @@ describe("the book page", () => {
     expect(screen.getByRole("searchbox", { name: "Search this table" })).toBeInTheDocument();
   });
 
-  test("shows a view that is not a grid as not shown yet", async () => {
+  test("shows a view that is not a grid as that view", async () => {
     url.search = "table=t2";
-    open(<BookPage />, { ...on, "GET /api/books/i1": () => json(book()) });
-    expect(await screen.findByText("This view is not shown yet.")).toBeInTheDocument();
+    open(<BookPage />, { ...on, "POST /api/tables/t2/query": () => json({ rows: [], total: 0, next: null }), "GET /api/books/i1": () => json(book()) });
+    expect(await screen.findByRole("region", { name: "Lanes" })).toBeInTheDocument();
   });
 
   test("shows the first table and view when the address names none", async () => {
