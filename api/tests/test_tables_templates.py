@@ -4,7 +4,7 @@ import json
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -14,7 +14,7 @@ from test_tables_books import column_named, first_table, ok, shown
 from test_teams import Join, add, make_team, user_id
 
 from app.config import Settings
-from app.models import BookTable, RowLink, TableColumn, TableRow
+from app.models import BookTable, File, RowComment, RowFile, RowLink, TableColumn, TableRow
 from app.tables import books
 from app.tables.samples import OURS
 
@@ -343,3 +343,74 @@ async def test_a_link_with_no_rows_to_copy_is_kept_as_a_link(
     assert [table["rows"] for table in copied["tables"]] == [0, 0]
     assert await links_in(app, copied["id"]) == 0
     assert [column["kind"] for column in copied["tables"][1]["columns"]] == ["text", "link"]
+
+
+async def counts_in(app: FastAPI, book: str) -> tuple[int, int]:
+    """The comments and the file links of the rows of a book."""
+    async with app.state.sessions() as session:
+        comments = await session.scalar(
+            select(func.count())
+            .select_from(RowComment)
+            .join(TableRow, TableRow.id == RowComment.row_id)
+            .join(BookTable, BookTable.id == TableRow.table_id)
+            .where(BookTable.book_id == book)
+        )
+        files = await session.scalar(
+            select(func.count())
+            .select_from(RowFile)
+            .join(TableRow, TableRow.id == RowFile.row_id)
+            .join(BookTable, BookTable.id == TableRow.table_id)
+            .where(BookTable.book_id == book)
+        )
+    return int(comments or 0), int(files or 0)
+
+
+async def row_ids(app: FastAPI, table: str) -> list[str]:
+    async with app.state.sessions() as session:
+        found = await session.scalars(select(TableRow.id).where(TableRow.table_id == table))
+    return [str(item) for item in found]
+
+
+async def test_a_copy_keeps_forms_and_takes_no_files_comments_history_or_links(
+    join: Join, app: FastAPI
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    source = await make_from(ada, team, "events")
+    tables = {table["title"]: table for table in source["tables"]}
+    guests = tables["Guests"]["id"]
+    [form] = (await ok(ada.get(f"/api/tables/{guests}/forms"))).json()
+    await ok(ada.post(f"/api/forms/{form['id']}/share"))
+    await ok(ada.post(f"/api/views/{tables['Events']['views'][0]['id']}/share"))
+    guest = (await row_ids(app, guests))[0]
+    await ok(ada.post(f"/api/rows/{guest}/comments", json={"text": "Hello"}))
+    async with app.state.sessions.begin() as session:
+        photo = TableColumn(
+            id=uuid4(), table_id=UUID(guests), title="Photo", kind="file", options={}, position=9
+        )
+        picture = File(
+            id=uuid4(),
+            user_id=await user_id(app, "ada"),
+            key="photo-1",
+            name="photo.png",
+            content_type="image/png",
+            size=4,
+            state="ready",
+        )
+        session.add_all([photo, picture])
+        await session.flush()
+        session.add(RowFile(column_id=photo.id, row_id=UUID(guest), file_id=picture.id))
+    assert await counts_in(app, source["id"]) == (1, 1)
+    template = await keep(ada, source["id"], rows=True)
+    copied = await make_from(ada, team, template, "Copy")
+    copy_tables = {table["title"]: table for table in copied["tables"]}
+    [copy_form] = (await ok(ada.get(f"/api/tables/{copy_tables['Guests']['id']}/forms"))).json()
+    assert (copy_form["title"], copy_form["shared"], len(copy_form["fields"])) == (
+        "Sign up",
+        False,
+        3,
+    )
+    assert copy_tables["Events"]["views"][0]["shared"] is None
+    for row in await row_ids(app, copy_tables["Guests"]["id"]):
+        assert (await ok(ada.get(f"/api/rows/{row}/history"))).json() == []
+    assert await counts_in(app, copied["id"]) == (0, 0)
