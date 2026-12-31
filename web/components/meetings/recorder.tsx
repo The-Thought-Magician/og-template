@@ -58,7 +58,7 @@ export function Recorder({
   }, [phase]);
 
   // Leaving the page ends the recording, so its last part is still sent and the stop is saved.
-  const leave = useRef<() => void>(() => undefined);
+  const leave = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     leave.current = () => {
       if (!live.current) return;
@@ -67,7 +67,7 @@ export function Recorder({
       else end();
     };
   });
-  useEffect(() => () => leave.current(), []);
+  useEffect(() => () => leave.current!(), []);
 
   function startPart() {
     const destination = mixed.current!;
@@ -76,7 +76,7 @@ export function Recorder({
     const number = nextNumber();
     chunks.current = [];
     made.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.current.push(event.data);
+      chunks.current.push(event.data);
     };
     made.onstop = () => {
       outbox.add(number, new Blob(chunks.current, { type: chosen.upload }));
@@ -164,7 +164,9 @@ export function Recorder({
     else end();
   }
 
+  // A stop can be reached twice when the page is left as the last part is handed over: it is saved once.
   function end() {
+    if (!live.current) return;
     live.current = false;
     const seconds = total.current;
     finish();
