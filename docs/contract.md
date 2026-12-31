@@ -320,7 +320,7 @@ type Cursor = { sort: (string | null)[]; position: number; id: string }
 type Page = { rows: Row[]; total: number; next: Cursor | null }
 ```
 
-- A row's `cells` has a key for every column of its table, `null` when empty. A link or file cell is a list of `{id, name}`, with the name of the linked row (its first column) or of the file. `created_at` and `updated_at` are ISO times, `created_by` a person's id or `null`.
+- A row's `cells` has a key for every column of its table, `null` when empty. A file cell is a list of `{id, name}`, with the name of the file. A link cell is `{rows, total}`: `rows` is the first 100 linked rows by place then id, each `{id, name}` with the name of the row (its first column), and `total` counts all of them, however many there are. `created_at` and `updated_at` are ISO times, `created_by` a person's id or `null`.
 - A filter is `{all: [...]}` or `{any: [...]}`, or a condition `{column, op, value?}`. At most 50 conditions and 5 groups deep. An empty group matches every row.
 - Operators by kind. Text (`text`, `long_text`, `url`, `email`, `phone`): is, is_not, contains, not_contains, starts, ends, empty, not_empty. Number and rating: =, !=, <, <=, >, >=, empty, not_empty. Date (`date`, `created_at`, `updated_at`): is, before, after, on_or_before, on_or_after, within, empty, not_empty. Checkbox: is. Choice and person (`person`, `created_by`): any_of, none_of, empty, not_empty. Choices and link: any_of, none_of, all_of, empty, not_empty. An id list (of choices, people or rows) holds at most 200 UUIDs. Its ids are not looked up: one that is gone, or unknown, matches nothing and the filter still runs. File: empty, not_empty.
 - Negative operators (is_not, not_contains, !=, none_of) also match empty cells. An operator that does not fit the kind answers 422 with the column's title.
@@ -331,7 +331,7 @@ type Page = { rows: Row[]; total: number; next: Cursor | null }
 - A page link that does not read answers 422 "That page link is not valid.": a sort value its column cannot hold (a number with too many digits, NaN, a NUL), a time without a zone, a place outside the 32-bit range, a sort list of another length, or a zone that the database does not know.
 - A query that runs for more than 10 seconds answers 422 "That query took too long". Other database errors are not reported that way.
 - Adding answers the rows as stored. A batch holds 1 to 500 rows; if one row is refused, nothing is stored and the sentence names it: `Row 2, Amount: ...`.
-- A change keeps a cell that is left out, and `null` empties one. A `link` cell lists the ids of rows of the linked table, and both sides stay in step.
+- A change keeps a cell that is left out, and `null` empties one. A `link` cell takes either a list of ids of rows of the linked table, which replaces all its rows (at most 100; 409 when the cell holds more than 100 now, because the rest would be lost), or `{add, remove}` lists of ids, at most 100 together, where adding a row that is held changes nothing. Both sides stay in step. A cell may hold any number of rows, and a row that is added beyond 100 is counted in `total`.
 - Ids in a body or path that belong to another table, book or team answer 422, or 404 for a row or file the caller cannot see.
 - A table holds 50,000 rows (409). A free team holds `FREE_TEAM_ROWS` (10,000) rows in all its books (409), counted under the team lock; falling back to free deletes nothing.
 - A person cell holds team members only. When someone leaves the team, they leave every person cell of its books.

@@ -272,13 +272,29 @@ async def test_a_link_takes_rows_of_its_table_each_once(app: FastAPI, join: Join
     clients = (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Clients"}))).json()
     link = await new_column(ada, table, "Client", "link", {"table": clients["id"]})
     client_rows = await rows_in(app, clients["id"], 2)
-    assert await check(app, team, link["id"], None) == []
-    assert await check(app, team, link["id"], [str(client_rows[0])]) == [str(client_rows[0])]
+    assert await check(app, team, link["id"], None) == kinds.LinkEdit([])
+    replaced = await check(app, team, link["id"], [str(client_rows[0])])
+    assert replaced == kinds.LinkEdit([str(client_rows[0])])
+    added = await check(app, team, link["id"], {"add": [str(client_rows[0])], "remove": []})
+    assert added == kinds.LinkEdit(None, [str(client_rows[0])], [])
     await refused(app, team, link["id"], [str(client_rows[0])] * 2)
     await refused(app, team, link["id"], [str(UUID(int=1))])
     await refused(app, team, link["id"], "not a list")
     await refused(app, team, link["id"], ["nope"])
     await refused(app, team, link["id"], [str(i) for i in range(101)])
+    await refused(app, team, link["id"], {"other": []})
+    await refused(
+        app, team, link["id"], {"add": [str(client_rows[0])], "remove": [str(client_rows[0])]}
+    )
+    await refused(
+        app,
+        team,
+        link["id"],
+        {
+            "add": [str(UUID(int=i)) for i in range(60)],
+            "remove": [str(UUID(int=i)) for i in range(60, 101)],
+        },
+    )
 
 
 async def test_settled_options_keep_known_choice_ids_and_make_new_ones() -> None:
@@ -368,14 +384,16 @@ async def test_links_are_held_once_and_both_sides_read_them(app: FastAPI, join: 
     async with app.state.sessions.begin() as session:
         linked = await session.get(TableColumn, UUID(link["id"]))
         assert linked is not None
-        await kinds.store_links(session, linked, here[0], [str(there[0]), str(there[1])])
+        await kinds.store_links(
+            session, linked, here[0], kinds.LinkEdit(None, [str(there[0]), str(there[1])])
+        )
     assert await read_back(app, link["id"], here[0]) == [there[0], there[1]]
     assert await read_back(app, partner, there[0]) == [here[0]]
     assert await read_back(app, partner, there[2]) is None
     async with app.state.sessions.begin() as session:
         other = await session.get(TableColumn, UUID(partner))
         assert other is not None
-        await kinds.store_links(session, other, there[0], [str(here[1])])
+        await kinds.store_links(session, other, there[0], kinds.LinkEdit([str(here[1])]))
     assert await read_back(app, link["id"], here[1]) == [there[0]]
     assert await read_back(app, link["id"], here[0]) == [there[1]]
 

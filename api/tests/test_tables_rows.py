@@ -248,16 +248,19 @@ async def test_a_link_is_written_on_both_sides_and_names_the_rows(app: FastAPI, 
     target = (await add_rows(ada, other, [{"cells": {target_name: "Ana"}}])).json()[0]["id"]
     link = await new_column(ada, table, "Friends", "link", {"table": other})
     owner = (await add_rows(ada, table, [{"cells": {link["id"]: [target]}}])).json()[0]["id"]
-    assert (await ada.get(f"/api/rows/{owner}")).json()["cells"][link["id"]] == [
-        {"id": target, "name": "Ana"}
-    ]
+    assert (await ada.get(f"/api/rows/{owner}")).json()["cells"][link["id"]] == {
+        "rows": [{"id": target, "name": "Ana"}],
+        "total": 1,
+    }
     partner = link["options"]["partner"]
-    assert (await ada.get(f"/api/rows/{target}")).json()["cells"][partner] == [
-        {"id": owner, "name": ""}
-    ]
+    assert (await ada.get(f"/api/rows/{target}")).json()["cells"][partner] == {
+        "rows": [{"id": owner, "name": ""}],
+        "total": 1,
+    }
     change = {"rows": [{"id": owner, "cells": {link["id"]: []}}]}
     assert (await ada.post(f"/api/tables/{table}/rows/change", json=change)).status_code == 200
-    assert (await ada.get(f"/api/rows/{target}")).json()["cells"][partner] == []
+    empty = {"rows": [], "total": 0}
+    assert (await ada.get(f"/api/rows/{target}")).json()["cells"][partner] == empty
 
 
 async def test_a_change_keeps_missing_cells_and_empties_null_ones(app: FastAPI, join: Join) -> None:
