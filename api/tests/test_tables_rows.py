@@ -170,6 +170,8 @@ STORED: list[tuple[str, dict[str, Any], Any, Any]] = [
     ("email", {}, "name@example.com", "name@example.com"),
     ("phone", {}, "+44 20 7946 0958", "+44 20 7946 0958"),
     ("rating", {}, "4", 4),
+    ("text", {}, "x" * 1000, "x" * 1000),
+    ("long_text", {}, "y" * 20000, "y" * 20000),
     ("text", {}, "", None),
 ]
 
