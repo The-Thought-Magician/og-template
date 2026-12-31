@@ -35,6 +35,7 @@ from app.tables.filters import (
     sort_expression,
 )
 from app.tables.kinds import BAD_ZONE, Scope, number_text, zone_of
+from app.tables.reads import Context
 from app.tables.shape import RowOut, columns_of, shape
 
 router = APIRouter(prefix="/api")
@@ -173,27 +174,24 @@ async def run(
     body: QueryBody,
     zone: ZoneInfo,
 ) -> QueryOut:
-    ctx = Ctx(
-        Scope(session, team_id),
-        zone.key,
-        datetime.now(zone).date(),
-        {str(c.id): c for c in columns},
-    )
+    now = datetime.now(zone)
+    context = Context({str(c.id): c for c in columns}, zone.key, now.date(), now)
+    ctx = Ctx(Scope(session, team_id), context)
     seen = [0]
     conditions: list[ColumnElement[bool]] = [TableRow.table_id == table_id]
     if body.filter is not None:
         conditions.append(await compile_tree(ctx, body.filter, 1, seen))
     search = (body.search or "").strip()
     if search:
-        conditions.append(search_condition(columns, needed_text(search)))
+        conditions.append(search_condition(context, needed_text(search)))
     if len({item.column for item in body.sort}) != len(body.sort):
         raise HTTPException(422, SORTED_TWICE)
     sorts: list[tuple[ColumnElement[Any], bool]] = []
     for item in body.sort:
-        column = ctx.columns.get(str(item.column))
+        column = context.columns.get(str(item.column))
         if column is None:
             raise HTTPException(422, NO_SORT_COLUMN)
-        sorts.append((sort_expression(column), item.dir == "desc"))
+        sorts.append((sort_expression(column, context), item.dir == "desc"))
     base = and_(*conditions)
     total = await session.scalar(select(func.count()).where(base))
     query = select(TableRow, *(sort for sort, _ in sorts)).where(base)

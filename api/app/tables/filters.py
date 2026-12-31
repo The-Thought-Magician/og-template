@@ -32,7 +32,8 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.inputs import storable
 from app.models import TableColumn, TableRow
-from app.tables.kinds import CHOICE_KINDS, KINDS, Scope
+from app.tables.kinds import KINDS, Scope
+from app.tables.reads import Context, family, read
 
 MAX_CONDITIONS = 50
 MAX_IDS = 200
@@ -52,29 +53,8 @@ PERIODS = (
     "this_month",
     "this_year",
 )
-SEARCHED = frozenset({"text", "long_text", "url", "email", "phone"})
 UNSORTED = frozenset({"choices", "link", "file"})
-WORKED_DATES = frozenset({"created_at", "updated_at"})
 
-FAMILY = {
-    "text": "text",
-    "long_text": "text",
-    "url": "text",
-    "email": "text",
-    "phone": "text",
-    "number": "number",
-    "rating": "number",
-    "date": "date",
-    "created_at": "date",
-    "updated_at": "date",
-    "checkbox": "checkbox",
-    "choice": "choice",
-    "choices": "choices",
-    "person": "person",
-    "created_by": "person",
-    "link": "link",
-    "file": "file",
-}
 EMPTY = frozenset({"empty", "not_empty"})
 TEXT_SHAPES = {
     "is": "{}",
@@ -104,6 +84,7 @@ OPS: dict[str, frozenset[str]] = {
     "text": frozenset(TEXT_SHAPES) | EMPTY,
     "number": frozenset(NUMBER_TESTS) | EMPTY,
     "date": frozenset(DATE_TESTS) | {"within"} | EMPTY,
+    "moment": frozenset(DATE_TESTS) | {"within"} | EMPTY,
     "checkbox": frozenset({"is"}),
     "choice": frozenset({"any_of", "none_of"}) | EMPTY,
     "choices": frozenset({"any_of", "none_of", "all_of"}) | EMPTY,
@@ -115,9 +96,7 @@ OPS: dict[str, frozenset[str]] = {
 
 class Ctx(NamedTuple):
     scope: Scope
-    zone: str
-    today: date
-    columns: dict[str, TableColumn]
+    context: Context
 
 
 Handler = Callable[
@@ -164,22 +143,22 @@ async def number_condition(
     return NUMBER_TESTS[op](read, number)
 
 
-def local_day(column: TableColumn, zone: str) -> ColumnElement[Any]:
+def local_day(column: TableColumn, ctx: Context) -> ColumnElement[Any]:
     """The day a value falls on in the zone of the request. A date without a time is its own day."""
-    read = KINDS[column.kind].read(column)
-    if column.kind in WORKED_DATES or column.options.get("time"):
-        return cast(func.timezone(zone, read), Date)
-    return read
+    value = read(column, TableRow, ctx)
+    if family(column, ctx) == "moment":
+        return cast(func.timezone(ctx.zone, value), Date)
+    return value
 
 
 async def date_condition(
     ctx: Ctx, column: TableColumn, read: ColumnElement[Any], op: str, value: object
 ) -> ColumnElement[bool]:
-    day = local_day(column, ctx.zone)
+    day = local_day(column, ctx.context)
     if op == "within":
         if not isinstance(value, str) or value not in PERIODS:
             raise HTTPException(422, "Pick a period from the list.")
-        start, end = window(value, ctx.today)
+        start, end = window(value, ctx.context.today)
         return and_(day >= start, day < end)
     text = await checked(ctx, "date", {"time": False}, value)
     return DATE_TESTS[op](day, date.fromisoformat(str(text)))
@@ -252,6 +231,7 @@ HANDLERS: dict[str, Handler] = {
     "text": text_condition,
     "number": number_condition,
     "date": date_condition,
+    "moment": date_condition,
     "checkbox": checkbox_condition,
     "choice": choice_condition,
     "choices": choices_condition,
@@ -267,15 +247,15 @@ EMPTINESS: dict[str, Callable[[ColumnElement[Any]], ColumnElement[bool]]] = {
 async def condition(
     ctx: Ctx, column: TableColumn, op: object, value: object
 ) -> ColumnElement[bool]:
-    family = FAMILY[column.kind]
-    if not isinstance(op, str) or op not in OPS[family]:
+    kind_family = family(column, ctx.context)
+    if not isinstance(op, str) or op not in OPS[kind_family]:
         raise HTTPException(422, f"The {column.title} column does not take {op}.")
-    read = KINDS[column.kind].read(column)
+    value_read = read(column, TableRow, ctx.context)
     if op in EMPTY:
-        return EMPTINESS[op](read)
+        return EMPTINESS[op](value_read)
     if value is None:
         raise HTTPException(422, f"Give a value for the filter on {column.title}.")
-    return await HANDLERS[family](ctx, column, read, op, value)
+    return await HANDLERS[kind_family](ctx, column, value_read, op, value)
 
 
 async def compile_tree(ctx: Ctx, node: object, depth: int, seen: list[int]) -> ColumnElement[bool]:
@@ -298,7 +278,7 @@ async def compile_tree(ctx: Ctx, node: object, depth: int, seen: list[int]) -> C
     seen[0] += 1
     if seen[0] > MAX_CONDITIONS:
         raise HTTPException(422, f"A filter holds at most {MAX_CONDITIONS} conditions.")
-    column = ctx.columns.get(str(node["column"]))
+    column = ctx.context.columns.get(str(node["column"]))
     if column is None:
         raise HTTPException(422, UNKNOWN_COLUMN)
     return await condition(ctx, column, node["op"], node.get("value"))
@@ -308,41 +288,39 @@ def text_array(ids: list[str]) -> ColumnElement[Any]:
     return cast(literal(ids, ARRAY(String)), ARRAY(String))
 
 
-def search_condition(columns: list[TableColumn], text: str) -> ColumnElement[bool]:
+def search_condition(ctx: Context, text: str) -> ColumnElement[bool]:
     """Rows where a text column holds the text, in any letter case, or a number holds it as written,
     or a choice's name holds it. The choices are read from the columns, so no query is needed."""
     pattern = f"%{like(text)}%"
     needle = text.casefold()
     hits: list[ColumnElement[bool]] = []
-    for column in columns:
-        cell = TableRow.cells[str(column.id)].astext
-        if column.kind in SEARCHED:
-            hits.append(KINDS[column.kind].read(column).ilike(pattern))
-        elif column.kind == "number":
-            hits.append(cell.ilike(pattern))
-        elif column.kind in CHOICE_KINDS:
+    for column in ctx.columns.values():
+        kind_family = family(column, ctx)
+        value = read(column, TableRow, ctx)
+        if kind_family == "text":
+            hits.append(value.ilike(pattern))
+        elif kind_family == "number":
+            hits.append(cast(func.trim_scale(value), String).ilike(pattern))
+        elif kind_family in {"choice", "choices"}:
             named = [c["id"] for c in column.options["choices"] if needle in c["name"].casefold()]
-            if column.kind == "choice":
-                hits.append(cell.in_(named))
+            if kind_family == "choice":
+                hits.append(value.in_(named))
             else:
-                hits.append(
-                    func.jsonb_exists_any(
-                        KINDS[column.kind].read(column), text_array(named), type_=Boolean
-                    )
-                )
+                hits.append(func.jsonb_exists_any(value, text_array(named), type_=Boolean))
     return or_(*hits) if hits else false()
 
 
-def sort_expression(column: TableColumn) -> ColumnElement[Any]:
+def sort_expression(column: TableColumn, ctx: Context) -> ColumnElement[Any]:
     """One value per row to sort by. A choice sorts by the order of its choices."""
-    if column.kind in UNSORTED:
+    kind_family = family(column, ctx)
+    if kind_family in UNSORTED:
         raise HTTPException(422, f"You cannot sort by {column.title}.")
-    read = KINDS[column.kind].read(column)
-    if column.kind != "choice":
-        return read
+    value = read(column, TableRow, ctx)
+    if kind_family != "choice":
+        return value
     order = [choice["id"] for choice in column.options["choices"]]
     return func.array_position(
-        cast(literal(order, ARRAY(String)), ARRAY(String)), read, type_=Integer
+        cast(literal(order, ARRAY(String)), ARRAY(String)), value, type_=Integer
     )
 
 

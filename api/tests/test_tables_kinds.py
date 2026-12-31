@@ -15,7 +15,7 @@ from test_teams import Join, add, user_id
 
 from app.config import Settings
 from app.models import TableColumn, TableRow
-from app.tables import kinds
+from app.tables import kinds, reads
 
 
 @pytest.fixture
@@ -69,7 +69,8 @@ async def read_back(app: FastAPI, column: str, row: UUID) -> object:
     async with app.state.sessions() as session:
         loaded = await session.get(TableColumn, UUID(column))
         assert loaded is not None
-        query = select(kinds.KINDS[loaded.kind].read(loaded)).where(TableRow.id == row)
+        context = reads.Context({}, "UTC", date(2026, 1, 1), datetime(2026, 1, 1, tzinfo=UTC))
+        query = select(reads.read(loaded, TableRow, context)).where(TableRow.id == row)
         return await session.scalar(query)
 
 
@@ -404,7 +405,9 @@ async def test_a_file_expression_names_its_table(app: FastAPI, join: Join) -> No
     async with app.state.sessions() as session:
         loaded = await session.get(TableColumn, UUID(column["id"]))
         assert loaded is not None
-        assert "row_files" in str(kinds.KINDS["file"].read(loaded))
+        loaded.kind = "file"
+        context = reads.Context({}, "UTC", date(2026, 1, 1), datetime(2026, 1, 1, tzinfo=UTC))
+        assert "row_files" in str(reads.read(loaded, TableRow, context))
 
 
 async def test_a_change_within_a_kind_drops_only_the_choices_that_are_gone(

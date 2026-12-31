@@ -32,25 +32,16 @@ from pydantic import (
     ValidationError,
 )
 from sqlalchemy import (
-    Boolean,
-    Date,
-    DateTime,
-    Integer,
-    Numeric,
-    Uuid,
-    cast,
     delete,
     func,
     select,
 )
-from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
-from sqlalchemy.sql.elements import ColumnElement
 
 from app.inputs import TEXT_LENGTH as LONG_TEXT_LENGTH
 from app.inputs import Colour, Title, sensible, storable
-from app.models import RowFile, RowLink, TableColumn, TableRow, TeamMember
+from app.models import RowLink, TableColumn, TableRow, TeamMember
 
 BAD_ZONE = "Use a time zone name like Europe/London."
 TEXT_LENGTH = 1000
@@ -124,13 +115,11 @@ class Scope:
 
 
 Checker = Callable[[Scope, dict[str, Any], object], Awaitable[object]]
-Reader = Callable[[TableColumn], ColumnElement[Any]]
 
 
 class Kind(NamedTuple):
     options: type[Strict]
     check: Checker
-    read: Reader
 
 
 def _text(value: object, limit: int) -> str | None:
@@ -340,10 +329,6 @@ async def _worked_out(_: Scope, __: dict[str, Any], value: object) -> object:
     raise ValueError("The table works this out. It cannot be set.")
 
 
-def _cell(column: TableColumn) -> ColumnElement[Any]:
-    return TableRow.cells[str(column.id)]
-
-
 def stores_links(column: TableColumn) -> bool:
     """Whether this side of a link holds the rows. The side with the smaller column id does."""
     return column.id < UUID(column.options["partner"])
@@ -358,65 +343,24 @@ def link_columns(
     return UUID(column.options["partner"]), RowLink.target_id, RowLink.row_id
 
 
-def _links_read(column: TableColumn) -> ColumnElement[Any]:
-    partner = UUID(column.options["partner"])
-    if stores_links(column):
-        return (
-            select(func.array_agg(aggregate_order_by(RowLink.target_id, RowLink.position)))
-            .where(RowLink.column_id == column.id, RowLink.row_id == TableRow.id)
-            .scalar_subquery()
-        )
-    return (
-        select(func.array_agg(aggregate_order_by(RowLink.row_id, RowLink.position)))
-        .where(RowLink.column_id == partner, RowLink.target_id == TableRow.id)
-        .scalar_subquery()
-    )
-
-
-def _files_read(column: TableColumn) -> ColumnElement[Any]:
-    return (
-        select(func.array_agg(RowFile.file_id))
-        .where(RowFile.column_id == column.id, RowFile.row_id == TableRow.id)
-        .scalar_subquery()
-    )
-
-
-def _text_read(column: TableColumn) -> ColumnElement[Any]:
-    return _cell(column).astext
-
-
-def _date_read(column: TableColumn) -> ColumnElement[Any]:
-    if column.options.get("time"):
-        return cast(_cell(column).astext, DateTime(timezone=True))
-    return cast(_cell(column).astext, Date)
-
-
-def _choices_read(column: TableColumn) -> ColumnElement[Any]:
-    return _cell(column)
-
-
 KINDS: dict[str, Kind] = {
-    "text": Kind(Nothing, _line, _text_read),
-    "long_text": Kind(Nothing, _words, _text_read),
-    "number": Kind(
-        NumberOptions,
-        _number,
-        lambda column: cast(_cell(column).astext, Numeric(21, 6)),
-    ),
-    "checkbox": Kind(Nothing, _checkbox, lambda column: cast(_cell(column).astext, Boolean)),
-    "date": Kind(DateOptions, _date, _date_read),
-    "choice": Kind(ChoiceOptions, _choice, _text_read),
-    "choices": Kind(ChoiceOptions, _choices, _choices_read),
-    "person": Kind(Nothing, _person, lambda column: cast(_cell(column).astext, Uuid)),
-    "url": Kind(Nothing, _url, _text_read),
-    "email": Kind(Nothing, _email, _text_read),
-    "phone": Kind(Nothing, _phone, _text_read),
-    "rating": Kind(Nothing, _rating, lambda column: cast(_cell(column).astext, Integer)),
-    "file": Kind(Nothing, _file, _files_read),
-    "link": Kind(LinkOptions, _links, _links_read),
-    "created_at": Kind(Nothing, _worked_out, lambda _: TableRow.created_at.expression),
-    "updated_at": Kind(Nothing, _worked_out, lambda _: TableRow.updated_at.expression),
-    "created_by": Kind(Nothing, _worked_out, lambda _: TableRow.created_by.expression),
+    "text": Kind(Nothing, _line),
+    "long_text": Kind(Nothing, _words),
+    "number": Kind(NumberOptions, _number),
+    "checkbox": Kind(Nothing, _checkbox),
+    "date": Kind(DateOptions, _date),
+    "choice": Kind(ChoiceOptions, _choice),
+    "choices": Kind(ChoiceOptions, _choices),
+    "person": Kind(Nothing, _person),
+    "url": Kind(Nothing, _url),
+    "email": Kind(Nothing, _email),
+    "phone": Kind(Nothing, _phone),
+    "rating": Kind(Nothing, _rating),
+    "file": Kind(Nothing, _file),
+    "link": Kind(LinkOptions, _links),
+    "created_at": Kind(Nothing, _worked_out),
+    "updated_at": Kind(Nothing, _worked_out),
+    "created_by": Kind(Nothing, _worked_out),
 }
 
 
