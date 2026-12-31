@@ -864,9 +864,9 @@ Only when `AUTOMATIONS_ENABLED=true`, and it needs `FORM_KEY`. Email steps send 
 The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTrigger`, `AutomationStep`, `AutomationRun` and `Notice`.
 
 - A book takes row triggers (`row_made`, `row_changed`, `row_matches`, `date_arrives`, `form_answer`) and `every`. A board takes `card_made`, `card_moved` and `every`.
-- `every` is `{time: "HH:MM", weekday: 0-6 or null, zone}`, checked every 5 minutes. `date_arrives` is a date column without a time, when its value is today in the zone.
+- `every` is `{time: "HH:MM", weekday: 0-6 or null, zone}`, checked every 5 minutes. Weekday 0 is Monday, 6 is Sunday, and null is every day. `date_arrives` is a date column without a time, when its value is today in the zone.
 - An automation keeps when it was last turned on. A timed one turned on after its time today starts at its next time; a `date_arrives` one turned on today starts tomorrow. Turning on an automation that is already on changes nothing.
-- `row_matches` fires when a row comes to match its filter: it did not match before the change and matches after. `conditions` (a book only) must hold when a run starts.
+- `row_matches` fires when a row comes to match its filter: it did not match before the change and matches after. `conditions` (a book only) must hold when a run starts. It is a filter in the query's shape: `{all: [...]}` or `{any: [...]}`, whose items are `{column, op, value}` or a nested group, as the filter of a view. It is refused for a time trigger and for a board.
 - Steps run in order, up to 10. `change` and `give` need a row or card to act on, so they are not allowed with `every`. A step's value may hold `{Column}` (its title in braces), put in as text; a time trigger has no row, so it may not.
 - A book's steps: `change`, `make_row`, `make_card`, `give` (a person column of the row), `notify`, `email`, `web`. A board's: `make_card`, `give` (the card's people), `notify`, `email`, `web`.
 - A new automation is turned off and in test mode. A test run's `what` says what each step would do and changes nothing. Turning it on takes a member; an email or web step needs an owner to make it and to turn it on.
