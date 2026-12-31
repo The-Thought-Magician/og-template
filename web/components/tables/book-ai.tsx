@@ -15,6 +15,8 @@ export function UndoLast({ book, act }: { book: Book; act: BookAct }) {
 
 /** Removes the example rows the AI made. Other rows stay. */
 export function RemoveSamples({ book, act }: { book: Book; act: BookAct }) {
+  // A book with no example rows has nothing to remove, so the button is not shown.
+  if (!book.samples) return null;
   return (
     <Ask
       label="Remove the samples"
