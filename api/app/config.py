@@ -131,6 +131,14 @@ class Settings(BaseSettings):
     transcribe_provider: str | None = None
     # Talk, see docs/contract.md "Talk": off until true. It needs TRANSCRIBE_PROVIDER to hear.
     talk_enabled: bool = False
+    # Automations, see docs/contract.md "Automations": off until true. Web addresses in them
+    # need FORM_KEY, which seals their signing secrets.
+    automations_enabled: bool = False
+    # Email steps send real mail only when this is true; otherwise a run says "Email is off here."
+    automation_email: bool = False
+    automation_runs_a_day: int = Field(default=1000, ge=0)
+    free_team_automation_emails: int = Field(default=20, ge=0)
+    pro_team_automation_emails: int = Field(default=50, ge=0)
 
     @model_validator(mode="after")
     def tables_need_a_form_key(self) -> Self:
@@ -138,6 +146,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Set FORM_KEY when TABLES_ENABLED is true: a long random text, made with "
                 'python3 -c "import secrets; print(secrets.token_urlsafe(32))".'
+            )
+        return self
+
+    @model_validator(mode="after")
+    def automations_need_a_form_key(self) -> Self:
+        if self.automations_enabled and not self.form_key.get_secret_value():
+            raise ValueError(
+                "Set FORM_KEY when AUTOMATIONS_ENABLED is true: it seals the signing secrets "
+                "of web address steps. Use the same text as for TABLES_ENABLED."
             )
         return self
 

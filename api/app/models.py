@@ -1097,3 +1097,108 @@ class MeetingCard(Base):
     )
     task_id: Mapped[UUID] = mapped_column(primary_key=True)
     card_id: Mapped[UUID | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"))
+
+
+class Automation(Base):
+    """Work that does itself: when something happens to rows or cards, run steps on them.
+
+    Its scope is a book or a board, never both. `trigger`, `conditions` (a filter in the query's
+    shape, for a book) and `steps` are checked when saved. `secret` seals the signing key of
+    web address steps, shown once when it is made.
+    """
+
+    __tablename__ = "automations"
+    __table_args__ = (
+        CheckConstraint("(book_id IS NULL) <> (board_id IS NULL)", name="ck_automations_scope"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    book_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("books.id", ondelete="CASCADE"), index=True
+    )
+    board_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("boards.id", ondelete="CASCADE"), index=True
+    )
+    made_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    title: Mapped[str]
+    turned_on: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # New automations start in test mode: a run says what it would do and does nothing.
+    test: Mapped[bool] = mapped_column(default=True, server_default=true())
+    trigger: Mapped[dict[str, Any]]
+    conditions: Mapped[dict[str, Any] | None]
+    steps: Mapped[list[dict[str, Any]]]
+    secret: Mapped[str | None]
+    # Runs that failed one after another. At 10 the automation is turned off.
+    failures: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AutomationRun(Base):
+    """One run of an automation for one row or card.
+
+    `key` is unique, so a job that runs twice does nothing the second time.
+    """
+
+    __tablename__ = "automation_runs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    automation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("automations.id", ondelete="CASCADE"), index=True
+    )
+    key: Mapped[str] = mapped_column(unique=True)
+    # queued, running, done, tested, failed or skipped.
+    state: Mapped[str]
+    # How many automations this run came from in a chain. A chain stops after 5.
+    depth: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    # The row or card the run is about. Not a foreign key: it may be removed meanwhile.
+    target_id: Mapped[UUID | None]
+    # What happened, in plain words.
+    what: Mapped[str] = mapped_column(default="", server_default="")
+    started_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
+
+
+class AutomationDay(Base):
+    """How many runs and emails a team's automations made on one day."""
+
+    __tablename__ = "automation_days"
+
+    team_id: Mapped[UUID] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+    runs: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    emails: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+
+
+class AutomationStop(Base):
+    """An address that asked not to get an automation's emails. The address is a keyed hash.
+
+    `token_hash` is the hash of the token in the last email's stop link; a new email replaces it.
+    """
+
+    __tablename__ = "automation_stops"
+
+    automation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("automations.id", ondelete="CASCADE"), primary_key=True
+    )
+    address_hash: Mapped[str] = mapped_column(primary_key=True)
+    token_hash: Mapped[str | None] = mapped_column(unique=True)
+    stopped_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Notice(Base):
+    """A note in the app for one person, such as a step's "notify" or a turned-off automation."""
+
+    __tablename__ = "notices"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
+    text: Mapped[str]
+    read_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

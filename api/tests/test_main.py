@@ -22,6 +22,7 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "tables": False,
         "meetings": False,
         "talk": False,
+        "automations": False,
         "files": False,
         "payments": False,
         "invoices": False,

@@ -75,6 +75,7 @@ class Config(BaseModel):
     tables: bool
     meetings: bool
     talk: bool
+    automations: bool
     teams: bool
     files: bool
     realtime: bool
@@ -292,6 +293,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tables=settings.tables_enabled,
             meetings=settings.meetings_enabled,
             talk=settings.talk_enabled and app.state.transcriber is not None,
+            automations=settings.automations_enabled,
             teams=settings.teams,
             files=settings.storage_provider is not None,
             realtime=settings.realtime_provider is not None,

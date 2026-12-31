@@ -42,6 +42,16 @@ def test_tables_need_a_form_key_when_they_are_on() -> None:
     assert off.form_answers_a_day == 10
 
 
+def test_automations_need_a_form_key_when_they_are_on() -> None:
+    url = "postgresql+psycopg://user:pass@127.0.0.1:1/none"
+    on = {"_env_file": None, "database_url": url, "automations_enabled": True}
+    with pytest.raises(ValidationError, match="FORM_KEY.*AUTOMATIONS_ENABLED"):
+        Settings(**on)  # pyright: ignore[reportCallIssue]
+    keyed = Settings(**on, form_key="a long random key")  # pyright: ignore[reportCallIssue]
+    assert (keyed.automation_runs_a_day, keyed.automation_email) == (1000, False)
+    assert (keyed.free_team_automation_emails, keyed.pro_team_automation_emails) == (20, 50)
+
+
 def test_claude_cli_needs_the_owner_email() -> None:
     url = "postgresql+psycopg://user:pass@127.0.0.1:1/none"
     values = {"_env_file": None, "database_url": url, "ai_text_provider": "claude_cli"}
