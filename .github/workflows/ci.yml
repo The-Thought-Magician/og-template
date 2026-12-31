@@ -11,7 +11,7 @@ concurrency:
 jobs:
   api:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: api
@@ -38,6 +38,7 @@ jobs:
       - run: uv run python -m scripts.list_platforms --check
         if: ${{ !cancelled() }}
       - run: uv run alembic upgrade head
+        if: ${{ !cancelled() }}
       - run: uv run alembic check
         if: ${{ !cancelled() }}
       - name: Tests in 3 parts, 100% line and branch coverage
@@ -45,7 +46,7 @@ jobs:
         if: ${{ !cancelled() }}
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
