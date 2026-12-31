@@ -271,8 +271,12 @@ async def fill_new(
     table: BookTable,
     sheet: Sheet,
 ) -> tuple[int, dict[str, int]]:
-    """Makes a table with the columns and rows of the file. Call with the room checked."""
+    """Makes a table with the columns and rows of the file. Call with the room checked.
+
+    The models have no relationships, so the table is flushed before its view and columns: the
+    unit of work could otherwise write a view before the table it points to."""
     session.add(table)
+    await session.flush()
     session.add(grid_view(table.id, 1))
     columns, targets = new_columns(table.id, sheet)
     session.add_all(columns)

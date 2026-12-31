@@ -104,6 +104,7 @@ async def test_a_file_becomes_a_new_book_with_its_columns_and_rows(join: Join) -
     [table] = book["tables"]
     assert table["id"] == made["table_id"]
     assert (table["title"], table["rows"]) == ("Clients", 4)
+    assert [view["title"] for view in table["views"]] == ["Grid"]
     columns = by_title(table)
     assert {title: column["kind"] for title, column in columns.items()} == {
         "Name": "text",
@@ -136,6 +137,7 @@ async def test_a_file_becomes_a_new_table_of_a_book(join: Join) -> None:
     assert [table["title"] for table in tables] == ["Table 1", "Stock"]
     stock = tables[1]
     assert made["table_id"] == stock["id"]
+    assert [view["title"] for view in stock["views"]] == ["Grid"]
     assert [column["title"] for column in stock["columns"]] == ["Item", "Qty"]
     assert (await table_rows(ada, stock["id"]))["total"] == 1
 
