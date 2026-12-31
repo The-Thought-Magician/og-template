@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
@@ -15,8 +15,8 @@ function BookProbe({ id }: { id: string }) {
     <div>
       <p>{state.book ? state.book.title : "none"}</p>
       <p>{state.missing ? "missing" : "present"}</p>
-      <p role="status">{state.news}</p>
-      <p role="alert">{state.error}</p>
+      {state.news && <p role="status">{state.news}</p>}
+      {state.error && <p role="alert">{state.error}</p>}
       <p>{`version ${state.version}`}</p>
       <button onClick={() => state.act(() => api("POST", `/api/books/${id}`, { title: "Renamed" }), "Saved.")}>Save</button>
       <button onClick={() => state.act(() => api("POST", `/api/books/${id}`, { title: "Renamed" }))}>Save quietly</button>
@@ -61,12 +61,13 @@ describe("useBook", () => {
 
   test("a change without a sentence says nothing", async () => {
     const user = userEvent.setup();
-    open(<BookProbe id="b1" />, {
-      "GET /api/books/b1": () => json(book("Plan")),
+    const calls = open(<BookProbe id="b1" />, {
+      "GET /api/books/b1": [() => json(book("Plan")), () => json(book("Plan"))],
       "POST /api/books/b1": () => new Response(null, { status: 204 }),
     });
     await user.click(await screen.findByRole("button", { name: "Save quietly" }));
-    expect(screen.getByRole("status")).toHaveTextContent("");
+    await waitFor(() => expect(calls.filter((call) => call.route === "GET /api/books/b1")).toHaveLength(2));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   test("a failed change shows its sentence and reads again", async () => {
@@ -77,7 +78,7 @@ describe("useBook", () => {
     });
     await user.click(await screen.findByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The title is too long.");
-    expect(screen.getByRole("status")).toHaveTextContent("");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   test("reads again when the page is shown again, and not when hidden", async () => {
@@ -102,8 +103,8 @@ function RowsProbe({ options = {}, search = "" }: { options?: Record<string, unk
       <p>{rows.rows.map((row) => `${row.id}=${String(row.cells.c1)}`).join(" ")}</p>
       <p>{`total ${rows.total}`}</p>
       <p>{rows.hasMore ? "more" : "all"}</p>
-      <p role="alert">{rows.error}</p>
-      <p role="status">{rows.news}</p>
+      {rows.error && <p role="alert">{rows.error}</p>}
+      {rows.news && <p role="status">{rows.news}</p>}
       <button onClick={() => setRefresh(refresh + 1)}>Again</button>
       <button onClick={() => void rows.more()}>More</button>
       <button onClick={() => rows.edit([{ id: "r1", cells: { c1: "new" } }], "Saved.")}>Edit</button>
@@ -229,8 +230,7 @@ describe("useRows", () => {
     await screen.findByText("r1=vr1");
     await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(screen.getByRole("button", { name: "Move" }));
-    await screen.findByText("r1=vr1");
-    expect(calls.filter((call) => call.route === "POST /api/tables/t1/query")).toHaveLength(3);
+    await waitFor(() => expect(calls.filter((call) => call.route === "POST /api/tables/t1/query")).toHaveLength(3));
   });
 
   test("a failed add or move shows its sentence", async () => {
