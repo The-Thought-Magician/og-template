@@ -868,6 +868,7 @@ The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTr
 - A team has `AUTOMATION_RUNS_A_DAY` runs a day (1000), and `FREE_TEAM_AUTOMATION_EMAILS` (20) or `PRO_TEAM_AUTOMATION_EMAILS` (50) emails. A run over the limit is skipped with a sentence.
 - After 10 failed runs in a row an automation is turned off and its maker is told in a note. A step that fails stops the run; the steps before it stay done.
 - A run keeps `steps_done`, the steps that are done. A step that writes does it in the same transaction as its change. A run left `queued` or `running` for 15 minutes is queued again by the tick, and goes on after the last step done.
+- Before each step its maker must still be in the team with a role that may change things (a member or an owner), and an email or web step needs an owner. Otherwise the run fails with a sentence.
 - An email or web step is marked before it is sent. If the job stops after that, the run says the step may not have been sent, and the step is not sent again. An unexpected error in a step ends the run as failed with a plain sentence, without the text of the error.
 - Runs and their `what` are deleted after 30 days, by the job that runs every 5 minutes.
 - Email: from `EMAIL_FROM`, the subject starts with the team's name, the text names the automation and the team, and it ends with a link `WEB_ORIGIN/stop#token=...`. The link posts to `POST /api/automation-stops`, which stops that automation's emails to that address. The address is kept as a keyed hash.

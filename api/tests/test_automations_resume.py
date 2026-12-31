@@ -8,15 +8,16 @@ from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from test_automations_runs import add_row, automation, id_of, runs_of, services_of, setup_book
 from test_teams import Join
 
 from app.automations import run, web
 from app.automations.hooks import RUN_JOB
 from app.automations.run import perform, tick
+from app.automations.steps import NO_MAKER, NOT_MEMBER, NOT_OWNER
 from app.config import Settings
-from app.models import AutomationRun, JobOutbox, Notice
+from app.models import AutomationRun, JobOutbox, Notice, TeamMember
 
 
 @pytest.fixture
@@ -192,3 +193,66 @@ async def test_a_web_step_is_marked_before_it_is_sent_and_is_never_sent_twice(
     assert again.state == "done"
     assert len(sent) == 1
     assert again.what == run.MAY_NOT_BE_SENT.format(number=1)
+
+
+async def set_role_of(app: FastAPI, name: str, role: str) -> None:
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(TeamMember)
+            .where(TeamMember.user_id == UUID(await id_of(app, name)))
+            .values(role=role)
+        )
+
+
+async def test_a_viewer_who_made_an_automation_stops_it_before_its_next_step(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, book, table, name = await setup_book(app, join)
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "notify", "user_id": await id_of(app, "ada"), "text": "x"}],
+    )
+    await add_row(ada, table, {name: "Ana"})
+    await set_role_of(app, "ada", "viewer")
+    await perform(services_of(app), UUID(str((await runs_of(app, auto))[0].id)))
+    [found] = await runs_of(app, auto)
+    assert found.state == "failed"
+    assert found.what.endswith(NOT_MEMBER)
+    assert await notes_of(app) == []
+
+
+async def test_a_maker_who_left_the_team_stops_the_automation(app: FastAPI, join: Join) -> None:
+    ada, team, book, table, name = await setup_book(app, join)
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "notify", "user_id": await id_of(app, "ada"), "text": "x"}],
+    )
+    await add_row(ada, table, {name: "Ana"})
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            delete(TeamMember).where(TeamMember.user_id == UUID(await id_of(app, "ada")))
+        )
+    await perform(services_of(app), UUID(str((await runs_of(app, auto))[0].id)))
+    [found] = await runs_of(app, auto)
+    assert found.state == "failed"
+    assert found.what.endswith(NO_MAKER)
+
+
+async def test_a_member_who_made_a_web_step_cannot_send_it(app: FastAPI, join: Join) -> None:
+    ada, _, book, table, name = await setup_book(app, join)
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "web", "url": "https://example.com/hook", "columns": []}],
+    )
+    await add_row(ada, table, {name: "Ana"})
+    await set_role_of(app, "ada", "member")
+    await perform(services_of(app), UUID(str((await runs_of(app, auto))[0].id)))
+    [found] = await runs_of(app, auto)
+    assert found.state == "failed"
+    assert found.what.endswith(NOT_OWNER)

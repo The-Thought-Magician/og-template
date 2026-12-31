@@ -35,6 +35,7 @@ from app.teams import NO_PERSON, role_of
 
 NO_MAKER = "The person who made this automation is no longer in the team."
 NOT_OWNER = "Its maker is no longer an owner, so email and web address steps do not run."
+NOT_MEMBER = "Its maker may no longer change things, so the step did not run."
 UNREACHABLE = "The web address could not be reached."
 
 
@@ -70,12 +71,16 @@ def chain_of(ctx: Ctx) -> Chain:
     return Chain(origin=ctx.automation_id, depth=ctx.depth)
 
 
-async def owner_check(services: Services, ctx: Ctx) -> None:
-    """An email or web address step runs only while its maker is still an owner."""
-    async with services.sessions() as session:
-        role = await role_of(session, ctx.team_id, maker_of(ctx))
-    if role != "owner":
+async def maker_check(session: AsyncSession, ctx: Ctx, *, owner: bool) -> None:
+    """Before any step: its maker is still in the team with a role that may change things. An
+    email or web address step also needs the maker to be an owner."""
+    role = await role_of(session, ctx.team_id, maker_of(ctx))
+    if role is None:
+        raise StepFailed(NO_MAKER)
+    if owner and role != "owner":
         raise StepFailed(NOT_OWNER)
+    if role == "viewer":
+        raise StepFailed(NOT_MEMBER)
 
 
 async def run_step(
@@ -84,6 +89,7 @@ async def run_step(
     """Does one step inside the run's transaction and says what it did. Raises StepFailed with
     the sentence when it cannot, and then the transaction changes nothing."""
     try:
+        await maker_check(session, ctx, owner=False)
         match step:
             case ChangeCells(cells=cells):
                 return await change(session, services, ctx, cells)
@@ -101,7 +107,8 @@ async def run_step(
 
 async def sending(services: Services, ctx: Ctx, step: Email | Web) -> str:
     """Sends an email or the data to a web address. It runs outside any transaction."""
-    await owner_check(services, ctx)
+    async with services.sessions() as session:
+        await maker_check(session, ctx, owner=True)
     match step:
         case Email():
             return await send_email(services, ctx, step)
