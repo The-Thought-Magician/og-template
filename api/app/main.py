@@ -30,7 +30,7 @@ from app.platforms.storage import Storage
 from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
-from app.tables import books, columns, rows, tables
+from app.tables import books, columns, query, rows, tables
 
 # The platforms cannot send our Origin, and their signature is checked instead.
 WEBHOOKS = {"/api/billing/webhook", *(f"/api/billing/webhook/{name}" for name in payments.NAMES)}
@@ -209,6 +209,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(tables.router)
         app.include_router(columns.router)
         app.include_router(rows.router)
+        app.include_router(query.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.assistant_owner:
