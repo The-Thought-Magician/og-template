@@ -38,6 +38,10 @@ UNEXPECTED = "A step stopped with an error, so the run ended."
 steps_of = TypeAdapter(list[Step])
 
 
+class Superseded(Exception):
+    """Another job went on with this run, so this one stops without writing anything."""
+
+
 @dataclass(frozen=True)
 class Outcome:
     state: str
@@ -125,11 +129,22 @@ async def start(session: AsyncSession, run_id: UUID) -> Started | None:
     return Started(ctx, steps, run.steps_done, [run.what] if run.what else [])
 
 
+async def claim(session: AsyncSession, run_id: UUID, number: int) -> None:
+    """Locks the run and checks the step before `number` is the last one done. A job that was
+    queued again while this one still runs finds a step done it did not do, and stops here."""
+    done = await session.scalar(
+        select(AutomationRun.steps_done).where(AutomationRun.id == run_id).with_for_update()
+    )
+    if done != number - 1:
+        raise Superseded
+
+
 async def progress(session: AsyncSession, run_id: UUID, number: int, sentences: list[str]) -> None:
+    """Saves the step as done. Its time is kept fresh, so a run still going is not queued again."""
     await session.execute(
         update(AutomationRun)
         .where(AutomationRun.id == run_id)
-        .values(steps_done=number, what=joined(sentences))
+        .values(steps_done=number, what=joined(sentences), started_at=datetime.now(UTC))
     )
 
 
@@ -148,6 +163,7 @@ async def do_step(
     step that sends is marked first, so a crash after the send does not send it again."""
     if isinstance(step, Email | Web):
         async with services.sessions.begin() as session:
+            await claim(session, run_id, number)
             marked = MAY_NOT_BE_SENT.format(number=number)
             await progress(session, run_id, number, [*sentences, marked])
         sentence = await sending(services, ctx, step)
@@ -155,13 +171,14 @@ async def do_step(
             await progress(session, run_id, number, [*sentences, sentence])
         return Done(sentence)
     async with services.sessions.begin() as session:
+        await claim(session, run_id, number)
         done = await run_step(session, services, ctx, step)
         await progress(session, run_id, number, [*sentences, done.sentence])
     await tell_pages(services, ctx.team_id, done)
     return done
 
 
-async def execute(services: Services, run_id: UUID, started: Started) -> Outcome:
+async def execute(services: Services, run_id: UUID, started: Started) -> Outcome | None:
     if started.ctx.test:
         return Outcome("tested", tuple(plan(step) for step in started.steps))
     sentences = started.sentences
@@ -170,6 +187,8 @@ async def execute(services: Services, run_id: UUID, started: Started) -> Outcome
             continue
         try:
             done = await do_step(services, run_id, started.ctx, step, number, sentences)
+        except Superseded:
+            return None
         except StepFailed as error:
             failed = STEP_FAILED.format(number=number, sentence=error)
             return Outcome("failed", (*sentences, failed))
@@ -219,6 +238,8 @@ async def perform(services: Services, run_id: UUID) -> None:
         if started is None:
             return
     outcome = await execute(services, run_id, started)
+    if outcome is None:
+        return
     async with services.sessions.begin() as session:
         await settle(session, run_id, started.ctx.automation_id, outcome)
 

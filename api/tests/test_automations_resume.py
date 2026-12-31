@@ -9,6 +9,7 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_automations_runs import (
     add_column,
     add_row,
@@ -22,7 +23,7 @@ from test_teams import Join
 
 from app.automations import run, web
 from app.automations.hooks import RUN_JOB
-from app.automations.run import perform, tick
+from app.automations.run import Started, perform, tick
 from app.automations.steps import NO_MAKER, NOT_MEMBER, NOT_OWNER
 from app.config import Settings
 from app.models import AutomationRun, JobOutbox, Notice, TeamMember
@@ -308,3 +309,57 @@ async def test_a_member_who_made_a_web_step_cannot_send_it(app: FastAPI, join: J
     [found] = await runs_of(app, auto)
     assert found.state == "failed"
     assert found.what.endswith(NOT_OWNER)
+
+
+async def test_a_job_whose_run_has_moved_on_writes_nothing(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another job did the first step while this one was starting, so this one does nothing."""
+    ada, _, book, table, name = await setup_book(app, join)
+    me = await id_of(app, "ada")
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [
+            {"kind": "notify", "user_id": me, "text": "first"},
+            {"kind": "notify", "user_id": me, "text": "second"},
+        ],
+    )
+    await add_row(ada, table, {name: "Ana"})
+    [queued] = await runs_of(app, auto)
+    started_before = run.start
+
+    async def start_then_moved(session: AsyncSession, run_id: UUID) -> Started | None:
+        started = await started_before(session, run_id)
+        await session.execute(
+            update(AutomationRun).where(AutomationRun.id == run_id).values(steps_done=1)
+        )
+        return started
+
+    monkeypatch.setattr(run, "start", start_then_moved)
+    await perform(services_of(app), queued.id)
+    assert await notes_of(app) == []
+    [found] = await runs_of(app, auto)
+    assert found.state == "running"
+
+
+async def test_saving_progress_refreshes_the_time_so_a_run_still_going_is_not_queued_again(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, book, table, name = await setup_book(app, join)
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "notify", "user_id": await id_of(app, "ada"), "text": "x"}],
+    )
+    await add_row(ada, table, {name: "Ana"})
+    [queued] = await runs_of(app, auto)
+    await stuck(app, auto, 20)
+    async with app.state.sessions.begin() as session:
+        await run.progress(session, queued.id, 1, ["Told a person in the app."])
+    [found] = await runs_of(app, auto)
+    assert found.started_at is not None
+    assert datetime.now(UTC) - found.started_at < timedelta(minutes=1)
+    assert (found.steps_done, found.what) == (1, "Told a person in the app.")

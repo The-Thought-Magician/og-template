@@ -258,7 +258,7 @@ Views, row history, row comments and search in a book are described after the ro
 |---|---|---|---|---|
 | `GET /api/teams/{id}/books` | viewer | | `BookSummary[]`, oldest first, archived ones too, templates left out | 401, 404 |
 | `POST /api/teams/{id}/books` | member | `{title, colour}` | 201 `BookSummary`, with one table "Table 1": Name (text), Notes (long text), Status (choice: To do, Doing, Done) and three empty rows, or fewer when the free rows run out | 401, 403, 404, 409 100 books, 422 |
-| `GET /api/books/{id}` | viewer | | `Book` | 401, 404 |
+| `GET /api/books/{id}` | viewer | | `Book`, with `samples`, the count of sample rows in the book | 401, 404 |
 | `POST /api/books/{id}` | member | `{title?, colour?, archived?}` | 204 | 401, 403, 404, 422 |
 | `DELETE /api/books/{id}` | owner | | 204 | 401, 403, 404 |
 | `POST /api/books/{id}/tables` | member | `{title}` | 201 `{id, title}`, with one column: Name (text) | 401, 403, 404, 409 50 tables, 422 |
@@ -299,6 +299,7 @@ type Column = { id: string; title: string; kind: Kind; options: Record<string, u
 - The book page takes the same number of queries for any number of rows.
 - Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
 - `GET /api/config` says `tables`.
+- `GET /api/config` says `automation_email`, which is `AUTOMATION_EMAIL`: when false, an email step's run says "Email is off here."
 
 ### Rows and queries
 
@@ -874,6 +875,7 @@ The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTr
 - A team has `AUTOMATION_RUNS_A_DAY` runs a day (1000), and `FREE_TEAM_AUTOMATION_EMAILS` (20) or `PRO_TEAM_AUTOMATION_EMAILS` (50) emails. A run over the limit is skipped with a sentence.
 - After 10 failed runs in a row an automation is turned off and its maker is told in a note. A step that fails stops the run; the steps before it stay done.
 - A run keeps `steps_done`, the steps that are done. A step that writes does it in the same transaction as its change. A run left `queued` or `running` for 15 minutes is queued again by the tick, and goes on after the last step done.
+- Each step's transaction first checks that `steps_done` is the step before it. A job that finds another one has gone on with the run ends without doing anything. Saving a step's progress also refreshes the run's `started_at`, so a run still going is not queued again.
 - Before each step its maker must still be in the team with a role that may change things (a member or an owner), and an email or web step needs an owner. Otherwise the run fails with a sentence.
 - An email or web step is marked before it is sent. If the job stops after that, the run says the step may not have been sent, and the step is not sent again. An unexpected error in a step ends the run as failed with a plain sentence, without the text of the error.
 - Runs and their `what` are deleted after 30 days, by the job that runs every 5 minutes.
