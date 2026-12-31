@@ -335,7 +335,9 @@ async def test_a_file_nested_too_deep_is_refused_and_a_shallow_one_is_read(join:
     team = await make_team(ada)
     head = b'{"lists": [], "cards": [], "extra": '
     tail = b"}"
-    deep = head + b"[" * 100_000 + b"]" * 100_000 + tail
+    # Python's limit differs by version; no stack holds this many levels.
+    levels = 5_000_000
+    deep = head + b"[" * levels + b"]" * levels + tail
     await refused(send(ada, team, deep), 422, NOT_JSON)
     # A shallow file parses, and its unknown field is simply not read.
     shallow = head + b"[" * 1000 + b"]" * 1000 + tail
