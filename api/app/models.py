@@ -1176,6 +1176,8 @@ class AutomationRun(Base):
     # What happened, in plain words.
     what: Mapped[str] = mapped_column(default="", server_default="")
     started_at: Mapped[datetime | None]
+    # The steps that are done, in order. A run that is tried again goes on after them.
+    steps_done: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
 
 

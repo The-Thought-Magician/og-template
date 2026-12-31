@@ -1,4 +1,5 @@
-"""What each step does. A step runs in its own transaction, so a step that fails changes nothing.
+"""What each step does. A step that writes runs in its run's transaction, so a step that fails
+changes nothing. Email and web steps send outside the database, see `sending`.
 
 A step acts as the person who made its automation, so it may do only what they may do.
 """
@@ -9,12 +10,12 @@ from uuid import UUID
 import httpx
 from fastapi import HTTPException
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.automations import web
 from app.automations.hooks import Chain
 from app.automations.mail import send_email
 from app.automations.shapes import (
-    OWNER_STEPS,
     ChangeCells,
     Email,
     Give,
@@ -35,6 +36,9 @@ from app.teams import NO_PERSON, role_of
 NO_MAKER = "The person who made this automation is no longer in the team."
 NOT_OWNER = "Its maker is no longer an owner, so email and web address steps do not run."
 UNREACHABLE = "The web address could not be reached."
+
+
+TABLE_OR_LOCAL = ChangeCells | MakeRow | MakeCard | Give | Notify
 
 
 def plan(step: Step) -> str:
@@ -66,16 +70,6 @@ def chain_of(ctx: Ctx) -> Chain:
     return Chain(origin=ctx.automation_id, depth=ctx.depth)
 
 
-async def run_step(services: Services, ctx: Ctx, step: Step) -> str:
-    """Does one step and says what it did. Raises StepFailed with the sentence when it cannot."""
-    try:
-        if step.kind in OWNER_STEPS:
-            await owner_check(services, ctx)
-        return await _perform(services, ctx, step)
-    except HTTPException as error:
-        raise StepFailed(str(error.detail)) from None
-
-
 async def owner_check(services: Services, ctx: Ctx) -> None:
     """An email or web address step runs only while its maker is still an owner."""
     async with services.sessions() as session:
@@ -84,91 +78,105 @@ async def owner_check(services: Services, ctx: Ctx) -> None:
         raise StepFailed(NOT_OWNER)
 
 
-async def _perform(services: Services, ctx: Ctx, step: Step) -> str:
+async def run_step(
+    session: AsyncSession, services: Services, ctx: Ctx, step: TABLE_OR_LOCAL
+) -> str:
+    """Does one step inside the run's transaction and says what it did. Raises StepFailed with
+    the sentence when it cannot, and then the transaction changes nothing."""
+    try:
+        match step:
+            case ChangeCells(cells=cells):
+                return await change(session, services, ctx, cells)
+            case MakeRow(table_id=table_id, cells=cells):
+                return await make_row(session, services, ctx, table_id, cells)
+            case MakeCard(list_id=list_id, title=title):
+                return await make_card(session, services, ctx, list_id, title)
+            case Give(user_id=user_id, column=column):
+                return await give(session, services, ctx, user_id, column)
+            case Notify(user_id=user_id, text=text):
+                return await notify(session, ctx, user_id, text)
+    except HTTPException as error:
+        raise StepFailed(str(error.detail)) from None
+
+
+async def sending(services: Services, ctx: Ctx, step: Email | Web) -> str:
+    """Sends an email or the data to a web address. It runs outside any transaction."""
+    await owner_check(services, ctx)
     match step:
-        case ChangeCells(cells=cells):
-            return await change(services, ctx, cells)
-        case MakeRow(table_id=table_id, cells=cells):
-            return await make_row(services, ctx, table_id, cells)
-        case MakeCard(list_id=list_id, title=title):
-            return await make_card(services, ctx, list_id, title)
-        case Give(user_id=user_id, column=column):
-            return await give(services, ctx, user_id, column)
-        case Notify(user_id=user_id, text=text):
-            return await notify(services, ctx, user_id, text)
         case Email():
             return await send_email(services, ctx, step)
         case Web(url=url, columns=columns):
             return await post(services, ctx, url, columns)
 
 
-async def change(services: Services, ctx: Ctx, cells: dict[str, str]) -> str:
+async def change(session: AsyncSession, services: Services, ctx: Ctx, cells: dict[str, str]) -> str:
     maker = maker_of(ctx)
     assert ctx.target is not None and ctx.table_id is not None
-    async with services.sessions.begin() as session:
-        texts = await texts_of(session, ctx)
-        filled = {key: fill(text, texts) for key, text in cells.items()}
-        change_set = RowChange(id=ctx.target, cells=filled)
-        await write_changes(
-            session, services.settings, maker, ctx.table_id, [change_set], chain_of(ctx)
-        )
+    texts = await texts_of(session, ctx)
+    filled = {key: fill(text, texts) for key, text in cells.items()}
+    change_set = RowChange(id=ctx.target, cells=filled)
+    await write_changes(
+        session, services.settings, maker, ctx.table_id, [change_set], chain_of(ctx)
+    )
     return f"Changed {len(cells)} cells."
 
 
-async def make_row(services: Services, ctx: Ctx, table_id: UUID, cells: dict[str, str]) -> str:
+async def make_row(
+    session: AsyncSession,
+    services: Services,
+    ctx: Ctx,
+    table_id: UUID,
+    cells: dict[str, str],
+) -> str:
     maker = maker_of(ctx)
-    async with services.sessions.begin() as session:
-        texts = await texts_of(session, ctx)
-        row = NewRow(cells={key: fill(text, texts) for key, text in cells.items()})
-        await write_new_rows(
-            session, services.settings, maker, table_id, [row], None, chain_of(ctx)
-        )
+    texts = await texts_of(session, ctx)
+    row = NewRow(cells={key: fill(text, texts) for key, text in cells.items()})
+    await write_new_rows(session, services.settings, maker, table_id, [row], None, chain_of(ctx))
     return "Made a row."
 
 
-async def make_card(services: Services, ctx: Ctx, list_id: UUID, title: str) -> str:
+async def make_card(
+    session: AsyncSession, services: Services, ctx: Ctx, list_id: UUID, title: str
+) -> str:
     maker = maker_of(ctx)
-    async with services.sessions.begin() as session:
-        texts = await texts_of(session, ctx)
-        await write_card(
-            session, services.settings, maker, list_id, fill(title, texts), chain_of(ctx)
-        )
+    texts = await texts_of(session, ctx)
+    await write_card(session, services.settings, maker, list_id, fill(title, texts), chain_of(ctx))
     return "Made a card."
 
 
-async def give(services: Services, ctx: Ctx, user_id: UUID, column: UUID | None) -> str:
+async def give(
+    session: AsyncSession, services: Services, ctx: Ctx, user_id: UUID, column: UUID | None
+) -> str:
     """A person column of the row gets the person, or the card gets the person as one of its."""
     maker = maker_of(ctx)
     assert ctx.target is not None
-    async with services.sessions.begin() as session:
-        if await role_of(session, ctx.team_id, user_id) is None:
-            raise StepFailed(NO_PERSON)
-        if ctx.table_id is not None:
-            assert column is not None
-            change_set = RowChange(id=ctx.target, cells={str(column): str(user_id)})
-            await write_changes(
-                session, services.settings, maker, ctx.table_id, [change_set], chain_of(ctx)
-            )
-            return "Gave the row to a person."
-        added = await session.scalar(
-            insert(CardPerson)
-            .values(card_id=ctx.target, user_id=user_id)
-            .on_conflict_do_nothing()
-            .returning(CardPerson.card_id)
+    if await role_of(session, ctx.team_id, user_id) is None:
+        raise StepFailed(NO_PERSON)
+    if ctx.table_id is not None:
+        assert column is not None
+        change_set = RowChange(id=ctx.target, cells={str(column): str(user_id)})
+        await write_changes(
+            session, services.settings, maker, ctx.table_id, [change_set], chain_of(ctx)
         )
-        if added is not None:
-            card = await session.get(Card, ctx.target)
-            assert card is not None
-            await record(session, card, maker, "person_added", person_id=user_id)
+        return "Gave the row to a person."
+    added = await session.scalar(
+        insert(CardPerson)
+        .values(card_id=ctx.target, user_id=user_id)
+        .on_conflict_do_nothing()
+        .returning(CardPerson.card_id)
+    )
+    if added is not None:
+        card = await session.get(Card, ctx.target)
+        assert card is not None
+        await record(session, card, maker, "person_added", person_id=user_id)
     return "Gave the card to a person."
 
 
-async def notify(services: Services, ctx: Ctx, user_id: UUID, text: str) -> str:
-    async with services.sessions.begin() as session:
-        if await role_of(session, ctx.team_id, user_id) is None:
-            raise StepFailed(NO_PERSON)
-        texts = await texts_of(session, ctx)
-        session.add(Notice(user_id=user_id, team_id=ctx.team_id, text=fill(text, texts)))
+async def notify(session: AsyncSession, ctx: Ctx, user_id: UUID, text: str) -> str:
+    if await role_of(session, ctx.team_id, user_id) is None:
+        raise StepFailed(NO_PERSON)
+    texts = await texts_of(session, ctx)
+    session.add(Notice(user_id=user_id, team_id=ctx.team_id, text=fill(text, texts)))
     return "Told a person in the app."
 
 

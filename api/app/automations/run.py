@@ -1,7 +1,9 @@
 """Runs automations as jobs, and sets off the timed ones. See docs/contract.md "Automations".
 
 A run that is queued runs once. A run left "running" for 15 minutes is tried again, so a crash
-does not stop it for good. Each step has its own transaction; a step that fails is the last one.
+does not stop it for good. Each step that writes saves its progress in its own transaction, so
+a step is never done twice. An email or web step is marked before it is sent: if the job stops
+after that, the run says the step may not have been sent, and does not send it again.
 """
 
 from dataclasses import dataclass
@@ -11,14 +13,14 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from pydantic import TypeAdapter
-from sqlalchemy import delete, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.automations.hooks import ROOT, RUN_JOB, matched_rows, queue
-from app.automations.shapes import Step
-from app.automations.steps import plan, run_step
+from app.automations.shapes import Email, Step, Web
+from app.automations.steps import plan, run_step, sending
 from app.automations.values import Ctx, StepFailed
-from app.jobs import Services, job
+from app.jobs import Services, enqueue, job
 from app.models import Automation, AutomationDay, AutomationRun, Notice, TableRow
 
 TICK = "automation-tick"
@@ -30,6 +32,8 @@ NOT_MATCHING = "The row does not match the conditions, so nothing was done."
 SCHEDULED = ("every", "date_arrives")
 TURNED_OFF = 'The automation "{title}" was turned off after {count} failed runs in a row.'
 STEP_FAILED = "Step {number} did not work: {sentence}"
+MAY_NOT_BE_SENT = "Step {number} may not have been sent."
+UNEXPECTED = "A step stopped with an error, so the run ended."
 steps_of = TypeAdapter(list[Step])
 
 
@@ -37,6 +41,20 @@ steps_of = TypeAdapter(list[Step])
 class Outcome:
     state: str
     sentences: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Started:
+    """What a run needs to go on: its context, its steps, how many are done and what they said."""
+
+    ctx: Ctx
+    steps: list[Step]
+    done: int
+    sentences: list[str]
+
+
+def joined(sentences: list[str]) -> str:
+    return " ".join(sentences)[:1000]
 
 
 def due(run: AutomationRun) -> bool:
@@ -69,7 +87,7 @@ async def run_one(services: Services, data: dict[str, object]) -> None:
     await perform(services, UUID(str(data["run"])))
 
 
-async def start(session: AsyncSession, run_id: UUID) -> tuple[Ctx, list[Step]] | None:
+async def start(session: AsyncSession, run_id: UUID) -> Started | None:
     """Locks the run and says it is running, or returns None when there is nothing to do."""
     found = (
         await session.execute(
@@ -99,31 +117,63 @@ async def start(session: AsyncSession, run_id: UUID) -> tuple[Ctx, list[Step]] |
         test=automation.test,
     )
     steps = list(steps_of.validate_python(automation.steps))
-    if not await conditions_hold(session, ctx, automation.conditions):
+    if run.steps_done == 0 and not await conditions_hold(session, ctx, automation.conditions):
         run.state, run.what = "skipped", NOT_MATCHING
         return None
     run.state, run.started_at = "running", datetime.now(UTC)
-    return ctx, steps
+    return Started(ctx, steps, run.steps_done, [run.what] if run.what else [])
 
 
-async def execute(services: Services, ctx: Ctx, steps: list[Step]) -> Outcome:
-    if ctx.test:
-        return Outcome("tested", tuple(plan(step) for step in steps))
-    done: list[str] = []
-    for number, step in enumerate(steps, 1):
+async def progress(session: AsyncSession, run_id: UUID, number: int, sentences: list[str]) -> None:
+    await session.execute(
+        update(AutomationRun)
+        .where(AutomationRun.id == run_id)
+        .values(steps_done=number, what=joined(sentences))
+    )
+
+
+async def do_step(
+    services: Services, run_id: UUID, ctx: Ctx, step: Step, number: int, sentences: list[str]
+) -> str:
+    """Does one step and saves its progress. A step that writes does both in one transaction; a
+    step that sends is marked first, so a crash after the send does not send it again."""
+    if isinstance(step, Email | Web):
+        async with services.sessions.begin() as session:
+            marked = MAY_NOT_BE_SENT.format(number=number)
+            await progress(session, run_id, number, [*sentences, marked])
+        sentence = await sending(services, ctx, step)
+        async with services.sessions.begin() as session:
+            await progress(session, run_id, number, [*sentences, sentence])
+        return sentence
+    async with services.sessions.begin() as session:
+        sentence = await run_step(session, services, ctx, step)
+        await progress(session, run_id, number, [*sentences, sentence])
+    return sentence
+
+
+async def execute(services: Services, run_id: UUID, started: Started) -> Outcome:
+    if started.ctx.test:
+        return Outcome("tested", tuple(plan(step) for step in started.steps))
+    sentences = started.sentences
+    for number, step in enumerate(started.steps, 1):
+        if number <= started.done:
+            continue
         try:
-            done.append(await run_step(services, ctx, step))
+            sentence = await do_step(services, run_id, started.ctx, step, number, sentences)
         except StepFailed as error:
-            sentence = STEP_FAILED.format(number=number, sentence=error)
-            return Outcome("failed", (*done, sentence))
-    return Outcome("done", tuple(done))
+            failed = STEP_FAILED.format(number=number, sentence=error)
+            return Outcome("failed", (*sentences, failed))
+        except Exception:  # The error's text may hold data, so only the fact is kept.
+            return Outcome("failed", (*sentences, UNEXPECTED))
+        sentences.append(sentence)
+    return Outcome("done", tuple(sentences))
 
 
 async def settle(
     session: AsyncSession, run_id: UUID, automation_id: UUID, outcome: Outcome
 ) -> None:
     """Writes what happened, counts the failures in a row and turns an automation off at 10."""
-    what = " ".join(outcome.sentences)[:1000]
+    what = joined(list(outcome.sentences))
     await session.execute(
         update(AutomationRun)
         .where(AutomationRun.id == run_id)
@@ -158,10 +208,9 @@ async def perform(services: Services, run_id: UUID) -> None:
         started = await start(session, run_id)
         if started is None:
             return
-    ctx, steps = started
-    outcome = await execute(services, ctx, steps)
+    outcome = await execute(services, run_id, started)
     async with services.sessions.begin() as session:
-        await settle(session, run_id, ctx.automation_id, outcome)
+        await settle(session, run_id, started.ctx.automation_id, outcome)
 
 
 async def fire_timed(
@@ -213,3 +262,19 @@ async def tick(services: Services, data: dict[str, object]) -> None:
         )
         for automation in scheduled:
             await fire_timed(session, services, automation, now)
+        stuck = await session.scalars(
+            select(AutomationRun.id).where(
+                or_(
+                    and_(
+                        AutomationRun.state == "queued",
+                        AutomationRun.created_at < now - STUCK_AFTER,
+                    ),
+                    and_(
+                        AutomationRun.state == "running",
+                        AutomationRun.started_at < now - STUCK_AFTER,
+                    ),
+                )
+            )
+        )
+        for run_id in stuck:
+            enqueue(session, RUN_JOB, {"run": str(run_id)})
