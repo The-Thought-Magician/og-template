@@ -603,6 +603,41 @@ type BookTemplates = { ours: OurBookTemplate[]; team: BookSummary[] }
 - Templates are left out of the book list, the book limit (100 books) and the free row limit. A team holds 50 templates.
 
 
+## Meetings
+
+Only when `MEETINGS_ENABLED=true`; `config.meetings` is then true.
+They also need `STORAGE_PROVIDER`, `QUEUE_PROVIDER` and `TRANSCRIBE_PROVIDER`. Without them, creating a meeting or sending a part gets 409 with the names of the settings missing.
+A meeting belongs to its owner. It is private until the owner shares it with one team; then the team's members read it, and only the owner changes, shares, stops or deletes it.
+Someone who is not the owner and cannot see the meeting gets the same 404 as for an unknown id.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/meetings` | signed in | | `{meetings: Summary[], missing: string[]}`, newest first, 200 at most | 401 |
+| `POST /api/meetings` | signed in | `{title}` | 201 `{id}` | 401, 409 settings missing, 422 |
+| `GET /api/meetings/{id}` | owner or team | | `Shown`: its parts, notes, tasks and the day each part's audio goes | 401, 404 |
+| `POST /api/meetings/{id}` | owner | `{title}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/meetings/{id}` | owner | | 204; the audio is removed now, or by the daily clean-up | 401, 403, 404 |
+| `POST /api/meetings/{id}/share` | owner, member of the team | `{team_id}` | 204 | 401, 403, 404 |
+| `DELETE /api/meetings/{id}/share` | owner | | 204, the meeting is private again | 401, 403, 404, 409 not shared |
+| `POST /api/meetings/{id}/stop` | owner | `{seconds}` (0 to 86400) | 204; when every part is heard the notes are written | 401, 403, 404, 409 stopped already, 422 |
+| `POST /api/meetings/{id}/parts` | owner | `{number, size, content_type}` | 201 `{url, headers}`, the address to send the part to | 401, 403, 404, 409 setup, stopped or already here, 422, 502 |
+| `POST /api/meetings/{id}/parts/{number}/finish` | owner | | 204; the part is checked in storage and sent to be heard | 401, 403, 404, 409, 422 not all there, 502 |
+| `POST /api/meetings/{id}/parts/{number}/retry` | owner | | 204; only a failed part | 401, 403, 404, 409 |
+| `POST /api/meetings/{id}/parts/{number}/text` | owner | `{text}` | 204; only a heard part | 401, 403, 404, 409, 422 |
+| `POST /api/meetings/{id}/notes/write` | owner | | 204; the notes are written again | 401, 403, 404, 404 AI off, 409 not ready, 429 |
+| `POST /api/meetings/{id}/tasks/{task_id}/card` | any who can see the meeting, member of the board's team | `{board_id, list_id}` | 201 `{card_id}` | 401, 403, 404, 409 already has a card, 409 archived, 422 |
+
+- `Summary` is `{id, title, mine, team_id, started_at, seconds, state, notes_state}`. `state` is `recording` or `stopped`. `notes_state` is `none`, `writing`, `ready` or `failed`.
+- A part has a number from 1 to 100 and is one complete file of up to 5 minutes, up to 20 MB, in ogg, webm, mp4, mpeg or wav. A part is `uploading`, `uploaded`, `transcribing`, `done` or `failed`. A part sent again while it uploads takes the new size.
+- `Shown` holds `parts` as `{number, state, text, problem, audio_until}`, the notes as `summary` and `decisions`, and `tasks` as `{id, text, who, when, made, card_id}`. `who` is `{text, user}`, and `user` is set only when exactly one team member has that name. `when` is `{text, day}`, and `day` is set only for a real date written as 2026-01-31.
+- Parts go straight from the browser to storage. Storage is checked for the part's size when it is finished, and a part that does not match gets 422.
+- Each heard part is text by the speech to text platform, read in full. A failed part says why, and can be tried again.
+- When the meeting has stopped and every part is heard, the notes are written by AI in pieces of 12,000 characters, then joined: one summary, all decisions and all tasks in order. A meeting over 40 pieces is refused with a sentence. One AI request is taken for the notes, and a request that fails gives it back. Writing notes again takes one request.
+- A task becomes a card only when the person picks a board and a list they are in. A task makes one card at most. The card is made by the same rules as on a board.
+- Audio is deleted `MEETING_AUDIO_DAYS` (30) days after the recording, by the daily clean-up job at 03:23 UTC, and with the meeting. The text stays. `audio_until` shows the day.
+- AI for a meeting follows `ai_for`: with `claude_cli`, only the owner may write notes.
+
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).
