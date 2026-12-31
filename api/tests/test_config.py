@@ -31,7 +31,7 @@ async def test_an_env_file_with_blank_values_starts_the_app(
 def test_tables_need_a_form_key_when_they_are_on() -> None:
     url = "postgresql+psycopg://user:pass@127.0.0.1:1/none"
     on = {"_env_file": None, "database_url": url, "tables_enabled": True}
-    with pytest.raises(ValidationError, match="FORM_KEY"):
+    with pytest.raises(ValidationError, match="FORM_KEY.*token_urlsafe"):
         Settings(**on)  # pyright: ignore[reportCallIssue]
     with pytest.raises(ValidationError, match="FORM_KEY"):
         Settings(**on, form_key="")  # pyright: ignore[reportCallIssue]

@@ -92,7 +92,9 @@ def no_browser_platforms(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(_env_file=None, database_url=TEST_DATABASE_URL)  # pyright: ignore[reportCallIssue]
+    return Settings(  # pyright: ignore[reportCallIssue]
+        _env_file=None, database_url=TEST_DATABASE_URL, form_key="a test form key"
+    )
 
 
 @pytest.fixture

@@ -124,7 +124,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def tables_need_a_form_key(self) -> Self:
         if self.tables_enabled and not self.form_key.get_secret_value():
-            raise ValueError("Set FORM_KEY when TABLES_ENABLED is true.")
+            raise ValueError(
+                "Set FORM_KEY when TABLES_ENABLED is true: a long random text, made with "
+                'python3 -c "import secrets; print(secrets.token_urlsafe(32))".'
+            )
         return self
 
     @property
