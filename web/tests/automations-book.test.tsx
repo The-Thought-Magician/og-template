@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import BookPage from "@/app/tables/[id]/page";
@@ -446,3 +446,188 @@ test("a member cannot turn on an owner's email automation, but may turn it off a
   expect(screen.queryByRole("button", { name: "Turn on Weekly" })).toBeNull();
   expect(screen.getByRole("button", { name: "Delete Weekly" })).toBeInTheDocument();
 });
+
+const log: BookTable = {
+  id: "t2",
+  title: "Log",
+  rows: 0,
+  columns: [{ id: "p1", title: "Note", kind: "text", options: {} }],
+  views: [{ id: "v2", title: "Grid", kind: "grid", options: {}, shared: null }],
+};
+
+test("an automation whose runs cannot be read says why", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, {
+    ...on(),
+    ...base(),
+    "GET /api/books/i1/automations": () => json([welcome()]),
+    "GET /api/automations/a1/runs": () => json({ detail: "Runs are busy." }, 500),
+  });
+  expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
+  expect(await screen.findByText("Runs are busy.")).toBeInTheDocument();
+});
+
+test("a sentence that cannot be made says why, and stays as typed", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, {
+    ...on({ ai: true }),
+    ...base(),
+    "GET /api/books/i1/automations": () => json([]),
+    "POST /api/books/i1/automations/describe": () => json({ detail: "The AI is busy." }, 500),
+  });
+  await userEvent.type(await screen.findByLabelText("What should it do?"), "Greet new people");
+  await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The AI is busy.");
+  expect(screen.getByLabelText("What should it do?")).toHaveValue("Greet new people");
+});
+
+test("a form answer trigger says why the table's forms cannot be read", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, {
+    ...on(),
+    ...base(),
+    "GET /api/books/i1/automations": () => json([]),
+    "GET /api/tables/t1/forms": () => json({ detail: "Forms are busy." }, 500),
+  });
+  const make = within(await screen.findByRole("form", { name: "Make an automation" }));
+  await userEvent.selectOptions(make.getByLabelText("When this happens"), "form_answer");
+  expect(await make.findByRole("alert")).toHaveTextContent("Forms are busy.");
+});
+
+test("changing the table of a column trigger takes that table's columns", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1": () => json({ ...book(), tables: [members, log] }), "GET /api/books/i1/automations": () => json([]) });
+  const make = within(await screen.findByRole("form", { name: "Make an automation" }));
+  await userEvent.selectOptions(make.getByLabelText("When this happens"), "row_changed");
+  expect(make.getByRole("checkbox", { name: "Name" })).toBeInTheDocument();
+  await userEvent.selectOptions(make.getByLabelText("Table"), "t2");
+  expect(make.queryByRole("checkbox", { name: "Name" })).toBeNull();
+  expect(make.getByRole("checkbox", { name: "Note" })).toBeInTheDocument();
+});
+
+test("a column that is unticked is no longer one of the columns that change", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  const make = within(await screen.findByRole("form", { name: "Make an automation" }));
+  await userEvent.selectOptions(make.getByLabelText("When this happens"), "row_changed");
+  const name = make.getByRole("checkbox", { name: "Name" });
+  await userEvent.click(name);
+  expect(name).toBeChecked();
+  await userEvent.click(name);
+  expect(name).not.toBeChecked();
+});
+
+test("a filter of the rows that match is changed in the trigger", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  const make = within(await screen.findByRole("form", { name: "Make an automation" }));
+  await userEvent.selectOptions(make.getByLabelText("When this happens"), "row_matches");
+  await userEvent.click(make.getByRole("button", { name: "Add a condition" }));
+  expect(await make.findByRole("button", { name: "Remove the condition on Name" })).toBeInTheDocument();
+});
+
+test("a time trigger takes the time that is typed", async () => {
+  url.search = "table=t1";
+  const calls = open(<BookPage />, {
+    ...on(),
+    ...base(),
+    "GET /api/books/i1/automations": () => json([]),
+    "POST /api/books/i1/automations": () => json({ ...welcome({ id: "a8", title: "Ping" }), secret: null }),
+  });
+  const make = within(await screen.findByRole("form", { name: "Make an automation" }));
+  await userEvent.type(make.getByLabelText("Title"), "Ping");
+  await userEvent.selectOptions(make.getByLabelText("When this happens"), "every");
+  fireEvent.change(make.getByLabelText("Time"), { target: { value: "09:30" } });
+  await userEvent.click(make.getByRole("button", { name: "Add a step" }));
+  await userEvent.selectOptions(make.getByLabelText("Kind of step"), "notify");
+  await userEvent.type(make.getByLabelText("Message"), "Hello");
+  await userEvent.click(make.getByRole("button", { name: "Make the automation" }));
+  await waitFor(() => expect(calls.find((call) => call.route === "POST /api/books/i1/automations")?.body).toMatchObject({ trigger: { kind: "every", time: "09:30" } }));
+});
+
+test("no more steps can be added to an automation once it has the most", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  const make = within(await screen.findByRole("form", { name: "Make an automation" }));
+  for (let count = 0; count < 10; count += 1) {
+    await userEvent.click(make.getByRole("button", { name: "Add a step" }));
+  }
+  expect(make.getByRole("button", { name: "Add a step" })).toBeDisabled();
+  expect(make.getByText("An automation has at most 10 steps.")).toBeInTheDocument();
+});
+
+async function addStep(kind: string) {
+  const make = within(await screen.findByRole("form", { name: "Make an automation" }));
+  await userEvent.click(make.getByRole("button", { name: "Add a step" }));
+  await userEvent.selectOptions(make.getByLabelText("Kind of step"), kind);
+  return { make, step: within(make.getByRole("group", { name: "Step 1" })) };
+}
+
+test("a row step with no table chosen takes no cells", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  const { step } = await addStep("make_row");
+  expect(step.getByRole("textbox", { name: "Name" })).toBeInTheDocument();
+  await userEvent.selectOptions(step.getByLabelText("Table"), "");
+  expect(step.queryByRole("textbox", { name: "Name" })).toBeNull();
+});
+
+test("a change step is ready only while it has a cell, and a cleared cell is left out", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  const { make, step } = await addStep("change");
+  await userEvent.type(make.getByLabelText("Title"), "Ping");
+  expect(make.getByRole("button", { name: "Make the automation" })).toBeDisabled();
+  await userEvent.type(step.getByRole("textbox", { name: "Name" }), "Hi");
+  expect(make.getByRole("button", { name: "Make the automation" })).toBeEnabled();
+  await userEvent.clear(step.getByRole("textbox", { name: "Name" }));
+  expect(make.getByRole("button", { name: "Make the automation" })).toBeDisabled();
+});
+
+test("a give step takes a person column, or the person chosen below when none is", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  const { step } = await addStep("give");
+  await userEvent.selectOptions(step.getByLabelText("Person column of the row"), "c3");
+  expect(step.getByLabelText("Person column of the row")).toHaveValue("c3");
+  await userEvent.selectOptions(step.getByLabelText("Person column of the row"), "");
+  expect(step.getByLabelText("Person column of the row")).toHaveValue("");
+});
+
+test("a notify step takes the person it tells", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  const { step } = await addStep("notify");
+  await userEvent.selectOptions(step.getByLabelText("Notify"), "u2");
+  expect(step.getByLabelText("Notify")).toHaveValue("u2");
+});
+
+test("an email step sends to a person column, and names a person by their email when they have no name", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, {
+    ...on(),
+    ...base(),
+    "GET /api/books/i1": () => json({ ...book(), people: [{ user_id: "u1", name: null, email: "ada@example.com", role: "owner" }] }),
+    "GET /api/books/i1/automations": () => json([]),
+  });
+  const { make, step } = await addStep("give");
+  expect(step.getByRole("option", { name: "ada@example.com" })).toBeInTheDocument();
+  await userEvent.click(make.getByRole("button", { name: "Add a step" }));
+  const second = within(make.getByRole("group", { name: "Step 2" }));
+  await userEvent.selectOptions(second.getByLabelText("Kind of step"), "email");
+  expect(second.getByRole("option", { name: "ada@example.com" })).toBeInTheDocument();
+  await userEvent.selectOptions(second.getByLabelText("Send to"), "column:c3");
+  expect(second.getByLabelText("Send to")).toHaveValue("column:c3");
+});
+
+test("a web step's columns are chosen and unchosen one by one", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  const { step } = await addStep("web");
+  const name = step.getByRole("checkbox", { name: "Name" });
+  await userEvent.click(name);
+  expect(name).toBeChecked();
+  await userEvent.click(name);
+  expect(name).not.toBeChecked();
+});
+

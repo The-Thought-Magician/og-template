@@ -90,9 +90,29 @@ describe("useBook", () => {
     await act(async () => document.dispatchEvent(new Event("visibilitychange")));
     expect(calls.filter((call) => call.route === "GET /api/books/b1")).toHaveLength(2);
   });
+
+  test("an older reading of the book never replaces a newer one", async () => {
+    const user = userEvent.setup();
+    let answerFirst: (value: Response) => void = () => undefined;
+    open(<BookProbe id="b1" />, {
+      "GET /api/books/b1": [
+        () =>
+          new Promise<Response>((resolve) => {
+            answerFirst = resolve;
+          }),
+        () => json(book("Newer")),
+      ],
+      "POST /api/books/b1": () => new Response(null, { status: 204 }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Save quietly" }));
+    expect(await screen.findByText("Newer")).toBeInTheDocument();
+    await act(async () => answerFirst(json(book("Older"))));
+    expect(screen.getByText("Newer")).toBeInTheDocument();
+    expect(screen.queryByText("Older")).not.toBeInTheDocument();
+  });
 });
 
-const page = (ids: string[], next: TablePage["next"]): TablePage => ({ rows: ids.map((id) => ({ id, cells: { c1: `v${id}` } })), total: 3, next });
+const page =(ids: string[], next: TablePage["next"]): TablePage => ({ rows: ids.map((id) => ({ id, cells: { c1: `v${id}` } })), total: 3, next });
 const cursor = { sort: [], position: 1, id: "r1" };
 
 function RowsProbe({ options = {}, search = "" }: { options?: Record<string, unknown>; search?: string }) {

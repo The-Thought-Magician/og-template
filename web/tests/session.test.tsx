@@ -46,6 +46,14 @@ test("the current page is marked in the header", async () => {
   expect(screen.getByRole("link", { name: "Insights" })).not.toHaveAttribute("aria-current");
 });
 
+test("the header links to every feature that is on for a signed in visitor with the assistant", async () => {
+  const all = { ...config, insights: true, files: true, boards: true, tables: true, meetings: true, teams: true };
+  open(<Header />, { "GET /api/config": () => json(all), "GET /api/auth/me": () => json({ ...user, assistant: true }) });
+  await screen.findByRole("link", { name: "Account" });
+  const names = screen.getAllByRole("link").map((link) => link.textContent);
+  expect(names).toEqual(["Acme", "Insights", "Files", "Boards", "Tables", "Meetings", "Teams", "Assistant", "Account"]);
+});
+
 test.each([
   [true, "/insights"],
   [false, "/account"],

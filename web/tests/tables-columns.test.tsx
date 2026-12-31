@@ -82,6 +82,20 @@ describe("the column menu", () => {
     expect(calls.find((call) => call.route === "POST /api/views/v1")?.body).toEqual({ options: { sort: [{ column: "a1", dir: "desc" }] } });
   });
 
+  test("sorts from A to Z", async () => {
+    const { user, calls } = await menu(table.columns[1], {}, { "POST /api/views/v1": ok });
+    await user.click(within(await openMenu(user, "Amount")).getByRole("button", { name: "Sort A to Z" }));
+    expect(calls.find((call) => call.route === "POST /api/views/v1")?.body).toEqual({ options: { sort: [{ column: "a1", dir: "asc" }] } });
+  });
+
+  test("the change form closes from its own Close button", async () => {
+    const { user } = await menu(table.columns[1]);
+    const group = await openMenu(user, "Amount");
+    await user.click(within(group).getByRole("button", { name: "Change the kind or options" }));
+    await user.click(within(group).getByRole("button", { name: "Close" }));
+    expect(within(group).queryByRole("heading", { name: "Change Amount" })).not.toBeInTheDocument();
+  });
+
   test("moves the column left and right in the view", async () => {
     const { user, calls } = await menu(table.columns[2], {}, { "POST /api/views/v1": ok });
     const group = await openMenu(user, "Status");
@@ -214,6 +228,65 @@ describe("the column form", () => {
     const user = userEvent.setup();
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Lookup");
     expect(screen.getByText(/Add a link column first/)).toBeInTheDocument();
+  });
+
+  test("a rollup that counts rows sends no column", async () => {
+    const { user, calls } = await form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Rows");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Rollup");
+    await user.click(screen.getByRole("button", { name: "Add the column" }));
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/columns")?.body).toMatchObject({ options: { link: "l1", count: "count" } });
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/columns")?.body).not.toHaveProperty("options.column");
+  });
+
+  test("a link goes to the table the person picks", async () => {
+    const notes: BookTable = { id: "t3", title: "Notes", rows: 0, columns: [col("m3", "Memo", "text")], views: [] };
+    const calls = open(<ColumnForm book={{ ...book, tables: [table, projects, notes] }} table={table} act={act()} files={false} />, {
+      "POST /api/tables/t1/columns": () => json({}, 201),
+    });
+    await ready();
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Memo link");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Link to another table");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Table to link" }), "t3");
+    await user.click(screen.getByRole("button", { name: "Add the column" }));
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/columns")?.body).toMatchObject({ options: { table: "t3" } });
+  });
+
+  test("a link in a book with one table goes to that table", async () => {
+    const calls = open(<ColumnForm book={{ ...book, tables: [table] }} table={table} act={act()} files={false} />, {
+      "POST /api/tables/t1/columns": () => json({}, 201),
+    });
+    await ready();
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Self");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Link to another table");
+    await user.click(screen.getByRole("button", { name: "Add the column" }));
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/columns")?.body).toMatchObject({ options: { table: "t1" } });
+  });
+
+  test("editing one choice leaves the other choices as they were", async () => {
+    const choices = [
+      { id: "x1", name: "Doing", colour: "blue" },
+      { id: "x2", name: "Done", colour: "green" },
+    ];
+    const { user, calls } = await form(col("s1", "Status", "choice", { choices }), false, {
+      "POST /api/columns/s1?dry=true": () => json({ lost: 0 }),
+      "POST /api/columns/s1": ok,
+    });
+    await user.clear(screen.getByRole("textbox", { name: "Choice 2 name" }));
+    await user.type(screen.getByRole("textbox", { name: "Choice 2 name" }), "Finished");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Choice 2 colour" }), "red");
+    await user.click(screen.getByRole("button", { name: "Save the changes" }));
+    await waitFor(() => expect(calls.some((call) => call.route === "POST /api/columns/s1")).toBe(true));
+    expect(calls.find((call) => call.route === "POST /api/columns/s1")?.body).toMatchObject({
+      options: {
+        choices: [
+          { id: "x1", name: "Doing", colour: "blue" },
+          { id: "x2", name: "Finished", colour: "red" },
+        ],
+      },
+    });
   });
 
   test("a file column is offered only while files are on, and the name column keeps to its kinds", async () => {

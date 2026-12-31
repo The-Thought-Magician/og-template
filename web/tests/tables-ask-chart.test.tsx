@@ -65,6 +65,61 @@ test("a grouped answer is drawn as a bar chart named by its measure", async () =
   expect(await screen.findByRole("img", { name: "Count by Plan" })).toBeInTheDocument();
 });
 
+test("a grouped answer with no label names its chart Count", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, {
+    ...on(),
+    ...rows,
+    "GET /api/books/i1": () => json(book()),
+    "GET /api/books/i1/asks": () => json([]),
+    "POST /api/books/i1/ask": () =>
+      json(
+        answer({
+          groups: {
+            groups: [
+              { key: "m", split: null, values: [2], count: 2 },
+              { key: "y", split: null, values: [1], count: 1 },
+            ],
+            more: 0,
+            total: 2,
+          },
+          by: "c2",
+        }),
+      ),
+  });
+  await userEvent.type(await screen.findByLabelText("Ask about this book"), "By plan");
+  await userEvent.click(screen.getByRole("button", { name: "Ask" }));
+  expect(await screen.findByRole("img", { name: "Count by Plan" })).toBeInTheDocument();
+});
+
+test("an answer split by a column but not grouped is charted against all rows", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, {
+    ...on(),
+    ...rows,
+    "GET /api/books/i1": () => json(book()),
+    "GET /api/books/i1/asks": () => json([]),
+    "POST /api/books/i1/ask": () =>
+      json(
+        answer({
+          groups: {
+            groups: [
+              { key: null, split: "m", values: [2], count: 2 },
+              { key: null, split: "y", values: [1], count: 1 },
+            ],
+            more: 0,
+            total: 2,
+          },
+          split: "c2",
+          labels: ["Count"],
+        }),
+      ),
+  });
+  await userEvent.type(await screen.findByLabelText("Ask about this book"), "Split by plan");
+  await userEvent.click(screen.getByRole("button", { name: "Ask" }));
+  expect(await screen.findByRole("img", { name: "Count by all rows" })).toBeInTheDocument();
+});
+
 test("the data of the answer's chart is also a table under a button", async () => {
   url.search = "table=t1";
   open(<BookPage />, {

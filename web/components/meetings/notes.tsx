@@ -65,8 +65,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
     });
   }
 
-  async function makeCards() {
-    if (!board || !list) return;
+  async function makeCards(target: Board, chosen: string) {
     setBusy(true);
     setError("");
     setNews("");
@@ -74,7 +73,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
     let made = 0;
     for (const task of open.filter((item) => ticked.has(item.id))) {
       try {
-        await api("POST", `/api/meetings/${meeting.id}/tasks/${task.id}/card`, { board_id: board.id, list_id: list });
+        await api("POST", `/api/meetings/${meeting.id}/tasks/${task.id}/card`, { board_id: target.id, list_id: chosen });
         made += 1;
       } catch (failure) {
         problems.push(`"${task.text}": ${fail(failure)}`);
@@ -104,7 +103,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
       await api("POST", `/api/meetings/${meeting.id}/notes`, {
         summary: summaryDraft,
         decisions: decisionsDraft.split("\n").map((line) => line.trim()).filter((line) => line !== ""),
-        tasks: meeting.tasks.map((task) => ({ id: task.id, text: taskDrafts[task.id] ?? task.text })),
+        tasks: meeting.tasks.map((task) => ({ id: task.id, text: taskDrafts[task.id] })),
       });
       setEditing(false);
       setNews("The notes are saved.");
@@ -159,7 +158,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
               aria-label="Make cards"
               onSubmit={(event) => {
                 event.preventDefault();
-                void makeCards();
+                void (board && makeCards(board, list));
               }}
             >
               <label className="flex flex-col gap-1">
@@ -231,7 +230,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
           {meeting.tasks.map((task, index) => (
             <label key={task.id} className="flex flex-col gap-1">
               <span>{`Task ${index + 1}`}</span>
-              <input className="input" maxLength={300} value={taskDrafts[task.id] ?? ""} onChange={(event) => setTaskDrafts({ ...taskDrafts, [task.id]: event.target.value })} />
+              <input className="input" maxLength={300} value={taskDrafts[task.id]} onChange={(event) => setTaskDrafts({ ...taskDrafts, [task.id]: event.target.value })} />
               <Talk />
             </label>
           ))}

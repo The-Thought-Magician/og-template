@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Editor } from "@/components/tables/editors";
@@ -197,10 +197,187 @@ describe("a link cell", () => {
     expect(document.body).toHaveTextContent("Site, Untitled row");
   });
 
+  test("clicking a linked row opens it without reaching the cell around it", async () => {
+    const link: TableColumn = { id: "c9", title: "Projects", kind: "link", options: { table: "t2" } };
+    const cellClick = vi.fn();
+    open(
+      <div onClick={cellClick}>
+        <LinkNames book={book} column={link} value={{ rows: [{ id: "p7", name: "Site" }], total: 1 }} />
+      </div>,
+    );
+    fireEvent.click(await screen.findByRole("link", { name: "Site" }));
+    expect(cellClick).not.toHaveBeenCalled();
+  });
+
   test("a link cell with no rows shows no link", async () => {
     const link: TableColumn = { id: "c9", title: "Projects", kind: "link", options: { table: "t2" } };
     open(<><LinkNames book={book} column={link} value={{ rows: [], total: 0 }} /><p>Ready</p></>);
     await screen.findByText("Ready");
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+});
+
+describe("the editors of each kind", () => {
+  const accept = async (change: () => Promise<unknown>) => {
+    await change();
+    return true;
+  };
+  const refuse = async () => false;
+
+  function kind(column: TableColumn, value: unknown, act: (change: () => Promise<unknown>) => Promise<boolean> = accept, owner: Book = book) {
+    const commit = vi.fn();
+    const cancel = vi.fn();
+    const calls = open(<Editor book={owner} rowId="r1" column={column} value={value} ctx={ctx} act={act} commit={commit} cancel={cancel} changed={vi.fn()} />, {
+      ...on,
+      "POST /api/columns/s1": () => json({}),
+    });
+    return { commit, cancel, calls };
+  }
+
+  const due: TableColumn = { id: "d1", title: "Due", kind: "date", options: {} };
+  const pick: TableColumn = { id: "s1", title: "Status", kind: "choice", options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }] } };
+
+  test("an empty text cell opens empty, and is saved once even when it is left after Enter", async () => {
+    const user = userEvent.setup();
+    const name: TableColumn = { id: "n1", title: "Name", kind: "text", options: {} };
+    const { commit } = kind(name, null);
+    const input = screen.getByRole("textbox", { name: "Name" });
+    expect(input).toHaveValue("");
+    await user.type(input, "Ada{Enter}");
+    fireEvent.blur(input);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit).toHaveBeenCalledWith("Ada", undefined);
+  });
+
+  test.each([
+    ["number", "text"],
+    ["email", "email"],
+    ["url", "url"],
+    ["phone", "tel"],
+  ])("a %s cell is typed as %s", (kindName, type) => {
+    kind({ id: "x1", title: "Field", kind: kindName as TableColumn["kind"], options: {} }, "1");
+    expect(screen.getByRole("textbox", { name: "Field" })).toHaveAttribute("type", type);
+  });
+
+  test("a number cell is read with a decimal keyboard", () => {
+    kind({ id: "a1", title: "Amount", kind: "number", options: {} }, "12.5");
+    expect(screen.getByRole("textbox", { name: "Amount" })).toHaveAttribute("inputmode", "decimal");
+  });
+
+  test("an empty date opens empty, and leaving it saves it", () => {
+    const empty = kind(due, null);
+    expect(screen.getByLabelText("Due")).toHaveValue("");
+    fireEvent.blur(screen.getByLabelText("Due"));
+    expect(empty.commit).toHaveBeenCalledWith(null, undefined);
+  });
+
+  test("leaving a date saves it, and a date ended by Enter is not saved again", async () => {
+    const user = userEvent.setup();
+    const { commit } = kind(due, "2026-12-31");
+    const input = screen.getByLabelText("Due");
+    await user.keyboard("{Enter}");
+    fireEvent.blur(input);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit).toHaveBeenCalledWith("2026-12-31", undefined);
+  });
+
+  test("Shift and Tab save a date and step back, and another key does nothing", async () => {
+    const user = userEvent.setup();
+    const { commit } = kind(due, "2026-12-31");
+    await user.keyboard("a");
+    expect(commit).not.toHaveBeenCalled();
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(commit).toHaveBeenCalledWith("2026-12-31", [0, -1]);
+  });
+
+  test("a box is ticked and saved, and Escape cancels it", async () => {
+    const user = userEvent.setup();
+    const box: TableColumn = { id: "k1", title: "Ticked", kind: "checkbox", options: {} };
+    const { commit, cancel } = kind(box, false);
+    await user.click(screen.getByRole("checkbox", { name: "Ticked" }));
+    expect(commit).toHaveBeenCalledWith(true);
+    await user.keyboard("a");
+    expect(cancel).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  test("a choice is picked from its list, and Escape cancels the choice", async () => {
+    const user = userEvent.setup();
+    const { commit, cancel } = kind(pick, null);
+    await user.keyboard("a");
+    expect(cancel).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(cancel).toHaveBeenCalledTimes(1);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "x1");
+    expect(commit).toHaveBeenCalledWith("x1");
+  });
+
+  test("a new choice is made in the colour chosen, and keeps its name when the server refuses", async () => {
+    const user = userEvent.setup();
+    const made = kind(pick, null);
+    await user.type(screen.getByRole("textbox", { name: "New choice for Status" }), "Later");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Colour of the new choice" }), "green");
+    await user.click(screen.getByRole("button", { name: "Make the choice" }));
+    await vi.waitFor(() => expect(made.calls.some((call) => call.route === "POST /api/columns/s1")).toBe(true));
+    expect(made.calls.find((call) => call.route === "POST /api/columns/s1")!.body).toEqual({ options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }, { name: "Later", colour: "green" }] } });
+
+    cleanup();
+    kind(pick, null, refuse);
+    await user.type(screen.getByRole("textbox", { name: "New choice for Status" }), "Later");
+    await user.click(screen.getByRole("button", { name: "Make the choice" }));
+    expect(screen.getByRole("textbox", { name: "New choice for Status" })).toHaveValue("Later");
+  });
+
+  test("a choices cell ticks and unticks its choices, and saves the list", async () => {
+    const user = userEvent.setup();
+    const tags: TableColumn = {
+      id: "g1",
+      title: "Tags",
+      kind: "choices",
+      options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }, { id: "x2", name: "Done", colour: "green" }] },
+    };
+    const { commit } = kind(tags, ["x1"]);
+    await user.click(screen.getByRole("checkbox", { name: "Done" }));
+    await user.click(screen.getByRole("checkbox", { name: "Doing" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(commit).toHaveBeenCalledWith(["x2"]);
+  });
+
+  test("a person without a name is listed as Team member", () => {
+    const who: TableColumn = { id: "p1", title: "Owner", kind: "person", options: {} };
+    kind(who, null, accept, { ...book, people: [{ user_id: "u9", name: null, email: "bob@example.com", role: "member" }] });
+    expect(screen.getByRole("option", { name: "Team member" })).toBeInTheDocument();
+  });
+
+  test("a choices cell with no value starts with nothing ticked, and Done saves nothing", async () => {
+    const user = userEvent.setup();
+    const tags: TableColumn = { id: "g2", title: "Tags", kind: "choices", options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }] } };
+    const { commit } = kind(tags, null);
+    expect(screen.getByRole("checkbox", { name: "Doing" })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(commit).toHaveBeenCalledWith(null);
+  });
+
+  test("a person is picked, and Escape cancels the person", async () => {
+    const user = userEvent.setup();
+    const who: TableColumn = { id: "p1", title: "Owner", kind: "person", options: {} };
+    const { cancel } = kind(who, null);
+    await user.keyboard("a");
+    expect(cancel).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  test("a rating is picked, and Escape cancels the rating", async () => {
+    const user = userEvent.setup();
+    const stars: TableColumn = { id: "r1", title: "Stars", kind: "rating", options: {} };
+    const { commit, cancel } = kind(stars, null);
+    await user.keyboard("a");
+    expect(cancel).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(cancel).toHaveBeenCalledTimes(1);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Stars" }), "3");
+    expect(commit).toHaveBeenCalledWith(3);
   });
 });

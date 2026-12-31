@@ -5,7 +5,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { ChartDraw } from "@/components/tables/chart-view";
 import { api, ApiError, type BookTable, type SharedColumn, type SharedView, type TableCursor, type TableRow, type TableView } from "@/lib/api";
-import { type Context, cellText, familyOf } from "@/lib/tables";
+import { type Context, cellText, columnLookup, familyOf } from "@/lib/tables";
 import { useFragmentToken, useIsClient } from "@/lib/fragment-token";
 
 const GONE = "That view does not exist.";
@@ -43,10 +43,8 @@ function Read() {
           setShown((before) => (after && before ? { view: answer, rows: [...before.rows, ...answer.rows], next: answer.next } : { view: answer, rows: answer.rows, next: answer.next }));
           setFailure("");
         },
-        (error: unknown) => {
-          setShown(null);
-          setFailure(error instanceof ApiError && error.status === 404 ? GONE : fail(error));
-        },
+        // A search or more rows that fails keeps the rows shown; the first read has none to keep.
+        (error: unknown) => setFailure(error instanceof ApiError && error.status === 404 ? GONE : fail(error)),
       ),
     [token, fail],
   );
@@ -130,7 +128,9 @@ function Card({ columns, row, ctx }: { columns: SharedColumn[]; row: TableRow; c
 function SharedBody({ view, rows }: { view: SharedView; rows: TableRow[] }) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const find = (id: string) => view.columns.find((column) => column.id === id);
-  const ctx: Context = { zone, people: [], shared: true, family: (column) => familyOf(column, (id) => find(id) ?? column) };
+  // A public column keeps no options, so a rollup never reads another column here.
+  const lookup = columnLookup(view.columns);
+  const ctx: Context = { zone, people: [], shared: true, family: (column) => familyOf(column, lookup) };
   const table: BookTable = { id: "shared", title: view.title, rows: 0, columns: view.columns, views: [] };
   const tableView: TableView = { id: "shared", title: view.title, kind: view.kind, options: view.options, shared: null };
 
@@ -194,14 +194,19 @@ function SharedBody({ view, rows }: { view: SharedView; rows: TableRow[] }) {
 
   if (view.kind === "calendar") {
     const date = find(String(view.options.date));
-    const dated = date ? rows.filter((row) => row.cells[date.id] !== null && row.cells[date.id] !== undefined).sort((a, b) => String(a.cells[date!.id]).localeCompare(String(b.cells[date!.id]))) : [];
+    const dated = date
+      ? rows
+          .filter((row) => row.cells[date.id] !== null && row.cells[date.id] !== undefined)
+          .map((row) => ({ row, label: cellText(date, row.cells[date.id], ctx) }))
+          .sort((a, b) => String(a.row.cells[date.id]).localeCompare(String(b.row.cells[date.id])))
+      : [];
     const undated = date ? rows.filter((row) => row.cells[date.id] === null || row.cells[date.id] === undefined) : rows;
     return (
       <div className="flex flex-col gap-6">
         <ol className="flex flex-col gap-3">
-          {dated.map((row) => (
+          {dated.map(({ row, label }) => (
             <li key={row.id} className="flex flex-col gap-2">
-              <p className="text-sm text-muted">{date ? cellText(date, row.cells[date.id], ctx) : ""}</p>
+              <p className="text-sm text-muted">{label}</p>
               <ul>
                 <Card columns={view.columns} row={row} ctx={ctx} />
               </ul>

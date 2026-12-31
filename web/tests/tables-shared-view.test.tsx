@@ -169,4 +169,53 @@ describe("the public view page", () => {
     open(<Shared />, { ...on, "POST /api/shared/view": answer({ kind: "chart", options: {}, rows: [], summary: null }) });
     expect(await screen.findByText("The data of this chart is not public.")).toBeInTheDocument();
   });
+
+  test("says why a view cannot be read, when the reason is not that it is gone", async () => {
+    open(<Shared />, { ...on, "POST /api/shared/view": () => json({ detail: "The server is busy." }, 503) });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The server is busy.");
+  });
+
+  test("a search that fails says why and keeps the rows shown", async () => {
+    open(<Shared />, { ...on, "POST /api/shared/view": [answer({}), () => json({ detail: "Search is down." }, 500)] });
+    expect(await screen.findByRole("cell", { name: "Ada" })).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search the rows" }), "Ben");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Search is down.");
+    expect(screen.getByRole("cell", { name: "Ada" })).toBeInTheDocument();
+  });
+
+  test("a worked-out column is shown as its value", async () => {
+    const score = { id: "c4", title: "Score", kind: "formula" as const, options: { result: "number" } };
+    open(<Shared />, {
+      ...on,
+      "POST /api/shared/view": answer({ columns: [...columns, score], rows: [{ id: "r1", cells: { c1: "Ada", c3: null, c4: 4 } }] }),
+    });
+    expect(await screen.findByRole("cell", { name: "4" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Score" })).toBeInTheDocument();
+  });
+
+  test("a view with no public column still shows its rows as empty cards", async () => {
+    open(<Shared />, { ...on, "POST /api/shared/view": answer({ kind: "gallery", options: {}, columns: [], rows: [{ id: "r9", cells: {} }] }) });
+    expect(await screen.findByRole("listitem")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  test("a calendar lists its dated rows from the earliest date", async () => {
+    open(
+      <Shared />,
+      {
+        ...on,
+        "POST /api/shared/view": answer({
+          kind: "calendar",
+          options: { date: "c3" },
+          rows: [
+            { id: "r1", cells: { c1: "Ada", c3: "2026-03-02" } },
+            { id: "r2", cells: { c1: "Ben", c3: "2026-01-02" } },
+          ],
+        }),
+      },
+    );
+    await screen.findByText("Ben");
+    expect(screen.getAllByText(/^(Ada|Ben)$/).map((node) => node.textContent)).toEqual(["Ben", "Ada"]);
+  });
 });

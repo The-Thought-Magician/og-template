@@ -91,6 +91,19 @@ afterEach(() => {
   delete (navigator as { mediaDevices?: unknown }).mediaDevices;
 });
 
+/** A recorder that hands its last part over a moment after it stops, as browsers do. */
+function lateRecorder(held: { over: () => void }) {
+  return class extends FakeRecorder {
+    stop() {
+      this.state = "inactive";
+      held.over = () => {
+        this.ondataavailable?.({ data: new Blob(["sound"]) });
+        this.onstop?.();
+      };
+    }
+  };
+}
+
 describe("the recorder", () => {
   test("asks the others to be told first, then records with the tab's sound and stops with the length", async () => {
     devices("tab", "ok");
@@ -166,5 +179,83 @@ describe("the recorder", () => {
     await act(async () => start());
     unmount();
     expect(stopped).toHaveBeenCalledWith(0);
+  });
+
+  test("the page asks before it is left while recording, and not while idle", async () => {
+    devices("none", "ok");
+    render(<Recorder outbox={outbox()} nextNumber={() => 1} onStopped={vi.fn()} />);
+    const idle = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(idle);
+    expect(idle.defaultPrevented).toBe(false);
+    await act(async () => start());
+    const recording = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(recording);
+    expect(recording.defaultPrevented).toBe(true);
+  });
+
+  test("a browser without a microphone API says it cannot record", async () => {
+    render(<Recorder outbox={outbox()} nextNumber={() => 1} onStopped={vi.fn()} />);
+    start();
+    expect(await screen.findByRole("alert")).toHaveTextContent("This browser cannot record sound here.");
+  });
+
+  test("the video that comes with the tab's sound is stopped, and only the sound is kept", async () => {
+    const video = track();
+    const sound = track();
+    const tab = { getTracks: () => [sound, video], getAudioTracks: () => [sound], getVideoTracks: () => [video] } as unknown as MediaStream;
+    const media = devices("none", "ok");
+    media.getDisplayMedia.mockResolvedValueOnce(tab);
+    render(<Recorder outbox={outbox()} nextNumber={() => 1} onStopped={vi.fn()} />);
+    await act(async () => start());
+    expect(screen.getByRole("status")).toHaveTextContent("Recording 0:00");
+    expect(video.stop).toHaveBeenCalled();
+    expect(sound.stop).not.toHaveBeenCalled();
+  });
+
+  test("a paused recording does not move its clock", async () => {
+    vi.useFakeTimers();
+    devices("none", "ok");
+    render(<Recorder outbox={outbox()} nextNumber={() => 1} onStopped={vi.fn()} />);
+    await act(async () => start());
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Recording 0:00, paused");
+  });
+
+  test("leaving while the last part is still being handed over saves the stop once, and keeps the part", async () => {
+    devices("none", "ok");
+    const held = { over: () => {} };
+    vi.stubGlobal("MediaRecorder", lateRecorder(held));
+    const sent = outbox();
+    const stopped = vi.fn();
+    const { unmount } = render(<Recorder outbox={sent} nextNumber={() => 1} onStopped={stopped} />);
+    await act(async () => start());
+    stop();
+    unmount();
+    expect(stopped).toHaveBeenCalledTimes(1);
+    act(() => held.over());
+    expect(sent.add).toHaveBeenCalledWith(1, expect.any(Blob));
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
+  test("stopping while a full part is still being handed over saves the stop once, with the length, and keeps the part", async () => {
+    vi.useFakeTimers();
+    devices("none", "ok");
+    const held = { over: () => {} };
+    vi.stubGlobal("MediaRecorder", lateRecorder(held));
+    const sent = outbox();
+    const stopped = vi.fn();
+    render(<Recorder outbox={sent} nextNumber={() => 1} onStopped={stopped} />);
+    await act(async () => start());
+    act(() => {
+      vi.advanceTimersByTime(240_000);
+    });
+    stop();
+    expect(stopped).toHaveBeenCalledWith(240);
+    act(() => held.over());
+    expect(sent.add).toHaveBeenCalledWith(1, expect.any(Blob));
+    expect(stopped).toHaveBeenCalledTimes(1);
   });
 });

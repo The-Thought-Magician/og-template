@@ -105,6 +105,19 @@ test("a failed send is not shown and the page carries on", async () => {
   expect(screen.getByRole("button", { name: "Here" })).toBeInTheDocument();
 });
 
+test("when listening begins, the others who are here stay shown", async () => {
+  renderProbe();
+  const handlers = await listening();
+  act(() => {
+    handlers.change(message());
+  });
+  expect(await screen.findByText("Bob is row r1")).toBeInTheDocument();
+  act(() => {
+    handlers.ready();
+  });
+  expect(screen.getByText("Bob is row r1")).toBeInTheDocument();
+});
+
 test("the others of this book who are here are shown, and forgotten after 15 seconds", async () => {
   renderProbe();
   const handlers = await listening();

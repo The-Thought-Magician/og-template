@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FormsPanel } from "@/components/tables/forms";
@@ -142,6 +142,78 @@ describe("the forms of a table", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent('The form "Join" uses this column.');
   });
 
+  test("says why the forms could not be read", async () => {
+    open(<FormsPanel book={book("member")} table={table} />, { "GET /api/tables/t1/forms": () => json({ detail: "The forms are busy." }, 500) });
+    await userEvent.click(await screen.findByRole("button", { name: "Forms of this table" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The forms are busy.");
+  });
+
+  test("a member writes the about and thanks texts of a new form", async () => {
+    const calls = await openPanel("member", { "POST /api/tables/t1/forms": () => json({ ...join, id: "f2", title: "Sign up" }, 201) });
+    await userEvent.click(screen.getByRole("button", { name: "Make a form" }));
+    await userEvent.type(screen.getByLabelText("Form name"), "Sign up");
+    await userEvent.type(screen.getByLabelText("About this form"), "Come in.");
+    await userEvent.type(screen.getByLabelText("Thanks text, shown after an answer"), "Thank you.");
+    await userEvent.selectOptions(screen.getByLabelText("Add a column"), "c1");
+    await userEvent.click(screen.getByRole("button", { name: "Make the form" }));
+    expect(await screen.findByText("Made Sign up.")).toBeInTheDocument();
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/forms")?.body).toMatchObject({ about: "Come in.", thanks: "Thank you." });
+  });
+
+  test("a member moves a question down, and words one question without touching the others", async () => {
+    const calls = await openPanel("member", { "POST /api/forms/f1": noContent });
+    await userEvent.click(screen.getByRole("button", { name: "Change Join" }));
+    await userEvent.selectOptions(screen.getByLabelText("Add a column"), "c3");
+    const questions = screen.getAllByLabelText("Question");
+    await userEvent.clear(questions[1]);
+    await userEvent.type(questions[1], "Current status");
+    await userEvent.click(screen.getByRole("button", { name: "Move Name down" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the form" }));
+    expect(await screen.findByText("Saved Join.")).toBeInTheDocument();
+    expect(calls.find((call) => call.route === "POST /api/forms/f1")?.body).toMatchObject({
+      fields: [
+        { column: "c3", label: "Current status", help: "", required: false },
+        { column: "c1", label: "Your name", help: "", required: true },
+      ],
+    });
+  });
+
+  test("a question whose column was removed from the table says so", async () => {
+    open(<FormsPanel book={book("member")} table={table} />, {
+      "GET /api/tables/t1/forms": list({ ...join, fields: [{ column: "gone", label: "Old", help: "", required: false }] }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Forms of this table" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Change Join" }));
+    expect(screen.getByText("A removed column")).toBeInTheDocument();
+  });
+
+  test("Stop editing leaves the form as it was, with nothing sent", async () => {
+    const calls = await openPanel("member", {});
+    await userEvent.click(screen.getByRole("button", { name: "Change Join" }));
+    await userEvent.type(screen.getByLabelText("Form name"), " again");
+    await userEvent.click(screen.getByRole("button", { name: "Stop editing" }));
+    expect(screen.queryByRole("heading", { name: "Change Join" })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.route === "POST /api/forms/f1")).toBe(false);
+  });
+
+  test("says why a form could not be saved, and the save can be tried again", async () => {
+    await openPanel("member", { "POST /api/forms/f1": () => json({ detail: "The question is too long." }, 422) });
+    await userEvent.click(screen.getByRole("button", { name: "Change Join" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the form" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The question is too long.");
+    expect(screen.getByRole("button", { name: "Save the form" })).toBeEnabled();
+  });
+
+  test("the owner closes the public link panel with the same button", async () => {
+    await openPanel("owner", {});
+    const toggle = screen.getByRole("button", { name: "Public link and limit" });
+    await userEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Make the public link" })).toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Make the public link" })).not.toBeInTheDocument();
+  });
+
   test("the owner makes the public link, shown once, and copies it", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.assign(navigator, { clipboard: { writeText } });
@@ -156,6 +228,17 @@ describe("the forms of a table", () => {
     expect(await screen.findByText("Copied.")).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith("https://plan.example/form#token=abc");
     expect(calls.some((call) => call.route === "POST /api/forms/f1/share")).toBe(true);
+  });
+
+  test("the link is selected when its box takes the focus, so it can be copied at once", async () => {
+    await openPanel("owner", { "POST /api/forms/f1/share": () => json({ link: "https://plan.example/form#token=abc" }, 201) });
+    await userEvent.click(screen.getByRole("button", { name: "Public link and limit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Make the public link" }));
+    const link = "https://plan.example/form#token=abc";
+    const box = await screen.findByRole("textbox", { name: "Public link to this form" });
+    fireEvent.focus(box);
+    expect(box).toHaveProperty("selectionStart", 0);
+    expect(box).toHaveProperty("selectionEnd", link.length);
   });
 
   test("the owner says when the copy cannot be made", async () => {

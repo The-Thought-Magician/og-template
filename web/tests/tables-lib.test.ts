@@ -247,6 +247,11 @@ describe("text as cells", () => {
     expect(parse("choices", "Doing, Later", choices)).toEqual({ error: "No choice called Later." });
   });
 
+  test("refuses a pasted choice in a column that has no choices yet", () => {
+    expect(parse("choice", "Doing")).toEqual({ error: "No choice called Doing." });
+    expect(parse("choices", "Doing")).toEqual({ error: "No choice called Doing." });
+  });
+
   test("reads a team member by name", () => {
     expect(parse("person", "ada")).toEqual({ value: "u1" });
     expect(parse("person", "Bob")).toEqual({ error: "No team member called Bob." });

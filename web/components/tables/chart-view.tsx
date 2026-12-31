@@ -240,7 +240,7 @@ function Pie({ plot, by, measured }: { plot: Plot; by: TableColumn | undefined; 
             </li>
           ))}
         </ul>
-        {others > 0 && <p className="text-sm text-muted">{`${others} ${others === 1 ? "group is" : "groups are"} in Others.`}</p>}
+        {others > 0 && <p className="text-sm text-muted">{`${others} groups are in Others.`}</p>}
         {plot.series.length > 1 && <p className="text-sm text-muted">A pie draws the first split value only. The table has them all.</p>}
       </div>
     </div>

@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { GroupSections } from "@/components/tables/group-sections";
-import type { Book, BookTable, TableRow, TableView } from "@/lib/api";
+import type { Book, BookTable, TableColumn, TableRow, TableView } from "@/lib/api";
 import { contextOf, dayText } from "@/lib/tables";
 import { json, open } from "./server";
 
@@ -25,7 +25,7 @@ const groups = [
   { key: null, split: null, values: [1], count: 1 },
 ];
 
-function setup(group = "s1", summary: () => Response = () => sum(groups, 1)) {
+function setup(group = "s1", summary: () => Response = () => sum(groups, 1), routes: Record<string, () => Response> = {}) {
   const act = vi.fn(async (change: () => Promise<unknown>) => {
     await change();
     return true;
@@ -35,6 +35,7 @@ function setup(group = "s1", summary: () => Response = () => sum(groups, 1)) {
     {
       "POST /api/tables/t1/summary": summary,
       "POST /api/tables/t1/query": () => json({ rows: [write], total: 1, next: null }),
+      ...routes,
     },
   );
   return { calls, user: userEvent.setup() };
@@ -101,5 +102,40 @@ describe("grouped rows", () => {
   test("a failed count says why", async () => {
     setup("s1", () => json({ detail: "That query took too long" }, 422));
     expect(await screen.findByRole("alert")).toHaveTextContent("That query took too long");
+  });
+
+  test("says how many groups are left out when more than one is", async () => {
+    setup("s1", () => sum(groups, 2));
+    expect(await screen.findByText("2 groups are left out.")).toBeInTheDocument();
+  });
+
+  test("a group whose rows cannot be read says why", async () => {
+    const { user } = setup("s1", undefined, { "POST /api/tables/t1/query": () => json({ detail: "The rows are not here." }, 500) });
+    await user.click(await screen.findByRole("button", { name: "Doing (2 rows)" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The rows are not here.");
+  });
+
+  test("a change made in a group says what it did", async () => {
+    const { user } = setup("s1", undefined, { "POST /api/tables/t1/rows/change": () => json([write]) });
+    await user.click(await screen.findByRole("button", { name: "Doing (2 rows)" }));
+    await user.click(await screen.findByRole("gridcell", { name: "Name: Write" }));
+    await user.keyboard("{Delete}");
+    expect(await screen.findByText("Cleared 1 row.")).toBeInTheDocument();
+  });
+
+  test("a group of linked rows keeps the rows that link to it, by the id of the row", async () => {
+    const projects: TableColumn = { id: "k1", title: "Project", kind: "link", options: { table: "t2" } };
+    const linked: BookTable = { ...table, columns: [...columns, projects] };
+    const linkedBook: Book = { ...book, tables: [linked] };
+    const calls = open(
+      <GroupSections book={linkedBook} table={linked} view={grid("k1")} ctx={contextOf(linkedBook, "UTC")} filter={{ all: [] }} sort={[]} search="" version={0} act={vi.fn()} open={vi.fn()} />,
+      {
+        "POST /api/tables/t1/summary": () => sum([{ key: { id: "p7", name: "Site" }, split: null, values: [1], count: 1 }]),
+        "POST /api/tables/t1/query": () => json({ rows: [], total: 0, next: null }),
+      },
+    );
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Site (1 row)" }));
+    await vi.waitFor(() => expect(queries(calls)).toHaveLength(1));
+    expect(queries(calls)[0].body).toMatchObject({ filter: { all: [{ all: [] }, { column: "k1", op: "any_of", value: ["p7"] }] } });
   });
 });

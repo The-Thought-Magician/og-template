@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ViewMenu } from "@/components/tables/view-menu";
@@ -61,6 +61,20 @@ describe("who sees the menu", () => {
   test("a viewer sees no view settings at all", () => {
     const { container } = render(<ViewMenu book={book("viewer", [grid])} table={table([grid])} view={grid} act={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("the public link in the menu", () => {
+  test("an owner sees the public link of the view, and a member does not", async () => {
+    const owner = await setup({ role: "owner" });
+    await openMenu(owner.user);
+    expect(await screen.findByRole("heading", { name: "Public link" })).toBeInTheDocument();
+    cleanup();
+
+    const member = await setup({ role: "member" });
+    await openMenu(member.user);
+    await screen.findByRole("button", { name: "Remove this view" });
+    expect(screen.queryByRole("heading", { name: "Public link" })).not.toBeInTheDocument();
   });
 });
 
@@ -264,5 +278,17 @@ describe("a new view", () => {
       kind: "chart",
       options: { chart: "bar", measure: "sum", column: "a1", by: "d1", step: "month" },
     });
+  });
+
+  test("a chart takes its shape, and a column to split it by", async () => {
+    const { user, calls } = await setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v9", title: "Split", kind: "chart", options: {}, shared: null }, 201) } });
+    await openMenu(user);
+    await user.type(screen.getByRole("textbox", { name: "Name of the new view" }), "Split");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "chart");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Chart" }), "pie");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Split by (optional)" }), "s1");
+    await user.click(screen.getByRole("button", { name: "Add the view" }));
+    await vi.waitFor(() => expect(calls.some((call) => call.route === "POST /api/tables/t1/views")).toBe(true));
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/views")!.body).toEqual({ title: "Split", kind: "chart", options: { chart: "pie", measure: "count", split: "s1" } });
   });
 });

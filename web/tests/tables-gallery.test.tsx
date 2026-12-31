@@ -1,5 +1,6 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { GalleryView } from "@/components/tables/gallery-view";
 import type { Book, BookTable, TableRow, TableView } from "@/lib/api";
@@ -90,6 +91,40 @@ describe("the gallery", () => {
     await user.click(await screen.findByRole("button", { name: "More" }));
     expect(await screen.findByRole("button", { name: "Desk" })).toBeInTheDocument();
     expect(queries(calls)).toHaveLength(2);
+  });
+
+  test("a card with no name says Untitled row", async () => {
+    setup({}, { rowsAnswer: () => json({ rows: [{ id: "r4", cells: { n1: null, f1: [], a1: null } }], total: 1, next: null }) });
+    expect(await screen.findByRole("button", { name: "Untitled row" })).toBeInTheDocument();
+  });
+
+  test("an older picture never replaces the picture of a card whose cover has changed", async () => {
+    const user = userEvent.setup();
+    let answerOld: (value: Response) => void = () => undefined;
+    const swapped = [{ id: "r1", cells: { n1: "Sunset", f1: [{ id: "f8", name: "sun-2.png" }], a1: 4 } }];
+    const draft = draftOf(view);
+    function Refreshing() {
+      const [version, setVersion] = useState(0);
+      return (
+        <>
+          <button onClick={() => setVersion(version + 1)}>Refresh</button>
+          <GalleryView table={table} view={view} ctx={ctx} version={version} open={vi.fn()} draft={draft} search="" />
+        </>
+      );
+    }
+    open(<Refreshing />, {
+      "POST /api/tables/t1/query": [() => json({ rows: [rows[0]], total: 1, next: null }), () => json({ rows: swapped, total: 1, next: null })],
+      "GET /api/rows/r1/files/f1/f9/download": () =>
+        new Promise<Response>((resolve) => {
+          answerOld = resolve;
+        }),
+      "GET /api/rows/r1/files/f1/f8/download": () => json({ url: "https://files.example/new.png" }),
+    });
+    await screen.findByRole("button", { name: "Sunset" });
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("img", { name: "sun-2.png" })).toHaveAttribute("src", "https://files.example/new.png");
+    await act(async () => answerOld(json({ url: "https://files.example/sun.png" })));
+    expect(screen.getByRole("img", { name: "sun-2.png" })).toHaveAttribute("src", "https://files.example/new.png");
   });
 
   test("a failed read says why", async () => {

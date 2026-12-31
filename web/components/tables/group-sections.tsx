@@ -10,13 +10,13 @@ import { useRows } from "./use-rows";
 import { useSummary } from "./use-summary";
 
 /** The operator that keeps the rows of one group, by the family of the grouping column. Choices and people use a list. */
-const OPERATOR: Partial<Record<Family, string>> = { text: "is", number: "=", date: "is", checkbox: "is" };
+const OPERATOR: Record<Family, string> = { text: "is", number: "=", date: "is", checkbox: "is", choice: "any_of", choices: "any_of", file: "is" };
 
 /** The condition that keeps the rows of one group. The empty group keeps the rows with no value. */
 function groupCondition(column: TableColumn, key: unknown, family: Family): Condition {
   if (key === null || key === undefined) return { column: column.id, op: "empty" };
   if (family === "choice" || family === "choices") return { column: column.id, op: "any_of", value: [typeof key === "object" ? (key as { id: string }).id : key] };
-  return { column: column.id, op: OPERATOR[family] ?? "is", value: key };
+  return { column: column.id, op: OPERATOR[family], value: key };
 }
 
 type Shared = {

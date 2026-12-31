@@ -49,6 +49,20 @@ describe("the tables overview", () => {
     expect(calls.find((call) => call.route === "POST /api/books/b2")?.body).toEqual({ archived: false });
   });
 
+  test("a book that cannot be brought back says why, and stays archived", async () => {
+    const user_ = userEvent.setup();
+    open(<TablesPage />, {
+      ...on,
+      "GET /api/teams": () => json([team("member")]),
+      "GET /api/teams/t1/books": () => json(books),
+      "POST /api/books/b2": () => json({ detail: "The book is busy." }, 409),
+    });
+    await user_.click(await screen.findByRole("button", { name: "Show archived books" }));
+    await user_.click(screen.getByRole("button", { name: "Bring back Old list" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The book is busy.");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   test("makes a new book and opens it", async () => {
     const user_ = userEvent.setup();
     const calls = open(<TablesPage />, {

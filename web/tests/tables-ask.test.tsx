@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import BookPage from "@/app/tables/[id]/page";
@@ -153,6 +153,28 @@ test("a measure with no groups shows its label and value", async () => {
   await ask("What is the sum?");
   expect(await screen.findByRole("columnheader", { name: "Sum of Fee" })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "10" })).toBeInTheDocument();
+});
+
+test("a measure with no value leaves its cell empty", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, {
+    ...on(),
+    ...rows,
+    "GET /api/books/i1": () => json(book()),
+    "GET /api/books/i1/asks": () => json([]),
+    "POST /api/books/i1/ask": () =>
+      json(
+        answer({
+          sentence: "Sum of Fee in Members: nothing yet.",
+          rows: [],
+          groups: { groups: [{ key: null, split: null, values: [null], count: 0 }], more: 0, total: 0 },
+          labels: ["Sum of Fee"],
+        }),
+      ),
+  });
+  await ask("What is the sum?");
+  const measured = (await screen.findByRole("columnheader", { name: "Sum of Fee" })).closest("table") as HTMLElement;
+  expect(within(measured).getAllByRole("cell")[0]).toBeEmptyDOMElement();
 });
 
 test("a question the book cannot answer is answered with the sentence only", async () => {

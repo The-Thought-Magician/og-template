@@ -81,6 +81,21 @@ describe("the book page", () => {
     expect(within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name: "Grid" })).toHaveAttribute("aria-current", "page");
   });
 
+  test("lists the views of the open table, and marks only the open one", async () => {
+    url.search = "table=t1&view=v1b";
+    const twoViews: BookTable = {
+      ...tasks,
+      views: [
+        { id: "v1", title: "Grid", kind: "grid", options: {}, shared: null },
+        { id: "v1b", title: "Done", kind: "grid", options: {}, shared: null },
+      ],
+    };
+    open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book("member", [twoViews, projects])) });
+    const views = within(await screen.findByRole("navigation", { name: "Views" }));
+    expect(views.getByRole("link", { name: "Done" })).toHaveAttribute("aria-current", "page");
+    expect(views.getByRole("link", { name: "Grid" })).not.toHaveAttribute("aria-current");
+  });
+
   test("says when the book has no table", async () => {
     open(<BookPage />, { ...on, "GET /api/books/i1": () => json(book("member", [])) });
     expect(await screen.findByText("This book has no tables.")).toBeInTheDocument();
