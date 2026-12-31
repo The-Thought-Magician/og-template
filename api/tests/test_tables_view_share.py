@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from live_fake import Silent, use
 from test_tables_books import (
     column_named,
@@ -146,3 +146,61 @@ async def test_a_link_change_tells_the_team_with_kind_book(app: FastAPI, join: J
     platform.sent.clear()
     await ok(ada.delete(f"/api/views/{view}/share"))
     assert platform.sent == [(channel, "changed", {"kind": "book", "id": book})]
+
+
+async def choose(client: AsyncClient, view: str, columns: list[str]) -> Response:
+    return await client.post(f"/api/views/{view}/share/columns", json={"columns": columns})
+
+
+async def test_the_owner_chooses_the_columns_of_the_link_in_their_order(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, _, table, view = await setup(join, app)
+    name = await column_named(app, table, "Name")
+    status = await column_named(app, table, "Status")
+    await share(ada, view)
+    response = await choose(ada, view, [status, name])
+    assert response.status_code == 204
+    row = await stored(app, view)
+    assert row is not None
+    assert row.columns == [status, name]
+    await choose(ada, view, [])
+    row = await stored(app, view)
+    assert row is not None
+    assert row.columns == []
+
+
+async def test_columns_can_only_be_chosen_for_a_shared_view(app: FastAPI, join: Join) -> None:
+    ada, _, _, table, view = await setup(join, app)
+    name = await column_named(app, table, "Name")
+    response = await choose(ada, view, [name])
+    assert response.status_code == 409
+
+
+async def test_the_chosen_columns_must_be_of_the_table_once_each(app: FastAPI, join: Join) -> None:
+    ada, _, book, table, view = await setup(join, app)
+    name = await column_named(app, table, "Name")
+    await share(ada, view)
+    other = str(
+        (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Other"}))).json()["id"]
+    )
+    elsewhere = await column_named(app, other, "Name")
+    for columns in ([elsewhere], [str(uuid4())], [name, name], [name] * 101):
+        response = await choose(ada, view, columns)
+        assert response.status_code == 422, response.text
+
+
+async def test_only_an_owner_chooses_the_columns(app: FastAPI, join: Join) -> None:
+    ada, team, _, table, view = await setup(join, app)
+    name = await column_named(app, table, "Name")
+    await share(ada, view)
+    member = await join("member")
+    await add(app, team, "member", "member")
+    viewer = await join("viewer")
+    await add(app, team, "viewer", "viewer")
+    outsider = await join("outsider")
+    for who, code in ((member, 403), (viewer, 403), (outsider, 404), (ada, 204)):
+        response = await choose(who, view, [name])
+        assert response.status_code == code, response.text
+    unknown = await choose(ada, str(uuid4()), [name])
+    assert unknown.status_code == 404
