@@ -56,6 +56,7 @@ function setup(props: Partial<GridProps> = {}, options: { rows?: TableRow[]; fil
     move: vi.fn(async () => true),
     reload: vi.fn(),
     more: vi.fn(),
+    open: vi.fn(),
   };
   const calls = open(
     <Grid book={book} table={table} view={view} ctx={ctx} rows={rows} total={rows.length} hasMore={false} {...spies} {...props} />,
@@ -92,6 +93,13 @@ describe("drawing the grid", () => {
     expect(screen.getByText(/and more below/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show more rows" }));
     expect(more).toHaveBeenCalled();
+  });
+
+  test("opens a row by its Open button, for a viewer too", async () => {
+    const { open, user } = setup({ book: { ...book, role: "viewer" } });
+    expect(screen.queryByRole("checkbox", { name: "Select row 1" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open row 2" }));
+    expect(open).toHaveBeenCalledWith("r2");
   });
 
   test("says a worked out value cannot be edited", async () => {

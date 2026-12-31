@@ -19,7 +19,7 @@ export function useUnsaved(report: Report, key: string, name: string) {
 export const canChange = (board: Board) => board.role !== "viewer";
 
 /** A null name is a member without one: show their email from the board's people. Someone not there is a former member. */
-export function nameOf(board: Board, id: string | null, name: string | null): string {
+export function nameOf(board: Pick<Board, "people">, id: string | null, name: string | null): string {
   if (name !== null) return name;
   return board.people.find((person) => person.user_id === id)?.email ?? "Former member";
 }

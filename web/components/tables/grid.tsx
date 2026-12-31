@@ -32,6 +32,8 @@ export type GridProps = {
   move: (id: string, before: string | null) => Promise<boolean>;
   reload: () => void;
   more: () => void;
+  /** Opens a row in the row panel. Viewers can open rows too. */
+  open: (id: string) => void;
 };
 
 /**
@@ -39,7 +41,7 @@ export type GridProps = {
  * key edits, Escape cancels, Tab moves on, Delete clears; a block is copied and pasted as tab-separated text.
  */
 export function Grid(props: GridProps) {
-  const { book, table, view, ctx, rows, total, hasMore, act, edit, remove, add, move, reload, more } = props;
+  const { book, table, view, ctx, rows, total, hasMore, act, edit, remove, add, move, reload, more, open } = props;
   const { config } = useSession();
   // A viewer reads the table and changes nothing: no edits, no rows, no column or view controls.
   const member = book.role !== "viewer";
@@ -305,6 +307,9 @@ export function Grid(props: GridProps) {
                         </select>
                       </span>
                     )}
+                    <button type="button" className="button-quiet mt-1 min-h-9 px-2 py-1 text-sm" aria-label={`Open row ${index + 1}`} onClick={() => open(row.id)}>
+                      Open
+                    </button>
                   </td>
                   {columns.map((column, c) => {
                     const value = row.cells[column.id];
