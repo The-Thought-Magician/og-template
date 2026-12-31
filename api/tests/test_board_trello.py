@@ -10,8 +10,8 @@ from httpx import AsyncClient, Response
 from test_boards import board_of, card_of, make_board, ok, refused
 from test_teams import Join, add, make_team
 
-from app.boards import trello
 from app.config import Settings
+from app.imports import MAX_FILE_BYTES
 
 NOT_JSON = "The file is not valid JSON."
 NOT_TRELLO = "This file is not a board exported from Trello."
@@ -347,9 +347,9 @@ async def test_a_file_nested_too_deep_is_refused_and_a_shallow_one_is_read(join:
 async def test_a_file_over_twenty_megabytes_is_refused_before_it_is_read(join: Join) -> None:
     ada = await join("ada")
     team = await make_team(ada)
-    assert trello.MAX_FILE_BYTES == 20 * 1024 * 1024
+    assert MAX_FILE_BYTES == 20 * 1024 * 1024
     # Spaces are valid JSON, so only the size can refuse this file.
-    await refused(send(ada, team, b" " * (trello.MAX_FILE_BYTES + 1)), 413, TOO_LARGE)
+    await refused(send(ada, team, b" " * (MAX_FILE_BYTES + 1)), 413, TOO_LARGE)
 
 
 async def test_over_the_limits_nothing_is_made(join: Join) -> None:

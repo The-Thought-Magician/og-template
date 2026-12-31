@@ -16,11 +16,13 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app import alerts, logs, metrics
+from app import alerts, live, logs, metrics
 from app.alerts import describe
+from app.automations.run import TICK
 from app.cleanup import CLEAN
 from app.config import Settings
 from app.jobs import JOBS, Services, message
+from app.meetings.jobs import CLEAN_AUDIO
 from app.models import JobOutbox
 from app.platforms import PlatformError, connect
 from app.platforms.alerts import Alert
@@ -146,8 +148,12 @@ async def schedule(services: Services) -> None:
     wanted: list[tuple[str, str]] = []
     if settings.storage_provider:
         wanted.append((CLEAN, "17 * * * *"))
+    if settings.storage_provider and settings.meetings_enabled:
+        wanted.append((CLEAN_AUDIO, "23 3 * * *"))
     if settings.uptime_provider == "database":
         wanted.append((CHECK, "*/5 * * * *"))
+    if settings.automations_enabled:
+        wanted.append((TICK, "*/5 * * * *"))
     if not (settings.schedule_provider and wanted):
         return
     scheduler = connect("schedule", settings.schedule_provider, services.http, Scheduler)
@@ -173,7 +179,8 @@ async def main() -> int:
             queue = connect("queue", settings.queue_provider, http, Queue)
             sessions = async_sessionmaker(engine, expire_on_commit=False)
             reports = alerts.configured(settings, http, sessions)
-            services = Services(sessions, http, settings, reports, meters)
+            pages = live.configured(settings.realtime_provider, http)
+            services = Services(sessions, http, settings, reports, meters, pages)
             await schedule(services)
             await work(services, queue, stop)
             if reports:

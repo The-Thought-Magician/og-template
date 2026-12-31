@@ -5,6 +5,7 @@ import { request, type Said } from "@/lib/api";
 import { streamAnswer } from "@/lib/stream";
 import { useSession } from "../session";
 import { VoiceNote } from "./voice";
+import { Talk } from "@/components/talk";
 
 // Plain text only: a link or an image made by the model could carry private words away.
 function Line({ role, text }: { role: Said["role"]; text: string }) {
@@ -102,6 +103,7 @@ export function AssistantChat({ messages, stopped, voiceSeconds, reload }: Props
         <label className="flex min-w-0 flex-1 flex-col gap-1">
           Your message
           <input className="input" maxLength={10000} readOnly={pending !== null} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <Talk />
         </label>
         <button className="button" disabled={pending !== null || stopped}>
           Send

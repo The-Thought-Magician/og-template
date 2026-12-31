@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Archive } from "@/components/boards/archive";
+import { Automations } from "@/components/automations/automations";
 import { CalendarView } from "@/components/boards/calendar";
 import { CardDialog } from "@/components/boards/card-dialog";
 import { empty, type Filter, FilterBar, isSet, matches } from "@/components/boards/filter";
@@ -13,12 +14,15 @@ import { Settings } from "@/components/boards/settings";
 import { Swatch } from "@/components/boards/swatch";
 import { TableView } from "@/components/boards/table";
 import { useBoard } from "@/components/boards/use-board";
+import { Here, PresenceProvider, usePresence } from "@/components/presence";
 import { useSession, useSignedIn } from "@/components/session";
 import type { Board } from "@/lib/api";
+import { boardPlace } from "@/lib/automations";
+import { boardWords } from "@/lib/presence";
 
-const views = ["lists", "table", "calendar", "rules", "archive", "settings"] as const;
+const views = ["lists", "table", "calendar", "rules", "automations", "archive", "settings"] as const;
 type View = (typeof views)[number];
-const names: Record<View, string> = { lists: "Lists", table: "Table", calendar: "Calendar", rules: "Rules", archive: "Archive", settings: "Settings" };
+const names: Record<View, string> = { lists: "Lists", table: "Table", calendar: "Calendar", rules: "Rules", automations: "Automations", archive: "Archive", settings: "Settings" };
 
 /** The board with only the cards that the filter keeps. */
 function keep(board: Board, filter: Filter): Board {
@@ -32,7 +36,9 @@ export default function BoardPage() {
   return (
     user && (
       <Suspense>
-        <Detail key={id} id={id} />
+        <PresenceProvider scope={id}>
+          <Detail key={id} id={id} />
+        </PresenceProvider>
       </Suspense>
     )
   );
@@ -47,12 +53,20 @@ function Detail({ id }: { id: string }) {
   const [filter, setFilter] = useState<Filter>(empty);
   const cardId = params.get("card");
   const requested = params.get("view");
-  const view = views.find((name) => name === requested) ?? "lists";
+  // The automations are shown only while they are on; with them off, the view is not offered.
+  const offered = views.filter((name) => name !== "automations" || config.automations);
+  const view = offered.find((name) => name === requested) ?? "lists";
   const filtering = view === "lists" || view === "table" || view === "calendar";
   // The views show only the cards the filter keeps; the card dialog and the Move form get the whole board.
   const shown = useMemo(() => board && keep(board, filter), [board, filter]);
   // The card that this page opened with a new history entry. Closing that card goes Back, so no entry is left behind.
   const pushed = useRef<string | null>(null);
+  const { place } = usePresence();
+  // Where this person is on the board: the card that is open, if one is.
+  useEffect(() => {
+    place({ kind: "board", id, card: cardId ?? undefined });
+    return () => place(null);
+  }, [place, id, cardId]);
 
   if (missing) notFound();
 
@@ -100,8 +114,9 @@ function Detail({ id }: { id: string }) {
       {board?.archived && <p className="mt-2 text-muted">This board is archived.</p>}
       {board?.template && <p className="mt-2 text-muted">This board is a template. New boards can start from it.</p>}
       <div className="mt-4 flex flex-col gap-4">
+        {board && <Here words={(person) => boardWords(person, Object.fromEntries(board.cards.map((card) => [card.id, card.title])))} />}
         <nav aria-label="Views" className="flex flex-wrap gap-4">
-          {views.map((name) => (
+          {offered.map((name) => (
             <Link key={name} href={name === "lists" ? `/boards/${id}` : `/boards/${id}?view=${name}`} className="link aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:no-underline" aria-current={view === name ? "page" : undefined}>
               {names[name]}
             </Link>
@@ -113,6 +128,7 @@ function Detail({ id }: { id: string }) {
         {board && shown && view === "table" && <TableView board={shown} onOpen={open} />}
         {board && shown && view === "calendar" && <CalendarView board={shown} onOpen={open} />}
         {board && view === "rules" && <Rules board={board} version={version} act={act} />}
+        {board && view === "automations" && <Automations place={boardPlace(board)} />}
         {board && view === "archive" && <Archive board={board} version={version} act={act} onOpen={open} />}
         {board && view === "settings" && <Settings board={board} act={act} />}
       </div>

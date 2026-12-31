@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { api, type Board, type Card } from "@/lib/api";
 import { canChange, type Report, type Run, useUnsaved } from "./card-parts";
+import { Talk } from "@/components/talk";
 
 /** The title, as the heading of the dialog, with an Edit button beside it for a member. */
 export function Title({ id, board, card, run, busy, report }: { id: string; board: Board; card: Card; run: Run; busy: boolean; report: Report }) {
@@ -41,6 +42,7 @@ export function Title({ id, board, card, run, busy, report }: { id: string; boar
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
             />
+            <Talk />
           </label>
           <div className="flex flex-wrap gap-3">
             <button className="button" disabled={busy || draft === card.title}>

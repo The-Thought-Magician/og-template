@@ -1,14 +1,16 @@
 """Live updates: tells a user's open pages that something of theirs changed.
 
 An event holds a kind and an id, never content: the page then reads from the API as usual.
+Presence (app/presence.py) is the one exception: it is passed on and never stored.
 Publish after the database commit. A failure is logged and never fails the work that was done.
 Off until REALTIME_PROVIDER names a platform in app/platforms/realtime/.
 """
 
 import asyncio
 import logging
+from collections.abc import Coroutine
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import httpx
@@ -17,7 +19,7 @@ from pydantic import BaseModel, StringConstraints
 
 from app.auth import CurrentUser
 from app.platforms import PlatformError, connect
-from app.platforms.realtime import Realtime, SignedSubscriptions
+from app.platforms.realtime import Message, Realtime, SignedSubscriptions
 
 router = APIRouter(prefix="/api/realtime")
 logger = logging.getLogger(__name__)
@@ -36,9 +38,21 @@ class Live:
         if self.platform is None:
             return
         channel = self.platform.user_channel(str(user_id))
+        await self._guarded(self.platform.publish(channel, EVENT, {"kind": kind, "id": str(id)}))
+
+    async def present(self, user_ids: list[UUID], data: dict[str, str]) -> None:
+        """Presence goes to each of these people's own channels, and is never stored."""
+        if self.platform is None:
+            return
+        messages = [
+            Message(self.platform.user_channel(str(user)), EVENT, data) for user in user_ids
+        ]
+        await self._guarded(self.platform.publish_many(messages))
+
+    async def _guarded(self, send: Coroutine[Any, Any, None]) -> None:
         try:
             async with asyncio.timeout(TIMEOUT):
-                await self.platform.publish(channel, EVENT, {"kind": kind, "id": str(id)})
+                await send
         except PlatformError as error:
             logger.warning(
                 "Live update not sent: platform=%s status=%s code=%s",

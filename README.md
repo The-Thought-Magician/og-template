@@ -32,6 +32,7 @@ For Stripe, set `PAYMENTS_PROVIDER=stripe`, create a monthly price, and add a we
 To give money back for a one-time payment, run `uv run python -m app.refund <payment id> [amount]` in `api/`.
 To let users store files, set `STORAGE_PROVIDER` and follow [docs/storage.md](docs/storage.md), which also sets up your own storage server.
 To get task boards for teams, with roles and invites, set `BOARDS_ENABLED=true`.
+To get tables with books, forms and public links, set `TABLES_ENABLED=true` and a `FORM_KEY` of long random text, which the server needs to start; make one with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
 For an app that is only the task board, also set `INSIGHTS_ENABLED=false`.
 To run work in the background or on a timetable, set `QUEUE_PROVIDER` and follow [docs/jobs.md](docs/jobs.md), which also has your own queue and schedule server.
 To make open pages update by themselves, set `REALTIME_PROVIDER` and follow [docs/live-updates.md](docs/live-updates.md).

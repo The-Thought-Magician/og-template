@@ -5,6 +5,7 @@ import { Time } from "@/components/time";
 import { api, type Board, type Card } from "@/lib/api";
 import { DUE_WORDS, dueState } from "@/lib/boards";
 import { canChange, Part, type Report, type Run, useUnsaved } from "./card-parts";
+import { Talk } from "@/components/talk";
 
 /** The value of a datetime-local field for an instant, in the person's own time zone. */
 export function localInput(iso: string): string {
@@ -87,6 +88,7 @@ export function Details({ board, card, run, busy, report }: { board: Board; card
                 value={text}
                 onChange={(event) => setText(event.target.value)}
               />
+              <Talk />
             </label>
             <div className="flex flex-wrap gap-3">
               <button className="button" disabled={busy}>

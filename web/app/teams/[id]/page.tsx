@@ -2,12 +2,14 @@
 
 import { notFound, useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AiLeft } from "@/components/ai-left";
 import { Ask } from "@/components/ask";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { Time } from "@/components/time";
 import { api, type ApiError, type Invite, type Person, type Role, type Team } from "@/lib/api";
 import { roleName, ROLES } from "@/lib/roles";
+import { Talk } from "@/components/talk";
 
 /** Runs one change, says what happened and reads the team again. False when it failed. */
 type Act = (change: () => Promise<unknown>, done?: string) => Promise<boolean>;
@@ -20,7 +22,7 @@ export default function TeamPage() {
 }
 
 function Detail({ id, userId }: { id: string; userId: string }) {
-  const { fail } = useSession();
+  const { config, fail } = useSession();
   const router = useRouter();
   const [team, setTeam] = useState<Team | null>(null);
   const [error, setError] = useState("");
@@ -89,6 +91,8 @@ function Detail({ id, userId }: { id: string; userId: string }) {
         <>
           {owner && <Rename team={team} busy={busy} act={act} />}
           <People team={team} userId={userId} busy={busy} act={act} />
+          {config.ai && <AiLeft team={id} />}
+          {config.ai && config.tables && <AiRows team={team} owner={owner} busy={busy} act={act} />}
           {owner && <Invites team={team} busy={busy} act={act} />}
           <div className="mt-10 flex flex-col gap-6 border-t border-border pt-6">
             <Ask
@@ -120,11 +124,41 @@ function Rename({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
       <label className="flex flex-col gap-1">
         Team name
         <input className="input" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        <Talk />
       </label>
       <button className="button-quiet self-start" disabled={busy}>
         Save the name
       </button>
     </form>
+  );
+}
+
+/** Whether the AI may read up to 200 matching rows of the team's books. Off by default; the sentence says what it sends. Members read it; only an owner changes it. */
+function AiRows({ team, owner, busy, act }: { team: Team; owner: boolean; busy: boolean; act: Act }) {
+  return (
+    <section aria-labelledby="ai-rows-heading" className="mt-10">
+      <h2 id="ai-rows-heading" className="text-lg font-medium">
+        AI and rows
+      </h2>
+      {owner ? (
+        <label className="mt-2 flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={team.ai_reads_rows}
+            disabled={busy}
+            onChange={(event) => act(() => api("POST", `/api/teams/${team.id}/ai-reads-rows`, { on: event.target.checked }), "Saved the AI setting.")}
+          />
+          Let the AI read rows to answer questions
+        </label>
+      ) : (
+        <p className="mt-2">{team.ai_reads_rows ? "Rows go to the AI." : "Rows do not go to the AI."}</p>
+      )}
+      <p className="mt-2 text-sm text-muted">
+        {team.ai_reads_rows
+          ? "On. The AI reads up to 200 matching rows of a question, without people's email addresses, to write the answer."
+          : "Off. The AI sees only the names of columns and choices. Our code writes the answer."}
+      </p>
+    </section>
   );
 }
 
@@ -339,6 +373,7 @@ function Delete({ team, busy, onDelete }: { team: Team; busy: boolean; onDelete:
       <label className="flex flex-col gap-1">
         Type {team.name} to delete the team
         <input className="input" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <Talk />
       </label>
       <p className="text-sm text-muted">This cannot be undone.</p>
       <button className="button self-start" disabled={busy || typed !== team.name}>

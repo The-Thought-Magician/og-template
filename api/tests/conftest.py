@@ -5,6 +5,8 @@ from urllib.parse import urlsplit
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
+from pydantic_settings import SettingsConfigDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -90,9 +92,15 @@ def no_browser_platforms(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(f"{name}_PROVIDER", raising=False)
 
 
+class IsolatedSettings(Settings):
+    """Settings from the process environment only: a developer's .env file cannot reach a test."""
+
+    model_config = SettingsConfigDict(env_file=None, extra="ignore", env_ignore_empty=True)
+
+
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(_env_file=None, database_url=TEST_DATABASE_URL)  # pyright: ignore[reportCallIssue]
+    return IsolatedSettings(database_url=TEST_DATABASE_URL, form_key=SecretStr("a test form key"))
 
 
 @pytest.fixture

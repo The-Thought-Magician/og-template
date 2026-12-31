@@ -6,6 +6,7 @@ import { useSession } from "@/components/session";
 import { Time } from "@/components/time";
 import { api, type Board, type Card, type Comment } from "@/lib/api";
 import { canChange, nameOf, Part, type Report, type Run, useUnsaved } from "./card-parts";
+import { Talk } from "@/components/talk";
 
 /** The comments, oldest first. A member writes; a writer edits theirs; the writer or an owner deletes one. */
 export function Comments({ board, card, run, busy, report }: { board: Board; card: Card; run: Run; busy: boolean; report: Report }) {
@@ -50,6 +51,7 @@ export function Comments({ board, card, run, busy, report }: { board: Board; car
           <label className="flex flex-col gap-1">
             Write a comment
             <textarea className="input min-h-24 py-2" required maxLength={20000} disabled={busy} value={text} onChange={(event) => setText(event.target.value)} />
+            <Talk />
           </label>
           <button className="button-quiet self-start" disabled={busy}>
             Add the comment
@@ -113,6 +115,7 @@ function CommentRow({
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
           />
+          <Talk />
           <div className="flex flex-wrap gap-3">
             <button className="button" disabled={busy}>
               Save the comment

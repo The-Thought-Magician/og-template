@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import type { Board, CardSummary } from "@/lib/api";
 import { dueState, personName } from "@/lib/boards";
+import { Talk } from "@/components/talk";
 
 export type Due = "late" | "soon" | "none";
 export type Filter = { text: string; labels: string[]; people: string[]; due: Due[] };
@@ -75,6 +76,7 @@ export function FilterBar({ board, filter, onChange }: { board: Board; filter: F
         <label className="flex min-w-48 flex-1 flex-col gap-1">
           Search titles
           <input type="search" className="input" value={filter.text} onChange={(event) => set({ text: event.target.value })} />
+          <Talk />
         </label>
         <p aria-live="polite" className="flex min-h-11 items-center text-sm">
           {`Showing ${shown} of ${board.cards.length} cards.`}

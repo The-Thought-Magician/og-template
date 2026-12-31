@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Bell } from "./notices/bell";
 import { useSession } from "./session";
 
 function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
@@ -31,8 +32,11 @@ export function Header() {
               {config.insights && <NavLink href="/insights">Insights</NavLink>}
               {config.files && <NavLink href="/files">Files</NavLink>}
               {config.boards && <NavLink href="/boards">Boards</NavLink>}
+              {config.tables && <NavLink href="/tables">Tables</NavLink>}
+              {config.meetings && <NavLink href="/meetings">Meetings</NavLink>}
               {config.teams && <NavLink href="/teams">Teams</NavLink>}
               {user.assistant && <NavLink href="/assistant">Assistant</NavLink>}
+              {config.automations && <Bell />}
               <NavLink href="/account">Account</NavLink>
             </>
           ) : (

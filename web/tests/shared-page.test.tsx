@@ -135,3 +135,11 @@ test("the layout keeps a shared page out of search and hides the referrer", () =
   expect(metadata.robots).toEqual({ index: false, follow: false });
   expect(metadata.referrer).toBe("no-referrer");
 });
+
+test("a public board never listens for or sends presence, even to someone signed in", async () => {
+  window.history.replaceState(null, "", `/shared${link}`);
+  const calls = open(<Shared />, { "GET /api/config": () => json({ ...config, boards: true, realtime: true }), "POST /api/shared": () => json(shared) });
+  expect(await screen.findByText("Write the plan")).toBeInTheDocument();
+  expect(calls.map((call) => call.route)).not.toContain("GET /api/realtime");
+  expect(calls.map((call) => call.route)).not.toContain("POST /api/presence");
+});

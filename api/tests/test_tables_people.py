@@ -156,3 +156,15 @@ async def test_a_person_cell_reads_the_team_once_for_one_row_and_for_five_hundre
     finally:
         event.remove(engine, "before_cursor_execute", seen)
     assert one == many
+
+
+async def test_a_team_whose_books_have_no_person_column_loses_a_member_quietly(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    await join("bob")
+    team = await make_team(ada)
+    await add(app, team, "bob", "member")
+    await make_book(ada, team)
+    url = f"/api/teams/{team}/people/{await user_id(app, 'bob')}"
+    assert (await ada.delete(url)).status_code == 204

@@ -25,11 +25,14 @@ from app.models import (
     CardLink,
     Checklist,
     ChecklistItem,
+    RowComment,
     TableColumn,
+    TableForm,
     TableRow,
+    TableView,
     TeamMember,
 )
-from app.teams import NOT_ALLOWED, RANK, Role
+from app.teams import NOT_ALLOWED, RANK, ROLES, Role
 
 CHANGED = "This changed while you worked. Try again."
 
@@ -79,6 +82,25 @@ PATHS: dict[type, tuple[str, type[Board] | type[Book], tuple[tuple[type, Any], .
         Book,
         ((BookTable, BookTable.id == TableRow.table_id), (Book, Book.id == BookTable.book_id)),
     ),
+    TableView: (
+        "view",
+        Book,
+        ((BookTable, BookTable.id == TableView.table_id), (Book, Book.id == BookTable.book_id)),
+    ),
+    TableForm: (
+        "form",
+        Book,
+        ((BookTable, BookTable.id == TableForm.table_id), (Book, Book.id == BookTable.book_id)),
+    ),
+    RowComment: (
+        "row comment",
+        Book,
+        (
+            (TableRow, TableRow.id == RowComment.row_id),
+            (BookTable, BookTable.id == TableRow.table_id),
+            (Book, Book.id == BookTable.book_id),
+        ),
+    ),
 }
 
 
@@ -94,9 +116,9 @@ async def find[
     *,
     lock: bool = False,
     also: UUID | None = None,
-) -> tuple[Row, Board, str]: ...
+) -> tuple[Row, Board, Role]: ...
 @overload
-async def find[Row: (Book, BookTable, TableColumn, TableRow)](
+async def find[Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableView, RowComment)](
     session: AsyncSession,
     model: type[Row],
     id: UUID,
@@ -105,7 +127,7 @@ async def find[Row: (Book, BookTable, TableColumn, TableRow)](
     *,
     lock: bool = False,
     also: UUID | None = None,
-) -> tuple[Row, Book, str]: ...
+) -> tuple[Row, Book, Role]: ...
 async def find[
     Row: (
         Board,
@@ -119,7 +141,10 @@ async def find[
         Book,
         BookTable,
         TableColumn,
+        TableForm,
         TableRow,
+        TableView,
+        RowComment,
     )
 ](
     session: AsyncSession,
@@ -130,7 +155,7 @@ async def find[
     *,
     lock: bool = False,
     also: UUID | None = None,
-) -> tuple[Row, Board | Book, str]:
+) -> tuple[Row, Board | Book, Role]:
     """The thing, its board or book, and the person's role in that team.
 
     With `lock`, the board or book, and `also` for a move to another board, stay locked until the
@@ -167,6 +192,7 @@ async def find[
     # A card moved to another board while this request waited: that board is not locked.
     if locked is not None and holder.id != locked:
         raise HTTPException(409, CHANGED)
+    assert role in ROLES
     if RANK[role] < RANK[needed]:
         raise HTTPException(403, NOT_ALLOWED)
     return row, holder, role

@@ -1,13 +1,21 @@
+import type { Group } from "./table-filter";
+
 export type Config = {
-  app_name: string; insights: boolean; boards: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
+  app_name: string; insights: boolean; ai: boolean; boards: boolean; tables: boolean; meetings: boolean; talk: boolean; automations: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
   /** The chosen browser platform of each feature, their public settings, and where uploads and live updates go. */
-  platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] };
+  platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[];
+  /** Whether automations may send email here. Absent or false: the page says email is off. */
+  automation_email?: boolean };
+/** What is left of a day's AI requests, for a team or for the person. */
+export type AiLeft = { limit: number; left: number };
+/** What Talk heard: the words said, and the tidy words (the same as the words when tidying did not run). */
+export type Talked = { exact: string; tidy: string; note: string | null };
 export type User = { id: string; email: string; name: string | null; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean };
 export type Role = "owner" | "member" | "viewer";
 export type TeamSummary = { id: string; name: string; role: Role; pro: boolean };
 export type Person = { user_id: string; name: string | null; email: string; role: Role };
 export type Invite = { id: string; email: string; role: Role; expires_at: string };
-export type Team = TeamSummary & { limits: { people: number; boards: number } | null; people: Person[]; invites: Invite[] };
+export type Team = TeamSummary & { limits: { people: number; boards: number } | null; people: Person[]; invites: Invite[]; ai_reads_rows: boolean };
 export type BoardColour = "blue" | "green" | "yellow" | "orange" | "red" | "purple" | "pink" | "grey";
 export type BoardSummary = { id: string; title: string; colour: BoardColour; archived: boolean };
 export type CardSummary = { id: string; list_id: string; title: string; due_at: string | null; due_done: boolean; label_ids: string[]; people_ids: string[]; checklist: { done: number; total: number }; comment_count: number; file_count: number; has_description: boolean };
@@ -130,3 +138,66 @@ export type Overview = {
   notes: Note[];
   notices: Notice[];
 };
+export type BookSummary = { id: string; title: string; colour: BoardColour; archived: boolean };
+export type TableKind = "text" | "long_text" | "number" | "checkbox" | "date" | "choice" | "choices" | "person" | "url" | "email" | "phone" | "rating" | "file" | "link" | "created_at" | "updated_at" | "created_by" | "formula" | "lookup" | "rollup";
+export type TableColumn = { id: string; title: string; kind: TableKind; options: Record<string, unknown> };
+export type BookTable = { id: string; title: string; rows: number; columns: TableColumn[]; views: TableView[] };
+export type Book = BookSummary & { team_id: string; role: Role; people: Person[]; tables: BookTable[]; /** The example rows the AI made, for "Remove the samples". Absent: none are known. */ samples?: number };
+export type OurBookTemplate = { key: string; title: string; about: string };
+export type BookTemplates = { ours: OurBookTemplate[]; team: BookSummary[] };
+export type TableRow = { id: string; cells: Record<string, unknown>; sample?: boolean };
+export type ChangeOut = { done: string | null; left_out: string[]; plan: string | null; remove: string[] };
+/** An answer to a question about a book. `table` is null when the book could not answer; `draft` is the filter and sort to open as a view. */
+export type AskAnswer = { id: string; sentence: string; table: string | null; number: unknown; rows: TableRow[]; groups: TableSummary | null; by: string | null; split: string | null; labels: string[]; how: string[]; draft: { filter: unknown; sort: { column: string; dir: "asc" | "desc" }[] } };
+export type AskTurn = { id: string; question: string; sentence: string; created_at: string };
+export type DescribeEvent =
+  | { event: 'title' | 'table' | 'form'; data: { id: string; title: string } }
+  | { event: 'view'; data: { id: string; table: string; title: string; kind: string } }
+  | { event: 'column'; data: { id: string; ids: string[]; table: string; title: string; kind: string } }
+  | { event: 'rows'; data: { table: string; count: number; ids: string[] } }
+  | { event: 'done'; data: { book: string; left_out: string[] } };
+export type TableCursor = { sort: (string | null)[]; position: number; id: string };
+export type TablePage = { rows: TableRow[]; total: number; next: TableCursor | null };
+export type SummaryGroup = { key: unknown; split: unknown; values: unknown[]; count: number };
+export type TableSummary = { groups: SummaryGroup[]; more: number; total: number };
+export type FormulaResult = "text" | "number" | "checkbox" | "date" | "moment";
+export type RollupCount = "count" | "filled" | "sum" | "average" | "min" | "max";
+export type LookupCell = { values: string[]; total: number };
+export type ViewKind = "grid" | "board" | "calendar" | "gallery" | "chart";
+export type TableView = { id: string; title: string; kind: ViewKind; options: Record<string, unknown>; shared: string[] | null };
+export type ViewLink = { link: string };
+export type SharedColumn = { id: string; title: string; kind: TableKind; options: Record<string, unknown> };
+export type SharedView = { title: string; kind: ViewKind; options: Record<string, unknown>; columns: SharedColumn[]; rows: TableRow[]; next: TableCursor | null; summary: TableSummary | null };
+export type FormField = { column: string; label: string; help: string; required: boolean };
+export type TableForm = { id: string; title: string; about: string; thanks: string; open: boolean; daily_limit: number; shared: boolean; fields: FormField[] };
+export type FormLink = { link: string };
+export type PublicFormField = { id: string; kind: TableKind; label: string; help: string; required: boolean; choices: { id: string; name: string }[] };
+export type PublicForm = { title: string; about: string; fields: PublicFormField[] };
+export type FormThanks = { thanks: string };
+export type HistoryCell = { column_id: string; title: string; kind: string; old: unknown; new: unknown };
+export type HistoryChange = { id: string; who: string; at: string; cells: HistoryCell[] };
+export type SearchHit = { table_id: string; row_id: string; name: string; column_id: string; text: string };
+export type ShownRow = { id: string; cells: Record<string, unknown>; comments: number };
+export type TableExport = { view?: string | null; filter?: unknown; search?: string | null; sort?: { column: string; dir: "asc" | "desc" }[]; hidden?: string[]; zone?: string };
+export type CsvLook = { columns: { title: string; kind: string; samples: string[] }[]; rows: number };
+export type CsvInto = { into: "book"; title: string; colour: string } | { into: "table"; book: string; title: string } | { into: "existing"; table: string; columns: { from: string; to: string }[] };
+export type CsvImported = { book_id: string; table_id: string; rows: number; left_out: Record<string, number> };
+
+export type MeetingSummary = { id: string; title: string; mine: boolean; team_id: string | null; started_at: string; seconds: number; state: "recording" | "stopped"; notes_state: "none" | "writing" | "ready" | "failed" };
+export type MeetingListing = { meetings: MeetingSummary[]; missing: string[] };
+export type MeetingPartState = "uploading" | "uploaded" | "transcribing" | "done" | "failed";
+export type MeetingPart = { number: number; state: MeetingPartState; text: string; problem: string | null; audio_until: string | null };
+export type MeetingWho = { text: string; user: string | null } | null;
+export type MeetingWhen = { text: string; day: string | null } | null;
+export type MeetingTask = { id: string; text: string; who: MeetingWho; when: MeetingWhen; made: boolean; card_id: string | null };
+export type Meeting = MeetingSummary & { problem: string | null; summary: string; decisions: string[]; tasks: MeetingTask[]; parts: MeetingPart[]; missing: string[] };
+export type MeetingStarted = { url: string; headers: Record<string, string> };
+export type AutomationTrigger = { kind: "row_made"; table_id: string } | { kind: "row_changed"; table_id: string; columns: string[] } | { kind: "row_matches"; table_id: string; filter: Group } | { kind: "date_arrives"; table_id: string; column: string; zone: string } | { kind: "form_answer"; table_id: string; form_id: string } | { kind: "every"; time: string; weekday: number | null; zone: string } | { kind: "card_made" } | { kind: "card_moved"; list_id: string | null };
+export type AutomationStep = { kind: "change"; cells: Record<string, string> } | { kind: "make_row"; table_id: string; cells: Record<string, string> } | { kind: "make_card"; list_id: string; title: string } | { kind: "give"; user_id: string; column: string | null } | { kind: "notify"; user_id: string; text: string } | { kind: "email"; column: string | null; user_id: string | null; subject: string; text: string } | { kind: "web"; url: string; columns: string[] };
+export type Automation = { id: string; title: string; book_id: string | null; board_id: string | null; turned_on: boolean; test: boolean; trigger: AutomationTrigger; conditions: Group | null; steps: AutomationStep[]; failures: number; created_at: string };
+/** The secret is in this answer only, once: it signs the web address steps. */
+export type MadeAutomation = Automation & { secret: string | null };
+export type AutomationRun = { id: string; state: "queued" | "running" | "done" | "tested" | "failed" | "skipped"; depth: number; target_id: string | null; what: string; created_at: string };
+export type AutomationNotice = { id: string; team_id: string | null; text: string; read_at: string | null; created_at: string };
+/** Where a person is, sent to `POST /api/presence`. Only ids: never a value of a cell or card. */
+export type PresencePlace = { kind: "book" | "board"; id: string; row?: string; column?: string; card?: string; editing?: boolean };

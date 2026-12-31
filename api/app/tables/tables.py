@@ -14,7 +14,11 @@ from app.inputs import Title
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn
 from app.order import end_of, place
+from app.tables.computed import check_after
+from app.tables.formula_parse import FormulaError
 from app.tables.kinds import settle
+from app.tables.shape import context_for
+from app.tables.views_use import after_removal, grid_view
 
 router = APIRouter(prefix="/api")
 
@@ -77,6 +81,7 @@ async def make_table(
             position=1,
         )
     )
+    session.add(grid_view(table.id, 1))
     made = Made(id=table.id, title=table.title)
     await session.commit()
     tell(book.team_id, book.id)
@@ -104,14 +109,26 @@ async def move_table(
     tell(book.team_id, book.id)
 
 
+async def drop_table(session: AsyncSession, team_id: UUID, table: BookTable) -> None:
+    """Removes a table with its columns, and the partners of its links, after every check. Does
+    not commit."""
+    ends = await link_ends(session, table.id)
+    ctx = await context_for(session, table.id)
+    own = [column.id for column in ctx.columns.values() if column.table_id == table.id]
+    try:
+        check_after(ctx, {gone: None for gone in [*ends, *own]})
+    except FormulaError as error:
+        raise HTTPException(409, str(error)) from None
+    await after_removal(session, team_id, ctx, [*ends, *own], skip_table=table.id)
+    await session.execute(delete(TableColumn).where(TableColumn.id.in_(ends)))
+    await session.execute(delete(BookTable).where(BookTable.id == table.id))
+
+
 @router.delete("/tables/{table_id}", status_code=204)
 async def remove_table(
     table_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
 ) -> None:
     table, book, _ = await find(session, BookTable, table_id, user.id, "member", lock=True)
-    await session.execute(
-        delete(TableColumn).where(TableColumn.id.in_(await link_ends(session, table.id)))
-    )
-    await session.execute(delete(BookTable).where(BookTable.id == table.id))
+    await drop_table(session, book.team_id, table)
     await session.commit()
     tell(book.team_id, book.id)

@@ -15,14 +15,16 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
+from app.automations import hooks
 from app.boards.access import find
-from app.config import AppSettings
+from app.config import AppSettings, Settings
 from app.db import Session
 from app.live_changes import BookTeller
-from app.models import Book, BookTable, TableColumn, TableRow
+from app.models import Book, BookTable, RowComment, TableColumn, TableRow
 from app.order import BAD_BEFORE, end_of, ids_in_order, place, renumber
+from app.tables.history import record, state_of
 from app.tables.kinds import LinkEdit, Scope, check, store_links
-from app.tables.shape import RowOut, columns_of, shape
+from app.tables.shape import RowOut, columns_of, context_for, shape
 from app.tables.tables import Before
 from app.teams import find_team, is_pro
 
@@ -96,7 +98,8 @@ async def lock_for_rows(
 
 
 async def rows_room(session: AsyncSession, team_id: UUID, settings: AppSettings) -> int | None:
-    """How many more rows the team's books can take, or None when a Pro team has no limit."""
+    """How many more rows the team's books can take, or None when a Pro team has no limit.
+    The rows of a template do not count."""
     if await is_pro(session, team_id):
         return None
     in_team = (
@@ -104,7 +107,7 @@ async def rows_room(session: AsyncSession, team_id: UUID, settings: AppSettings)
         .select_from(TableRow)
         .join(BookTable, BookTable.id == TableRow.table_id)
         .join(Book, Book.id == BookTable.book_id)
-        .where(Book.team_id == team_id)
+        .where(Book.team_id == team_id, Book.is_template.is_(False))
     )
     team_held = await session.scalar(in_team)
     return max(0, settings.free_team_rows - (team_held or 0))
@@ -146,6 +149,45 @@ async def place_new(
     await renumber(session, TableRow, ids[:at] + [row.id for row in new] + ids[at:])
 
 
+async def write_new_rows(
+    session: AsyncSession,
+    settings: Settings,
+    user_id: UUID,
+    table_id: UUID,
+    rows: list[NewRow],
+    before: UUID | None,
+    chain: hooks.Chain = hooks.ROOT,
+) -> tuple[Book, list[RowOut]]:
+    """Adds rows for this person, or for an automation's maker. The caller commits and tells."""
+    table, book = await lock_for_rows(session, table_id, user_id)
+    await check_room(session, table_id, book.team_id, len(rows), settings)
+    columns = await columns_of(session, table_id)
+    scope = Scope(session, book.team_id)
+    now = datetime.now(UTC)
+    new: list[TableRow] = []
+    links: list[tuple[UUID, list[tuple[TableColumn, LinkEdit]]]] = []
+    for number, given in enumerate(rows, 1):
+        kept, pairs = await cells_to_store(scope, columns, given.cells, number)
+        row = TableRow(
+            id=uuid4(),
+            table_id=table.id,
+            cells=kept,
+            position=0,
+            created_at=now,
+            updated_at=now,
+            created_by=user_id,
+        )
+        new.append(row)
+        links.append((row.id, pairs))
+    await place_new(session, table_id, new, before)
+    for row_id, pairs in links:
+        for column, edit in pairs:
+            await store_links(session, column, row_id, edit)
+    shown = await shape(session, await context_for(session, table_id), columns, new)
+    await hooks.rows_made(session, settings, book.team_id, table_id, [row.id for row in new], chain)
+    return book, shown
+
+
 @router.post("/tables/{table_id}/rows", status_code=201)
 async def add_rows(
     table_id: UUID,
@@ -155,42 +197,23 @@ async def add_rows(
     settings: AppSettings,
     tell: BookTeller,
 ) -> list[RowOut]:
-    table, book = await lock_for_rows(session, table_id, user.id)
-    await check_room(session, table_id, book.team_id, len(body.rows), settings)
-    columns = await columns_of(session, table_id)
-    scope = Scope(session, book.team_id)
-    now = datetime.now(UTC)
-    new: list[TableRow] = []
-    links: list[tuple[UUID, list[tuple[TableColumn, LinkEdit]]]] = []
-    for number, given in enumerate(body.rows, 1):
-        kept, pairs = await cells_to_store(scope, columns, given.cells, number)
-        row = TableRow(
-            id=uuid4(),
-            table_id=table.id,
-            cells=kept,
-            position=0,
-            created_at=now,
-            updated_at=now,
-            created_by=user.id,
-        )
-        new.append(row)
-        links.append((row.id, pairs))
-    await place_new(session, table_id, new, body.before)
-    for row_id, pairs in links:
-        for column, edit in pairs:
-            await store_links(session, column, row_id, edit)
-    shown = await shape(session, columns, new)
+    book, shown = await write_new_rows(session, settings, user.id, table_id, body.rows, body.before)
     await session.commit()
     tell(book.team_id, book.id)
     return shown
 
 
-@router.post("/tables/{table_id}/rows/change")
-async def change_rows(
-    table_id: UUID, body: RowChanges, user: CurrentUser, session: Session, tell: BookTeller
-) -> list[RowOut]:
-    _, book, _ = await find(session, BookTable, table_id, user.id, "member", lock=True)
-    wanted = [change.id for change in body.rows]
+async def write_changes(
+    session: AsyncSession,
+    settings: Settings,
+    user_id: UUID,
+    table_id: UUID,
+    changes: list[RowChange],
+    chain: hooks.Chain = hooks.ROOT,
+) -> tuple[Book, list[RowOut]]:
+    """Changes rows for this person, or for an automation's maker. The caller commits and tells."""
+    _, book, _ = await find(session, BookTable, table_id, user_id, "member", lock=True)
+    wanted = [change.id for change in changes]
     if len(set(wanted)) != len(wanted):
         raise HTTPException(422, CHANGED_TWICE)
     found = {
@@ -202,19 +225,42 @@ async def change_rows(
     if len(found) != len(wanted):
         raise HTTPException(422, NOT_THIS_TABLE)
     columns = await columns_of(session, table_id)
+    context = await context_for(session, table_id)
     scope = Scope(session, book.team_id)
     now = datetime.now(UTC)
+    matched = await hooks.matches_before(session, settings, book.team_id, table_id, wanted)
+    before = await state_of(session, context, columns, [found[change.id] for change in changes])
     changed: list[TableRow] = []
-    for number, change in enumerate(body.rows, 1):
+    keys: set[str] = set()
+    for number, change in enumerate(changes, 1):
         row = found[change.id]
         kept, pairs = await cells_to_store(scope, columns, change.cells, number)
         others = {key: value for key, value in row.cells.items() if key not in change.cells}
         row.cells = {**others, **kept}
         row.updated_at = now
+        keys.update(change.cells)
         for column, edit in pairs:
             await store_links(session, column, row.id, edit)
         changed.append(row)
-    shown = await shape(session, columns, changed)
+    await session.flush()
+    await record(session, context, columns, changed, before, user_id)
+    shown = await shape(session, context, columns, changed)
+    await hooks.rows_changed(
+        session, settings, book.team_id, table_id, wanted, keys, matched, chain
+    )
+    return book, shown
+
+
+@router.post("/tables/{table_id}/rows/change")
+async def change_rows(
+    table_id: UUID,
+    body: RowChanges,
+    user: CurrentUser,
+    session: Session,
+    settings: AppSettings,
+    tell: BookTeller,
+) -> list[RowOut]:
+    book, shown = await write_changes(session, settings, user.id, table_id, body.rows)
     await session.commit()
     tell(book.team_id, book.id)
     return shown
@@ -246,8 +292,15 @@ async def move_row(
     tell(book.team_id, book.id)
 
 
+class ShownRow(RowOut):
+    comments: int
+
+
 @router.get("/rows/{row_id}")
-async def show_row(row_id: UUID, user: CurrentUser, session: Session) -> RowOut:
+async def show_row(row_id: UUID, user: CurrentUser, session: Session) -> ShownRow:
     row, _, _ = await find(session, TableRow, row_id, user.id, "viewer")
     columns = await columns_of(session, row.table_id)
-    return (await shape(session, columns, [row]))[0]
+    context = await context_for(session, row.table_id)
+    shown = (await shape(session, context, columns, [row]))[0]
+    held = await session.scalar(select(func.count()).where(RowComment.row_id == row_id))
+    return ShownRow(id=shown.id, cells=shown.cells, comments=held or 0)

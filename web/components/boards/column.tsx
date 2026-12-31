@@ -6,6 +6,7 @@ import { cardsOf } from "@/lib/boards";
 import { CardItem } from "./card";
 import type { Act, Move } from "./use-board";
 import type { Drag } from "./use-drag";
+import { Talk } from "@/components/talk";
 
 /** A field that adds one thing, and stays focused and open so that several can be typed in a row. */
 export function NewTitle({
@@ -55,6 +56,7 @@ export function NewTitle({
           setTitle(event.target.value);
         }}
       />
+      <Talk />
       <button className="button-quiet self-start">{button}</button>
     </form>
   );
@@ -133,6 +135,7 @@ function Rename({ list, act }: { list: BoardList; act: Act }) {
       <label className="flex flex-col gap-1">
         Name of the list
         <input className="input" required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
+        <Talk />
       </label>
       <button className="button-quiet self-start">Save the name</button>
     </form>

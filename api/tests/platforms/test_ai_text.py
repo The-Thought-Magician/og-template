@@ -32,7 +32,9 @@ PROMPT = Prompt(
     max_tokens=64,
 )
 PRIVATE = ["Test system", "Test question", "Test answer", "Test again", "Hello"]
-NAMES = platform_names(FEATURE)
+NAMES = sample_names(FEATURE)
+# Claude Code runs a program instead of calling an address, so it has its own tests.
+OWN_TESTS = {"claude_cli"}
 
 
 def writer(name: str, http: httpx.AsyncClient) -> Writer:
@@ -68,7 +70,7 @@ async def answered(name: str, network: Network) -> Reply:
 
 
 def test_every_platform_has_a_sample_and_every_sample_a_platform() -> None:
-    assert sample_names(FEATURE) == NAMES
+    assert set(NAMES) | OWN_TESTS == set(platform_names(FEATURE))
 
 
 @pytest.mark.parametrize("name", NAMES)

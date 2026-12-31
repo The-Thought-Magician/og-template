@@ -17,6 +17,8 @@ from app.db import Session
 from app.files import ATTACHED, DOWNLOAD_LIFETIME, NOT_FOUND, Download, ask, own_file, storage_of
 from app.live_changes import BookTeller
 from app.models import File, RowFile, TableColumn, TableRow
+from app.tables.history import record, state_of
+from app.tables.shape import context_for
 
 files_router = APIRouter(prefix="/api")
 
@@ -53,6 +55,8 @@ async def attach_file(
         file = await own_file(session, user, body.file_id, "ready")
     except HTTPException:
         raise HTTPException(422, NOT_FOUND) from None
+    context = await context_for(session, row.table_id)
+    before = await state_of(session, context, [column], [row])
     if await session.get(RowFile, (column.id, row.id, file.id)) is None:
         held = await session.scalar(
             select(func.count()).where(RowFile.column_id == column.id, RowFile.row_id == row.id)
@@ -61,6 +65,8 @@ async def attach_file(
             raise HTTPException(409, f"A cell holds {FILES_PER_CELL} files.")
         session.add(RowFile(column_id=column.id, row_id=row.id, file_id=file.id))
         row.updated_at = datetime.now(UTC)
+    await session.flush()
+    await record(session, context, [column], [row], before, user.id)
     await session.commit()
     tell(book.team_id, book.id)
 
@@ -105,7 +111,13 @@ async def detach_file(
     link = await session.get(RowFile, (column_id, row.id, file_id))
     if link is None:
         raise HTTPException(404, NOT_FOUND)
+    column = await session.get(TableColumn, column_id)
+    assert column is not None
+    context = await context_for(session, row.table_id)
+    before = await state_of(session, context, [column], [row])
     await session.delete(link)
     row.updated_at = datetime.now(UTC)
+    await session.flush()
+    await record(session, context, [column], [row], before, user.id)
     await session.commit()
     tell(book.team_id, book.id)

@@ -36,7 +36,7 @@ export function stream(...chunks: (string | Uint8Array)[]) {
   );
 }
 
-export const config = { app_name: "Acme", insights: true, boards: false, teams: false, payments: true, invoices: false, portal: false, files: false, free_daily_limit: 5, pro_daily_limit: 50, pro_price: null, sign_in: [], realtime: false, platforms: {}, settings: {}, connect_sites: [] };
+export const config = { app_name: "Acme", insights: true, ai: false, boards: false, tables: false, meetings: false, talk: false, teams: false, payments: true, invoices: false, portal: false, files: false, free_daily_limit: 5, pro_daily_limit: 50, pro_price: null, sign_in: [], realtime: false, platforms: {}, settings: {}, connect_sites: [] };
 export const user = { id: "u1", email: "ada@example.com", name: null, email_confirmed: true, plan: "free", used_today: 2, daily_limit: 5, assistant: false };
 
 /** Renders a page inside the session, as the layout does. */

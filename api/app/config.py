@@ -1,9 +1,9 @@
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
-from pydantic import AfterValidator, Field, PositiveInt, SecretStr
+from pydantic import AfterValidator, Field, PositiveInt, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,17 +33,31 @@ class Settings(BaseSettings):
     insights_enabled: bool = True
     boards_enabled: bool = False
     tables_enabled: bool = False
+    # Meetings are off until this is true. They also need storage, a queue and TRANSCRIBE_PROVIDER.
+    meetings_enabled: bool = False
+    # The audio of a meeting is deleted this many days after it was recorded.
+    meeting_audio_days: int = Field(default=30, ge=1)
     # The limits of a team that has no owner on the pro plan.
     free_team_people: PositiveInt = 10
     free_team_boards: PositiveInt = 10
     free_team_rows: PositiveInt = 10_000
+    # Keys the hash of the email that answers a form, so that no address can be read back from it.
+    # Required when tables are on: see tables_need_a_form_key.
+    form_key: SecretStr = SecretStr("")
+    # How many answers one email may send to one form in a day.
+    form_answers_a_day: int = Field(default=10, ge=0)
     # Per inviter, so that invites cannot be used to mail strangers in bulk.
     invite_emails_a_day: int = Field(default=20, ge=0)
     anthropic_api_key: str | None = None
     ai_model: str = "claude-haiku-5-5"
 
-    # Text from a model for `python -m app.ask`: a platform in app/platforms/ai_text/.
+    # Text from a model: a platform in app/platforms/ai_text/. See app/ai.py.
     ai_text_provider: str | None = None
+    # With claude_cli, the one email that may use it: a personal plan is for its owner only.
+    claude_cli_owner_email: str | None = None
+    # AI requests a day for a team, and for each person outside any team. Pro applies as for teams.
+    free_team_ai_requests: int = Field(default=10, ge=0)
+    pro_team_ai_requests: int = Field(default=200, ge=0)
 
     # Each is off until it names a platform in app/platforms/<feature>/. See docs/features.md.
     contacts_provider: str | None = None
@@ -115,11 +129,63 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     # Voice notes are heard only when this names a file in app/platforms/transcribe.
     transcribe_provider: str | None = None
+    # Talk, see docs/contract.md "Talk": off until true. It needs TRANSCRIBE_PROVIDER to hear.
+    talk_enabled: bool = False
+    # Recordings a person may make in an hour, in each server process. Talk is refused past it.
+    talk_recordings_an_hour: int = Field(default=60, ge=0)
+    # Automations, see docs/contract.md "Automations": off until true. Web addresses in them
+    # need FORM_KEY, which seals their signing secrets.
+    automations_enabled: bool = False
+    # Email steps send real mail only when this is true; otherwise a run says "Email is off here."
+    automation_email: bool = False
+    automation_runs_a_day: int = Field(default=1000, ge=0)
+    free_team_automation_emails: int = Field(default=20, ge=0)
+    pro_team_automation_emails: int = Field(default=50, ge=0)
+
+    @model_validator(mode="after")
+    def tables_need_a_form_key(self) -> Self:
+        if self.tables_enabled and not self.form_key.get_secret_value():
+            raise ValueError(
+                "Set FORM_KEY when TABLES_ENABLED is true: a long random text, made with "
+                'python3 -c "import secrets; print(secrets.token_urlsafe(32))".'
+            )
+        return self
+
+    @model_validator(mode="after")
+    def automations_need_a_form_key(self) -> Self:
+        if self.automations_enabled and not self.form_key.get_secret_value():
+            raise ValueError(
+                "Set FORM_KEY when AUTOMATIONS_ENABLED is true: it seals the signing secrets "
+                "of web address steps. Use the same text as for TABLES_ENABLED."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def automations_need_a_queue_and_a_schedule(self) -> Self:
+        # Without a queue every run would wait for ever, and without a schedule no timed one starts.
+        if self.automations_enabled and not (self.queue_provider and self.schedule_provider):
+            raise ValueError(
+                "Set QUEUE_PROVIDER and SCHEDULE_PROVIDER when AUTOMATIONS_ENABLED is true, "
+                "and run the worker: it does the steps. See docs/jobs.md."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def claude_cli_needs_its_owner(self) -> Self:
+        if (
+            self.ai_text_provider == "claude_cli"
+            and not (self.claude_cli_owner_email or "").strip()
+        ):
+            raise ValueError(
+                "Set CLAUDE_CLI_OWNER_EMAIL when AI_TEXT_PROVIDER is claude_cli: "
+                "it is the one email that may use it."
+            )
+        return self
 
     @property
     def teams(self) -> bool:
         """On when any feature that uses teams is on."""
-        return self.boards_enabled or self.tables_enabled
+        return self.boards_enabled or self.tables_enabled or self.meetings_enabled
 
     @property
     def browser_platforms(self) -> dict[str, str]:

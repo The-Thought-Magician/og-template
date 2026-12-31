@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Insight } from "@/lib/api";
 import { streamChat } from "@/lib/stream";
 import { useSession } from "./session";
+import { Talk } from "@/components/talk";
 
 const SPEAKERS = { user: "You", assistant: "Assistant" };
 
@@ -107,6 +108,7 @@ export function Chat({ insight }: { insight: Insight }) {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
             />
+            <Talk />
           </label>
           <button className="button" disabled={pending !== null}>
             Send

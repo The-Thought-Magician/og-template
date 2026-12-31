@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Lists } from "@/components/boards/lists";
@@ -134,6 +134,12 @@ test("shows each list with its cards in order", async () => {
   expect(titlesIn("To do")).toEqual(["Write", "Test"]);
   expect(titlesIn("Doing")).toEqual(["Ship"]);
   expect(titlesIn("Done")).toEqual(["Thank"]);
+});
+
+test("the lists box is the place the words of its cards are hidden in, so it is positioned and scrolls sideways", async () => {
+  board(plan());
+  expect(await screen.findByRole("heading", { name: "To do" })).toBeInTheDocument();
+  expect(region("Lists")).toHaveClass("relative", "overflow-x-auto");
 });
 
 test("a card shows its labels, due state, checklist, counts and people with names", async () => {
@@ -605,9 +611,9 @@ test("a card dragged out of the last list lands at the end of another list", asy
   await waitFor(() => expect(sent(calls)).toEqual([expect.objectContaining({ route: "POST /api/cards/d/move", body: { list_id: "l2", before: null } })]));
 });
 
-test("a board with no lists still offers a place to add one", () => {
-  render(<Lists board={plan({ lists: [] }, [])} whole={plan({ lists: [] }, [])} filtered={false} act={async () => true} move={async () => ""} onOpen={() => {}} />);
-  expect(screen.getByRole("textbox", { name: "Title of the new list" })).toBeInTheDocument();
+test("a board with no lists still offers a place to add one", async () => {
+  open(<Lists board={plan({ lists: [] }, [])} whole={plan({ lists: [] }, [])} filtered={false} act={async () => true} move={async () => ""} onOpen={() => {}} />);
+  expect(await screen.findByRole("textbox", { name: "Title of the new list" })).toBeInTheDocument();
 });
 
 test("after a list is archived, the focus goes to the lists, since the list's menu is gone", async () => {
@@ -787,7 +793,8 @@ test("the Move form offers every place of the whole list, not only the cards a f
 
 test("a card dropped at the end of a list sends no place when the filter hides cards", async () => {
   const move = vi.fn(async () => "");
-  render(<Lists board={plan({}, cards.filter((item) => item.id !== "b"))} whole={plan()} filtered={false} act={async () => true} move={move} onOpen={() => {}} />);
+  open(<Lists board={plan({}, cards.filter((item) => item.id !== "b"))} whole={plan()} filtered={false} act={async () => true} move={move} onOpen={() => {}} />);
+  await screen.findByRole("button", { name: "Ship" });
   press(titleOf("Ship"), 150, 60);
   drag(50, 300);
   release(50, 300);

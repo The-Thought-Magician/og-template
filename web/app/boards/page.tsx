@@ -10,6 +10,7 @@ import { Swatch } from "@/components/boards/swatch";
 import { TeamTemplates } from "@/components/boards/templates";
 import { TrelloImport } from "@/components/boards/trello";
 import { colourName, COLOURS } from "@/lib/boards";
+import { Talk } from "@/components/talk";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
 
@@ -190,6 +191,7 @@ function TeamBoards({ team }: { team: TeamSummary }) {
               <label className="flex flex-col gap-1">
                 Board name
                 <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+                <Talk />
               </label>
               <label className="flex flex-col gap-1">
                 Colour
@@ -274,6 +276,7 @@ function Search({ teams }: { teams: TeamSummary[] }) {
         <label className="flex flex-1 flex-col gap-1">
           Search cards
           <input type="search" className="input" required value={text} onChange={(event) => setText(event.target.value)} />
+          <Talk />
         </label>
         <button className="button-quiet">Search</button>
       </form>

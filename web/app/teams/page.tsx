@@ -7,6 +7,7 @@ import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { api, type TeamSummary } from "@/lib/api";
 import { roleName } from "@/lib/roles";
+import { Talk } from "@/components/talk";
 
 export default function Teams() {
   const user = useSignedIn();
@@ -45,6 +46,7 @@ function Overview() {
         <label className="flex flex-col gap-1">
           Team name
           <input className="input" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+          <Talk />
         </label>
         <button className="button self-start" disabled={busy}>
           Make the team

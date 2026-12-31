@@ -6,7 +6,7 @@ a page is asked for, so a row that moved is found where it is now. A row that is
 the place in the page link. Rows with an empty sort value come last in each sort.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
@@ -35,7 +35,7 @@ from app.tables.filters import (
     sort_expression,
 )
 from app.tables.kinds import BAD_ZONE, Scope, number_text, zone_of
-from app.tables.shape import RowOut, columns_of, shape
+from app.tables.shape import RowOut, columns_of, context_for, shape
 
 router = APIRouter(prefix="/api")
 
@@ -165,6 +165,53 @@ def after_clause(
     return or_(*clauses)
 
 
+async def conditions_of(
+    ctx: Ctx,
+    table_id: UUID,
+    filter: object | None,
+    search: str | None,
+    searched: dict[str, TableColumn] | None = None,
+) -> list[ColumnElement[bool]]:
+    """The rows of a table that a filter and a search keep. Shared by the query and the summary.
+
+    The search looks in `searched` when it is given (a public view searches its public columns),
+    and in all the table's columns otherwise. A filter always names any column of the table.
+    """
+    seen = [0]
+    conditions: list[ColumnElement[bool]] = [TableRow.table_id == table_id]
+    if filter is not None:
+        conditions.append(await compile_tree(ctx, filter, 1, seen))
+    text = (search or "").strip()
+    if text:
+        scope = ctx if searched is None else Ctx(ctx.scope, ctx.context, searched)
+        conditions.append(search_condition(scope, needed_text(text)))
+    return conditions
+
+
+async def rows_matching(
+    session: AsyncSession, team_id: UUID, table_id: UUID, filter: object
+) -> ColumnElement[bool]:
+    """The rows of a table that a filter in the query's shape keeps. A change removes them."""
+    columns = await columns_of(session, table_id)
+    context = await context_for(session, table_id)
+    ctx = Ctx(Scope(session, team_id), context, {str(c.id): c for c in columns})
+    return and_(*await conditions_of(ctx, table_id, filter, None))
+
+
+async def guarded[T](session: AsyncSession, work: Callable[[], Awaitable[T]]) -> T:
+    """Runs a read with the statement timeout. A bad zone or a timeout is answered as a sentence."""
+    await session.execute(select(func.set_config("statement_timeout", STATEMENT_TIMEOUT, True)))
+    try:
+        return await work()
+    except DBAPIError as error:
+        code = getattr(error.orig, "sqlstate", None)
+        if code == INVALID_PARAMETER:
+            raise HTTPException(422, BAD_ZONE) from None
+        if code != QUERY_CANCELED:
+            raise
+        raise HTTPException(422, SLOW) from None
+
+
 async def run(
     session: AsyncSession,
     team_id: UUID,
@@ -172,28 +219,19 @@ async def run(
     columns: list[TableColumn],
     body: QueryBody,
     zone: ZoneInfo,
+    searched: dict[str, TableColumn] | None = None,
 ) -> QueryOut:
-    ctx = Ctx(
-        Scope(session, team_id),
-        zone.key,
-        datetime.now(zone).date(),
-        {str(c.id): c for c in columns},
-    )
-    seen = [0]
-    conditions: list[ColumnElement[bool]] = [TableRow.table_id == table_id]
-    if body.filter is not None:
-        conditions.append(await compile_tree(ctx, body.filter, 1, seen))
-    search = (body.search or "").strip()
-    if search:
-        conditions.append(search_condition(columns, needed_text(search)))
+    context = await context_for(session, table_id, zone)
+    ctx = Ctx(Scope(session, team_id), context, {str(c.id): c for c in columns})
+    conditions = await conditions_of(ctx, table_id, body.filter, body.search, searched)
     if len({item.column for item in body.sort}) != len(body.sort):
         raise HTTPException(422, SORTED_TWICE)
     sorts: list[tuple[ColumnElement[Any], bool]] = []
     for item in body.sort:
-        column = ctx.columns.get(str(item.column))
+        column = ctx.own.get(str(item.column))
         if column is None:
             raise HTTPException(422, NO_SORT_COLUMN)
-        sorts.append((sort_expression(column), item.dir == "desc"))
+        sorts.append((sort_expression(column, context), item.dir == "desc"))
     base = and_(*conditions)
     total = await session.scalar(select(func.count()).where(base))
     query = select(TableRow, *(sort for sort, _ in sorts)).where(base)
@@ -207,7 +245,7 @@ async def run(
         await session.execute(query.order_by(TableRow.position, TableRow.id).limit(body.limit + 1))
     ).all()
     page = found[: body.limit]
-    shown = await shape(session, columns, [row[0] for row in page])
+    shown = await shape(session, context, columns, [row[0] for row in page])
     next_ = None
     if len(found) > body.limit:
         last = page[-1]
@@ -224,13 +262,4 @@ async def query_rows(
     _, book, _ = await find(session, BookTable, table_id, user.id, "viewer")
     zone = zone_of(body.zone)
     columns = await columns_of(session, table_id)
-    await session.execute(select(func.set_config("statement_timeout", STATEMENT_TIMEOUT, True)))
-    try:
-        return await run(session, book.team_id, table_id, columns, body, zone)
-    except DBAPIError as error:
-        code = getattr(error.orig, "sqlstate", None)
-        if code == INVALID_PARAMETER:
-            raise HTTPException(422, BAD_ZONE) from None
-        if code != QUERY_CANCELED:
-            raise
-        raise HTTPException(422, SLOW) from None
+    return await guarded(session, lambda: run(session, book.team_id, table_id, columns, body, zone))

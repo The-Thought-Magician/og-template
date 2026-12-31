@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     DDL,
     BigInteger,
+    CheckConstraint,
     Computed,
     DateTime,
     Double,
@@ -18,6 +19,7 @@ from sqlalchemy import (
     false,
     func,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -44,6 +46,8 @@ class Team(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str]
+    # Only when an owner turns it on may the AI read up to 200 matching rows of a book to answer.
+    ai_reads_rows: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -285,6 +289,8 @@ class Book(Base):
     title: Mapped[str]
     colour: Mapped[str]
     archived_at: Mapped[datetime | None]
+    # A template is left out of the book list and the free limit; a copy of it is a new book.
+    is_template: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -324,11 +330,47 @@ class TableRow(Base):
     # Keys are column ids. An empty cell has no key.
     cells: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     position: Mapped[int]
+    # Made by the describe route as an example. "Remove the samples" removes only these.
+    sample: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
     created_by: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
+
+
+class BookAction(Base):
+    """An AI change to a book, kept so that the last one can be undone. `made` holds the ids of
+    what it made, and the counts of the whole book after it. A removal waits in `plan` with the
+    state "waiting" until its second call."""
+
+    __tablename__ = "book_actions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    what: Mapped[str]
+    # "done", "waiting" (a removal to confirm) or "undone".
+    state: Mapped[str]
+    made: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    plan: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BookAsk(Base):
+    """A question asked of a book, and the sentence it was answered with. Kept for the person who
+    asked only, and only the last five of them. `plan` is the query the model gave: {} when the
+    book could not answer."""
+
+    __tablename__ = "book_asks"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str]
+    sentence: Mapped[str]
+    plan: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class RowLink(Base):
@@ -364,6 +406,97 @@ class RowFile(Base):
     file_id: Mapped[UUID] = mapped_column(
         ForeignKey("files.id", ondelete="CASCADE"), primary_key=True, index=True
     )
+
+
+class TableView(Base):
+    """A saved way to look at a table. Its kind does not change."""
+
+    __tablename__ = "table_views"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    table_id: Mapped[UUID] = mapped_column(
+        ForeignKey("book_tables.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str]
+    kind: Mapped[str]
+    options: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    position: Mapped[int]
+
+
+class ViewLink(Base):
+    """The public link of a view: the hash of its token, and the columns it shows."""
+
+    __tablename__ = "view_links"
+
+    view_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_views.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    columns: Mapped[list[str]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class TableForm(Base):
+    """A form that adds rows to a table. Its public link is kept as the hash of its token."""
+
+    __tablename__ = "table_forms"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    table_id: Mapped[UUID] = mapped_column(
+        ForeignKey("book_tables.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str]
+    about: Mapped[str]
+    # Each field: {column, label, help, required}. Keys are column ids.
+    fields: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    thanks: Mapped[str]
+    token_hash: Mapped[str | None] = mapped_column(unique=True)
+    open: Mapped[bool]
+    # Answers a day to the whole form, unless an owner changes it.
+    daily_limit: Mapped[int] = mapped_column(default=200, server_default=text("200"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class FormSend(Base):
+    """How many answers one address sent to a form on one day. The address is a keyed hash."""
+
+    __tablename__ = "form_sends"
+
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+    address_hash: Mapped[str] = mapped_column(primary_key=True)
+    count: Mapped[int]
+
+
+class RowChange(Base):
+    """What one change to a row set: each changed cell as [old, new, kind]."""
+
+    __tablename__ = "row_changes"
+    __table_args__ = (Index("ix_row_changes_row_id", "row_id", "created_at"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    row_id: Mapped[UUID] = mapped_column(ForeignKey("table_rows.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    cells: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RowComment(Base):
+    __tablename__ = "row_comments"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    row_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    text: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class Subscription(Base):
@@ -582,6 +715,35 @@ class AssistantAction(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     started_at: Mapped[datetime | None]
     expires_at: Mapped[datetime | None]
+
+
+class AiRequests(Base):
+    """AI requests made on one day, by a team, or by one person outside any team."""
+
+    __tablename__ = "ai_requests"
+    __table_args__ = (
+        CheckConstraint("(team_id IS NULL) <> (user_id IS NULL)", name="one_scope"),
+        Index(
+            "ix_ai_requests_team_day",
+            "team_id",
+            "day",
+            unique=True,
+            postgresql_where=text("team_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_ai_requests_user_day",
+            "user_id",
+            "day",
+            unique=True,
+            postgresql_where=text("team_id IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    day: Mapped[date]
+    used: Mapped[int]
 
 
 class AssistantSpend(Base):
@@ -890,3 +1052,175 @@ class SearchVector(Base):
     )
     id: Mapped[str] = mapped_column(primary_key=True)
     vector: Mapped[list[float]] = mapped_column(ARRAY(Double))
+
+
+class Meeting(Base):
+    """A meeting recorded or uploaded by its owner. Private until shared with one team."""
+
+    __tablename__ = "meetings"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    team_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="SET NULL"), index=True
+    )
+    title: Mapped[str]
+    started_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    seconds: Mapped[int] = mapped_column(default=0, server_default="0")
+    # recording until its owner stops it, then stopped.
+    state: Mapped[str] = mapped_column(default="recording", server_default="recording")
+    # none, writing, ready or failed.
+    notes_state: Mapped[str] = mapped_column(default="none", server_default="none")
+    # When the notes state last changed. Notes left writing for a while can be written again.
+    notes_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    notes: Mapped[dict[str, Any] | None]
+    problem: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MeetingPart(Base):
+    """One part of a meeting's audio, a complete file of its own, and its text once heard."""
+
+    __tablename__ = "meeting_parts"
+    __table_args__ = (
+        UniqueConstraint("key", name="uq_meeting_parts_key"),
+        UniqueConstraint("meeting_id", "number", name="uq_meeting_parts_number"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    meeting_id: Mapped[UUID] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    number: Mapped[int]
+    key: Mapped[str]
+    content_type: Mapped[str]
+    size: Mapped[int] = mapped_column(BigInteger)
+    # uploading, uploaded, transcribing, done or failed.
+    state: Mapped[str]
+    # When the state last changed. A part left transcribing for a while can be tried again.
+    state_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    text: Mapped[str] = mapped_column(default="", server_default="")
+    problem: Mapped[str | None]
+    audio_kept: Mapped[bool] = mapped_column(default=True, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MeetingCard(Base):
+    """The card made from one proposed task of a meeting. A task has at most one."""
+
+    __tablename__ = "meeting_cards"
+
+    meeting_id: Mapped[UUID] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), primary_key=True
+    )
+    task_id: Mapped[UUID] = mapped_column(primary_key=True)
+    card_id: Mapped[UUID | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"))
+
+
+class Automation(Base):
+    """Work that does itself: when something happens to rows or cards, run steps on them.
+
+    Its scope is a book or a board, never both. `trigger`, `conditions` (a filter in the query's
+    shape, for a book) and `steps` are checked when saved. `secret` seals the signing key of
+    web address steps, shown once when it is made.
+    """
+
+    __tablename__ = "automations"
+    __table_args__ = (
+        CheckConstraint("(book_id IS NULL) <> (board_id IS NULL)", name="ck_automations_scope"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    book_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("books.id", ondelete="CASCADE"), index=True
+    )
+    board_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("boards.id", ondelete="CASCADE"), index=True
+    )
+    made_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    title: Mapped[str]
+    turned_on: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # When it was last turned on. A timed trigger that came before this waits for its next time.
+    turned_on_at: Mapped[datetime | None]
+    # New automations start in test mode: a run says what it would do and does nothing.
+    test: Mapped[bool] = mapped_column(default=True, server_default=true())
+    trigger: Mapped[dict[str, Any]]
+    conditions: Mapped[dict[str, Any] | None]
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    secret: Mapped[str | None]
+    # Runs that failed one after another. At 10 the automation is turned off.
+    failures: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AutomationRun(Base):
+    """One run of an automation for one row or card.
+
+    `key` is unique, so a job that runs twice does nothing the second time.
+    """
+
+    __tablename__ = "automation_runs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    automation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("automations.id", ondelete="CASCADE"), index=True
+    )
+    key: Mapped[str] = mapped_column(unique=True)
+    # queued, running, done, tested, failed or skipped.
+    state: Mapped[str]
+    # How many automations this run came from in a chain. A chain stops after 5.
+    depth: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    # The row or card the run is about. Not a foreign key: it may be removed meanwhile.
+    target_id: Mapped[UUID | None]
+    # What happened, in plain words.
+    what: Mapped[str] = mapped_column(default="", server_default="")
+    started_at: Mapped[datetime | None]
+    # The steps that are done, in order. A run that is tried again goes on after them.
+    steps_done: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
+
+
+class AutomationDay(Base):
+    """How many runs and emails a team's automations made on one day."""
+
+    __tablename__ = "automation_days"
+
+    team_id: Mapped[UUID] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+    runs: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    emails: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+
+
+class AutomationStop(Base):
+    """An address that asked not to get an automation's emails. The address is a keyed hash.
+
+    `token_hash` is the hash of the token in the last email's stop link; a new email replaces it.
+    """
+
+    __tablename__ = "automation_stops"
+
+    automation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("automations.id", ondelete="CASCADE"), primary_key=True
+    )
+    address_hash: Mapped[str] = mapped_column(primary_key=True)
+    token_hash: Mapped[str | None] = mapped_column(unique=True)
+    stopped_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Notice(Base):
+    """A note in the app for one person, such as a step's "notify" or a turned-off automation."""
+
+    __tablename__ = "notices"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
+    text: Mapped[str]
+    read_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

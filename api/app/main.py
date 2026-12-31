@@ -10,13 +10,34 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import accounts, alerts, auth, billing, files, live, logs, metrics, oauth, teams
+from app import (
+    accounts,
+    alerts,
+    auth,
+    billing,
+    files,
+    live,
+    logs,
+    metrics,
+    oauth,
+    presence,
+    talk,
+    teams,
+)
+from app import ai as ai_routes
 from app.assistant import routes as assistant
+from app.automations import routes as automation_routes
+from app.automations import run as automation_run
 from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
+from app.jobs import JOBS
+from app.meetings import parts as meeting_parts
+from app.meetings import routes as meeting_routes
+from app.meetings import tasks as meeting_tasks
 from app.platforms import connect, payments
+from app.platforms.ai_text import Writer
 from app.platforms.alerts import Alert
 from app.platforms.captcha import Checker
 from app.platforms.contacts import Contacts
@@ -30,7 +51,31 @@ from app.platforms.storage import Storage
 from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
-from app.tables import books, columns, query, row_files, rows, tables
+from app.rate import HOUR, Window
+from app.tables import (
+    ask,
+    book_change,
+    book_undo,
+    books,
+    columns,
+    csv_import,
+    describe,
+    export,
+    form_send,
+    form_share,
+    forms,
+    history,
+    query,
+    row_comments,
+    row_files,
+    rows,
+    search,
+    shared_views,
+    summary,
+    tables,
+    view_share,
+    views,
+)
 
 # The platforms cannot send our Origin, and their signature is checked instead.
 WEBHOOKS = {"/api/billing/webhook", *(f"/api/billing/webhook/{name}" for name in payments.NAMES)}
@@ -44,8 +89,13 @@ class SignIn(BaseModel):
 class Config(BaseModel):
     app_name: str
     insights: bool
+    ai: bool
     boards: bool
     tables: bool
+    meetings: bool
+    talk: bool
+    automations: bool
+    automation_email: bool
     teams: bool
     files: bool
     realtime: bool
@@ -141,6 +191,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.transcribe_provider
         else None
     )
+    app.state.writer = (
+        connect("ai_text", settings.ai_text_provider, http, Writer)
+        if settings.ai_text_provider
+        else None
+    )
     app.state.contacts = (
         connect("contacts", settings.contacts_provider, http, Contacts)
         if settings.contacts_provider
@@ -152,6 +207,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.storage_provider:
         app.state.storage = connect("storage", settings.storage_provider, http, Storage)
     app.state.live = live.configured(settings.realtime_provider, http)
+    # Per person, in this process: talk recordings an hour, and presence at most once a second.
+    app.state.talk_limit = Window(settings.talk_recordings_an_hour, HOUR)
+    app.state.presence_limit = Window(1, 1.0)
     app.state.captcha = (
         connect("captcha", settings.captcha_provider, http, Checker)
         if settings.captcha_provider
@@ -193,6 +251,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(billing.router)
     if settings.insights_enabled:
         app.include_router(insights.router)
+    if settings.ai_text_provider:
+        app.include_router(ai_routes.router)
     if settings.teams:
         app.include_router(teams.router)
     if settings.boards_enabled:
@@ -210,14 +270,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(columns.router)
         app.include_router(rows.router)
         app.include_router(query.router)
+        app.include_router(summary.router)
+        app.include_router(views.router)
+        app.include_router(view_share.router)
+        app.include_router(shared_views.router)
+        # Before the member's forms: /forms/show and /forms/send must not be read as a form's id.
+        app.include_router(form_send.router)
+        app.include_router(forms.router)
+        app.include_router(form_share.router)
+        app.include_router(history.router)
+        app.include_router(row_comments.router)
+        app.include_router(search.router)
+        app.include_router(export.router)
+        app.include_router(csv_import.router)
+        app.include_router(describe.router)
+        app.include_router(book_change.router)
+        app.include_router(book_undo.router)
+        app.include_router(ask.router)
         if settings.storage_provider:
             app.include_router(row_files.files_router)
     if settings.storage_provider:
         app.include_router(files.router)
+    if settings.meetings_enabled:
+        app.include_router(meeting_routes.router)
+        app.include_router(meeting_parts.router)
+        app.include_router(meeting_tasks.router)
     if settings.assistant_owner:
         app.include_router(assistant.router)
+    if settings.talk_enabled:
+        app.include_router(talk.router)
+    if settings.automations_enabled:
+        # A change queues these jobs, so the web app must know them: fail at start if it does not.
+        assert automation_run.RUN_JOB in JOBS and automation_run.TICK in JOBS
+        app.include_router(automation_routes.router)
     if settings.realtime_provider:
         app.include_router(live.router)
+        app.include_router(presence.router)
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:
@@ -229,8 +317,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Config(
             app_name=settings.app_name,
             insights=settings.insights_enabled,
+            ai=settings.ai_text_provider is not None,
             boards=settings.boards_enabled,
             tables=settings.tables_enabled,
+            meetings=settings.meetings_enabled,
+            talk=settings.talk_enabled and app.state.transcriber is not None,
+            automations=settings.automations_enabled,
+            automation_email=settings.automation_email,
             teams=settings.teams,
             files=settings.storage_provider is not None,
             realtime=settings.realtime_provider is not None,

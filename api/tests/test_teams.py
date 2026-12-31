@@ -112,6 +112,7 @@ async def test_the_maker_of_a_team_owns_it(app: FastAPI, join: Join) -> None:
     assert await team_of(ada, made["id"]) == {
         **made,
         "limits": {"people": 4, "boards": 10},
+        "ai_reads_rows": False,
         "people": [
             {
                 "user_id": str(await user_id(app, "ada")),

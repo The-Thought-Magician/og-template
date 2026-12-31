@@ -156,8 +156,12 @@ class Assistant:
                 async for piece in self._steps(owner, conversation_id, clean(text)):
                     yield piece
             finally:
-                # Closing the connection releases the lock, however the turn ended.
-                await lock.invalidate()
+                # A closed connection frees the lock only once the server notices, so it is let go
+                # first. Closing it as well frees the lock when the turn was cut off before that.
+                try:
+                    await lock.scalar(select(func.pg_advisory_unlock(key)))
+                finally:
+                    await lock.invalidate()
 
     async def _history(self, conversation_id: UUID) -> list[dict[str, Any]]:
         async with self.sessions() as session:

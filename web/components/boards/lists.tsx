@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Board } from "@/lib/api";
 import { Column, NewTitle } from "./column";
 import { stays } from "./drop";
@@ -39,7 +39,7 @@ export function Lists({
   });
 
   // A newer reading of the board without the dragged card ends the drag.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (drag && !board.cards.some((card) => card.id === drag.cardId)) cancel();
   }, [board, drag, cancel]);
 
@@ -65,7 +65,7 @@ export function Lists({
   const dragged = drag ? board.cards.find((card) => card.id === drag.cardId) : undefined;
 
   return (
-    <div role="region" aria-label="Lists" tabIndex={-1} ref={area} className="flex items-start gap-4 overflow-x-auto pb-2">
+    <div role="region" aria-label="Lists" tabIndex={-1} ref={area} className="relative flex items-start gap-4 overflow-x-auto pb-2">
       <div
         ref={ghost}
         aria-hidden="true"
