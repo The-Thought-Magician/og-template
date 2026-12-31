@@ -49,7 +49,6 @@ class Sample(TypedDict):
     key: str
     title: str
     about: str
-    colour: str
     tables: tuple[SampleTable, ...]
     forms: tuple[SampleForm, ...]
 
@@ -68,7 +67,6 @@ OURS: tuple[Sample, ...] = (
         "key": "stock-list",
         "title": "Stock list",
         "about": "Keep what you have, what it costs, and when to order more.",
-        "colour": "green",
         "tables": (
             {
                 "title": "Stock",
@@ -148,7 +146,6 @@ OURS: tuple[Sample, ...] = (
         "key": "clients",
         "title": "Clients",
         "about": "Keep each client with its status, its value and its contact.",
-        "colour": "blue",
         "tables": (
             {
                 "title": "Contacts",
@@ -237,7 +234,6 @@ OURS: tuple[Sample, ...] = (
         "key": "spending",
         "title": "Spending",
         "about": "Write down what you spend, and see each month and each kind of spending.",
-        "colour": "orange",
         "tables": (
             {
                 "title": "Spending",
@@ -297,7 +293,6 @@ OURS: tuple[Sample, ...] = (
         "key": "content-plan",
         "title": "Content plan",
         "about": "Plan posts by stage, and see the day each one goes out on a calendar.",
-        "colour": "purple",
         "tables": (
             {
                 "title": "Posts",
@@ -369,7 +364,6 @@ OURS: tuple[Sample, ...] = (
         "key": "habits",
         "title": "Habits",
         "about": "Log each habit by the day, and count how often you kept it.",
-        "colour": "red",
         "tables": (
             {
                 "title": "Habits",
@@ -428,7 +422,6 @@ OURS: tuple[Sample, ...] = (
         "key": "events",
         "title": "Events",
         "about": "Plan events, and take sign-ups from guests with a form.",
-        "colour": "yellow",
         "tables": (
             {
                 "title": "Events",

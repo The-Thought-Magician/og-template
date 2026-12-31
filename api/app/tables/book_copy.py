@@ -159,7 +159,10 @@ async def copy_book(
     )
     await session.flush()
     if rows and tables:
-        await copy_rows(session, settings, team_id, table_ids, columns, ids, copy_tables[0])
+        # A template is left out of the free limit, so only a book made from one is checked.
+        await copy_rows(
+            session, settings, team_id, table_ids, columns, ids, copy_tables[0], check=not template
+        )
     return copy
 
 
@@ -171,6 +174,8 @@ async def copy_rows(
     columns: list[TableColumn],
     ids: dict[str, str],
     first_table: UUID,
+    *,
+    check: bool,
 ) -> None:
     """The rows of the source tables and their links, in bulk. The new id of each row goes into
     `ids` first, so a link that names a row finds it."""
@@ -181,7 +186,8 @@ async def copy_rows(
     )
     row_ids = {str(row.id): str(uuid4()) for row in found}
     ids.update(row_ids)
-    await check_room(session, first_table, team_id, len(found), settings)
+    if check:
+        await check_room(session, first_table, team_id, len(found), settings)
     people = {str(column.id) for column in columns if column.kind == "person"}
     now = datetime.now(UTC)
     if found:

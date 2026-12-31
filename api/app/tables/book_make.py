@@ -238,10 +238,11 @@ async def make_book(
     team_id: UUID,
     user_id: UUID,
     title: str,
+    colour: str,
     sample: Sample,
 ) -> Book:
     """A book made from one of ours. Call with the team locked."""
-    book = Book(team_id=team_id, title=title, colour=sample["colour"])
+    book = Book(team_id=team_id, title=title, colour=colour)
     session.add(book)
     await session.flush()
     tables: list[tuple[BookTable, SampleTable]] = []
