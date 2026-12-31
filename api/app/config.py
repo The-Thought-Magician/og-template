@@ -1,9 +1,9 @@
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
-from pydantic import AfterValidator, Field, PositiveInt, SecretStr
+from pydantic import AfterValidator, Field, PositiveInt, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     free_team_people: PositiveInt = 10
     free_team_boards: PositiveInt = 10
     free_team_rows: PositiveInt = 10_000
+    # Keys the hash of the email that answers a form, so that no address can be read back from it.
+    # Required when tables are on: see tables_need_a_form_key.
+    form_key: SecretStr = SecretStr("")
+    # How many answers one email may send to one form in a day.
+    form_answers_a_day: int = Field(default=10, ge=0)
     # Per inviter, so that invites cannot be used to mail strangers in bulk.
     invite_emails_a_day: int = Field(default=20, ge=0)
     anthropic_api_key: str | None = None
@@ -115,6 +120,12 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     # Voice notes are heard only when this names a file in app/platforms/transcribe.
     transcribe_provider: str | None = None
+
+    @model_validator(mode="after")
+    def tables_need_a_form_key(self) -> Self:
+        if self.tables_enabled and not self.form_key.get_secret_value():
+            raise ValueError("Set FORM_KEY when TABLES_ENABLED is true.")
+        return self
 
     @property
     def teams(self) -> bool:
