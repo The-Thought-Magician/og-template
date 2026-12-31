@@ -202,13 +202,27 @@ async def test_a_query_the_checks_refuse_is_said_with_the_reason(app: FastAPI, j
     owner = await join("owner")
     _, book, shape = await setup(app, owner)
     members = table_of(shape, "Members")
-    condition = {"column": str(uuid4()), "op": "is", "value": "x"}
+    name = column_of(shape, "Members", "Name")["id"]
+    condition = {"column": name, "op": "any_of", "value": ["x"]}
     app.state.writer = Scripted(plan(table=members, filter=condition))
     body = (await ask(owner, book)).json()
-    assert body["sentence"] == f"{CANNOT} Pick a column of this table."
+    assert body["sentence"] == f"{CANNOT} The Name column does not take any_of."
     assert body["number"] is None
     turns = (await owner.get(f"/api/books/{book}/asks")).json()
     assert turns[0]["sentence"] == body["sentence"]
+
+
+async def test_a_column_the_model_was_not_given_gets_only_the_sentence(
+    app: FastAPI, join: Join
+) -> None:
+    owner = await join("owner")
+    _, book, shape = await setup(app, owner)
+    members = table_of(shape, "Members")
+    condition = {"column": str(uuid4()), "op": "is", "value": "x"}
+    app.state.writer = Scripted(plan(table=members, filter=condition))
+    body = (await ask(owner, book)).json()
+    assert body["sentence"] == CANNOT
+    assert body["number"] is None
 
 
 async def test_rows_go_to_the_model_only_when_the_owner_allows_it(app: FastAPI, join: Join) -> None:
