@@ -382,7 +382,7 @@ class TableView(Base):
 
 
 class RowChange(Base):
-    """What one change to a row set: each changed cell as [old, new]."""
+    """What one change to a row set: each changed cell as [old, new, kind]."""
 
     __tablename__ = "row_changes"
     __table_args__ = (Index("ix_row_changes_row_id", "row_id", "created_at"),)

@@ -148,9 +148,9 @@ async def write(
             old, new = old_state.get(key), after[row_id].get(key)
             if column.kind in PAIRED:
                 if ids_of(old) != ids_of(new):
-                    cells[key] = [summary(old or []), summary(new or [])]
+                    cells[key] = [summary(old or []), summary(new or []), column.kind]
             elif old != new:
-                cells[key] = [cut(old), cut(new)]
+                cells[key] = [cut(old), cut(new), column.kind]
         if cells:
             entries.append(RowChange(row_id=row_id, user_id=user_id, cells=cells, created_at=now))
     if not entries:
@@ -193,16 +193,19 @@ def name_of(people: dict[UUID, str | None], user_id: UUID | None) -> str:
     return people[user_id] or ANYONE
 
 
-def shown_value(column: TableColumn, value: object, people: dict[UUID, str | None]) -> object:
-    """A stored value as history shows it: a choice or person by its present name."""
-    if column.kind == "choice":
-        names = {choice["id"]: choice["name"] for choice in column.options.get("choices", [])}
+def shown_value(
+    kind: str, options: dict[str, Any], value: object, people: dict[UUID, str | None]
+) -> object:
+    """A stored value as history shows it, by the kind it had when it was written: a choice or
+    person by its present name, when it still has one."""
+    if kind == "choice":
+        names = {choice["id"]: choice["name"] for choice in options.get("choices", [])}
         return None if value is None else names.get(str(value), NO_CHOICE)
-    if column.kind == "choices":
-        names = {choice["id"]: choice["name"] for choice in column.options.get("choices", [])}
+    if kind == "choices":
+        names = {choice["id"]: choice["name"] for choice in options.get("choices", [])}
         items = value if isinstance(value, list) else []
         return [names.get(str(item), NO_CHOICE) for item in items]
-    if column.kind == "person":
+    if kind == "person":
         return None if value is None else name_of(people, UUID(str(value)))
     return value
 
@@ -233,18 +236,10 @@ async def show_history(row_id: UUID, user: CurrentUser, session: Session) -> lis
             column = columns.get(key)
             if column is None:
                 continue
-            old, new = pair
-            if column.kind not in PAIRED:
-                old, new = (shown_value(column, v, people) for v in (old, new))
-            cells.append(
-                Cell(
-                    column_id=column.id,
-                    title=column.title,
-                    kind=column.kind,
-                    old=old,
-                    new=new,
-                )
-            )
+            old, new, kind = pair
+            if kind not in PAIRED:
+                old, new = (shown_value(kind, column.options, v, people) for v in (old, new))
+            cells.append(Cell(column_id=column.id, title=column.title, kind=kind, old=old, new=new))
         who = name_of(people, entry.user_id)
         shown.append(Change(id=entry.id, who=who, at=entry.created_at, cells=cells))
     return shown

@@ -233,3 +233,58 @@ async def test_the_other_side_of_a_link_writes_no_history(join: Join, app: FastA
     await change(ada, table, row, {projects: [target]})
     assert len(await history(ada, row)) == 1
     assert await history(ada, target) == []
+
+
+async def test_a_text_that_becomes_a_person_still_shows_as_text(join: Join, app: FastAPI) -> None:
+    ada, _, _, table, ids = await setup(join, app)
+    row = await add_row(ada, table, {ids["Name"]: "Eggs", ids["Notes"]: "hello"})
+    await change(ada, table, row, {ids["Notes"]: "bye"})
+    await ok(ada.post(f"/api/columns/{ids['Notes']}", json={"kind": "person", "options": {}}))
+    [entry] = await history(ada, row)
+    assert entry["cells"] == [
+        {
+            "column_id": ids["Notes"],
+            "title": "Notes",
+            "kind": "long_text",
+            "old": "hello",
+            "new": "bye",
+        }
+    ]
+
+
+async def test_a_choice_that_becomes_text_never_shows_an_id(join: Join, app: FastAPI) -> None:
+    ada, _, book, table, ids = await setup(join, app)
+    doing = next(c for c in await choices_of(ada, book, "Status") if c["name"] == "Doing")
+    row = await add_row(ada, table, {ids["Name"]: "Eggs", ids["Status"]: doing["id"]})
+    await change(ada, table, row, {ids["Status"]: None})
+    await ok(ada.post(f"/api/columns/{ids['Status']}", json={"kind": "text", "options": {}}))
+    [entry] = await history(ada, row)
+    assert entry["cells"][0]["kind"] == "choice"
+    assert entry["cells"][0]["old"] == "Removed choice"
+
+
+async def test_a_person_that_becomes_text_shows_a_name_not_an_id(join: Join, app: FastAPI) -> None:
+    ada, team, _, table, ids = await setup(join, app)
+    await join("bo")
+    await add(app, team, "bo", "member")
+    bo = await user_id(app, "bo")
+    owner = await column_named_or_new(ada, table, "Owner", "person", {})
+    row = await add_row(ada, table, {ids["Name"]: "Eggs", owner: str(bo)})
+    await change(ada, table, row, {owner: None})
+    await ok(ada.post(f"/api/columns/{owner}", json={"kind": "text", "options": {}}))
+    [entry] = await history(ada, row)
+    assert entry["cells"][0]["kind"] == "person"
+    assert entry["cells"][0]["old"] == "Team member"
+
+
+async def test_a_number_that_becomes_choices_keeps_its_number(join: Join, app: FastAPI) -> None:
+    ada, _, _, table, ids = await setup(join, app)
+    score = await column_named_or_new(ada, table, "Score", "number", {})
+    row = await add_row(ada, table, {ids["Name"]: "Eggs", score: 5})
+    await change(ada, table, row, {score: 6})
+    options = {"choices": [{"name": "Hot", "colour": "red"}]}
+    await ok(ada.post(f"/api/columns/{score}", json={"kind": "choices", "options": options}))
+    [entry] = await history(ada, row)
+    assert entry["cells"] == [
+        {"column_id": score, "title": "Score", "kind": "number", "old": "5", "new": "6"}
+    ]
