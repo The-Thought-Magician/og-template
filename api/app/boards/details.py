@@ -13,6 +13,7 @@ from app.boards.activity import record
 from app.boards.cards import ATTACHED, Item, Said, Steps
 from app.boards.fields import Comment, Title
 from app.boards.order import end_of, place
+from app.boards.rules import checklists_finished, lock_team
 from app.boards.updates import Teller
 from app.db import Session
 from app.files import DOWNLOAD_LIFETIME, NOT_FOUND, Download, ask, own_file, storage_of
@@ -111,7 +112,15 @@ async def create_item(
 async def change_item(
     item_id: UUID, body: ItemChange, user: CurrentUser, session: Session, tell: Teller
 ) -> None:
+    await lock_team(
+        session,
+        select(Card.board_id)
+        .join(Checklist, Checklist.card_id == Card.id)
+        .join(ChecklistItem, ChecklistItem.checklist_id == Checklist.id)
+        .where(ChecklistItem.id == item_id),
+    )
     row, board, _ = await find(session, ChecklistItem, item_id, user.id, "member", lock=True)
+    was_done = row.done
     row.text = body.text or row.text
     if body.done is not None:
         row.done = body.done
@@ -119,6 +128,8 @@ async def change_item(
     if "before" in body.model_fields_set:
         mine = ChecklistItem.checklist_id == row.checklist_id
         await place(session, ChecklistItem, mine, item_id, body.before)
+    if row.done and not was_done:
+        await checklists_finished(session, board, row.checklist_id, user.id)
     await session.commit()
     tell(board.team_id, board.id)
 

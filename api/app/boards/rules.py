@@ -1,18 +1,35 @@
 """Rules: when something happens to a card, do one thing to it. Members make and delete them."""
 
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Select, delete, func, select
+from sqlalchemy import Select, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
 from app.boards.access import find
+from app.boards.activity import record
+from app.boards.order import end_of, ids_in_order, renumber
 from app.boards.updates import Teller
 from app.db import Session
-from app.models import Board, BoardLabel, BoardList, BoardRule, Team
+from app.models import (
+    Board,
+    BoardLabel,
+    BoardList,
+    BoardRule,
+    Card,
+    CardLabel,
+    CardPerson,
+    Checklist,
+    ChecklistItem,
+    Team,
+)
 from app.teams import NO_PERSON, role_of
 
 router = APIRouter(prefix="/api")
@@ -211,3 +228,170 @@ async def delete_rule(rule_id: UUID, user: CurrentUser, session: Session, tell: 
     await session.execute(delete(BoardRule).where(BoardRule.id == rule_id))
     await session.commit()
     tell(board.team_id, board.id)
+
+
+TriggerKind = Literal["created", "moved", "labelled", "checklists_done"]
+
+
+@dataclass(frozen=True)
+class Happened:
+    """What a change did, who made it, and the card's list (and label) at that moment."""
+
+    by: UUID
+    kind: TriggerKind
+    list_id: UUID
+    label_id: UUID | None = None
+
+
+Step = Callable[[AsyncSession, Board, Card, BoardRule], Awaitable[bool]]
+
+
+def fires(rule: BoardRule, happened: Happened) -> bool:
+    if rule.trigger != happened.kind:
+        return False
+    if rule.trigger == "labelled":
+        return rule.label_id == happened.label_id
+    return rule.list_id is None or rule.list_id == happened.list_id
+
+
+async def move_to_list(session: AsyncSession, board: Board, card: Card, rule: BoardRule) -> bool:
+    target = await session.scalar(
+        select(BoardList.id).where(
+            BoardList.id == rule.to_list_id,
+            BoardList.board_id == card.board_id,
+            BoardList.archived_at.is_(None),
+        )
+    )
+    if target is None or target == card.list_id:
+        return False
+    source = card.list_id
+    position = await end_of(session, Card, Card.list_id == target)
+    card.list_id = target
+    card.position = position
+    card.updated_at = datetime.now(UTC)
+    await session.flush()
+    await renumber(session, Card, await ids_in_order(session, Card, Card.list_id == source))
+    return True
+
+
+async def add_label(session: AsyncSession, board: Board, card: Card, rule: BoardRule) -> bool:
+    added = await session.scalar(
+        insert(CardLabel)
+        .values(card_id=card.id, label_id=rule.with_label_id)
+        .on_conflict_do_nothing()
+        .returning(CardLabel.card_id)
+    )
+    return added is not None
+
+
+async def remove_label(session: AsyncSession, board: Board, card: Card, rule: BoardRule) -> bool:
+    removed = await session.scalar(
+        delete(CardLabel)
+        .where(CardLabel.card_id == card.id, CardLabel.label_id == rule.with_label_id)
+        .returning(CardLabel.card_id)
+    )
+    return removed is not None
+
+
+async def assign_person(session: AsyncSession, board: Board, card: Card, rule: BoardRule) -> bool:
+    # The team is locked before the board, so membership cannot change until this ends.
+    if rule.user_id is None or await role_of(session, board.team_id, rule.user_id) is None:
+        return False
+    added = await session.scalar(
+        insert(CardPerson)
+        .values(card_id=card.id, user_id=rule.user_id)
+        .on_conflict_do_nothing()
+        .returning(CardPerson.card_id)
+    )
+    return added is not None
+
+
+async def tick_all(session: AsyncSession, board: Board, card: Card, rule: BoardRule) -> bool:
+    ticked = await session.scalars(
+        update(ChecklistItem)
+        .where(
+            ChecklistItem.done.is_(False),
+            ChecklistItem.checklist_id.in_(
+                select(Checklist.id).where(Checklist.card_id == card.id)
+            ),
+        )
+        .values(done=True)
+        .returning(ChecklistItem.id)
+    )
+    return len(list(ticked)) > 0
+
+
+async def mark_done(session: AsyncSession, board: Board, card: Card, rule: BoardRule) -> bool:
+    if card.due_at is None or card.due_done:
+        return False
+    card.due_done = True
+    card.updated_at = datetime.now(UTC)
+    return True
+
+
+async def set_due(session: AsyncSession, board: Board, card: Card, rule: BoardRule) -> bool:
+    card.due_at = datetime.now(UTC) + timedelta(days=rule.days or 0)
+    card.updated_at = datetime.now(UTC)
+    return True
+
+
+async def archive_card(session: AsyncSession, board: Board, card: Card, rule: BoardRule) -> bool:
+    card.archived_at = datetime.now(UTC)
+    return True
+
+
+STEPS: dict[str, Step] = {
+    "move": move_to_list,
+    "label": add_label,
+    "unlabel": remove_label,
+    "assign": assign_person,
+    "tick": tick_all,
+    "done": mark_done,
+    "due_in": set_due,
+    "archive": archive_card,
+}
+
+
+async def apply(session: AsyncSession, board: Board, card: Card, happened: Happened) -> None:
+    """Runs the rules that this change sets off, oldest first, in the caller's transaction.
+
+    Call it after the change, with the team and the board locked. A rule that does nothing is
+    passed over. A rule never starts another rule, and an archived card is left alone.
+    """
+    rules = list(
+        await session.scalars(
+            select(BoardRule)
+            .where(BoardRule.board_id == card.board_id)
+            .order_by(BoardRule.created_at, BoardRule.id)
+        )
+    )
+    for rule in rules:
+        if (
+            card.archived_at is None
+            and fires(rule, happened)
+            and await STEPS[rule.action](session, board, card, rule)
+        ):
+            await record(
+                session, card, happened.by, "rule", name=rule.action, person_id=rule.user_id
+            )
+
+
+async def checklists_finished(
+    session: AsyncSession, board: Board, checklist_id: UUID, by: UUID
+) -> None:
+    """Call after a tick that may have been the last open item of its card."""
+    card = (
+        await session.execute(
+            select(Card)
+            .join(Checklist, Checklist.card_id == Card.id)
+            .where(Checklist.id == checklist_id)
+        )
+    ).scalar_one()
+    open_left = await session.scalar(
+        select(func.count())
+        .select_from(ChecklistItem)
+        .join(Checklist, Checklist.id == ChecklistItem.checklist_id)
+        .where(Checklist.card_id == card.id, ChecklistItem.done.is_(False))
+    )
+    if open_left == 0:
+        await apply(session, board, card, Happened(by, "checklists_done", card.list_id))

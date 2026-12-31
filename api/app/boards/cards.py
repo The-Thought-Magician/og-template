@@ -16,6 +16,7 @@ from app.boards.access import find
 from app.boards.activity import record, trim
 from app.boards.fields import Description, Due, Title
 from app.boards.order import check_not_archived, end_of, ids_in_order, place, renumber
+from app.boards.rules import Happened, apply, lock_team
 from app.boards.updates import Teller
 from app.db import Session
 from app.models import (
@@ -215,6 +216,7 @@ async def check_card_room(session: AsyncSession, board_id: UUID) -> None:
 async def create_card(
     list_id: UUID, body: CardTitle, user: CurrentUser, session: Session, tell: Teller
 ) -> CardSummary:
+    await lock_team(session, select(BoardList.board_id).where(BoardList.id == list_id))
     row, board, _ = await find(session, BoardList, list_id, user.id, "member", lock=True)
     if row.archived_at is not None:
         raise HTTPException(409, ARCHIVED_LIST)
@@ -228,6 +230,7 @@ async def create_card(
     session.add(card)
     await session.flush()
     await record(session, card, user.id, "card_created", name=row.title)
+    await apply(session, board, card, Happened(user.id, "created", card.list_id))
     [made] = await summaries(session, Card.id == card.id)
     await session.commit()
     tell(board.team_id, board.id)
@@ -368,6 +371,7 @@ async def change_card(
 async def move_card(
     card_id: UUID, body: Move, user: CurrentUser, session: Session, tell: Teller
 ) -> None:
+    await lock_team(session, select(Card.board_id).where(Card.id == card_id))
     # The other board must be locked together with this one. Only a board of the same team.
     here = aliased(Board)
     target = await session.scalar(
@@ -406,6 +410,7 @@ async def move_card(
     if source != to.id:
         await renumber(session, Card, await ids_in_order(session, Card, Card.list_id == source))
         await record(session, card, user.id, "card_moved", name=to.title)
+        await apply(session, board, card, Happened(user.id, "moved", to.id))
     await session.commit()
     tell(board.team_id, *{board.id, to.board_id})
 
@@ -436,6 +441,7 @@ async def label_of(session: AsyncSession, board_id: UUID, label_id: UUID) -> str
 async def add_label(
     card_id: UUID, label_id: UUID, user: CurrentUser, session: Session, tell: Teller
 ) -> None:
+    await lock_team(session, select(Card.board_id).where(Card.id == card_id))
     card, board, _ = await find(session, Card, card_id, user.id, "member", lock=True)
     name = await label_of(session, board.id, label_id)
     added = await session.scalar(
@@ -446,6 +452,7 @@ async def add_label(
     )
     if added:
         await record(session, card, user.id, "label_added", name=name)
+        await apply(session, board, card, Happened(user.id, "labelled", card.list_id, label_id))
     await session.commit()
     tell(board.team_id, board.id)
 

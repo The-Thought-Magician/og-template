@@ -1,17 +1,29 @@
 """Rules on a board: who makes and deletes them, and what they do when a card changes."""
 
+import asyncio
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
-from sqlalchemy import func, select
-from test_boards import add_label, lists_of, make_board, ok, refused
-from test_teams import Join, add, make_team, user_id
+from sqlalchemy import delete, func, select
+from test_boards import (
+    add_card,
+    add_label,
+    archive,
+    board_of,
+    card_of,
+    lists_of,
+    make_board,
+    ok,
+    refused,
+)
+from test_teams import Join, add, holding, make_team, user_id, waiting
 
 from app.config import Settings
-from app.models import BoardRule
+from app.models import BoardRule, TeamMember
 
 
 @pytest.fixture
@@ -250,3 +262,332 @@ async def test_every_role_on_every_rule_route(app: FastAPI, join: Join) -> None:
     await refused(mo.delete(f"/api/rules/{UUID(int=3)}"), 404, NO_RULE)
     await ok(mo.delete(f"/api/rules/{rule}"))
     assert await rules_of(ada, board) == []
+
+
+def rule_lines(shown: dict[str, Any]) -> list[str]:
+    """The names of the activity lines that rules wrote, oldest first."""
+    return sorted(line["name"] for line in shown["activity"] if line["kind"] == "rule")
+
+
+async def test_a_rule_moves_a_new_card_to_the_end_of_its_list(join: Join) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo, doing = (await lists_of(ada, board))[:2]
+    await add_card(ada, doing, "Already")
+    trigger = {"kind": "created", "list_id": todo}
+    await make_rule(ada, board, trigger, {"kind": "move", "to_list_id": doing})
+    await add_card(ada, doing, "Direct")
+    card = await add_card(ada, todo, "New")
+    shown = await card_of(ada, card)
+    assert shown["list_id"] == doing
+    assert rule_lines(shown) == ["move"]
+    cards = (await board_of(ada, board))["cards"]
+    assert [row["title"] for row in cards if row["list_id"] == doing] == [
+        "Already",
+        "Direct",
+        "New",
+    ]
+
+
+async def test_a_move_rule_passes_over_its_own_list_and_an_archived_one(join: Join) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo, doing = (await lists_of(ada, board))[:2]
+    trigger = {"kind": "created", "list_id": todo}
+    await make_rule(ada, board, trigger, {"kind": "move", "to_list_id": todo})
+    await make_rule(ada, board, trigger, {"kind": "move", "to_list_id": doing})
+    await archive(ada, "lists", doing)
+    card = await add_card(ada, todo, "New")
+    shown = await card_of(ada, card)
+    assert shown["list_id"] == todo
+    assert rule_lines(shown) == []
+
+
+async def test_rules_run_oldest_first(join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    first, second = await make_board(ada, team, "First"), await make_board(ada, team, "Second")
+    trigger = {"kind": "created", "list_id": (await lists_of(ada, first))[0]}
+    bug_one = await add_label(ada, first, "Bug")
+    bug_two = await add_label(ada, second, "Bug")
+    await make_rule(ada, first, trigger, {"kind": "label", "with_label_id": bug_one})
+    await make_rule(ada, first, trigger, {"kind": "unlabel", "with_label_id": bug_one})
+    todo_two = (await lists_of(ada, second))[0]
+    await make_rule(
+        ada,
+        second,
+        {"kind": "created", "list_id": todo_two},
+        {"kind": "unlabel", "with_label_id": bug_two},
+    )
+    await make_rule(
+        ada,
+        second,
+        {"kind": "created", "list_id": todo_two},
+        {"kind": "label", "with_label_id": bug_two},
+    )
+    gone = await card_of(ada, await add_card(ada, trigger["list_id"]))
+    kept = await card_of(ada, await add_card(ada, todo_two))
+    assert gone["label_ids"] == []
+    assert kept["label_ids"] == [bug_two]
+
+
+async def test_a_label_rule_skips_a_label_already_there_and_unlabel_skips_a_missing_one(
+    join: Join,
+) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo = (await lists_of(ada, board))[0]
+    bug, urgent = await add_label(ada, board, "Bug"), await add_label(ada, board, "Urgent")
+    trigger = {"kind": "created", "list_id": todo}
+    await make_rule(ada, board, trigger, {"kind": "label", "with_label_id": bug})
+    await make_rule(ada, board, trigger, {"kind": "label", "with_label_id": bug})
+    await make_rule(ada, board, trigger, {"kind": "unlabel", "with_label_id": urgent})
+    shown = await card_of(ada, await add_card(ada, todo))
+    assert shown["label_ids"] == [bug]
+    assert rule_lines(shown) == ["label"]
+
+
+async def test_an_assign_rule_adds_a_member_once(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    await join("bob")
+    await add(app, team, "bob", "member")
+    board = await make_board(ada, team)
+    todo = (await lists_of(ada, board))[0]
+    bob = str(await user_id(app, "bob"))
+    trigger = {"kind": "created", "list_id": todo}
+    await make_rule(ada, board, trigger, {"kind": "assign", "user_id": bob})
+    await make_rule(ada, board, trigger, {"kind": "assign", "user_id": bob})
+    shown = await card_of(ada, await add_card(ada, todo))
+    assert shown["people_ids"] == [bob]
+    assert rule_lines(shown) == ["assign"]
+
+
+async def test_a_tick_rule_ticks_every_item_and_a_rule_with_nothing_open_is_passed_over(
+    join: Join,
+) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo = (await lists_of(ada, board))[0]
+    bug, other = await add_label(ada, board, "Bug"), await add_label(ada, board, "Other")
+    await make_rule(ada, board, {"kind": "labelled", "label_id": bug}, {"kind": "tick"})
+    await make_rule(ada, board, {"kind": "labelled", "label_id": other}, {"kind": "tick"})
+    card = await add_card(ada, todo)
+    first = (await ok(ada.post(f"/api/cards/{card}/checklists", json={"title": "One"}))).json()
+    second = (await ok(ada.post(f"/api/cards/{card}/checklists", json={"title": "Two"}))).json()
+    for checklist, text in ((first, "a"), (first, "b"), (second, "c")):
+        await ok(ada.post(f"/api/checklists/{checklist['id']}/items", json={"text": text}))
+    await ok(ada.post(f"/api/cards/{card}/labels/{bug}"))
+    shown = await card_of(ada, card)
+    assert shown["checklist"] == {"done": 3, "total": 3}
+    assert rule_lines(shown) == ["tick"]
+    await ok(ada.post(f"/api/cards/{card}/labels/{other}"))
+    assert rule_lines(await card_of(ada, card)) == ["tick"]
+
+
+async def test_a_done_rule_marks_a_due_date_done_and_skips_a_card_without_one(join: Join) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo = (await lists_of(ada, board))[0]
+    bug = await add_label(ada, board, "Bug")
+    await make_rule(ada, board, {"kind": "labelled", "label_id": bug}, {"kind": "done"})
+    none = await add_card(ada, todo, "None")
+    dated = await add_card(ada, todo, "Dated")
+    done = await add_card(ada, todo, "Done")
+    due = "2026-12-31T10:00:00Z"
+    await ok(ada.post(f"/api/cards/{dated}", json={"due_at": due}))
+    await ok(ada.post(f"/api/cards/{done}", json={"due_at": due, "due_done": True}))
+    for card in (none, dated, done):
+        await ok(ada.post(f"/api/cards/{card}/labels/{bug}"))
+    assert (await card_of(ada, none))["due_done"] is False
+    assert rule_lines(await card_of(ada, none)) == []
+    assert (await card_of(ada, dated))["due_done"] is True
+    assert rule_lines(await card_of(ada, dated)) == ["done"]
+    assert rule_lines(await card_of(ada, done)) == []
+
+
+async def test_a_due_in_rule_sets_the_due_date_that_many_days_from_now(join: Join) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo = (await lists_of(ada, board))[0]
+    await make_rule(ada, board, {"kind": "created", "list_id": todo}, {"kind": "due_in", "days": 3})
+    shown = await card_of(ada, await add_card(ada, todo))
+    due = datetime.fromisoformat(shown["due_at"])
+    assert abs(due - (datetime.now(UTC) + timedelta(days=3))) < timedelta(minutes=1)
+    assert rule_lines(shown) == ["due_in"]
+
+
+async def test_an_archive_rule_archives_and_a_card_already_archived_is_left_alone(
+    join: Join,
+) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo = (await lists_of(ada, board))[0]
+    bug = await add_label(ada, board, "Bug")
+    await make_rule(ada, board, {"kind": "created", "list_id": todo}, {"kind": "archive"})
+    await make_rule(
+        ada, board, {"kind": "created", "list_id": todo}, {"kind": "label", "with_label_id": bug}
+    )
+    archived = await card_of(ada, await add_card(ada, todo))
+    assert archived["archived"] is True
+    assert archived["label_ids"] == []
+    assert rule_lines(archived) == ["archive"]
+    await make_rule(
+        ada, board, {"kind": "labelled", "label_id": bug}, {"kind": "due_in", "days": 1}
+    )
+    card = await add_card(ada, todo, "Late")
+    await archive(ada, "cards", card)
+    await ok(ada.post(f"/api/cards/{card}/labels/{bug}"))
+    assert (await card_of(ada, card))["due_at"] is None
+
+
+async def test_a_moved_rule_runs_when_a_card_changes_list_and_not_when_it_stays(
+    join: Join,
+) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo, doing = (await lists_of(ada, board))[:2]
+    spare = await add_label(ada, board, "Spare")
+    await make_rule(
+        ada, board, {"kind": "moved", "list_id": doing}, {"kind": "label", "with_label_id": spare}
+    )
+    card = await add_card(ada, todo)
+    await ok(ada.post(f"/api/cards/{card}/move", json={"list_id": todo, "before": None}))
+    assert (await card_of(ada, card))["label_ids"] == []
+    await ok(ada.post(f"/api/cards/{card}/move", json={"list_id": doing, "before": None}))
+    shown = await card_of(ada, card)
+    assert shown["label_ids"] == [spare]
+    assert rule_lines(shown) == ["label"]
+
+
+async def test_a_card_moved_to_another_board_runs_that_boards_moved_rules(join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    here, there = await make_board(ada, team, "Here"), await make_board(ada, team, "There")
+    todo = (await lists_of(ada, here))[0]
+    there_doing = (await lists_of(ada, there))[1]
+    there_bug = await add_label(ada, there, "Bug")
+    await make_rule(
+        ada,
+        there,
+        {"kind": "moved", "list_id": there_doing},
+        {"kind": "label", "with_label_id": there_bug},
+    )
+    card = await add_card(ada, todo)
+    await ok(ada.post(f"/api/cards/{card}/move", json={"list_id": there_doing, "before": None}))
+    shown = await card_of(ada, card)
+    assert shown["board_id"] == there
+    assert shown["label_ids"] == [there_bug]
+
+
+async def test_a_labelled_rule_runs_when_a_label_is_added_and_not_when_it_was_there(
+    join: Join,
+) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo = (await lists_of(ada, board))[0]
+    bug, urgent = await add_label(ada, board, "Bug"), await add_label(ada, board, "Urgent")
+    spare = await add_label(ada, board, "Spare")
+    await make_rule(
+        ada,
+        board,
+        {"kind": "labelled", "label_id": bug},
+        {"kind": "label", "with_label_id": urgent},
+    )
+    await make_rule(ada, board, {"kind": "labelled", "label_id": spare}, {"kind": "tick"})
+    card = await add_card(ada, todo)
+    await ok(ada.post(f"/api/cards/{card}/labels/{bug}"))
+    await ok(ada.post(f"/api/cards/{card}/labels/{bug}"))
+    shown = await card_of(ada, card)
+    assert sorted(shown["label_ids"]) == sorted([bug, urgent])
+    assert rule_lines(shown) == ["label"]
+
+
+async def test_a_checklists_rule_runs_on_the_last_open_item_only(join: Join) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo, doing = (await lists_of(ada, board))[:2]
+    await make_rule(ada, board, {"kind": "checklists_done"}, {"kind": "due_in", "days": 1})
+    await make_rule(ada, board, {"kind": "checklists_done", "list_id": doing}, {"kind": "tick"})
+    await make_rule(
+        ada, board, {"kind": "checklists_done", "list_id": todo}, {"kind": "due_in", "days": 2}
+    )
+    card = await add_card(ada, todo)
+    checklist = (
+        await ok(ada.post(f"/api/cards/{card}/checklists", json={"title": "Steps"}))
+    ).json()
+    first, second = [
+        (
+            await ok(ada.post(f"/api/checklists/{checklist['id']}/items", json={"text": text}))
+        ).json()["id"]
+        for text in ("a", "b")
+    ]
+
+    async def tick(item: str, done: bool) -> None:
+        await ok(ada.post(f"/api/items/{item}", json={"done": done}))
+
+    await tick(first, True)
+    assert rule_lines(await card_of(ada, card)) == []
+    await tick(second, True)
+    assert rule_lines(await card_of(ada, card)) == ["due_in", "due_in"]
+    await tick(second, True)
+    assert len(rule_lines(await card_of(ada, card))) == 2
+    await tick(second, False)
+    await tick(second, True)
+    assert len(rule_lines(await card_of(ada, card))) == 4
+
+
+async def test_a_rule_never_starts_another_rule(join: Join) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo = (await lists_of(ada, board))[0]
+    bug = await add_label(ada, board, "Bug")
+    await make_rule(
+        ada, board, {"kind": "created", "list_id": todo}, {"kind": "label", "with_label_id": bug}
+    )
+    await make_rule(ada, board, {"kind": "labelled", "label_id": bug}, {"kind": "archive"})
+    shown = await card_of(ada, await add_card(ada, todo))
+    assert shown["label_ids"] == [bug]
+    assert shown["archived"] is False
+    assert rule_lines(shown) == ["label"]
+
+
+async def test_a_move_made_by_a_rule_does_not_start_a_moved_rule(join: Join) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo, doing = (await lists_of(ada, board))[:2]
+    spare = await add_label(ada, board, "Spare")
+    await make_rule(
+        ada, board, {"kind": "created", "list_id": todo}, {"kind": "move", "to_list_id": doing}
+    )
+    await make_rule(
+        ada, board, {"kind": "moved", "list_id": doing}, {"kind": "label", "with_label_id": spare}
+    )
+    shown = await card_of(ada, await add_card(ada, todo))
+    assert shown["list_id"] == doing
+    assert shown["label_ids"] == []
+    assert rule_lines(shown) == ["move"]
+
+
+async def test_a_person_leaving_at_the_same_time_is_not_assigned(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    await join("bob")
+    await add(app, team, "bob", "member")
+    board = await make_board(ada, team)
+    todo = (await lists_of(ada, board))[0]
+    bob = await user_id(app, "bob")
+    await make_rule(
+        ada, board, {"kind": "created", "list_id": todo}, {"kind": "assign", "user_id": str(bob)}
+    )
+    async with holding(app, f"SELECT id FROM teams WHERE id = '{team}' FOR UPDATE") as session:
+        await session.execute(
+            delete(TeamMember).where(TeamMember.team_id == UUID(team), TeamMember.user_id == bob)
+        )
+        request = asyncio.ensure_future(ada.post(f"/api/lists/{todo}/cards", json={"title": "New"}))
+        await waiting(app, [request])
+    response = await request
+    assert response.status_code == 201
+    shown = await card_of(ada, response.json()["id"])
+    assert shown["people_ids"] == []
+    assert rule_lines(shown) == []
