@@ -47,6 +47,10 @@ class Scripted:
             raise found
         return Reply(found, Tokens(1, 1), "end")
 
+    async def stream(self, prompt: Prompt) -> AsyncIterator[str | Reply]:
+        """The whole answer at once, with no pieces before it."""
+        yield await self.answer(prompt)
+
 
 class Shape(BaseModel):
     count: int

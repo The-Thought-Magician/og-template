@@ -5,10 +5,10 @@ import json
 from collections.abc import Awaitable, Callable
 
 import pytest
+from assistant.test_voice import Ears
 from fastapi import FastAPI
 from httpx import AsyncClient
 from test_ai_requests import Scripted
-from test_voice import Ears
 
 from app.config import Settings
 from app.main import create_app

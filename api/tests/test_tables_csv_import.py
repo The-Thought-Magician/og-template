@@ -19,7 +19,15 @@ from app.imports import MAX_FILE_BYTES
 from app.models import TableColumn
 from app.tables import csv_import, rows
 from app.tables.csv_cells import choices_of, stored
-from app.tables.csv_import import IntoExisting, Pairing, into_of, mapped, new_columns
+from app.tables.csv_import import (
+    IntoBook,
+    IntoExisting,
+    IntoTable,
+    Pairing,
+    into_of,
+    mapped,
+    new_columns,
+)
 from app.tables.csv_read import read_sheet
 from app.tables.kinds import Scope
 
@@ -451,9 +459,10 @@ async def test_a_file_with_more_than_a_hundred_columns_is_refused(join: Join) ->
 
 
 def test_the_destination_keeps_its_kind_and_its_fields() -> None:
-    assert into_of('{"into": "book", "title": "X", "colour": "red"}').title == "X"
+    book = into_of('{"into": "book", "title": "X", "colour": "red"}')
+    assert isinstance(book, IntoBook) and book.title == "X"
     table = into_of(f'{{"into": "table", "book": "{uuid4()}", "title": "X"}}')
-    assert table.title == "X"
+    assert isinstance(table, IntoTable) and table.title == "X"
     existing = into_of(
         f'{{"into": "existing", "table": "{uuid4()}", '
         f'"columns": [{{"from": "a", "to": "{uuid4()}"}}]}}'
