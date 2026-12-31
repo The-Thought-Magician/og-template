@@ -184,6 +184,28 @@ The types are in `web/lib/api.ts`: `ShareLink`, `SharedBoard`, `SharedCard`, `Sh
 - A person without a name is "Team member". A comment by someone who left is "Former member", and a comment imported from Trello keeps its writer's name.
 - No limit per address applies to `POST /api/shared`, because it takes no address; the token is too long to guess.
 
+## Extras: templates
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/templates` | viewer | | `Templates` | 401, 404 |
+| `POST /api/boards/{id}/template` | member | | 201 `BoardSummary`, a template of the team | 401, 403, 404, 409 50 templates |
+
+`POST /api/teams/{id}/boards` also takes `template`: one of our keys, or the id of a template of the same team. Otherwise it answers 422 `That template does not exist.`
+
+```ts
+type OurTemplate = { key: string; title: string; about: string }
+type TeamTemplate = { id: string; title: string; colour: string; archived: boolean }
+type Templates = { ours: OurTemplate[]; team: TeamTemplate[] }
+```
+
+- `ours` are the six templates we keep: Weekly plan, Product launch, Hiring, Content calendar, Bug tracker and Event. Each has lists, labels and two to five example cards, one with a checklist.
+- A team holds 50 templates, archived ones too. A template is left out of the board list, the search and the free limit.
+- A board made from a template copies its lists, labels, cards with their labels, links, checklists with nothing ticked, and rules, except rules that assign a person and rules that name an archived list. It copies no people, due dates, comments, files, activity, archived things or share link.
+- An owner deletes a template with `DELETE /api/boards/{id}`, as any board.
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).

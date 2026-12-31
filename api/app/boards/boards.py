@@ -14,6 +14,7 @@ from app.boards.access import find
 from app.boards.cards import CardSummary, summaries
 from app.boards.fields import TITLE_LENGTH, Colour, Title, storable
 from app.boards.order import check_not_archived, end_of, place
+from app.boards.templates import OURS, copy_board, make_ours
 from app.boards.updates import Teller
 from app.config import AppSettings, Settings
 from app.db import Session
@@ -27,11 +28,15 @@ LISTS_PER_BOARD = 100
 LABELS_PER_BOARD = 50
 ARCHIVE_PAGE = 100
 FOUND_AT_MOST = 50
+TEMPLATES_PER_TEAM = 50
+NO_TEMPLATE = "That template does not exist."
 
 
 class NewBoard(BaseModel):
     title: Title
     colour: Colour
+    # One of our keys, or the id of a template of the same team.
+    template: str | None = None
 
 
 class BoardChange(BaseModel):
@@ -106,6 +111,24 @@ class Found(CardSummary):
     board_title: str
 
 
+class OurTemplate(BaseModel):
+    key: str
+    title: str
+    about: str
+
+
+class TeamTemplate(BaseModel):
+    id: UUID
+    title: str
+    colour: str
+    archived: bool
+
+
+class Templates(BaseModel):
+    ours: list[OurTemplate]
+    team: list[TeamTemplate]
+
+
 def summary(board: Board) -> BoardSummary:
     return BoardSummary(
         id=board.id,
@@ -142,6 +165,44 @@ async def list_boards(team_id: UUID, user: CurrentUser, session: Session) -> lis
     return [summary(board) for board in boards]
 
 
+async def template_of(session: AsyncSession, team_id: UUID, text: str) -> UUID:
+    """The id of a template of the team, locked for the copy. Call with the team locked."""
+    try:
+        wanted = UUID(text)
+    except ValueError:
+        raise HTTPException(422, NO_TEMPLATE) from None
+    found = await session.scalar(
+        select(Board.id)
+        .where(Board.id == wanted, Board.team_id == team_id, Board.is_template.is_(True))
+        .with_for_update(read=True)
+    )
+    if found is None:
+        raise HTTPException(422, NO_TEMPLATE)
+    return found
+
+
+async def build_board(session: AsyncSession, team_id: UUID, body: NewBoard) -> Board:
+    """A new board: with the first three lists, or a copy of one of ours or of a team template."""
+    if body.template is None:
+        board = Board(team_id=team_id, title=body.title, colour=body.colour)
+        session.add(board)
+        await session.flush()
+        session.add_all(
+            BoardList(board_id=board.id, title=title, position=position)
+            for position, title in enumerate(FIRST_LISTS, 1)
+        )
+        return board
+    sample = next((row for row in OURS if row["key"] == body.template), None)
+    if sample is not None:
+        return await make_ours(session, team_id, body.title, body.colour, sample)
+    source = await template_of(session, team_id, body.template)
+    board = Board(team_id=team_id, title=body.title, colour=body.colour)
+    session.add(board)
+    await session.flush()
+    await copy_board(session, source, board.id)
+    return board
+
+
 @router.post("/teams/{team_id}/boards", status_code=201)
 async def create_board(
     team_id: UUID,
@@ -153,16 +214,48 @@ async def create_board(
 ) -> BoardSummary:
     await find_team(session, team_id, user.id, "member", lock=True)
     await check_board_room(session, team_id, settings)
-    board = Board(team_id=team_id, title=body.title, colour=body.colour)
-    session.add(board)
-    await session.flush()
-    session.add_all(
-        BoardList(board_id=board.id, title=title, position=position)
-        for position, title in enumerate(FIRST_LISTS, 1)
-    )
+    board = await build_board(session, team_id, body)
     await session.commit()
     tell(team_id, board.id)
     return summary(board)
+
+
+@router.get("/teams/{team_id}/templates")
+async def list_templates(team_id: UUID, user: CurrentUser, session: Session) -> Templates:
+    await find_team(session, team_id, user.id, "viewer")
+    rows = await session.execute(
+        select(Board.id, Board.title, Board.colour, Board.archived_at)
+        .where(Board.team_id == team_id, Board.is_template.is_(True))
+        .order_by(Board.created_at, Board.id)
+    )
+    return Templates(
+        ours=[OurTemplate(key=row["key"], title=row["title"], about=row["about"]) for row in OURS],
+        team=[
+            TeamTemplate(id=id, title=title, colour=colour, archived=archived is not None)
+            for id, title, colour, archived in rows
+        ],
+    )
+
+
+@router.post("/boards/{board_id}/template", status_code=201)
+async def save_template(board_id: UUID, user: CurrentUser, session: Session) -> BoardSummary:
+    _, board, _ = await find(session, Board, board_id, user.id, "member")
+    # The team is locked first, as for every change, so the count below holds.
+    await session.execute(select(Team.id).where(Team.id == board.team_id).with_for_update())
+    _, board, _ = await find(session, Board, board_id, user.id, "member", lock=True)
+    held = await session.scalar(
+        select(func.count()).where(Board.team_id == board.team_id, Board.is_template.is_(True))
+    )
+    if (held or 0) >= TEMPLATES_PER_TEAM:
+        raise HTTPException(409, f"A team holds {TEMPLATES_PER_TEAM} templates. Delete some first.")
+    template = Board(
+        team_id=board.team_id, title=board.title, colour=board.colour, is_template=True
+    )
+    session.add(template)
+    await session.flush()
+    await copy_board(session, board.id, template.id)
+    await session.commit()
+    return summary(template)
 
 
 @router.get("/boards/{board_id}")

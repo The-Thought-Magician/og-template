@@ -15,6 +15,9 @@ export type BoardList = { id: string; title: string };
 export type Label = { id: string; name: string; colour: BoardColour };
 export type Board = BoardSummary & { team_id: string; role: Role; template: boolean; shared: boolean; lists: BoardList[]; labels: Label[]; people: Person[]; cards: CardSummary[] };
 export type CardLink = { id: string; name: string; url: string };
+export type OurTemplate = { key: string; title: string; about: string };
+export type TeamTemplate = { id: string; title: string; colour: BoardColour; archived: boolean };
+export type Templates = { ours: OurTemplate[]; team: TeamTemplate[] };
 export type Checklist = { id: string; title: string; items: { id: string; text: string; done: boolean }[] };
 /** A null name is a member without one: show the email from the board's people. */
 export type Comment = { id: string; user_id: string | null; name: string | null; text: string; created_at: string };
