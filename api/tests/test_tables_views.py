@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
+from sqlalchemy import event
 from test_tables_books import (
     column_named,
     column_named_or_new,
@@ -478,3 +479,61 @@ def test_a_removed_column_leaves_the_options_that_show_it_and_keeps_the_rest() -
         "end": kept,
     }
     assert without(options, set()) == options
+
+
+async def test_a_new_book_and_a_new_table_start_with_a_grid_view(join: Join, app: FastAPI) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    book = await make_book(ada, team)
+    [first] = (await shown(ada, book))["tables"][0]["views"]
+    assert (first["title"], first["kind"], first["options"]) == ("Grid", "grid", {})
+    await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Second"}))
+    [second] = (await shown(ada, book))["tables"][1]["views"]
+    assert (second["title"], second["kind"]) == ("Grid", "grid")
+
+
+async def test_the_book_page_takes_the_same_queries_for_any_number_of_tables(
+    join: Join, app: FastAPI
+) -> None:
+    ada, team, _, _ = await setup_table(join, app)
+    book_id = (await ok(ada.get(f"/api/teams/{team}/books"))).json()[0]["id"]
+    statements: list[str] = []
+    engine = app.state.sessions.kw["bind"].sync_engine
+
+    def seen(connection: object, cursor: object, statement: str, *rest: object) -> None:
+        statements.append(statement)
+
+    async def count() -> int:
+        statements.clear()
+        await ok(ada.get(f"/api/books/{book_id}"))
+        return len(statements)
+
+    event.listen(engine, "before_cursor_execute", seen)
+    try:
+        one = await count()
+        for number in range(5):
+            made = await ok(ada.post(f"/api/books/{book_id}/tables", json={"title": f"T{number}"}))
+            await add_view(ada, made.json()["id"], "grid", {}, f"V{number}")
+        many = await count()
+    finally:
+        event.remove(engine, "before_cursor_execute", seen)
+    assert one == many
+
+
+async def test_a_removed_choice_leaves_a_board_view_working(join: Join, app: FastAPI) -> None:
+    ada, team, table, ids = await setup_table(join, app)
+    board = (await add_view(ada, table, "board", fill({"by": "STATUS"}, ids), "Board")).json()
+    book = (await ok(ada.get(f"/api/teams/{team}/books"))).json()[0]["id"]
+    columns = (await shown(ada, book))["tables"][0]["columns"]
+    status = next(column for column in columns if column["title"] == "Status")
+    await ok(
+        ada.post(
+            f"/api/columns/{ids['Status']}",
+            json={"options": {"choices": status["options"]["choices"][1:]}},
+        )
+    )
+    [*_, last] = await views_of(ada, team)
+    assert last["id"] == board["id"]
+    columns = (await shown(ada, book))["tables"][0]["columns"]
+    status = next(column for column in columns if column["title"] == "Status")
+    assert len(status["options"]["choices"]) == 2
