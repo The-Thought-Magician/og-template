@@ -163,8 +163,12 @@ export function rowHeightOf(view: TableView): number {
   return ROW_HEIGHT[(view.options.height as keyof typeof ROW_HEIGHT | undefined) ?? "medium"];
 }
 
-/** What a cell needs to be read or written: the zone of the person, the team's people and a column's family. */
-export type Context = { zone: string; people: Person[]; family: (column: TableColumn) => Family };
+/**
+ * What a cell needs to be read or written: the zone of the person, the team's people and a column's family.
+ * On the public page (`shared`) the cells are already public: a person's cell holds the name, a file cell the count
+ * of its files and a link cell the names of its rows.
+ */
+export type Context = { zone: string; people: Person[]; family: (column: TableColumn) => Family; shared?: boolean };
 
 export function contextOf(book: Book, zone: string): Context {
   const find = columnsById(book);
@@ -251,11 +255,14 @@ export function cellText(column: TableColumn, value: unknown, ctx: Context): str
       return (value as string[]).map((id) => choiceName(column, id)).join(", ");
     case "person":
     case "created_by":
-      return personLabel(ctx.people, String(value));
+      return ctx.shared ? String(value) : personLabel(ctx.people, String(value));
     case "file":
+      if (typeof value === "number") return value === 1 ? "1 file" : `${value} files`;
       return (value as { name: string }[]).map((file) => file.name).join(", ");
-    case "link":
-      return (value as { rows: { name: string }[] }).rows.map((row) => row.name).join(", ");
+    case "link": {
+      const link = value as { rows: { name: string }[] } | { names: string[] };
+      return ("names" in link ? link.names : link.rows.map((row) => row.name)).join(", ");
+    }
     case "lookup":
       return (value as { values: string[] }).values.join(", ");
     case "formula":
@@ -350,6 +357,9 @@ export function parseText(column: TableColumn, text: string, ctx: Context): Pars
       return { error: "This column cannot be pasted into." };
   }
 }
+
+/** A count with the noun that goes with it: "1 row", "2 rows", "0 rows". */
+export const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** Rows of cells as tab-separated text, one row a line. */
 export function toTsv(rows: string[][]): string {

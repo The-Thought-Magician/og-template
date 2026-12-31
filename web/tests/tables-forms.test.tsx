@@ -202,6 +202,22 @@ describe("the forms of a table", () => {
     expect(await screen.findByText("Stopped the public link.")).toBeInTheDocument();
   });
 
+  test("a failed stop keeps the link on the page, and says why", async () => {
+    open(<FormsPanel book={book("owner")} table={table} />, {
+      "GET /api/tables/t1/forms": list({ ...join, shared: true }),
+      "POST /api/forms/f1/share": () => json({ link: "https://plan.example/form#token=new" }, 201),
+      "DELETE /api/forms/f1/share": () => json({ detail: "The link could not be stopped." }, 500),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Forms of this table" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Public link and limit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Make a new link" }));
+    expect(await screen.findByRole("textbox", { name: "Public link to this form" })).toHaveValue("https://plan.example/form#token=new");
+    await userEvent.click(screen.getByRole("button", { name: "Stop the public link" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, stop" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The link could not be stopped.");
+    expect(screen.getByRole("textbox", { name: "Public link to this form" })).toHaveValue("https://plan.example/form#token=new");
+  });
+
   test("the owner can make a new link while one is on", async () => {
     open(<FormsPanel book={book("owner")} table={table} />, {
       "GET /api/tables/t1/forms": list({ ...join, shared: true }),

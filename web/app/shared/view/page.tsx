@@ -130,7 +130,7 @@ function Card({ columns, row, ctx }: { columns: SharedColumn[]; row: TableRow; c
 function SharedBody({ view, rows }: { view: SharedView; rows: TableRow[] }) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const find = (id: string) => view.columns.find((column) => column.id === id);
-  const ctx: Context = { zone, people: [], family: (column) => familyOf(column, (id) => find(id) ?? column) };
+  const ctx: Context = { zone, people: [], shared: true, family: (column) => familyOf(column, (id) => find(id) ?? column) };
   const table: BookTable = { id: "shared", title: view.title, rows: 0, columns: view.columns, views: [] };
   const tableView: TableView = { id: "shared", title: view.title, kind: view.kind, options: view.options, shared: null };
 

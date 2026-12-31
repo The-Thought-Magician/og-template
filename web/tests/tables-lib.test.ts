@@ -6,6 +6,7 @@ import {
   columnsById,
   contextOf,
   copyText,
+  counted,
   dayText,
   DEFAULT_WIDTH,
   familyOf,
@@ -119,6 +120,12 @@ describe("cells as text", () => {
     expect(numberText("3", { decimals: 0, sign: "€" })).toBe("€3");
   });
 
+  test("counts with the noun that goes with the number", () => {
+    expect(counted(0, "row", "rows")).toBe("0 rows");
+    expect(counted(1, "row", "rows")).toBe("1 row");
+    expect(counted(2, "row", "rows")).toBe("2 rows");
+  });
+
   test("shows days and moments", () => {
     expect(dayText("2026-12-31")).toContain("2026");
     expect(momentText("2026-12-31T10:00:00Z", "UTC")).toContain("2026");
@@ -139,6 +146,17 @@ describe("cells as text", () => {
     expect(cellText(column("k", "lookup"), { values: ["1", "2"], total: 2 }, ctx)).toBe("1, 2");
     expect(cellText(column("u", "text"), null, ctx)).toBe("");
     expect(cellText(column("t", "rating"), 4, ctx)).toBe("4");
+  });
+
+  test("shows the public cells of a shared view: a name, a count of files and the names of a link", () => {
+    const shared = { ...ctx, shared: true };
+    expect(cellText(column("p", "person"), "Ada Lovelace", shared)).toBe("Ada Lovelace");
+    expect(cellText(column("p", "person"), "Team member", shared)).toBe("Team member");
+    expect(cellText(column("b", "created_by"), "Ben", shared)).toBe("Ben");
+    expect(cellText(column("f", "file"), 1, shared)).toBe("1 file");
+    expect(cellText(column("f", "file"), 2, shared)).toBe("2 files");
+    expect(cellText(column("l", "link"), { names: ["Home", "Work"], total: 2 }, shared)).toBe("Home, Work");
+    expect(isEmpty({ names: [], total: 0 })).toBe(true);
   });
 
   test("shows the times that are worked out", () => {

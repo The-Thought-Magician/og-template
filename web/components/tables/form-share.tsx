@@ -19,7 +19,8 @@ export function FormShare({ form, onChange }: { form: TableForm; onChange: () =>
   const limitValue = Number(limit);
   const limitOk = limit.trim() !== "" && Number.isInteger(limitValue) && limitValue >= 0 && limitValue <= LIMIT_MAX;
 
-  async function run(change: () => Promise<unknown>, done: string) {
+  /** Runs one change and says `done`, or the sentence why it failed. True when it worked. */
+  async function run(change: () => Promise<unknown>, done: string): Promise<boolean> {
     setBusy(true);
     setNews("");
     setProblem("");
@@ -27,8 +28,10 @@ export function FormShare({ form, onChange }: { form: TableForm; onChange: () =>
       await change();
       setNews(done);
       onChange();
+      return true;
     } catch (failure) {
       setProblem(fail(failure));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -42,8 +45,8 @@ export function FormShare({ form, onChange }: { form: TableForm; onChange: () =>
   }
 
   async function stop() {
-    await run(() => api("DELETE", `/api/forms/${form.id}/share`), "Stopped the public link.");
-    setLink("");
+    // The link stays on the page when the stop fails: it still works.
+    if (await run(() => api("DELETE", `/api/forms/${form.id}/share`), "Stopped the public link.")) setLink("");
   }
 
   async function copy() {

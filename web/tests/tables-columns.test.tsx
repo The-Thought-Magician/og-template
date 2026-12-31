@@ -271,10 +271,39 @@ describe("the column form", () => {
   test("a saved change of options keeps the choices and their ids", async () => {
     const choices = { choices: [{ id: "x1", name: "Doing", colour: "blue" }] };
     const choiceColumn = col("s1", "Status", "choice", choices);
-    const { user, calls } = form(choiceColumn, false, { "POST /api/columns/s1": ok });
+    const { user, calls } = form(choiceColumn, false, { "POST /api/columns/s1?dry=true": () => json({ lost: 0 }), "POST /api/columns/s1": ok });
     await user.click(screen.getByRole("button", { name: "Save the changes" }));
     await waitFor(() => expect(calls.some((call) => call.route === "POST /api/columns/s1")).toBe(true));
     expect(calls.find((call) => call.route === "POST /api/columns/s1")?.body).toMatchObject({ options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }] } });
+  });
+
+  test("removing a choice that cells hold asks first, and keeping it sends nothing", async () => {
+    const choices = [
+      { id: "x1", name: "Doing", colour: "blue" },
+      { id: "x2", name: "Done", colour: "green" },
+    ];
+    const { user, calls } = form(col("s1", "Status", "choice", { choices }), false, {
+      "POST /api/columns/s1?dry=true": () => json({ lost: 2 }),
+      "POST /api/columns/s1": ok,
+    });
+    await user.click(screen.getByRole("button", { name: "Remove choice 2" }));
+    await user.click(screen.getByRole("button", { name: "Save the changes" }));
+    expect(await screen.findByRole("group", { name: "Values that would be lost" })).toHaveTextContent("2 values would be lost.");
+    expect(calls.find((call) => call.route === "POST /api/columns/s1?dry=true")?.body).toMatchObject({ options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }] } });
+    await user.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(calls.some((call) => call.route === "POST /api/columns/s1")).toBe(false);
+  });
+
+  test("a formula that is refused shows its sentence under the formula, not at the foot of the form", async () => {
+    const formula = col("f1", "Double", "formula", { formula: "{Amount} *" });
+    const { user } = form(formula, false, {
+      "POST /api/columns/f1?dry=true": () => json({ lost: 0 }),
+      "POST /api/columns/f1": () => json({ detail: "Position 12: a number is missing." }, 422),
+    });
+    await user.click(screen.getByRole("button", { name: "Save the changes" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Position 12: a number is missing.");
+    expect(alert.parentElement).toHaveTextContent("Columns:");
   });
 
   test("files are offered once they are on", async () => {

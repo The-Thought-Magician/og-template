@@ -77,11 +77,11 @@ export function ColumnForm({ book, table, column, act, files, onDone }: { book: 
     }
   }
 
-  // A kind change is refused when values would be lost, until the person says so.
+  // A change to a column is counted first: a new kind, or a removed choice, can lose values, and the person says so before it is saved.
   async function save(event: FormEvent) {
     event.preventDefault();
     setProblem("");
-    if (column && kind !== column.kind && lost === null) {
+    if (column) {
       try {
         const counted = await api<{ lost: number }>("POST", `/api/columns/${column.id}?dry=true`, { kind, options: options(), zone });
         if (counted.lost > 0) {
@@ -209,6 +209,11 @@ export function ColumnForm({ book, table, column, act, files, onDone }: { book: 
           <span id={`${id}-help`} className="text-sm text-muted">
             Columns: {table.columns.map((item) => `{${item.title}}`).join(", ")}. Functions: {FUNCTIONS}.
           </span>
+          {problem && (
+            <p role="alert" className="fail">
+              {problem}
+            </p>
+          )}
         </div>
       )}
       {(kind === "lookup" || kind === "rollup") && (
@@ -254,7 +259,7 @@ export function ColumnForm({ book, table, column, act, files, onDone }: { book: 
           )}
         </>
       )}
-      {problem && (
+      {problem && kind !== "formula" && (
         <p role="alert" className="text-sm">
           {problem}
         </p>

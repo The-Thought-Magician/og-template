@@ -84,6 +84,23 @@ describe("the public view page", () => {
     expect(reads[1]?.body).toEqual({ token: "abc", search: null, after: cursor });
   });
 
+  test("shows a public person by name, a file as a count of files and a link by its names", async () => {
+    const shared = [
+      { id: "c1", title: "Name", kind: "text" as const, options: {} },
+      { id: "c4", title: "Owner", kind: "person" as const, options: {} },
+      { id: "c5", title: "Plans", kind: "file" as const, options: {} },
+      { id: "c6", title: "Sites", kind: "link" as const, options: {} },
+    ];
+    open(<Shared />, {
+      ...on,
+      "POST /api/shared/view": answer({ columns: shared, rows: [{ id: "r1", cells: { c1: "Ada", c4: "Ada Lovelace", c5: 2, c6: { names: ["Home"], total: 1 } } }] }),
+    });
+    expect(await screen.findByRole("cell", { name: "Ada Lovelace" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "2 files" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Home" })).toBeInTheDocument();
+    expect(screen.queryByText("Former member")).not.toBeInTheDocument();
+  });
+
   test("says that a view which does not exist, or is switched off, does not exist", async () => {
     open(<Shared />, { ...on, "POST /api/shared/view": () => json({ detail: "That view does not exist." }, 404) });
     expect(await screen.findByRole("alert")).toHaveTextContent("That view does not exist.");
