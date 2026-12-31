@@ -11,7 +11,7 @@ function parse(data: string) {
 }
 
 export async function streamChat(id: string, content: string, onText: (text: string) => void, signal: AbortSignal) {
-  return (await streamAnswer(`/api/insights/${id}/messages`, content, onText, signal)).messages as Message[];
+  return ((await streamAnswer(`/api/insights/${id}/messages`, content, onText, signal)) as { messages: Message[] }).messages;
 }
 
 /** Reads a chat event stream. Returns what the last event, `done`, holds. */

@@ -89,7 +89,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
   function startCorrecting() {
     setSummaryDraft(meeting.summary);
     setDecisionsDraft(meeting.decisions.join("\n"));
-    setTaskDrafts(Object.fromEntries(meeting.tasks.map((task) => [task.id, task.text])));
+    setTaskDrafts(Object.fromEntries(meeting.tasks.map((task): [string, string] => [task.id, task.text])));
     setNews("");
     setEditing(true);
   }
