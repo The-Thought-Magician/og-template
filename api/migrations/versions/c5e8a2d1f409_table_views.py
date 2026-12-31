@@ -29,8 +29,8 @@ def upgrade() -> None:
             nullable=False,
             index=True,
         ),
-        sa.Column("title", sa.Text(), nullable=False),
-        sa.Column("kind", sa.Text(), nullable=False),
+        sa.Column("title", sa.String(), nullable=False),
+        sa.Column("kind", sa.String(), nullable=False),
         sa.Column(
             "options",
             postgresql.JSONB(),
@@ -91,7 +91,7 @@ def upgrade() -> None:
             nullable=True,
             index=True,
         ),
-        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("text", sa.String(), nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
