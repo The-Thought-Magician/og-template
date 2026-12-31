@@ -37,6 +37,14 @@ async def stuck(app: FastAPI, auto: str, minutes: int) -> None:
         )
 
 
+async def outbox_bodies(app: FastAPI) -> list[str]:
+    """The jobs waiting to be sent, emptied first so that only what the tick adds is seen."""
+    async with app.state.sessions.begin() as session:
+        bodies = list(await session.scalars(select(JobOutbox.body)))
+        await session.execute(delete(JobOutbox))
+    return bodies
+
+
 async def notes_of(app: FastAPI) -> list[str]:
     async with app.state.sessions() as session:
         return list(await session.scalars(select(Notice.text)))
@@ -108,9 +116,9 @@ async def test_a_stuck_queued_run_is_queued_again_by_the_tick(app: FastAPI, join
             .where(AutomationRun.id == queued.id)
             .values(created_at=datetime.now(UTC) - timedelta(minutes=20))
         )
+    await outbox_bodies(app)
     await tick(services_of(app), {})
-    async with app.state.sessions() as session:
-        bodies = list(await session.scalars(select(JobOutbox.body)))
+    bodies = await outbox_bodies(app)
     assert any(str(queued.id) in body and RUN_JOB in body for body in bodies)
 
 
@@ -127,9 +135,9 @@ async def test_a_run_that_is_new_or_running_for_less_than_fifteen_minutes_is_not
     await add_row(ada, table, {name: "Ana"})
     [queued] = await runs_of(app, auto)
     await stuck(app, auto, 5)
+    await outbox_bodies(app)
     await tick(services_of(app), {})
-    async with app.state.sessions() as session:
-        bodies = list(await session.scalars(select(JobOutbox.body)))
+    bodies = await outbox_bodies(app)
     assert not any(str(queued.id) in body for body in bodies)
 
 

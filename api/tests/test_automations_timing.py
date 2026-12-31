@@ -5,6 +5,7 @@ keeps the first moment."""
 from datetime import UTC, datetime
 from uuid import UUID
 
+import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from test_automations_runs import (
@@ -22,7 +23,16 @@ from test_teams import Join
 
 from app import models
 from app.automations import run
+from app.config import Settings
 from app.models import Automation
+
+
+@pytest.fixture
+def settings(settings: Settings) -> Settings:
+    settings.tables_enabled = True
+    settings.boards_enabled = True
+    settings.automations_enabled = True
+    return settings
 
 
 async def fire(app: FastAPI, auto: str, moment: datetime) -> None:

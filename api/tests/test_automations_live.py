@@ -4,6 +4,7 @@ notices that are 30 days old are removed by the clean-up."""
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+import pytest
 from fastapi import FastAPI
 from live_fake import Silent
 from sqlalchemy import select
@@ -12,9 +13,18 @@ from test_tables_books import column_named
 from test_teams import Join
 
 from app.automations.run import perform, tick
+from app.config import Settings
 from app.jobs import Services
 from app.live import Live
 from app.models import Notice
+
+
+@pytest.fixture
+def settings(settings: Settings) -> Settings:
+    settings.tables_enabled = True
+    settings.boards_enabled = True
+    settings.automations_enabled = True
+    return settings
 
 
 async def test_an_automated_change_tells_the_open_pages_of_its_book(
