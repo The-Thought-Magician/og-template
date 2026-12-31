@@ -25,8 +25,10 @@ from app.models import (
     CardLink,
     Checklist,
     ChecklistItem,
+    RowComment,
     TableColumn,
     TableRow,
+    TableView,
     TeamMember,
 )
 from app.teams import NOT_ALLOWED, RANK, Role
@@ -79,6 +81,20 @@ PATHS: dict[type, tuple[str, type[Board] | type[Book], tuple[tuple[type, Any], .
         Book,
         ((BookTable, BookTable.id == TableRow.table_id), (Book, Book.id == BookTable.book_id)),
     ),
+    TableView: (
+        "view",
+        Book,
+        ((BookTable, BookTable.id == TableView.table_id), (Book, Book.id == BookTable.book_id)),
+    ),
+    RowComment: (
+        "row comment",
+        Book,
+        (
+            (TableRow, TableRow.id == RowComment.row_id),
+            (BookTable, BookTable.id == TableRow.table_id),
+            (Book, Book.id == BookTable.book_id),
+        ),
+    ),
 }
 
 
@@ -96,7 +112,7 @@ async def find[
     also: UUID | None = None,
 ) -> tuple[Row, Board, str]: ...
 @overload
-async def find[Row: (Book, BookTable, TableColumn, TableRow)](
+async def find[Row: (Book, BookTable, TableColumn, TableRow, TableView, RowComment)](
     session: AsyncSession,
     model: type[Row],
     id: UUID,
@@ -120,6 +136,8 @@ async def find[
         BookTable,
         TableColumn,
         TableRow,
+        TableView,
+        RowComment,
     )
 ](
     session: AsyncSession,
