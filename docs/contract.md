@@ -622,18 +622,20 @@ Someone who is not the owner and cannot see the meeting gets the same 404 as for
 | `POST /api/meetings/{id}/stop` | owner | `{seconds}` (0 to 86400) | 204; when every part is heard the notes are written | 401, 403, 404, 409 stopped already, 422 |
 | `POST /api/meetings/{id}/parts` | owner | `{number, size, content_type}` | 201 `{url, headers}`, the address to send the part to | 401, 403, 404, 409 setup, stopped or already here, 422, 502 |
 | `POST /api/meetings/{id}/parts/{number}/finish` | owner | | 204; the part is checked in storage and sent to be heard | 401, 403, 404, 409, 422 not all there, 502 |
-| `POST /api/meetings/{id}/parts/{number}/retry` | owner | | 204; only a failed part | 401, 403, 404, 409 |
+| `POST /api/meetings/{id}/parts/{number}/retry` | owner | | 204; a failed part, or one left transcribing for 15 minutes | 401, 403, 404, 409 |
 | `POST /api/meetings/{id}/parts/{number}/text` | owner | `{text}` | 204; only a heard part | 401, 403, 404, 409, 422 |
-| `POST /api/meetings/{id}/notes/write` | owner | | 204; the notes are written again | 401, 403, 404, 404 AI off, 409 not ready, 429 |
+| `POST /api/meetings/{id}/notes/write` | owner | | 204; the notes are written again, when failed or left writing for 15 minutes | 401, 403, 404, 404 AI off, 409 not ready, 429 |
+| `POST /api/meetings/{id}/notes` | owner | `{summary, decisions, tasks: [{id, text}]}` | 204; corrects the notes that are ready, with each task of them once | 401, 403, 404, 409 not ready, 422 |
 | `POST /api/meetings/{id}/tasks/{task_id}/card` | any who can see the meeting, member of the board's team | `{board_id, list_id}` | 201 `{card_id}` | 401, 403, 404, 409 already has a card, 409 archived, 422 |
 
 - `Summary` is `{id, title, mine, team_id, started_at, seconds, state, notes_state}`. `state` is `recording` or `stopped`. `notes_state` is `none`, `writing`, `ready` or `failed`.
 - A part has a number from 1 to 100 and is one complete file of up to 5 minutes, up to 20 MB, in ogg, webm, mp4, mpeg or wav. A part is `uploading`, `uploaded`, `transcribing`, `done` or `failed`. A part sent again while it uploads takes the new size.
-- `Shown` holds `parts` as `{number, state, text, problem, audio_until}`, the notes as `summary` and `decisions`, and `tasks` as `{id, text, who, when, made, card_id}`. `who` is `{text, user}`, and `user` is set only when exactly one team member has that name. `when` is `{text, day}`, and `day` is set only for a real date written as 2026-01-31.
+- `Shown` holds `parts` as `{number, state, text, problem, audio_until}`, the notes as `summary` and `decisions`, `tasks` as `{id, text, who, when, made, card_id}`, and `missing`, the settings that are not set. `who` is `{text, user}`, and `user` is set only when exactly one team member has that name. `when` is `{text, day}`, and `day` is set only for a real date written as 2026-01-31.
 - Parts go straight from the browser to storage. Storage is checked for the part's size when it is finished, and a part that does not match gets 422.
 - Each heard part is text by the speech to text platform, read in full. A failed part says why, and can be tried again.
 - When the meeting has stopped and every part is heard, the notes are written by AI in pieces of 12,000 characters, then joined: one summary, all decisions and all tasks in order. A meeting over 40 pieces is refused with a sentence. One AI request is taken for the notes, and a request that fails gives it back. Writing notes again takes one request.
-- A task becomes a card only when the person picks a board and a list they are in. A task makes one card at most. The card is made by the same rules as on a board.
+- A task becomes a card only when the person picks a board and a list they are in. A task makes one card at most. The card is made by the same rules as on a board, and gets the member and the day (at 00:00 UTC) that the meeting matched, if any.
+- Transcripts and notes lose NUL and other control characters (not tab, line feed or return) before they are saved.
 - Audio is deleted `MEETING_AUDIO_DAYS` (30) days after the recording, by the daily clean-up job at 03:23 UTC, and with the meeting. The text stays. `audio_until` shows the day.
 - AI for a meeting follows `ai_for`: with `claude_cli`, only the owner may write notes.
 
@@ -761,9 +763,10 @@ type DescribeEvent = { event: 'title' | 'table' | 'form'; data: { id: string; ti
 - A plan has at most 8 tables, 20 columns and 8 views a table, up to 5 sample rows a table, and 4 forms. A column kind or view kind outside the list is refused by the shape.
 - Each piece is saved in its own commit as it is streamed. A stopped stream keeps what was saved, and the book's last change records it, so Undo can take it back.
 - Sample rows have `sample: true`, shown in a row as `sample`. Forms are never public.
-- A change adds at once. A removal (a table, or a column that is not the name) is answered first with its row count, and runs only on the second call with `{plan}`, using the same checks as removing it by hand. The model cannot remove rows.
-- Undo takes back the last AI change in the book, once. It is refused with a sentence when a removal is part of it (removed things cannot be put back), when a row it made was edited, when a thing it made is gone, or when the book's tables, columns, views, forms or rows count differently from when it finished.
+- A change adds at once. A removal (a table, a column that is not the name, or the rows that match a filter in the query's shape) and a change of a column's kind are answered first with their counts: rows, or values lost. They run only on the second call with `{plan}`, all together in one transaction, so all of them or none are made, using the same checks as doing them by hand.
+- Undo takes back the last AI change in the book, once. It is refused with a sentence when a removal or a changed kind is part of it (those cannot be put back), when a row it made was edited, when a table, column, view or form it made was renamed or is gone, or when the book's tables, columns, views, forms or rows count differently from when it finished.
 - Undo of a describe deletes the book it made.
+- A sample row that does not fit its columns is left out alone and named in `left_out`. A link to a name that no row has is left out of that row and named.
 - Each change is kept in `book_actions`. A removal waits there, with state `waiting`, until its second call.
 
 ## AI for the app
