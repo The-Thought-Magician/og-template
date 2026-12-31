@@ -62,6 +62,7 @@ function overview(routes: Routes = {}) {
     "GET /api/teams": () => json([crew]),
     "GET /api/teams/t1": () => info(crew),
     "GET /api/teams/t1/boards": () => json([plan, old, launch]),
+    "GET /api/teams/t1/templates": () => json({ ours: [], team: [] }),
     ...routes,
   });
 }
@@ -100,6 +101,7 @@ test("lists each team's boards that are not archived, each a link to the board",
     "GET /api/teams": () => json([crew, band]),
     "GET /api/teams/t2": () => info(band, null),
     "GET /api/teams/t2/boards": () => json([gigs]),
+    "GET /api/teams/t2/templates": () => json({ ours: [], team: [] }),
   });
   expect(await within(await region("Crew")).findByRole("link", { name: "Plan" })).toHaveAttribute("href", "/boards/b1");
   expect(within(await region("Crew")).queryByRole("link", { name: "Old" })).toBeNull();
@@ -123,6 +125,7 @@ test("shows no limit for a pro team, and says when it has no boards", async () =
     "GET /api/teams": () => json([band]),
     "GET /api/teams/t2": () => info(band, null),
     "GET /api/teams/t2/boards": () => json([]),
+    "GET /api/teams/t2/templates": () => json({ ours: [], team: [] }),
   });
   expect(await within(await region("Band")).findByText("No boards yet.")).toBeInTheDocument();
   expect(within(await region("Band")).queryByText(/on the free plan/)).toBeNull();
@@ -142,6 +145,7 @@ test("brings an archived board back, and shows it with the boards", async () => 
   const calls = overview({
     "POST /api/boards/b2": none,
     "GET /api/teams/t1/boards": [() => json([plan, old, launch]), () => json([plan, { ...old, archived: false }, launch])],
+    "GET /api/teams/t1/templates": () => json({ ours: [], team: [] }),
   });
   const crewRegion = await region("Crew");
   await userEvent.click(await within(crewRegion).findByRole("button", { name: "Show archived boards" }));
@@ -193,6 +197,7 @@ test("one team that cannot be read does not hide the others", async () => {
     "GET /api/teams": () => json([crew, band]),
     "GET /api/teams/t2": () => info(band, null),
     "GET /api/teams/t2/boards": refused(500, "Band is not here."),
+    "GET /api/teams/t2/templates": () => json({ ours: [], team: [] }),
   });
   expect(await within(await region("Band")).findByRole("alert")).toHaveTextContent("Band is not here.");
   expect(await within(await region("Crew")).findByRole("link", { name: "Plan" })).toBeInTheDocument();
@@ -203,6 +208,7 @@ test("searches every team and shows the cards under each team's name", async () 
     "GET /api/teams": () => json([crew, band]),
     "GET /api/teams/t2": () => info(band, null),
     "GET /api/teams/t2/boards": () => json([gigs]),
+    "GET /api/teams/t2/templates": () => json({ ours: [], team: [] }),
     "GET /api/teams/t1/search?q=launch": () => json([hit("c1", "Launch notes", launch)]),
     "GET /api/teams/t2/search?q=launch": () => json([]),
   });
@@ -221,6 +227,7 @@ test("a team whose search fails does not hide the cards of the others", async ()
     "GET /api/teams": () => json([crew, band]),
     "GET /api/teams/t2": () => info(band, null),
     "GET /api/teams/t2/boards": () => json([gigs]),
+    "GET /api/teams/t2/templates": () => json({ ours: [], team: [] }),
     "GET /api/teams/t1/search?q=launch": () => json([hit("c1", "Launch notes", launch)]),
     "GET /api/teams/t2/search?q=launch": refused(500, "Band search is down."),
   });

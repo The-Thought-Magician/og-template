@@ -5,8 +5,10 @@ import { notFound, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
-import { api, type ApiError, type BoardColour, type BoardSummary, type FoundCard, type Team, type TeamSummary } from "@/lib/api";
+import { api, type ApiError, type BoardColour, type BoardSummary, type FoundCard, type Team, type Templates, type TeamSummary } from "@/lib/api";
 import { Swatch } from "@/components/boards/swatch";
+import { TeamTemplates } from "@/components/boards/templates";
+import { TrelloImport } from "@/components/boards/trello";
 import { colourName, COLOURS } from "@/lib/boards";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
@@ -55,9 +57,12 @@ function TeamBoards({ team }: { team: TeamSummary }) {
   const router = useRouter();
   const [boards, setBoards] = useState<BoardSummary[] | null>(null);
   const [limits, setLimits] = useState<Team["limits"]>(null);
+  const [templates, setTemplates] = useState<Templates>({ ours: [], team: [] });
   const [archivedShown, setArchivedShown] = useState(false);
   const [title, setTitle] = useState("");
   const [colour, setColour] = useState<BoardColour>("blue");
+  // A template's key or id, or "" for three empty lists.
+  const [start, setStart] = useState("");
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,10 +70,15 @@ function TeamBoards({ team }: { team: TeamSummary }) {
 
   const load = useCallback(
     () =>
-      Promise.all([api<BoardSummary[]>("GET", `/api/teams/${team.id}/boards`), api<Team>("GET", `/api/teams/${team.id}`)]).then(
-        ([list, detail]) => {
+      Promise.all([
+        api<BoardSummary[]>("GET", `/api/teams/${team.id}/boards`),
+        api<Team>("GET", `/api/teams/${team.id}`),
+        api<Templates>("GET", `/api/teams/${team.id}/templates`),
+      ]).then(
+        ([list, detail, found]) => {
           setBoards(list);
           setLimits(detail.limits);
+          setTemplates(found);
         },
         (failure: ApiError) => setError(fail(failure)),
       ),
@@ -98,7 +108,7 @@ function TeamBoards({ team }: { team: TeamSummary }) {
     setBusy(true);
     setError("");
     try {
-      const made = await api<BoardSummary>("POST", `/api/teams/${team.id}/boards`, { title, colour });
+      const made = await api<BoardSummary>("POST", `/api/teams/${team.id}/boards`, { title, colour, ...(start ? { template: start } : {}) });
       router.push(`/boards/${made.id}`);
     } catch (failure) {
       setError(fail(failure));
@@ -109,6 +119,7 @@ function TeamBoards({ team }: { team: TeamSummary }) {
   const all = boards ?? [];
   const active = all.filter((board) => !board.archived);
   const archived = all.filter((board) => board.archived);
+  const about = templates.ours.find((item) => item.key === start)?.about;
 
   return (
     <section aria-label={team.name} className="mt-10">
@@ -173,6 +184,7 @@ function TeamBoards({ team }: { team: TeamSummary }) {
               )}
             </>
           )}
+          <TeamTemplates team={team} templates={templates.team} busy={busy} act={act} />
           {member && (
             <form className="panel mt-6 flex max-w-sm flex-col gap-4" onSubmit={make}>
               <label className="flex flex-col gap-1">
@@ -189,11 +201,37 @@ function TeamBoards({ team }: { team: TeamSummary }) {
                   ))}
                 </select>
               </label>
+              <label className="flex flex-col gap-1">
+                Start from
+                <select className="input" value={start} onChange={(event) => setStart(event.target.value)}>
+                  <option value="">Three empty lists</option>
+                  <optgroup label="Ours">
+                    {templates.ours.map((item) => (
+                      <option key={item.key} value={item.key}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {templates.team.some((item) => !item.archived) && (
+                    <optgroup label="Your team">
+                      {templates.team
+                        .filter((item) => !item.archived)
+                        .map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.title}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
+                </select>
+              </label>
+              {about && <p className="text-sm text-muted">{about}</p>}
               <button className="button self-start" disabled={busy}>
                 Make the board
               </button>
             </form>
           )}
+          {member && <TrelloImport teamId={team.id} onImported={load} />}
         </>
       )}
     </section>
