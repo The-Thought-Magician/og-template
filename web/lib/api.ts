@@ -18,6 +18,7 @@ export type CardLink = { id: string; name: string; url: string };
 export type OurTemplate = { key: string; title: string; about: string };
 export type TeamTemplate = { id: string; title: string; colour: BoardColour; archived: boolean };
 export type Templates = { ours: OurTemplate[]; team: TeamTemplate[] };
+export type TrelloImport = { board: BoardSummary; counts: { lists: number; cards: number; comments: number; links: number }; left_out: Record<string, number> };
 export type RuleTrigger =
   | { kind: "created"; list_id: string }
   | { kind: "moved"; list_id: string }

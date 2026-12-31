@@ -228,6 +228,25 @@ type Templates = { ours: OurTemplate[]; team: TeamTemplate[] }
 - A board made from a template copies its lists, labels, cards with their labels, links, checklists with nothing ticked, and rules, except rules that assign a person and rules that name an archived list. It copies no people, due dates, comments, files, activity, archived things or share link.
 - An owner deletes a template with `DELETE /api/boards/{id}`, as any board.
 
+## Extras: Trello import
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/import/trello` | member | the JSON file that Trello's menu exports | 201 `TrelloImport` | 401, 403, 404, 409 free limit, 413 over 20 MB, 422 not valid JSON, not a Trello export or over a limit |
+
+```ts
+type TrelloImport = { board: BoardSummary; counts: { lists: number; cards: number; comments: number; links: number }; left_out: Record<string, number> }
+```
+
+- Only the fields we use are read. Every field is checked by hand: a value of the wrong type, an id that repeats or points nowhere, or a date out of range is left out or dropped, and counted.
+- `left_out` counts, by reason, what was not imported or was cut: `unreadable`, `repeated`, `dangling` (points to a list or card not in the file), `due` (a date that cannot be read or is out of range), `not_web` (an attachment that is not an http or https link), `extra_links` (past 50 on a card), `extra_checklists` (past 20 on a card), `extra_items` (past 100 on a checklist) and `cut` (a text longer than ours, cut to length). A reason appears only when it happened.
+- Closed lists and cards come over archived. A comment keeps its writer's name as text, and `Trello member` when there is none. People are not matched to accounts.
+- Trello's export holds only the latest 1,000 actions, so older comments may be missing.
+- Over 100 lists, 50 labels or 5,000 cards answers 422, and nothing is made.
+- The file is refused with 413 once it passes 20 MB, before anything is read. Reading runs off the event loop, and the whole import is one transaction in batches.
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).

@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import accounts, alerts, auth, billing, files, live, logs, metrics, oauth, teams
 from app.assistant import routes as assistant
-from app.boards import boards, cards, details, rules, share
+from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
@@ -199,6 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(rules.router)
         app.include_router(details.router)
         app.include_router(share.router)
+        app.include_router(trello.router)
         if settings.storage_provider:
             app.include_router(details.files_router)
     if settings.storage_provider:
