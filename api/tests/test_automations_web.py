@@ -193,6 +193,8 @@ async def test_a_redirect_is_not_followed(monkeypatch: pytest.MonkeyPatch) -> No
         ("2002:0808:0808::", True),
         ("64:ff9b::a00:1", False),
         ("64:ff9b::808:808", True),
+        ("64:ff9b:1:a00:0:100::", False),
+        ("64:ff9b:1:808:8:800::", True),
         ("::10.0.0.1", False),
         ("::8.8.8.8", True),
         ("fd00::1", False),
