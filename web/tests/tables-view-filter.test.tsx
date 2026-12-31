@@ -16,6 +16,7 @@ const tasks: BookTable = {
     { id: "c1", title: "Name", kind: "text", options: {} },
     choiceColumn,
     { id: "c3", title: "Due", kind: "date", options: {} },
+    { id: "c4", title: "Photo", kind: "file", options: {} },
   ],
   views: [],
 };
@@ -29,7 +30,7 @@ const book = (view: TableView): Book => ({
   people: [],
   tables: [{ ...tasks, views: [view] }],
 });
-const rows = () => json({ rows: [{ id: "r1", cells: { c1: "Ann", c2: "s1", c3: null } }], total: 1, next: null });
+const rows = () => json({ rows: [{ id: "r1", cells: { c1: "Ann", c2: "s1", c3: null, c4: null } }], total: 1, next: null });
 const summary = () => json({ groups: [], more: 0, total: 0 });
 const lastBody = (calls: { route: string; body: unknown }[], route: string) => calls.filter((call) => call.route === route).at(-1)?.body;
 
@@ -69,7 +70,7 @@ describe("the filter bar over the views that are not a grid", () => {
   });
 
   test("a gallery reads its cards with the search on the page", async () => {
-    const view: TableView = { id: "v2", title: "Gallery", kind: "gallery", options: { cover: "c1" }, shared: null };
+    const view: TableView = { id: "v2", title: "Gallery", kind: "gallery", options: { cover: "c4" }, shared: null };
     url.search = "?table=t1&view=v2";
     const calls = open(
       <Boundary>
