@@ -38,6 +38,7 @@ for i in 1 2 3; do
   echo "== part $i"
   cat "$work/out$i"
 done
-[ "$bad" = 0 ] || exit 1
+# The coverage is shown after a failed test too, so that one run says everything.
 uv run coverage combine -q --data-file="$work/.coverage" "$work"/.coverage.[123]
-uv run coverage report --data-file="$work/.coverage" --fail-under=100 --skip-covered
+uv run coverage report --data-file="$work/.coverage" --fail-under=100 --skip-covered --show-missing || bad=1
+exit "$bad"
