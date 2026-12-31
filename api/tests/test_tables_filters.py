@@ -318,7 +318,13 @@ async def post_query(client: AsyncClient, table: str, body: object) -> Response:
 async def test_a_filter_is_checked_and_refused_for_each_fault(app: FastAPI, join: Join) -> None:
     ada, _, _, table, name = await made_table(app, join)
     amount = (await new_column(ada, table, "Amount", "number"))["id"]
+    flag = (await new_column(ada, table, "Flag", "checkbox"))["id"]
+    day = (await new_column(ada, table, "Day", "date"))["id"]
+    pick = (await new_column(ada, table, "Pick", "choice", {"choices": []}))["id"]
     faults: list[tuple[object, str]] = [
+        ({"column": flag, "op": "is", "value": "yes"}, "Pick true or false."),
+        ({"column": day, "op": "within", "value": "someday"}, "Pick a period from the list."),
+        ({"column": pick, "op": "any_of", "value": "red"}, "Give a list to match."),
         ({"column": name, "op": "contains"}, "Give a value for the filter on Name."),
         ({"column": name, "op": "contains", "value": 5}, "Give some text to look for."),
         ({"column": name, "op": "contains", "value": ""}, "Give some text to look for."),

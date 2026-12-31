@@ -116,6 +116,17 @@ async def test_paging_gives_every_row_once_in_both_directions(app: FastAPI, join
     assert await names_in(ada, table, name, sort=up, limit=2) == ["n7", "n14"]
 
 
+async def test_a_sort_by_a_column_of_another_table_is_refused(app: FastAPI, join: Join) -> None:
+    ada, _, _, table, _ = await made_table(app, join)
+    response = await ada.post(
+        f"/api/tables/{table}/query", json={"sort": {"column": str(UUID(int=5))}}
+    )
+    assert (response.status_code, response.json()) == (
+        422,
+        {"detail": "Pick a column of this table to sort by."},
+    )
+
+
 async def test_a_cursor_that_does_not_fit_the_sort_is_refused(app: FastAPI, join: Join) -> None:
     ada, _, _, table, name = await made_table(app, join)
     amount = (await new_column(ada, table, "Amount", "number"))["id"]

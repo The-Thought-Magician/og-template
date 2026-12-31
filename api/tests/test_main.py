@@ -18,6 +18,7 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "insights": True,
         "boards": False,
         "teams": False,
+        "tables": False,
         "files": False,
         "payments": False,
         "invoices": False,
