@@ -84,6 +84,7 @@ describe("the board", () => {
     expect(screen.getByText("Doing")).toBeInTheDocument();
     expect(screen.getByText("Done")).toBeInTheDocument();
     expect(await titleOf("Write the report")).toBeInTheDocument();
+    expect(await titleOf("Ship it")).toBeInTheDocument();
     expect(screen.getAllByText("Amount")).toHaveLength(3);
     expect(screen.getByText("12")).toBeInTheDocument();
   });
@@ -125,6 +126,7 @@ describe("the board", () => {
   test("the Position list places the card in front of a card of the column", async () => {
     const { calls, user } = setup();
     await user.click(await screen.findByRole("button", { name: "Move Write the report" }));
+    await titleOf("Ship it");
     await user.selectOptions(screen.getByLabelText("Column"), "x2");
     await user.selectOptions(screen.getByLabelText("Position"), "r2");
     await user.click(screen.getByRole("button", { name: "Move" }));
