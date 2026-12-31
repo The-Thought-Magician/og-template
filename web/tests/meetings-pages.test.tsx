@@ -416,6 +416,42 @@ describe("the meeting page rules", () => {
     expect(await screen.findByRole("button", { name: "Write the notes again" })).toBeInTheDocument();
   });
 
+  test("a part that cannot be tried again says why", async () => {
+    open(<MeetingPage />, {
+      "GET /api/config": on,
+      "GET /api/teams": () => json(crew),
+      "GET /api/meetings/i1": () => json(meeting()),
+      "POST /api/meetings/i1/parts/1/retry": () => json({ detail: "Try again later." }, 500),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Try part 1 again" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again later.");
+  });
+
+  test("the owner corrects the text of a heard part, and saves it", async () => {
+    const done = { number: 1, state: "done" as const, text: "Hello", problem: null, audio_until: null };
+    const calls = open(<MeetingPage />, {
+      "GET /api/config": on,
+      "GET /api/teams": () => json(crew),
+      "GET /api/meetings/i1": () => json(meeting({ parts: [done] })),
+      "POST /api/meetings/i1/parts/1/text": empty,
+    });
+    const text = await screen.findByRole("textbox", { name: "Text of part 1" });
+    await userEvent.type(text, " there");
+    await userEvent.click(screen.getByRole("button", { name: "Save the text" }));
+    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/meetings/i1/parts/1/text")?.body).toEqual({ text: "Hello there" }));
+  });
+
+  test("a viewer reads the text of a heard part and cannot change it", async () => {
+    const done = { number: 1, state: "done" as const, text: "Hello", problem: null, audio_until: null };
+    open(<MeetingPage />, {
+      "GET /api/config": on,
+      "GET /api/teams": () => json(crew),
+      "GET /api/meetings/i1": () => json(meeting({ mine: false, parts: [done] })),
+    });
+    expect(await screen.findByText("Hello")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Text of part 1" })).toBeNull();
+  });
+
   test.each([
     ["a file of 5 minutes", 300, "audio/webm", "POST /api/meetings/i1/parts", null],
     ["a file longer than 5 minutes", 301, "audio/webm", null, "That file is longer than 5 minutes. Cut it, or upload a shorter one."],

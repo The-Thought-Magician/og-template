@@ -83,3 +83,84 @@ test.each([
   await screen.findByText("Plan the launch.");
   expect(screen.queryByRole("button", { name: "Correct the notes" }) === null).toBe(hidden);
 });
+
+const crew = [{ id: "t1", name: "Crew", role: "member", pro: false }];
+const board = { id: "b1", title: "Plan", colour: "blue", archived: false, team_id: "t1", role: "member", template: false, shared: false, lists: [{ id: "l1", title: "To do" }], labels: [], people: [], cards: [] };
+const two = meeting({
+  tasks: [
+    { id: "k1", text: "Book the room", who: null, when: null, made: false, card_id: null },
+    { id: "k2", text: "Send the minutes", who: null, when: null, made: false, card_id: null },
+  ],
+});
+const picking = {
+  ...on,
+  "GET /api/teams": () => json(crew),
+  "GET /api/teams/t1/boards": () => json([{ id: "b1", title: "Plan", colour: "blue", archived: false }]),
+  "GET /api/boards/b1": () => json(board),
+};
+
+test("a team list that cannot be read says why", async () => {
+  open(<Notes meeting={meeting()} reload={async () => {}} />, { ...on, "GET /api/teams": () => json({ detail: "Busy." }, 500) });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Busy.");
+});
+
+test("picking no team or no board clears the choice below it", async () => {
+  const calls = open(<Notes meeting={meeting()} reload={async () => {}} />, picking);
+  const form = within(await screen.findByRole("form", { name: "Make cards" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "Team" }), await form.findByRole("option", { name: "Crew" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "Board" }), await form.findByRole("option", { name: "Plan" }));
+  expect(await form.findByRole("combobox", { name: "List" })).toBeEnabled();
+  await userEvent.selectOptions(form.getByRole("combobox", { name: "Board" }), "");
+  expect(form.getByRole("combobox", { name: "List" })).toBeDisabled();
+  await userEvent.selectOptions(form.getByRole("combobox", { name: "Team" }), "");
+  expect(form.getByRole("combobox", { name: "Board" })).toBeDisabled();
+  expect(calls.filter((call) => call.route === "GET /api/teams/t1/boards")).toHaveLength(1);
+});
+
+test("a board that cannot be read says why", async () => {
+  open(<Notes meeting={meeting()} reload={async () => {}} />, { ...picking, "GET /api/boards/b1": () => json({ detail: "Gone for now." }, 500) });
+  const form = within(await screen.findByRole("form", { name: "Make cards" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "Team" }), await form.findByRole("option", { name: "Crew" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "Board" }), await form.findByRole("option", { name: "Plan" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Gone for now.");
+});
+
+test("a task that is unticked is not made into a card", async () => {
+  open(<Notes meeting={meeting()} reload={async () => {}} />, on);
+  const task = await screen.findByRole("checkbox", { name: "Book the room" });
+  await userEvent.click(task);
+  expect(task).toBeChecked();
+  await userEvent.click(task);
+  expect(task).not.toBeChecked();
+});
+
+test("two tasks made into cards say how many were made", async () => {
+  const reload = vi.fn(async () => {});
+  const calls = open(<Notes meeting={two} reload={reload} />, {
+    ...picking,
+    "POST /api/meetings/m1/tasks/k1/card": () => json({ card_id: "c1" }, 201),
+    "POST /api/meetings/m1/tasks/k2/card": () => json({ card_id: "c2" }, 201),
+  });
+  const form = within(await screen.findByRole("form", { name: "Make cards" }));
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Book the room" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Send the minutes" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "Team" }), await form.findByRole("option", { name: "Crew" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "Board" }), await form.findByRole("option", { name: "Plan" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "List" }), await form.findByRole("option", { name: "To do" }));
+  await userEvent.click(form.getByRole("button", { name: "Make cards for the ticked tasks" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("2 cards were made.");
+  expect(calls.find((call) => call.route === "POST /api/meetings/m1/tasks/k2/card")?.body).toEqual({ board_id: "b1", list_id: "l1" });
+  expect(reload).toHaveBeenCalled();
+});
+
+test("a task that is already a card says so, with who and when it is for", async () => {
+  const made = meeting({
+    tasks: [{ id: "k1", text: "Book the room", who: { text: "Ada", user: null }, when: { text: "Friday", day: null }, made: true, card_id: "c1" }],
+  });
+  open(<Notes meeting={made} reload={async () => {}} />, on);
+  expect(await screen.findByText("Book the room. A card is made.")).toBeInTheDocument();
+  expect(screen.getByText("Who: Ada.")).toBeInTheDocument();
+  expect(screen.getByText("By: Friday.")).toBeInTheDocument();
+  expect(screen.queryByRole("form", { name: "Make cards" })).toBeNull();
+});
+
