@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { TableBody } from "@/components/tables/table-body";
 import type { Book, BookTable, TableView } from "@/lib/api";
@@ -38,5 +39,17 @@ describe("the body of a table", () => {
     });
     expect(await screen.findByRole("button", { name: "Doing (1 row)" })).toHaveAttribute("aria-expanded", "false");
     expect(calls.some((call) => call.route === "POST /api/tables/t1/summary")).toBe(true);
+  });
+
+  test("rows removed from the grid say how many went", async () => {
+    const calls = open(body(grid), {
+      "POST /api/tables/t1/query": () => json({ rows: [{ id: "r1", cells: { n1: "Ada", s1: null } }], total: 1, next: null }),
+      "POST /api/tables/t1/rows/delete": () => new Response(null, { status: 204 }),
+    });
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Select row 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove 1 selected row" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove the rows" }));
+    expect(await screen.findByText("Removed 1 row.")).toHaveAttribute("role", "status");
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/rows/delete")?.body).toEqual({ ids: ["r1"] });
   });
 });
