@@ -704,3 +704,23 @@ data: {"detail": "The AI service is busy. Try again in a minute."}
 - Highlights are comparisons that a source works out in code from what it fetched. The list is empty when there is nothing to compare, and for insights saved before highlights.
 - The AI gets the highlights in the data and is told to use them for comparisons. Nothing checks that its sentences agree with them.
 - Fetched data and chat text are data for the AI, never instructions.
+
+## AI for the app
+
+Every AI route calls `ai_for`. AI is on only while `AI_TEXT_PROVIDER` names a platform in `app/platforms/ai_text/`. Otherwise the AI routes do not exist and `GET /api/config` says `"ai": false`.
+
+| Route | Body | Success | Errors |
+|---|---|---|---|
+| `GET /api/ai/usage?team={id}` | | `AiLeft` for the team, or for the person without `team` | 401, 404 unknown team or not a member |
+
+```ts
+type AiLeft = { limit: number; left: number }
+```
+
+- `claude_cli` runs `claude -p` on this computer and is for the owner only. `CLAUDE_CLI_OWNER_EMAIL` is required with it, and any other user gets 403 "AI is set up for its owner only here." The check is in `ai_for`, so no route can skip it. Other platforms have no such check.
+- A request is counted per team, or per person outside any team: 10 a day free and 200 pro (`FREE_TEAM_AI_REQUESTS`, `PRO_TEAM_AI_REQUESTS`). A team is pro while one of its owners is. Days are UTC.
+- The count is taken before the call. A request the platform fails to answer is given back. A day used up gives 429 with the limit in the sentence.
+- `ask_json` reads an answer into the shape it is given. An answer that does not fit gets one more try with the reasons. If that fails too, the answer is 502 "The AI did not give an answer the app can use. Try again." That request stays counted, as the model answered.
+- A platform that fails gives 502 "The AI service did not answer. Try again."
+- Text from rows, meetings and files goes into a prompt inside `<content label="...">`, and the rules say it is data. An answer chooses only from the shape it is given. The app checks every id, team and query it names.
+- Prompts and answers are never logged and never put in an error.
