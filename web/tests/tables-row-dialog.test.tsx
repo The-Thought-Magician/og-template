@@ -400,3 +400,21 @@ describe("answers that come late, and rows with no name", () => {
     expect(screen.getByRole("textbox", { name: "Edit the comment" })).toHaveValue("First!");
   });
 });
+
+describe("what is typed", () => {
+  test("a comment typed while the row is read again is kept", async () => {
+    const { user, calls } = setup({
+      files: true,
+      routes: {
+        "GET /api/files": () => json({ files: [{ id: "f9", name: "plan.pdf", size: 1, type: "application/pdf", created_at: "2026-01-01T00:00:00Z" }], used_bytes: 0, max_total_bytes: 1, max_file_bytes: 1 }),
+        "POST /api/rows/r1/files/f1": () => new Response(null, { status: 204 }),
+      },
+    });
+    await user.type(await screen.findByRole("textbox", { name: "Write a comment" }), "Half");
+    await user.click(screen.getByRole("button", { name: "Change Files" }));
+    await user.selectOptions(await screen.findByLabelText("Choose a file to attach"), "f9");
+    await user.click(screen.getByRole("button", { name: "Attach the file" }));
+    await waitFor(() => expect(calls.filter((call) => call.route === "GET /api/rows/r1")).toHaveLength(2));
+    expect(screen.getByRole("textbox", { name: "Write a comment" })).toHaveValue("Half");
+  });
+});
