@@ -268,6 +268,9 @@ async def test_a_viewer_may_ask(app: FastAPI, join: Join) -> None:
     assert demoted.status_code == 204
     app.state.writer = Scripted(plan(answerable=False))
     assert (await ask(owner, book)).status_code == 200
+    assert len((await owner.get(f"/api/books/{book}/asks")).json()) == 1
+    # Another member of the team reads no question of this person.
+    assert (await ada.get(f"/api/books/{book}/asks")).json() == []
     settled = await owner.post(f"/api/teams/{team}/ai-reads-rows", json={"on": True})
     assert settled.status_code == 403
 
