@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from test_tables_formula_values import evaluate, table_with_ana
+from test_tables_rows import add_rows, new_column
 from test_teams import Join
 
 from app.config import Settings
@@ -117,3 +118,13 @@ async def test_every_function_and_operator_answers_a_value_or_a_sentence(
         assert await evaluate(ada, table, formula) == expected, formula
     for formula, sentence in ERRORS.items():
         assert await evaluate(ada, table, formula) == sentence, formula
+
+
+async def test_choices_read_their_names_in_the_order_of_the_cell(app: FastAPI, join: Join) -> None:
+    ada, table = await table_with_ana(join, app)
+    choices = [{"name": "Red", "colour": "red"}, {"name": "Blue", "colour": "blue"}]
+    mine = await new_column(ada, table, "Mine", "choices", {"choices": choices})
+    red, blue = (c["id"] for c in mine["options"]["choices"])
+    await add_rows(ada, table, [{"cells": {mine["id"]: [blue, red]}}])
+    assert await evaluate(ada, table, "{Mine}") == "Blue, Red"
+    assert await evaluate(ada, table, "LOWER({Mine})") == "blue, red"

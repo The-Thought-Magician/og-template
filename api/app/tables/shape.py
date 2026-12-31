@@ -14,10 +14,9 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
-from sqlalchemy import func, literal, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.types import String
 
 from app.files import ATTACHED
 from app.models import BookTable, File, RowFile, RowLink, TableColumn, TableRow
@@ -81,9 +80,8 @@ async def link_names(
         key=lambda c: (c.position, c.id),
         default=None,
     )
-    name: ColumnElement[Any] = literal("", String())
-    if head is not None:
-        name = as_text(reference(head, TableRow, ctx), text_kind(head, ctx), ctx)
+    assert head is not None, "every table has a name column"
+    name = as_text(reference(head, TableRow, ctx), text_kind(head, ctx), ctx)
     ranked = (
         select(
             owner.label("owner"),

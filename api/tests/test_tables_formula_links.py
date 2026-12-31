@@ -36,6 +36,7 @@ async def linked(app: FastAPI, join: Join) -> dict[str, Any]:
     await ok(ada.post(f"/api/tables/{table}/rows/change", json=body))
     return {
         "ada": ada,
+        "book": book,
         "table": table,
         "projects": projects,
         "link": link,

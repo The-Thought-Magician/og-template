@@ -36,7 +36,6 @@ MAX_CHAIN = 100
 LOOP = "Total leads back to itself."
 TOO_LONG = f"This total has more than {MAX_STEPS} steps. Use fewer columns in it."
 TOO_DEEP = f"This total leads through more than {MAX_CHAIN} columns. Use fewer of them."
-GONE = "A column this total needs is gone."
 NUMBER_ONLY = frozenset({"sum", "average"})
 LOOKUP_REFUSED = frozenset({"link", "file", "lookup"})
 RESULT_WORDS = "text, a number, a checkbox, a date or a moment"
@@ -129,9 +128,7 @@ def walk(ctx: Context, start: TableColumn) -> None:
         column_id, depth = item
         if column_id in path:
             raise FormulaError(LOOP)
-        column = ctx.columns.get(str(column_id))
-        if column is None:
-            raise FormulaError(GONE)
+        column = ctx.columns[str(column_id)]
         if depth > MAX_CHAIN:
             raise FormulaError(TOO_DEEP)
         steps += steps_of(formula_tree(column)) if column.kind == "formula" else 1

@@ -97,9 +97,7 @@ def typeof(expr: Expr, ctx: Context) -> str:
         return "number"
     if isinstance(expr, Flag):
         return "checkbox"
-    if isinstance(expr, Text):
-        return "text"
-    return "blank"
+    return "text"
 
 
 def pair_type(expr: Pair, ctx: Context) -> str:

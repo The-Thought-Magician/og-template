@@ -46,7 +46,6 @@ COMPARISONS = ("<=", ">=", "!=", "<", ">", "=")
 SYMBOLS = ("+", "-", "*", "/", "&", "(", ")", ",")
 NUMBER = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-UUID_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 class FormulaError(ValueError):
@@ -365,7 +364,3 @@ def children(expr: Expr) -> tuple[Expr, ...]:
     if isinstance(expr, Pair):
         return (expr.left, expr.right)
     return ()
-
-
-def is_id(name: str) -> bool:
-    return UUID_TEXT.fullmatch(name) is not None

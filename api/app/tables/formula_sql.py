@@ -29,7 +29,7 @@ from sqlalchemy import (
     or_,
     select,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -79,9 +79,7 @@ def out_for(kind: str, value: ColumnElement[Any]) -> ColumnElement[Any]:
         return num_out(value)
     if kind == "date":
         return day_out(value)
-    if kind == "moment":
-        return moment_out(value)
-    return value
+    return moment_out(value)
 
 
 def whole(value: ColumnElement[Any], low: int, high: int) -> ColumnElement[Any]:
@@ -135,26 +133,30 @@ def choice_name(column: TableColumn, value: ColumnElement[Any]) -> ColumnElement
 
 def choices_names(column: TableColumn, value: ColumnElement[Any]) -> ColumnElement[Any]:
     """The names of the choices held, in the order of the cell, joined with ', '."""
-    listed = func.jsonb_array_elements_text(value).table_valued("chosen").render_derived()
+    listed = (
+        func.jsonb_array_elements_text(value)
+        .table_valued("chosen", with_ordinality="place")
+        .render_derived()
+    )
     name = choice_names(column).op("->>", return_type=String)(listed.c.chosen)
-    return select(func.string_agg(name, ", ")).select_from(listed).scalar_subquery()
+    names = select(func.array_agg(aggregate_order_by(name, listed.c.place))).select_from(listed)
+    return func.array_to_string(names.scalar_subquery(), ", ")
 
 
 def link_names(column: TableColumn, row: Row, ctx: Context) -> ColumnElement[Any]:
     """The names of the rows a link holds, in place order, joined with ', '."""
     key, mine, other = link_columns(column)
     head = head_of(ctx, UUID(column.options["table"]))
-    if head is None:
-        return null()
+    assert head is not None, "every table has a name column"
     linked = aliased(TableRow)
     name = as_text(reference(head, linked, ctx), text_kind(head, ctx), ctx)
-    return (
-        select(func.string_agg(name, ", "))
+    names = (
+        select(func.array_agg(aggregate_order_by(name, RowLink.position)))
         .select_from(RowLink)
         .join(linked, linked.id == other)
         .where(RowLink.column_id == key, mine == row.id)
-        .scalar_subquery()
     )
+    return func.array_to_string(names.scalar_subquery(), ", ")
 
 
 def text_kind(column: TableColumn, ctx: Context) -> str:
