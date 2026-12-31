@@ -67,6 +67,31 @@ describe("a bar chart", () => {
     expect(await screen.findByText("4 groups are left out.")).toBeInTheDocument();
   });
 
+  test("says how many groups are left out, in the singular for one", async () => {
+    setup(chart({ by: "s1" }), () => summary([group("x1", [3])], 1));
+    expect(await screen.findByText("1 group is left out.")).toBeInTheDocument();
+  });
+
+  test("a text answer is not drawn as a number", async () => {
+    setup(chart({ by: "s1", measure: "min", column: "n1" }), () => summary([group("x1", ["Apple"])]));
+    expect(await screen.findByRole("img", { name: "Least of Name by Status" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("NaN");
+  });
+
+  test("the data table of a chart with no grouping heads its first column Rows", async () => {
+    const { user } = setup(chart({}), () => summary([group(null, [9])]));
+    await user.click(await screen.findByRole("button", { name: "Show the data as a table" }));
+    expect(screen.getByRole("columnheader", { name: "Rows" })).toBeInTheDocument();
+  });
+
+  test("the data table of a split chart heads each column with its split value, and a missing value says so", async () => {
+    const { user } = setup(chart({ by: "s1", split: "s2" }), () => summary([group("x1", [3], "y1"), group("x1", [1], "y2"), group("x2", [5], "y1")]));
+    await user.click(await screen.findByRole("button", { name: "Show the data as a table" }));
+    expect(screen.getByRole("columnheader", { name: "Red" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Blue" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "No value" })).toBeInTheDocument();
+  });
+
   test("a chart with no rows says so", async () => {
     setup(chart({ by: "s1" }), () => summary([]));
     expect(await screen.findByText("No rows to show.")).toBeInTheDocument();
@@ -118,6 +143,11 @@ describe("a pie chart", () => {
     setup(chart({ chart: "pie", by: "s1" }), () => summary(many));
     expect(await screen.findByText("2 groups are in Others.")).toBeInTheDocument();
     expect(screen.getByText("Others: 3 (3.3%)")).toBeInTheDocument();
+  });
+
+  test("a pie with no grouping is one slice named for all rows", async () => {
+    setup(chart({ chart: "pie" }), () => summary([group(null, [9])]));
+    expect(await screen.findByRole("img", { name: "Count by all rows" })).toBeInTheDocument();
   });
 
   test("a pie of one group is a whole circle", async () => {
