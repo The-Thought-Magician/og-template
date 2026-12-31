@@ -265,6 +265,17 @@ async def test_deleting_without_storage_has_no_audio_to_remove(
     assert (await owner.delete(f"/api/meetings/{meeting}")).status_code == 204
 
 
+async def test_deleting_without_storage_leaves_the_audio_to_the_clean_up(
+    app: FastAPI, owner: AsyncClient
+) -> None:
+    """Storage was turned off after the audio was kept: the meeting goes, and its audio key is
+    left for the daily clean-up."""
+    meeting = await start_meeting_without_setup(app, owner)
+    await add_part(app, meeting, 1)
+    assert (await owner.delete(f"/api/meetings/{meeting}")).status_code == 204
+    assert (await owner.get(f"/api/meetings/{meeting}")).status_code == 404
+
+
 async def start_meeting_without_setup(app: FastAPI, owner: AsyncClient) -> str:
     """A meeting row made directly, for a server that has no storage now."""
     async with app.state.sessions.begin() as session:
