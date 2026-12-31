@@ -3,6 +3,7 @@ rules, the signature, the sealed secret, and what a run says in test mode."""
 
 import hashlib
 import hmac
+from dataclasses import fields
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ from app.automations.steps import plan
 from app.automations.values import Texts, fill
 from app.config import Settings
 from app.models import AutomationRun
+from app.platforms.email import Email
 
 TABLE = str(uuid4())
 LIST = str(uuid4())
@@ -192,3 +194,9 @@ def test_test_mode_says_what_each_step_would_do() -> None:
         "Would send an email.",
         "Would send the data to a web address.",
     ]
+
+
+def test_an_automation_email_is_plain_text_only() -> None:
+    """The mail platforms are given a text body and no html part, so the email has none."""
+    names = {field.name for field in fields(Email)}
+    assert names == {"sender", "to", "subject", "text", "in_reply_to", "references"}

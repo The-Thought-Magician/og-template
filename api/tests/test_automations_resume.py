@@ -9,7 +9,15 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import delete, select, update
-from test_automations_runs import add_row, automation, id_of, runs_of, services_of, setup_book
+from test_automations_runs import (
+    add_column,
+    add_row,
+    automation,
+    id_of,
+    runs_of,
+    services_of,
+    setup_book,
+)
 from test_teams import Join
 
 from app.automations import run, web
@@ -100,6 +108,23 @@ async def test_a_run_goes_on_after_the_steps_already_done(app: FastAPI, join: Jo
     assert found.what == "Told a person in the app. Told a person in the app."
 
 
+async def test_a_stuck_running_run_is_queued_again_by_the_tick(app: FastAPI, join: Join) -> None:
+    ada, _, book, table, name = await setup_book(app, join)
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "notify", "user_id": await id_of(app, "ada"), "text": "x"}],
+    )
+    await add_row(ada, table, {name: "Ana"})
+    [queued] = await runs_of(app, auto)
+    await stuck(app, auto, 20)
+    await outbox_bodies(app)
+    await tick(services_of(app), {})
+    bodies = await outbox_bodies(app)
+    assert any(str(queued.id) in body and RUN_JOB in body for body in bodies)
+
+
 async def test_a_stuck_queued_run_is_queued_again_by_the_tick(app: FastAPI, join: Join) -> None:
     ada, _, book, table, name = await setup_book(app, join)
     auto = await automation(
@@ -162,6 +187,25 @@ async def test_an_unexpected_error_ends_the_run_with_a_sentence_and_no_text_of_t
     assert found.state == "failed"
     assert found.what == run.UNEXPECTED
     assert "secret" not in found.what
+
+
+async def test_a_viewer_who_made_a_give_step_stops_it_before_it_gives(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, book, table, name = await setup_book(app, join)
+    owner = await add_column(app, table, "Owner", "person")
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "give", "user_id": await id_of(app, "ada"), "column": owner}],
+    )
+    await add_row(ada, table, {name: "Ana"})
+    await set_role_of(app, "ada", "viewer")
+    await perform(services_of(app), UUID(str((await runs_of(app, auto))[0].id)))
+    [found] = await runs_of(app, auto)
+    assert found.state == "failed"
+    assert found.what.endswith(NOT_MEMBER)
 
 
 async def test_a_web_step_is_marked_before_it_is_sent_and_is_never_sent_twice(
