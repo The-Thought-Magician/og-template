@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { Settings } from "@/components/boards/settings";
@@ -43,6 +43,21 @@ test("saves the board as a template and says so", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Save as a template" }));
   expect(calls.filter((call) => call.route === "POST /api/boards/b1/template")).toHaveLength(1);
   expect(await screen.findByRole("status")).toHaveTextContent("Saved a template of the board.");
+});
+
+test("the save button is off while the copy is made, so two clicks make one template", async () => {
+  let send!: (response: Response) => void;
+  const held = new Promise<Response>((resolve) => {
+    send = resolve;
+  });
+  const calls = page({ "POST /api/boards/b1/template": () => held });
+  const save = await screen.findByRole("button", { name: "Save as a template" });
+  await userEvent.click(save);
+  expect(save).toBeDisabled();
+  await userEvent.click(save);
+  await act(async () => send(json({ ...plan, id: "b7" }, 201)));
+  expect(await screen.findByRole("status")).toHaveTextContent("Saved a template of the board.");
+  expect(calls.filter((call) => call.route === "POST /api/boards/b1/template")).toHaveLength(1);
 });
 
 test("says what a template does not copy", async () => {
