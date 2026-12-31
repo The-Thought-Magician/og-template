@@ -73,7 +73,12 @@ export function familyOf(column: TableColumn, find: (id: string) => TableColumn)
 
 /** The map from a column id to its column, over every table of the book. */
 export function columnsById(book: Book): (id: string) => TableColumn {
-  const all = new Map(book.tables.flatMap((table) => table.columns).map((column) => [column.id, column] as const));
+  return columnLookup(book.tables.flatMap((table) => table.columns));
+}
+
+/** The column with an id, from a list of columns that holds it. */
+export function columnLookup(columns: TableColumn[]): (id: string) => TableColumn {
+  const all = new Map(columns.map((column) => [column.id, column] as const));
   return (id) => all.get(id)!;
 }
 
