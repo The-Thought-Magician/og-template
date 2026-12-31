@@ -204,3 +204,23 @@ async def test_only_an_owner_chooses_the_columns(app: FastAPI, join: Join) -> No
         assert response.status_code == code, response.text
     unknown = await choose(ada, str(uuid4()), [name])
     assert unknown.status_code == 404
+
+
+async def test_the_book_page_tells_everyone_which_view_is_public_and_its_columns(
+    app: FastAPI, join: Join
+) -> None:
+    ada, team, book, table, view = await setup(join, app)
+    member = await join("member")
+    await add(app, team, "member", "member")
+    name = await column_named(app, table, "Name")
+    notes = await column_named(app, table, "Notes")
+    status = await column_named(app, table, "Status")
+
+    async def listed(client: AsyncClient) -> list[str] | None:
+        return (await shown(client, book))["tables"][0]["views"][0]["shared"]
+
+    assert await listed(member) is None
+    await share(ada, view)
+    assert await listed(member) == [name, notes, status]
+    await ok(ada.delete(f"/api/views/{view}/share"))
+    assert await listed(ada) is None
