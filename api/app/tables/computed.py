@@ -159,6 +159,12 @@ def walk(ctx: Context, start: TableColumn) -> None:
         stack.extend((part, depth + 1) for part in column_parts(column, ctx))
 
 
+def end_position(ctx: Context, table_id: UUID) -> int:
+    """The place a new column takes: after every column of its table. A new column must not be
+    taken for the first column of its table, which is the name that links read."""
+    return 1 + max((c.position for c in ctx.columns.values() if c.table_id == table_id), default=-1)
+
+
 def check_formula(
     table_id: UUID, ctx: Context, text: str, column_id: UUID, title: str
 ) -> tuple[str, str]:
@@ -182,7 +188,7 @@ def check_formula(
         title=title,
         kind="formula",
         options={"formula": stored},
-        position=0,
+        position=end_position(ctx, table_id),
     )
     scoped = replace(ctx, columns={**ctx.columns, str(column_id): draft})
     walk(scoped, draft)
@@ -299,7 +305,12 @@ def settle(
         return {"formula": stored, "result": result}
     options = model.model_dump(mode="json", exclude_none=True)
     probe = TableColumn(
-        id=column_id, table_id=table_id, title=title, kind=kind, options=options, position=0
+        id=column_id,
+        table_id=table_id,
+        title=title,
+        kind=kind,
+        options=options,
+        position=end_position(ctx, table_id),
     )
     scoped = replace(ctx, columns={**ctx.columns, str(column_id): probe})
     if kind == "lookup":
