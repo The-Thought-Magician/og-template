@@ -85,9 +85,25 @@ class LinkOptions(Strict):
     table: UUID
 
 
-class Scope(NamedTuple):
-    session: AsyncSession
-    team_id: UUID
+class Scope:
+    """A check's session and team. The team's members are read once, when a person is first checked.
+
+    A request makes one Scope and passes it to every check, so the members are read once per
+    request and not once per cell.
+    """
+
+    def __init__(self, session: AsyncSession, team_id: UUID) -> None:
+        self.session = session
+        self.team_id = team_id
+        self._members: frozenset[UUID] | None = None
+
+    async def members(self) -> frozenset[UUID]:
+        if self._members is None:
+            found = await self.session.scalars(
+                select(TeamMember.user_id).where(TeamMember.team_id == self.team_id)
+            )
+            self._members = frozenset(found)
+        return self._members
 
 
 Checker = Callable[[Scope, dict[str, Any], object], Awaitable[object]]
@@ -238,14 +254,10 @@ async def _choices(_: Scope, options: dict[str, Any], value: object) -> object:
 async def _person(scope: Scope, _: dict[str, Any], value: object) -> object:
     if value is None:
         return None
-    member = await scope.session.scalar(
-        select(TeamMember.user_id).where(
-            TeamMember.team_id == scope.team_id, TeamMember.user_id == _uuid(value)
-        )
-    )
-    if member is None:
+    person = _uuid(value)
+    if person not in await scope.members():
         raise ValueError("Pick someone in the team.")
-    return str(member)
+    return str(person)
 
 
 async def _rating(_: Scope, __: dict[str, Any], value: object) -> object:
@@ -387,12 +399,12 @@ def settle(kind: str, raw: dict[str, Any], current: dict[str, Any] | None = None
     return model.model_dump(mode="json")
 
 
-async def check(session: AsyncSession, team_id: UUID, column: TableColumn, value: object) -> object:
+async def check(scope: Scope, column: TableColumn, value: object) -> object:
     """What to store for a value: None for an empty one, and for a link, its list of row ids.
 
     Raises ValueError with a sentence when the value is refused.
     """
-    return await KINDS[column.kind].check(Scope(session, team_id), column.options, value)
+    return await KINDS[column.kind].check(scope, column.options, value)
 
 
 async def store_links(
@@ -451,8 +463,7 @@ def keep(column: TableColumn, value: object) -> object:
 
 
 async def convert(
-    session: AsyncSession,
-    team_id: UUID,
+    scope: Scope,
     old: TableColumn,
     new: TableColumn,
     value: object,
@@ -480,6 +491,6 @@ async def convert(
             return None, True
         target = ids
     try:
-        return await check(session, team_id, new, target), False
+        return await check(scope, new, target), False
     except ValueError:
         return None, True

@@ -34,7 +34,7 @@ async def check(app: FastAPI, team: str, column: str, value: object) -> object:
     async with app.state.sessions() as session:
         loaded = await session.get(TableColumn, UUID(column))
         assert loaded is not None
-        return await kinds.check(session, UUID(team), loaded, value)
+        return await kinds.check(kinds.Scope(session, UUID(team)), loaded, value)
 
 
 async def convert(
@@ -51,7 +51,7 @@ async def convert(
             options=options,
             position=before.position,
         )
-        return await kinds.convert(session, UUID(team), before, after, value)
+        return await kinds.convert(kinds.Scope(session, UUID(team)), before, after, value)
 
 
 async def rows_in(app: FastAPI, table: str, count: int) -> list[UUID]:
@@ -255,9 +255,9 @@ async def test_file_and_worked_out_cells_are_never_set_by_a_value(app: FastAPI, 
     ada, team, _, table = await setup(join, app)
     files = TableColumn(id=uuid4(), table_id=UUID(table), title="Docs", kind="file", options={})
     async with app.state.sessions() as session:
-        assert await kinds.check(session, UUID(team), files, None) is None
+        assert await kinds.check(kinds.Scope(session, UUID(team)), files, None) is None
         with pytest.raises(ValueError, match="file routes"):
-            await kinds.check(session, UUID(team), files, "x")
+            await kinds.check(kinds.Scope(session, UUID(team)), files, "x")
     for kind in ("created_at", "updated_at", "created_by"):
         column = (await new_column(ada, table, kind.title(), kind))["id"]
         assert await check(app, team, column, None) is None

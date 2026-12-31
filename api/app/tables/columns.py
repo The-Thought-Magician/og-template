@@ -23,7 +23,7 @@ from app.inputs import Title
 from app.live_changes import BookTeller
 from app.models import BookTable, TableColumn, TableRow
 from app.order import arrange, end_of, ids_in_order, place
-from app.tables.kinds import KINDS, NAME_KINDS, convert, settle
+from app.tables.kinds import KINDS, NAME_KINDS, Scope, convert, settle
 from app.tables.tables import Before
 
 router = APIRouter(prefix="/api")
@@ -146,6 +146,7 @@ async def reshape(
         options=options,
         position=column.position,
     )
+    scope = Scope(session, team_id)
     key = str(column.id)
     found = await session.execute(
         select(TableRow.id, TableRow.cells).where(
@@ -155,7 +156,7 @@ async def reshape(
     lost = 0
     changes: list[dict[str, Any]] = []
     for row_id, cells in found.all():
-        value, gone = await convert(session, team_id, column, new, cells[key])
+        value, gone = await convert(scope, column, new, cells[key])
         lost += gone
         changed = dict(cells)
         if value is None:

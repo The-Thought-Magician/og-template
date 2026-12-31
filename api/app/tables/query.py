@@ -43,6 +43,7 @@ from app.tables.filters import (
     search_condition,
     sort_expression,
 )
+from app.tables.kinds import Scope
 from app.tables.shape import RowOut, columns_of, shape
 
 router = APIRouter(prefix="/api")
@@ -140,7 +141,10 @@ async def run(
     zone: ZoneInfo,
 ) -> QueryOut:
     ctx = Ctx(
-        session, team_id, zone.key, datetime.now(zone).date(), {str(c.id): c for c in columns}
+        Scope(session, team_id),
+        zone.key,
+        datetime.now(zone).date(),
+        {str(c.id): c for c in columns},
     )
     seen = [0]
     conditions: list[ColumnElement[bool]] = [TableRow.table_id == table_id]

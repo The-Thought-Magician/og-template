@@ -29,7 +29,6 @@ from sqlalchemy import (
     true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY as PgArray
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.inputs import storable
@@ -115,8 +114,7 @@ OPS: dict[str, frozenset[str]] = {
 
 
 class Ctx(NamedTuple):
-    session: AsyncSession
-    team_id: UUID
+    scope: Scope
     zone: str
     today: date
     columns: dict[str, TableColumn]
@@ -129,7 +127,7 @@ Handler = Callable[
 
 async def checked(ctx: Ctx, kind: str, options: dict[str, Any], value: object) -> object:
     try:
-        return await KINDS[kind].check(Scope(ctx.session, ctx.team_id), options, value)
+        return await KINDS[kind].check(ctx.scope, options, value)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
 

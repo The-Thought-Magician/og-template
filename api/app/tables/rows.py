@@ -21,7 +21,7 @@ from app.db import Session
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn, TableRow
 from app.order import BAD_BEFORE, end_of, ids_in_order, place, renumber
-from app.tables.kinds import check, store_links
+from app.tables.kinds import Scope, check, store_links
 from app.tables.shape import RowOut, columns_of, shape
 from app.tables.tables import Before
 from app.teams import find_team, is_pro
@@ -58,8 +58,7 @@ class RowIds(BaseModel):
 
 
 async def cells_to_store(
-    session: AsyncSession,
-    team_id: UUID,
+    scope: Scope,
     columns: list[TableColumn],
     cells: dict[str, object],
     number: int,
@@ -76,7 +75,7 @@ async def cells_to_store(
         if column is None:
             raise HTTPException(422, UNKNOWN_COLUMN)
         try:
-            stored = await check(session, team_id, column, value)
+            stored = await check(scope, column, value)
         except ValueError as error:
             raise HTTPException(422, f"Row {number}, {column.title}: {error}") from None
         if column.kind == "link":
@@ -153,11 +152,12 @@ async def add_rows(
     table, book = await lock_for_rows(session, table_id, user.id)
     await check_room(session, table_id, book.team_id, len(body.rows), settings)
     columns = await columns_of(session, table_id)
+    scope = Scope(session, book.team_id)
     now = datetime.now(UTC)
     new: list[TableRow] = []
     links: list[tuple[UUID, list[tuple[TableColumn, list[str]]]]] = []
     for number, given in enumerate(body.rows, 1):
-        kept, pairs = await cells_to_store(session, book.team_id, columns, given.cells, number)
+        kept, pairs = await cells_to_store(scope, columns, given.cells, number)
         row = TableRow(
             id=uuid4(),
             table_id=table.id,
@@ -196,11 +196,12 @@ async def change_rows(
     if len(found) != len(wanted):
         raise HTTPException(422, NOT_THIS_TABLE)
     columns = await columns_of(session, table_id)
+    scope = Scope(session, book.team_id)
     now = datetime.now(UTC)
     changed: list[TableRow] = []
     for number, change in enumerate(body.rows, 1):
         row = found[change.id]
-        kept, pairs = await cells_to_store(session, book.team_id, columns, change.cells, number)
+        kept, pairs = await cells_to_store(scope, columns, change.cells, number)
         others = {key: value for key, value in row.cells.items() if key not in change.cells}
         row.cells = {**others, **kept}
         row.updated_at = now

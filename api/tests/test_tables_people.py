@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from live_fake import Silent, use
-from sqlalchemy import select
+from sqlalchemy import event, select
 from test_tables_books import first_table, make_book, ok
 from test_tables_rows import add_rows, new_column, row_order
 from test_teams import Join, add, holding, make_team, user_id, waiting
@@ -127,3 +127,32 @@ async def test_a_change_made_while_someone_leaves_is_kept(app: FastAPI, join: Jo
     answers = [await request for request in requests]
     assert [answer.status_code for answer in answers] == [204, 200]
     assert await cells(app, row) == {notes: "Hi"}
+
+
+async def test_a_person_cell_reads_the_team_once_for_one_row_and_for_five_hundred(
+    app: FastAPI, join: Join
+) -> None:
+    ada, bob = await join("ada"), await join("bob")
+    team = await make_team(ada)
+    await add(app, team, "bob", "member")
+    table = await first_table(app, await make_book(ada, team))
+    owner = (await new_column(ada, table, "Owner", "person"))["id"]
+    bob_id = str(await user_id(app, "bob"))
+    statements: list[str] = []
+    engine = app.state.sessions.kw["bind"].sync_engine
+
+    def seen(connection: object, cursor: object, statement: str, *rest: object) -> None:
+        statements.append(statement)
+
+    async def count_adds(amount: int) -> int:
+        statements.clear()
+        await add_rows(bob, table, [{"cells": {owner: bob_id}}] * amount)
+        return len(statements)
+
+    event.listen(engine, "before_cursor_execute", seen)
+    try:
+        one = await count_adds(1)
+        many = await count_adds(500)
+    finally:
+        event.remove(engine, "before_cursor_execute", seen)
+    assert one == many
