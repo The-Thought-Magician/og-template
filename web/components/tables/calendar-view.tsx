@@ -7,7 +7,7 @@ import { type Context, cellText } from "@/lib/tables";
 import { addMonths, dayName, dayOf, monthEnd, monthName, monthStart, todayIn, weekdayName, weeksOf } from "@/lib/table-days";
 import { useRows } from "./use-rows";
 
-type Props = { table: BookTable; view: TableView; ctx: Context; version: number; open: (id: string) => void; draft: Draft; search: string };
+type Props = { table: BookTable; view: TableView; ctx: Context; version: number; open: (id: string, ids: string[]) => void; draft: Draft; search: string };
 type Entry = { row: TableRow; role: "Starts" | "Ends" };
 
 /** The rows of a month of a date column, and of its end column when the view has one. Only this month is read. */
@@ -83,7 +83,7 @@ export function CalendarView({ table, view, ctx, version, open, draft, search }:
                         <ul>
                           {(days.get(cell.day) ?? []).map((entry) => (
                             <li key={`${entry.row.id}-${entry.role}`} className="mt-1">
-                              <button type="button" className="break-words text-left font-medium" onClick={() => open(entry.row.id)}>
+                              <button type="button" className="break-words text-left font-medium" onClick={() => open(entry.row.id, rows.rows.map((item) => item.id))}>
                                 {title(entry.row)}
                               </button>
                               <span className="block text-xs text-muted">{entry.role}</span>
@@ -111,7 +111,7 @@ export function CalendarView({ table, view, ctx, version, open, draft, search }:
                 <ul>
                   {(days.get(cell.day) ?? []).map((entry) => (
                     <li key={`${entry.row.id}-${entry.role}`} className="mt-1">
-                      <button type="button" className="break-words text-left font-medium" onClick={() => open(entry.row.id)}>
+                      <button type="button" className="break-words text-left font-medium" onClick={() => open(entry.row.id, rows.rows.map((item) => item.id))}>
                         {title(entry.row)}
                       </button>
                       <span className="block text-xs text-muted">{entry.role}</span>

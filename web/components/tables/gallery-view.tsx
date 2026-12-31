@@ -9,7 +9,7 @@ import { useRows } from "./use-rows";
 type StoredFile = { id: string; name: string };
 const IMAGE = /\.(avif|gif|jpe?g|png|svg|webp)$/i;
 
-type Props = { table: BookTable; view: TableView; ctx: Context; version: number; open: (id: string) => void; draft: Draft; search: string };
+type Props = { table: BookTable; view: TableView; ctx: Context; version: number; open: (id: string, ids: string[]) => void; draft: Draft; search: string };
 
 /** The rows as cards: each with the first image of its cover column, and the cells shown in the view. */
 export function GalleryView({ table, view, ctx, version, open, draft, search }: Props) {
@@ -29,7 +29,7 @@ export function GalleryView({ table, view, ctx, version, open, draft, search }: 
           return (
             <li key={row.id} className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-3">
               {picture && <Cover rowId={row.id} columnId={coverId} file={picture} />}
-              <button type="button" className="break-words text-left font-medium" onClick={() => open(row.id)}>
+              <button type="button" className="break-words text-left font-medium" onClick={() => open(row.id, rows.rows.map((item) => item.id))}>
                 {title(row)}
               </button>
               <dl className="flex flex-col gap-1 text-sm">
