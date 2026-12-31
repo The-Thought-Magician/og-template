@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Board } from "@/lib/api";
 import { Column, NewTitle } from "./column";
 import { stays } from "./drop";
@@ -39,7 +39,7 @@ export function Lists({
   });
 
   // A newer reading of the board without the dragged card ends the drag.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (drag && !board.cards.some((card) => card.id === drag.cardId)) cancel();
   }, [board, drag, cancel]);
 

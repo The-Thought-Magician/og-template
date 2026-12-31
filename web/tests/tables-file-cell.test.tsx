@@ -418,7 +418,8 @@ describe("the file editor's failures and progress", () => {
   test("a file that cannot be attached says why", async () => {
     const user = userEvent.setup();
     open(editor(attachment, []), { ...on, "GET /api/files": listed, "POST /api/rows/r1/files/c1": () => json({ detail: "The row has no room." }, 422) });
-    await user.selectOptions(await screen.findByLabelText("Choose a file to attach"), "f2");
+    await screen.findByRole("option", { name: "notes.pdf" });
+    await user.selectOptions(screen.getByLabelText("Choose a file to attach"), "f2");
     await user.click(screen.getByRole("button", { name: "Attach the file" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The row has no room.");
   });
