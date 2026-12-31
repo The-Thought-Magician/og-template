@@ -53,7 +53,7 @@ PERIODS = (
     "this_month",
     "this_year",
 )
-UNSORTED = frozenset({"choices", "link", "file"})
+UNSORTED = frozenset({"choices", "link", "file", "lookup"})
 
 EMPTY = frozenset({"empty", "not_empty"})
 TEXT_SHAPES = {
@@ -82,6 +82,7 @@ DATE_TESTS: dict[str, Callable[[ColumnElement[Any], date], ColumnElement[bool]]]
 }
 OPS: dict[str, frozenset[str]] = {
     "text": frozenset(TEXT_SHAPES) | EMPTY,
+    "lookup": frozenset(TEXT_SHAPES) | EMPTY,
     "number": frozenset(NUMBER_TESTS) | EMPTY,
     "date": frozenset(DATE_TESTS) | {"within"} | EMPTY,
     "moment": frozenset(DATE_TESTS) | {"within"} | EMPTY,
@@ -95,8 +96,12 @@ OPS: dict[str, frozenset[str]] = {
 
 
 class Ctx(NamedTuple):
+    """The session and team, the read context of the book, and the columns of the table itself:
+    a filter, a search and a sort name only the table's own columns."""
+
     scope: Scope
     context: Context
+    own: dict[str, TableColumn]
 
 
 Handler = Callable[
@@ -229,6 +234,7 @@ async def link_condition(
 
 HANDLERS: dict[str, Handler] = {
     "text": text_condition,
+    "lookup": text_condition,
     "number": number_condition,
     "date": date_condition,
     "moment": date_condition,
@@ -278,7 +284,7 @@ async def compile_tree(ctx: Ctx, node: object, depth: int, seen: list[int]) -> C
     seen[0] += 1
     if seen[0] > MAX_CONDITIONS:
         raise HTTPException(422, f"A filter holds at most {MAX_CONDITIONS} conditions.")
-    column = ctx.context.columns.get(str(node["column"]))
+    column = ctx.own.get(str(node["column"]))
     if column is None:
         raise HTTPException(422, UNKNOWN_COLUMN)
     return await condition(ctx, column, node["op"], node.get("value"))
@@ -288,16 +294,16 @@ def text_array(ids: list[str]) -> ColumnElement[Any]:
     return cast(literal(ids, ARRAY(String)), ARRAY(String))
 
 
-def search_condition(ctx: Context, text: str) -> ColumnElement[bool]:
+def search_condition(ctx: Ctx, text: str) -> ColumnElement[bool]:
     """Rows where a text column holds the text, in any letter case, or a number holds it as written,
     or a choice's name holds it. The choices are read from the columns, so no query is needed."""
     pattern = f"%{like(text)}%"
     needle = text.casefold()
     hits: list[ColumnElement[bool]] = []
-    for column in ctx.columns.values():
-        kind_family = family(column, ctx)
-        value = read(column, TableRow, ctx)
-        if kind_family == "text":
+    for column in ctx.own.values():
+        kind_family = family(column, ctx.context)
+        value = read(column, TableRow, ctx.context)
+        if kind_family in ("text", "lookup"):
             hits.append(value.ilike(pattern))
         elif kind_family == "number":
             hits.append(cast(func.trim_scale(value), String).ilike(pattern))

@@ -15,9 +15,10 @@ from app.db import Session
 from app.inputs import Colour, Title
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn, TableRow, TeamMember, User
-from app.tables.columns import ColumnOut
+from app.tables.columns import ColumnOut, out
 from app.tables.kinds import settle
 from app.tables.rows import rows_room
+from app.tables.shape import context_of
 from app.teams import Person, find_team
 
 router = APIRouter(prefix="/api")
@@ -168,10 +169,10 @@ async def show_book(book_id: UUID, user: CurrentUser, session: Session) -> Shown
     )
     counts = {table_id: count for table_id, count in rows}
     by_table: dict[UUID, list[ColumnOut]] = {table.id: [] for table in tables}
-    for column in columns:
-        by_table[column.table_id].append(
-            ColumnOut(id=column.id, title=column.title, kind=column.kind, options=column.options)
-        )
+    loaded = list(columns)
+    context = context_of(loaded)
+    for column in loaded:
+        by_table[column.table_id].append(out(column, context))
     return Shown(
         **summary(book).model_dump(),
         team_id=book.team_id,

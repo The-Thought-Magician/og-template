@@ -35,8 +35,7 @@ from app.tables.filters import (
     sort_expression,
 )
 from app.tables.kinds import BAD_ZONE, Scope, number_text, zone_of
-from app.tables.reads import Context
-from app.tables.shape import RowOut, columns_of, shape
+from app.tables.shape import RowOut, columns_of, context_for, shape
 
 router = APIRouter(prefix="/api")
 
@@ -174,21 +173,20 @@ async def run(
     body: QueryBody,
     zone: ZoneInfo,
 ) -> QueryOut:
-    now = datetime.now(zone)
-    context = Context({str(c.id): c for c in columns}, zone.key, now.date(), now)
-    ctx = Ctx(Scope(session, team_id), context)
+    context = await context_for(session, table_id, zone)
+    ctx = Ctx(Scope(session, team_id), context, {str(c.id): c for c in columns})
     seen = [0]
     conditions: list[ColumnElement[bool]] = [TableRow.table_id == table_id]
     if body.filter is not None:
         conditions.append(await compile_tree(ctx, body.filter, 1, seen))
     search = (body.search or "").strip()
     if search:
-        conditions.append(search_condition(context, needed_text(search)))
+        conditions.append(search_condition(ctx, needed_text(search)))
     if len({item.column for item in body.sort}) != len(body.sort):
         raise HTTPException(422, SORTED_TWICE)
     sorts: list[tuple[ColumnElement[Any], bool]] = []
     for item in body.sort:
-        column = context.columns.get(str(item.column))
+        column = ctx.own.get(str(item.column))
         if column is None:
             raise HTTPException(422, NO_SORT_COLUMN)
         sorts.append((sort_expression(column, context), item.dir == "desc"))
@@ -205,7 +203,7 @@ async def run(
         await session.execute(query.order_by(TableRow.position, TableRow.id).limit(body.limit + 1))
     ).all()
     page = found[: body.limit]
-    shown = await shape(session, columns, [row[0] for row in page])
+    shown = await shape(session, context, columns, [row[0] for row in page])
     next_ = None
     if len(found) > body.limit:
         last = page[-1]

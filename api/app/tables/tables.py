@@ -14,7 +14,10 @@ from app.inputs import Title
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn
 from app.order import end_of, place
+from app.tables.computed import USES, check_after
+from app.tables.formula_parse import FormulaError
 from app.tables.kinds import settle
+from app.tables.shape import context_for
 
 router = APIRouter(prefix="/api")
 
@@ -109,9 +112,14 @@ async def remove_table(
     table_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
 ) -> None:
     table, book, _ = await find(session, BookTable, table_id, user.id, "member", lock=True)
-    await session.execute(
-        delete(TableColumn).where(TableColumn.id.in_(await link_ends(session, table.id)))
-    )
+    ends = await link_ends(session, table.id)
+    ctx = await context_for(session, table.id)
+    own = [column.id for column in ctx.columns.values() if column.table_id == table.id]
+    try:
+        check_after(ctx, {gone: None for gone in [*ends, *own]})
+    except FormulaError:
+        raise HTTPException(409, USES) from None
+    await session.execute(delete(TableColumn).where(TableColumn.id.in_(ends)))
     await session.execute(delete(BookTable).where(BookTable.id == table.id))
     await session.commit()
     tell(book.team_id, book.id)

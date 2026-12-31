@@ -22,7 +22,7 @@ from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn, TableRow
 from app.order import BAD_BEFORE, end_of, ids_in_order, place, renumber
 from app.tables.kinds import LinkEdit, Scope, check, store_links
-from app.tables.shape import RowOut, columns_of, shape
+from app.tables.shape import RowOut, columns_of, context_for, shape
 from app.tables.tables import Before
 from app.teams import find_team, is_pro
 
@@ -179,7 +179,7 @@ async def add_rows(
     for row_id, pairs in links:
         for column, edit in pairs:
             await store_links(session, column, row_id, edit)
-    shown = await shape(session, columns, new)
+    shown = await shape(session, await context_for(session, table_id), columns, new)
     await session.commit()
     tell(book.team_id, book.id)
     return shown
@@ -214,7 +214,7 @@ async def change_rows(
         for column, edit in pairs:
             await store_links(session, column, row.id, edit)
         changed.append(row)
-    shown = await shape(session, columns, changed)
+    shown = await shape(session, await context_for(session, table_id), columns, changed)
     await session.commit()
     tell(book.team_id, book.id)
     return shown
@@ -250,4 +250,5 @@ async def move_row(
 async def show_row(row_id: UUID, user: CurrentUser, session: Session) -> RowOut:
     row, _, _ = await find(session, TableRow, row_id, user.id, "viewer")
     columns = await columns_of(session, row.table_id)
-    return (await shape(session, columns, [row]))[0]
+    context = await context_for(session, row.table_id)
+    return (await shape(session, context, columns, [row]))[0]
