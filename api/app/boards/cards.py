@@ -13,6 +13,7 @@ from sqlalchemy.orm import aliased
 
 from app.auth import CurrentUser
 from app.boards.access import find
+from app.boards.activity import record, trim
 from app.boards.fields import Description, Due, Title
 from app.boards.order import check_not_archived, end_of, ids_in_order, place, renumber
 from app.boards.updates import Teller
@@ -40,7 +41,6 @@ from app.teams import NO_PERSON, role_of
 router = APIRouter(prefix="/api")
 
 CARDS_PER_BOARD = 5000
-ACTIVITY_KEPT = 1000
 ACTIVITY_SHOWN = 50
 
 NO_LIST = "That list does not exist."
@@ -193,40 +193,6 @@ async def summaries(
         )
         for card, labels, people, done, total, comments, files in rows
     ]
-
-
-async def record(
-    session: AsyncSession,
-    card: Card,
-    user_id: UUID,
-    kind: str,
-    *,
-    name: str | None = None,
-    person_id: UUID | None = None,
-) -> None:
-    """Call with the board locked."""
-    session.add(
-        BoardActivity(
-            board_id=card.board_id,
-            card_id=card.id,
-            user_id=user_id,
-            kind=kind,
-            name=name,
-            person_id=person_id,
-        )
-    )
-    await session.flush()
-    await trim(session, card.board_id)
-
-
-async def trim(session: AsyncSession, board_id: UUID) -> None:
-    old = (
-        select(BoardActivity.id)
-        .where(BoardActivity.board_id == board_id)
-        .order_by(BoardActivity.id.desc())
-        .offset(ACTIVITY_KEPT)
-    )
-    await session.execute(delete(BoardActivity).where(BoardActivity.id.in_(old)))
 
 
 async def names(session: AsyncSession, team_id: UUID, ids: set[UUID]) -> dict[UUID, str | None]:

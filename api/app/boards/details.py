@@ -9,7 +9,8 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.auth import CurrentUser
 from app.boards.access import find
-from app.boards.cards import ATTACHED, Item, Said, Steps, record
+from app.boards.activity import record
+from app.boards.cards import ATTACHED, Item, Said, Steps
 from app.boards.fields import Comment, Title
 from app.boards.order import end_of, place
 from app.boards.updates import Teller

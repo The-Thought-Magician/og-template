@@ -22,7 +22,7 @@ from test_boards import (
 )
 from test_teams import Join, add, codes_of, make_team, together, user_id
 
-from app.boards import cards, details
+from app.boards import activity, cards, details
 from app.models import CardComment, CardLink, User
 
 NO_FILE = "That file does not exist."
@@ -155,7 +155,7 @@ async def test_a_board_keeps_its_newest_activity_and_a_card_shows_the_last_of_it
     async def kinds(id: str) -> list[str]:
         return [line["kind"] for line in (await card_of(ada, id))["activity"]]
 
-    monkeypatch.setattr(cards, "ACTIVITY_KEPT", 3)
+    monkeypatch.setattr(activity, "ACTIVITY_KEPT", 3)
     for text in "abcd":
         await ok(ada.post(f"/api/cards/{card}/comments", json={"text": text}))
     assert await kinds(card) == ["comment_added"] * 3
