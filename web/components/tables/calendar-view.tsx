@@ -38,7 +38,11 @@ export function CalendarView({ table, view, ctx, version, open, draft, search }:
     if (endId) put(row.cells[endId], { row, role: "Ends" });
   }
   const title = (row: TableRow) => cellText(table.columns[0], row.cells[table.columns[0].id], ctx) || "Untitled row";
-  const listed = weeks.flat().filter((cell) => cell.inMonth && days.has(cell.day));
+  // The days of the month that have rows, with their rows, for the list on a phone.
+  const listed = weeks.flat().flatMap((cell) => {
+    const entries = cell.inMonth ? days.get(cell.day) : undefined;
+    return entries ? [{ cell, entries }] : [];
+  });
 
   return (
     <section aria-label="Calendar" className="flex flex-col gap-3">
@@ -105,11 +109,11 @@ export function CalendarView({ table, view, ctx, version, open, draft, search }:
           <p className="text-muted">No rows this month.</p>
         ) : (
           <ol aria-label="Days with rows" className="flex flex-col gap-3">
-            {listed.map((cell) => (
+            {listed.map(({ cell, entries }) => (
               <li key={cell.day}>
                 <h3 className="font-medium">{dayName(cell.day)}</h3>
                 <ul>
-                  {(days.get(cell.day) ?? []).map((entry) => (
+                  {entries.map((entry) => (
                     <li key={`${entry.row.id}-${entry.role}`} className="mt-1">
                       <button type="button" className="break-words text-left font-medium" onClick={() => open(entry.row.id, rows.rows.map((item) => item.id))}>
                         {title(entry.row)}

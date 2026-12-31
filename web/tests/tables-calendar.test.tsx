@@ -93,6 +93,17 @@ describe("the calendar", () => {
     expect(opened).toHaveBeenCalledWith("r1", ["r1", "r2", "r3"]);
   });
 
+  test("a row opens from the list of days on a phone", async () => {
+    const { opened, user } = setup(plain);
+    await user.click(await within(await screen.findByRole("list", { name: "Days with rows" })).findByRole("button", { name: "Launch" }));
+    expect(opened).toHaveBeenCalledWith("r1", ["r1", "r2", "r3"]);
+  });
+
+  test("a row with no name is shown as Untitled row", async () => {
+    setup(plain, [() => json({ rows: [{ id: "r5", cells: { n1: null, d1: "2026-12-16", e1: null } }], total: 1, next: null })]);
+    expect(await within(await month()).findByRole("button", { name: "Untitled row" })).toBeInTheDocument();
+  });
+
   test("a month with no rows says so on a phone", async () => {
     setup(spanning, [() => json({ rows: [], total: 0, next: null })]);
     expect(await screen.findByText("No rows this month.")).toBeInTheDocument();
