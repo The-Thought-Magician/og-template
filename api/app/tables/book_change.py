@@ -302,7 +302,9 @@ async def change_book_in_words(
     settings: AppSettings,
     tell: BookTeller,
 ) -> ChangeOut:
-    book, _, _ = await find(session, Book, book_id, user.id, "member")
+    # Read before the rollback below, which expires the loaded user.
+    user_id = user.id
+    book, _, _ = await find(session, Book, book_id, user_id, "member")
     team_id = book.team_id
     if body.plan is not None:
         return await confirm_removal(session, user, team_id, book_id, body.plan, tell)
@@ -313,7 +315,7 @@ async def change_book_in_words(
         session,
         settings,
         team_id=team_id,
-        user_id=user.id,
+        user_id=user_id,
         book=book,
         title="",
         colour="blue",
@@ -328,15 +330,15 @@ async def change_book_in_words(
         plan = await ai.ask_json(ChangePlan, retry)
     # The model may take a while: no transaction is held while it answers.
     await session.rollback()
-    await find_team(session, team_id, user.id, "member", lock=True)
-    book, _, _ = await find(session, Book, book_id, user.id, "member", lock=True)
+    await find_team(session, team_id, user_id, "member", lock=True)
+    book, _, _ = await find(session, Book, book_id, user_id, "member", lock=True)
     pieces = [
         piece
         async for piece in build(
             session,
             settings,
             team_id=team_id,
-            user_id=user.id,
+            user_id=user_id,
             book=book,
             title="",
             colour="blue",
@@ -353,7 +355,7 @@ async def change_book_in_words(
     if items:
         waiting = BookAction(
             book_id=book_id,
-            user_id=user.id,
+            user_id=user_id,
             what=" ".join(item["sentence"] for item in items),
             state="waiting",
             made={},

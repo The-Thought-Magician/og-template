@@ -219,16 +219,18 @@ async def read_answer(
     table_id = table.id
     words = how_of(title, plan, by_id, context)
     text = rows_text(sent, context, query.rows, zone) if reads_rows else None
+    # The measure names read the columns, so they are made before the rollback expires them.
+    labels: list[str] = []
+    if summary is not None:
+        labels = [
+            measure_label(item, by_id) for item in plan.measures or [MeasureIn(measure="count")]
+        ]
     await session.rollback()
 
-    labels: list[str] = []
     if summary is None:
         number: Any = query.total
         sentence = f"Found {phrase(query.total, 'row')} in {title}."
     else:
-        labels = [
-            measure_label(item, by_id) for item in plan.measures or [MeasureIn(measure="count")]
-        ]
         if plan.by is None and plan.split is None:
             number = summary.groups[0].values[0]
             sentence = f"{labels[0]} in {title}: {number}."

@@ -76,7 +76,9 @@ async def describe(
     settings: AppSettings,
     tell: BookTeller,
 ) -> StreamingResponse:
-    await find_team(session, team_id, user.id, "member")
+    # Read before the rollback below, which expires the loaded user.
+    user_id = user.id
+    await find_team(session, team_id, user_id, "member")
     if await books_held(session, team_id, template=False) >= BOOKS_PER_TEAM:
         raise HTTPException(409, f"A team holds {BOOKS_PER_TEAM} books.")
     ai = await ai_for(request, session, user, team_id)
@@ -85,7 +87,7 @@ async def describe(
         session,
         settings,
         team_id=team_id,
-        user_id=user.id,
+        user_id=user_id,
         book=None,
         title=plan.title,
         colour=body.colour,
@@ -100,12 +102,12 @@ async def describe(
 
     async def stream() -> AsyncIterator[str]:
         async with request.app.state.sessions() as writing:
-            await find_team(writing, team_id, user.id, "member", lock=True)
+            await find_team(writing, team_id, user_id, "member", lock=True)
             async for piece in build(
                 writing,
                 settings,
                 team_id=team_id,
-                user_id=user.id,
+                user_id=user_id,
                 book=None,
                 title=plan.title,
                 colour=body.colour,
