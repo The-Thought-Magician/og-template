@@ -457,6 +457,24 @@ type SearchHit = { table_id: string; row_id: string; name: string; column_id: st
 - A row gives one hit, at its first matching column. `text` is a piece of up to 200 characters around the hit. At most 20 rows a table and 100 in all.
 - A blank search answers an empty list. The ten seconds are for the whole search, not for each table: each table gets what is left, and with nothing left the answer is the query route's 422.
 
+### CSV export
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/tables/{id}/export` | viewer | `{view?, filter?, search?, sort?, hidden?, zone?}` | `text/csv`, streamed | 401, 404, 422 |
+
+```ts
+type TableExport = { view?: string | null; filter?: unknown; search?: string | null; sort?: { column: string; dir: "asc" | "desc" }[]; hidden?: string[]; zone?: string }
+```
+
+- The file starts with a UTF-8 byte order mark. Its name is the table's title, with each character that is not a letter, a digit, a space or one of `-_.` written as `_`; a header holds only plain text, so the name is also given in UTF-8 (`filename*`).
+- With `view`, the file takes the view's filter, sort, hidden columns and order. A field the body sends (even as `null` or `[]`) replaces the view's. `view` must be a view of this table (422).
+- The columns are those of the view's order, then the table's order, without the hidden columns. The first column cannot be hidden (422).
+- The rows are the query route's rows: the same filter, search, sort and zone, with its statement timeout (422). The first batch is read before the answer starts, so a timeout there is answered with the query route's sentence. A later batch that runs out of time ends the file early.
+- A choice shows its name, a choices column the names joined with `, `, a person their name (`Team member` when they have none, never an email address), a link the names of its linked rows (the first 100), a file its file names, a lookup its values, a checkbox `Yes` or `No`, a date as it is, a moment in the request's zone.
+- A number stays a number as stored. A text, name or formula text that begins with `=`, `+`, `-`, `@`, a tab, or a line break gets an apostrophe in front, so a spreadsheet does not run it. The header is written the same way.
+- Rows are written in batches of 200 and each is read in a session of its own.
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).

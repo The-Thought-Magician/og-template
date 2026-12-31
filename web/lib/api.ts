@@ -149,3 +149,4 @@ export type HistoryCell = { column_id: string; title: string; kind: string; old:
 export type HistoryChange = { id: string; who: string; at: string; cells: HistoryCell[] };
 export type SearchHit = { table_id: string; row_id: string; name: string; column_id: string; text: string };
 export type ShownRow = { id: string; cells: Record<string, unknown>; comments: number };
+export type TableExport = { view?: string | null; filter?: unknown; search?: string | null; sort?: { column: string; dir: "asc" | "desc" }[]; hidden?: string[]; zone?: string };

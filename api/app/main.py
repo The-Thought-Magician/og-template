@@ -33,6 +33,7 @@ from app.platforms.vectors.postgres import PostgresVectors
 from app.tables import (
     books,
     columns,
+    export,
     history,
     query,
     row_comments,
@@ -227,6 +228,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(history.router)
         app.include_router(row_comments.router)
         app.include_router(search.router)
+        app.include_router(export.router)
         if settings.storage_provider:
             app.include_router(row_files.files_router)
     if settings.storage_provider:
