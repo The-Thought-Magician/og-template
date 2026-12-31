@@ -297,10 +297,12 @@ async def test_the_usage_route_is_for_the_team_members(app: FastAPI, join: Join)
     assert await left(ada) == {"limit": 2, "left": 2}
 
 
-def test_the_usage_route_is_not_there_without_a_provider(settings: Settings) -> None:
+def test_the_usage_route_is_there_only_with_a_provider(settings: Settings) -> None:
+    # Included routers are not in app.routes, so the paths are read from the OpenAPI schema.
     settings.ai_text_provider = None
-    app = create_app(settings)
-    assert "/api/ai/usage" not in {getattr(route, "path", None) for route in app.routes}
+    assert "/api/ai/usage" not in create_app(settings).openapi()["paths"]
+    settings.ai_text_provider = "claude_cli"
+    assert "/api/ai/usage" in create_app(settings).openapi()["paths"]
 
 
 async def test_the_config_says_that_ai_is_on(client: AsyncClient) -> None:

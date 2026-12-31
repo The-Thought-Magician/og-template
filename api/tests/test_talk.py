@@ -117,8 +117,9 @@ async def test_config_says_talk_only_while_a_transcriber_hears(
 def test_talk_is_a_route_only_when_its_setting_is_true(settings: Settings) -> None:
     on = create_app(settings.model_copy(update={"talk_enabled": True}))
     off = create_app(settings.model_copy(update={"talk_enabled": False}))
-    assert "/api/talk" in [getattr(route, "path", None) for route in on.routes]
-    assert "/api/talk" not in [getattr(route, "path", None) for route in off.routes]
+    # Included routers are not in app.routes, so the paths are read from the OpenAPI schema.
+    assert TALK in on.openapi()["paths"]
+    assert TALK not in off.openapi()["paths"]
 
 
 async def test_words_that_cannot_be_heard_say_why(app: FastAPI, ada: AsyncClient) -> None:
