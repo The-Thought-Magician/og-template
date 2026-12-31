@@ -21,6 +21,7 @@ from sqlalchemy import Row, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.automations import hooks
 from app.boards.share import NO_STORE, Opening, Token, digest
 from app.config import AppSettings, Settings
 from app.db import Session
@@ -233,6 +234,7 @@ async def send_answer(
         created_by=None,
     )
     await place_new(session, form.table_id, [row], None)
+    await hooks.form_answered(session, settings, team_id, form.table_id, form.id, row.id)
     await session.execute(
         insert(FormSend)
         .values(form_id=form.id, day=day, address_hash=bucket, count=1)

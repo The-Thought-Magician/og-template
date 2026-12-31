@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.auth import CurrentUser
+from app.automations import hooks
 from app.boards.access import find
 from app.boards.activity import record, trim
 from app.boards.rules import Happened, apply, lock_team
+from app.config import AppSettings, Settings
 from app.db import Session
 from app.files import ATTACHED
 from app.inputs import Description, Due, Title
@@ -210,25 +212,46 @@ async def check_card_room(session: AsyncSession, board_id: UUID) -> None:
         raise HTTPException(409, f"A board holds {CARDS_PER_BOARD} cards. Delete some first.")
 
 
-@router.post("/lists/{list_id}/cards", status_code=201)
-async def create_card(
-    list_id: UUID, body: CardTitle, user: CurrentUser, session: Session, tell: Teller
-) -> CardSummary:
+async def write_card(
+    session: AsyncSession,
+    settings: Settings,
+    user_id: UUID,
+    list_id: UUID,
+    title: str,
+    chain: hooks.Chain = hooks.ROOT,
+) -> tuple[Board, Card]:
+    """Makes a card for this person, or for an automation's maker. The caller commits and tells."""
     await lock_team(session, select(BoardList.board_id).where(BoardList.id == list_id))
-    row, board, _ = await find(session, BoardList, list_id, user.id, "member", lock=True)
+    row, board, _ = await find(session, BoardList, list_id, user_id, "member", lock=True)
     if row.archived_at is not None:
         raise HTTPException(409, ARCHIVED_LIST)
     await check_card_room(session, board.id)
     card = Card(
         board_id=board.id,
         list_id=list_id,
-        title=body.title,
+        title=title,
         position=await end_of(session, Card, Card.list_id == list_id),
     )
     session.add(card)
     await session.flush()
-    await record(session, card, user.id, "card_created", name=row.title)
-    await apply(session, board, card, Happened(user.id, "created", card.list_id))
+    await record(session, card, user_id, "card_created", name=row.title)
+    await apply(session, board, card, Happened(user_id, "created", card.list_id))
+    await hooks.card_event(
+        session, settings, board.team_id, board.id, card.id, "card_made", list_id, chain
+    )
+    return board, card
+
+
+@router.post("/lists/{list_id}/cards", status_code=201)
+async def create_card(
+    list_id: UUID,
+    body: CardTitle,
+    user: CurrentUser,
+    session: Session,
+    settings: AppSettings,
+    tell: Teller,
+) -> CardSummary:
+    board, card = await write_card(session, settings, user.id, list_id, body.title)
     [made] = await summaries(session, Card.id == card.id)
     await session.commit()
     tell(board.team_id, board.id)
@@ -365,10 +388,16 @@ async def change_card(
     tell(board.team_id, board.id)
 
 
-@router.post("/cards/{card_id}/move", status_code=204)
-async def move_card(
-    card_id: UUID, body: Move, user: CurrentUser, session: Session, tell: Teller
-) -> None:
+async def write_move(
+    session: AsyncSession,
+    settings: Settings,
+    user_id: UUID,
+    card_id: UUID,
+    body: Move,
+    chain: hooks.Chain = hooks.ROOT,
+) -> tuple[UUID, set[UUID]]:
+    """Moves a card for this person, or for an automation's maker. Returns the team and the
+    boards to tell. The caller commits."""
     await lock_team(session, select(Card.board_id).where(Card.id == card_id))
     # The other board must be locked together with this one. Only a board of the same team.
     here = aliased(Board)
@@ -379,7 +408,7 @@ async def move_card(
         .join(Card, Card.board_id == here.id)
         .where(BoardList.id == body.list_id, Card.id == card_id)
     )
-    card, board, _ = await find(session, Card, card_id, user.id, "member", lock=True, also=target)
+    card, board, _ = await find(session, Card, card_id, user_id, "member", lock=True, also=target)
     to = await session.scalar(
         select(BoardList).where(
             BoardList.id == body.list_id,
@@ -407,10 +436,26 @@ async def move_card(
     await session.flush()
     if source != to.id:
         await renumber(session, Card, await ids_in_order(session, Card, Card.list_id == source))
-        await record(session, card, user.id, "card_moved", name=to.title)
-        await apply(session, board, card, Happened(user.id, "moved", to.id))
+        await record(session, card, user_id, "card_moved", name=to.title)
+        await apply(session, board, card, Happened(user_id, "moved", to.id))
+        await hooks.card_event(
+            session, settings, board.team_id, to.board_id, card_id, "card_moved", to.id, chain
+        )
+    return board.team_id, {board.id, to.board_id}
+
+
+@router.post("/cards/{card_id}/move", status_code=204)
+async def move_card(
+    card_id: UUID,
+    body: Move,
+    user: CurrentUser,
+    session: Session,
+    settings: AppSettings,
+    tell: Teller,
+) -> None:
+    team_id, boards = await write_move(session, settings, user.id, card_id, body)
     await session.commit()
-    tell(board.team_id, *{board.id, to.board_id})
+    tell(team_id, *boards)
 
 
 @router.delete("/cards/{card_id}", status_code=204)
