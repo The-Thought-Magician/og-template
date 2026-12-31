@@ -14,9 +14,10 @@ from test_teams import Join
 from app.config import Settings
 from app.models import TableColumn
 
-LOOP = "Total leads back to itself."
-USES = "Total uses this column."
-TOO_LONG = "This total has more than 500 steps. Use fewer columns in it."
+LOOP = '"First" leads back to itself.'
+DOUBLE_USES = '"Double" uses this column.'
+NAMES_USES = '"Names" uses this column.'
+TOO_LONG = "has more than 500 steps. Use fewer columns in it."
 
 
 @pytest.fixture
@@ -68,6 +69,17 @@ async def test_formulas_that_lead_back_to_each_other_are_refused(app: FastAPI, j
     assert await refusal(ada, "post", url, {"options": {"formula": "{First}"}}) == LOOP
 
 
+async def test_a_loop_is_named_by_the_title_the_column_is_saved_with(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, table, _ = await table_with_amount(app, join)
+    first = (await new_column(ada, table, "First", "formula", {"formula": "{Amount}"}))["id"]
+    await new_column(ada, table, "Second", "formula", {"formula": "{First} + 1"})
+    body = {"title": "Loop", "options": {"formula": "{Second} + 1"}}
+    refused = await refusal(ada, "post", f"/api/columns/{first}", body)
+    assert refused == '"Loop" leads back to itself.'
+
+
 async def test_a_total_with_more_than_500_steps_is_refused(app: FastAPI, join: Join) -> None:
     ada, _, table, _ = await table_with_amount(app, join)
     formula = "{Amount}"
@@ -77,7 +89,7 @@ async def test_a_total_with_more_than_500_steps_is_refused(app: FastAPI, join: J
             json={"title": f"Level {level}", "kind": "formula", "options": {"formula": formula}},
         )
         if response.status_code == 422:
-            assert response.json()["detail"] == TOO_LONG
+            assert response.json()["detail"] == f'"Level {level}" {TOO_LONG}'
             assert level > 2
             return
         formula = f"{{Level {level}}} + {{Level {level}}}"
@@ -119,9 +131,12 @@ async def test_a_column_a_formula_uses_cannot_change_its_kind_or_go(
 ) -> None:
     ada, _, table, amount = await table_with_amount(app, join)
     await new_column(ada, table, "Double", "formula", {"formula": "{Amount} * 2"})
-    assert await refusal(ada, "post", f"/api/columns/{amount}?dry=true", {"kind": "text"}) == USES
-    assert await refusal(ada, "post", f"/api/columns/{amount}", {"kind": "text"}) == USES
-    assert await refusal(ada, "delete", f"/api/columns/{amount}") == USES
+    assert (
+        await refusal(ada, "post", f"/api/columns/{amount}?dry=true", {"kind": "text"})
+        == DOUBLE_USES
+    )
+    assert await refusal(ada, "post", f"/api/columns/{amount}", {"kind": "text"}) == DOUBLE_USES
+    assert await refusal(ada, "delete", f"/api/columns/{amount}") == DOUBLE_USES
     await ok(ada.post(f"/api/columns/{amount}", json={"title": "Sum"}))
     assert (await last_row(ada, table))[amount] == "2.5"
 
@@ -135,8 +150,8 @@ async def test_a_column_used_by_a_lookup_cannot_be_removed_on_either_side(
     partner = await partner_of(app, link)
     project_name = await column_named(app, projects, "Name")
     await new_column(ada, table, "Names", "lookup", {"link": link, "column": project_name})
-    assert await refusal(ada, "delete", f"/api/columns/{link}") == USES
-    assert await refusal(ada, "delete", f"/api/columns/{partner}") == USES
+    assert await refusal(ada, "delete", f"/api/columns/{link}") == NAMES_USES
+    assert await refusal(ada, "delete", f"/api/columns/{partner}") == NAMES_USES
 
 
 async def test_removing_a_table_counts_only_the_users_outside_it(app: FastAPI, join: Join) -> None:
@@ -145,7 +160,7 @@ async def test_removing_a_table_counts_only_the_users_outside_it(app: FastAPI, j
     link = (await new_column(ada, table, "Projects", "link", {"table": projects}))["id"]
     project_name = await column_named(app, projects, "Name")
     await new_column(ada, table, "Names", "lookup", {"link": link, "column": project_name})
-    assert await refusal(ada, "delete", f"/api/tables/{projects}") == USES
+    assert await refusal(ada, "delete", f"/api/tables/{projects}") == NAMES_USES
 
 
 async def test_a_name_column_can_be_a_formula_of_text_number_or_date_only(

@@ -253,7 +253,7 @@ async def test_a_name_that_reads_a_link_cannot_lead_back_through_it(
         json={"kind": "formula", "options": {"formula": "{Projects}"}},
     )
     assert response.status_code == 422, response.text
-    assert response.json() == {"detail": "Total leads back to itself."}
+    assert response.json() == {"detail": '"Name" leads back to itself.'}
 
 
 async def test_a_kind_changed_to_text_keeps_each_worked_out_value_as_text(
@@ -345,12 +345,12 @@ async def test_a_change_that_breaks_a_rollup_or_a_formula_is_refused(
     )
     response = await ada.post(f"/api/columns/{budget}?dry=true", json={"kind": "text"})
     assert response.status_code == 409
-    assert response.json() == {"detail": "Total uses this column."}
+    assert response.json() == {"detail": '"Total" uses this column.'}
     amount = (await new_column(ada, table, "Amount", "number"))["id"]
     await new_column(ada, table, "Same", "formula", {"formula": "{Amount}"})
     response = await ada.post(f"/api/columns/{amount}", json={"kind": "date"})
     assert response.status_code == 409
-    assert response.json() == {"detail": "Total uses this column."}
+    assert response.json() == {"detail": '"Same" uses this column.'}
 
 
 async def test_a_wrong_pick_for_round_or_abs_is_named(app: FastAPI, join: Join) -> None:

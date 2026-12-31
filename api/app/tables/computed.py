@@ -33,12 +33,23 @@ from app.tables.reads import Context, Row, family, read
 LOOKUP_SHOWN = 100
 MAX_STEPS = 500
 MAX_CHAIN = 100
-LOOP = "Total leads back to itself."
-TOO_LONG = f"This total has more than {MAX_STEPS} steps. Use fewer columns in it."
-TOO_DEEP = f"This total leads through more than {MAX_CHAIN} columns. Use fewer of them."
+LOOP = "leads back to itself."
+TOO_LONG = f"has more than {MAX_STEPS} steps. Use fewer columns in it."
+TOO_DEEP = f"leads through more than {MAX_CHAIN} columns. Use fewer of them."
+USES = "uses this column."
 NUMBER_ONLY = frozenset({"sum", "average"})
 LOOKUP_REFUSED = frozenset({"link", "file", "lookup"})
 RESULT_WORDS = "text, a number, a checkbox, a date or a moment"
+
+
+class ShapeError(FormulaError):
+    """A total that loops, has too many steps or is too deep. Its sentence is kept when a change
+    makes it, where other failures become a refusal that a change uses the column."""
+
+
+def named(title: str, sentence: str) -> str:
+    """A sentence about a column, with the column's title in quotes first."""
+    return f'"{title}" {sentence}'
 
 
 def steps_of(expr: Expr) -> int:
@@ -135,23 +146,25 @@ def walk(ctx: Context, start: TableColumn) -> None:
             continue
         column_id, depth = item
         if column_id in path:
-            raise FormulaError(LOOP)
+            raise ShapeError(named(start.title, LOOP))
         column = ctx.columns[str(column_id)]
         if depth > MAX_CHAIN:
-            raise FormulaError(TOO_DEEP)
+            raise ShapeError(named(start.title, TOO_DEEP))
         steps += step_count(column)
         if steps > MAX_STEPS:
-            raise FormulaError(TOO_LONG)
+            raise ShapeError(named(start.title, TOO_LONG))
         path.append(column_id)
         stack.append(None)
         stack.extend((part, depth + 1) for part in column_parts(column, ctx))
 
 
-def check_formula(table_id: UUID, ctx: Context, text: str, column_id: UUID) -> tuple[str, str]:
+def check_formula(
+    table_id: UUID, ctx: Context, text: str, column_id: UUID, title: str
+) -> tuple[str, str]:
     """Checks a formula typed with titles. Returns it with ids in braces, and its result type.
 
     Raises FormulaError with a sentence when it does not parse, names a column that the table does
-    not have, leads back to itself, or does not fit its types.
+    not have, leads back to itself, or does not fit its types. `title` is the column's own title.
     """
     tree = parse(text)
     by_title = {c.title.casefold(): c for c in ctx.columns.values() if c.table_id == table_id}
@@ -165,7 +178,7 @@ def check_formula(table_id: UUID, ctx: Context, text: str, column_id: UUID) -> t
     draft = TableColumn(
         id=column_id,
         table_id=table_id,
-        title="",
+        title=title,
         kind="formula",
         options={"formula": stored},
         position=0,
@@ -192,10 +205,17 @@ def check_computed(column: TableColumn, ctx: Context) -> None:
 
 
 def check_book(ctx: Context) -> None:
-    """Every computed column of a book must still fit after a change. Raises FormulaError."""
+    """Every computed column of a book must still fit after a change. A loop or too long a total
+    raises ShapeError with its sentence; any other total that would break raises FormulaError
+    saying that it uses the column that changed."""
     for column in ctx.columns.values():
         if column.kind in COMPUTED:
-            check_computed(column, ctx)
+            try:
+                check_computed(column, ctx)
+            except ShapeError:
+                raise
+            except FormulaError:
+                raise FormulaError(named(column.title, USES)) from None
 
 
 def lookup_values(column: TableColumn, row: Row, ctx: Context) -> ColumnElement[Any]:
@@ -268,16 +288,17 @@ def read_computed(column: TableColumn, row: Row, ctx: Context) -> ColumnElement[
 
 
 def settle(
-    table_id: UUID, ctx: Context, kind: str, raw: dict[str, Any], column_id: UUID
+    table_id: UUID, ctx: Context, kind: str, raw: dict[str, Any], column_id: UUID, title: str
 ) -> dict[str, Any]:
-    """The options to store for a computed kind, after its checks. Raises ValueError if refused."""
+    """The options to store for a computed kind, after its checks. Raises ValueError if refused.
+    `title` is the column's own title, as it will be stored."""
     model = KINDS[kind].options.model_validate(raw)
     if isinstance(model, FormulaOptions):
-        stored, result = check_formula(table_id, ctx, model.formula, column_id)
+        stored, result = check_formula(table_id, ctx, model.formula, column_id, title)
         return {"formula": stored, "result": result}
     options = model.model_dump(mode="json", exclude_none=True)
     probe = TableColumn(
-        id=column_id, table_id=table_id, title="", kind=kind, options=options, position=0
+        id=column_id, table_id=table_id, title=title, kind=kind, options=options, position=0
     )
     scoped = replace(ctx, columns={**ctx.columns, str(column_id): probe})
     if kind == "lookup":
@@ -288,12 +309,10 @@ def settle(
     return options
 
 
-USES = "Total uses this column."
-
-
 def check_after(ctx: Context, changed: dict[UUID, TableColumn | None]) -> None:
     """Checks every computed column of the book as it would be after these columns change: a
-    column mapped to None is removed. Raises FormulaError when a total would no longer work out."""
+    column mapped to None is removed. Raises FormulaError with the sentence for the total that
+    would no longer work out, named by its title."""
     columns = dict(ctx.columns)
     for column_id, column in changed.items():
         if column is None:

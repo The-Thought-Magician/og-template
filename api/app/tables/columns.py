@@ -29,7 +29,6 @@ from app.live_changes import BookTeller
 from app.models import BookTable, TableColumn, TableRow
 from app.order import arrange, end_of, ids_in_order, place
 from app.tables.computed import (
-    USES,
     check_after,
     read_computed,
     settle,
@@ -118,12 +117,17 @@ def options_for(kind: str, raw: dict[str, Any], current: dict[str, Any] | None) 
 
 
 async def computed_options(
-    session: AsyncSession, table_id: UUID, column_id: UUID, kind: str, raw: dict[str, Any]
+    session: AsyncSession,
+    table_id: UUID,
+    column_id: UUID,
+    kind: str,
+    raw: dict[str, Any],
+    title: str,
 ) -> dict[str, Any]:
     """The options of a formula, lookup or rollup, checked against the book's columns."""
     ctx = await context_for(session, table_id)
     try:
-        return settle(table_id, ctx, kind, raw, column_id)
+        return settle(table_id, ctx, kind, raw, column_id, title)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
 
@@ -241,15 +245,17 @@ async def options_after(
     kind: str,
     sent: dict[str, Any] | None,
     ctx: Context,
+    title: str,
 ) -> dict[str, Any]:
     """The options a column gets. Without options sent, choices keep theirs, and any other kind
-    that becomes a choice gets the choices made from its values."""
+    that becomes a choice gets the choices made from its values. `title` is the column's title
+    after this change."""
     if kind in COMPUTED:
         if sent is None:
             if kind == column.kind:
                 return column.options
             raise HTTPException(422, COMPUTED_OPTIONS)
-        return await computed_options(session, table_id, column.id, kind, sent)
+        return await computed_options(session, table_id, column.id, kind, sent, title)
     if sent is not None:
         return options_for(kind, sent, column.options)
     if kind == column.kind:
@@ -360,7 +366,7 @@ async def add_column(
     column_id = uuid4()
     if body.kind in COMPUTED:
         options = await computed_options(
-            session, table_id, column_id, body.kind, body.options or {}
+            session, table_id, column_id, body.kind, body.options or {}, body.title
         )
     else:
         options = options_for(body.kind, body.options or {}, None)
@@ -403,7 +409,8 @@ async def change_column(
         raise HTTPException(409, TAKEN)
     ctx = await context_for(session, column.table_id)
     head = await first_column(session, column.table_id)
-    options = await options_after(session, column.table_id, column, kind, body.options, ctx)
+    title = column.title if body.title is None else body.title
+    options = await options_after(session, column.table_id, column, kind, body.options, ctx, title)
     if head is not None and head.id == column.id and not is_name(kind, options):
         raise HTTPException(422, NAME_ONLY)
     lost, changes = 0, []
@@ -412,15 +419,15 @@ async def change_column(
         changed = TableColumn(
             id=column.id,
             table_id=column.table_id,
-            title=column.title,
+            title=title,
             kind=kind,
             options=options,
             position=column.position,
         )
         try:
             check_after(ctx, {column.id: changed})
-        except FormulaError:
-            raise HTTPException(409, USES) from None
+        except FormulaError as error:
+            raise HTTPException(409, str(error)) from None
     if dry:
         return JSONResponse({"lost": lost})
     if changes:
@@ -463,8 +470,8 @@ async def remove_column(
     ctx = await context_for(session, column.table_id)
     try:
         check_after(ctx, {gone: None for gone in ids})
-    except FormulaError:
-        raise HTTPException(409, USES) from None
+    except FormulaError as error:
+        raise HTTPException(409, str(error)) from None
     if column.kind != "link":
         await strip_cells(session, column.table_id, column.id)
     await session.execute(delete(TableColumn).where(TableColumn.id.in_(ids)))
