@@ -328,21 +328,23 @@ async def test_describe_drafts_an_automation_in_test_mode(app: FastAPI, join: Jo
     assert response.status_code == 201, response.text
     assert (response.json()["turned_on"], response.json()["title"]) == (False, "Drafted")
     [prompt] = app.state.writer.prompts
-    assert table in prompt.system
+    assert table in prompt.messages[0].content
     assert "Greet each new member" in prompt.messages[0].content
 
 
 async def test_describe_drafts_a_board_automation_too(app: FastAPI, join: Join) -> None:
-    ada = await join("ada")
-    team = await make_team(ada)
-    board = await make_board(ada, team)
+    owner = await join("owner")
+    team = await make_team(owner)
+    board = await make_board(owner, team)
     draft = {
         "title": "Cards",
         "trigger": {"kind": "card_made"},
-        "steps": [{"kind": "notify", "user_id": await owner_id(app, "ada"), "text": "New {Title}"}],
+        "steps": [
+            {"kind": "notify", "user_id": await owner_id(app, "owner"), "text": "New {Title}"}
+        ],
     }
     app.state.writer = Scripted(json.dumps(draft))
-    response = await ada.post(
+    response = await owner.post(
         f"/api/boards/{board}/automations/describe", json={"text": "Tell me of cards"}
     )
     assert response.status_code == 201, response.text

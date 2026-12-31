@@ -158,14 +158,14 @@ async def test_without_a_writer_ai_is_not_set_up(app: FastAPI, join: Join) -> No
 async def test_each_request_is_counted_and_the_day_stops_at_the_limit(
     app: FastAPI, join: Join
 ) -> None:
-    client = await join("ada")
+    client = await join("owner")
     app.state.writer = Scripted()
     for _ in range(2):
-        async with ai_as(app, "ada"):
+        async with ai_as(app, "owner"):
             pass
     assert await left(client) == {"limit": 2, "left": 0}
     with pytest.raises(HTTPException) as caught:
-        async with ai_as(app, "ada"):
+        async with ai_as(app, "owner"):
             pass
     assert caught.value.status_code == 429
     assert caught.value.detail == "The AI limit of 2 requests a day is used up. Try again tomorrow."
@@ -174,11 +174,11 @@ async def test_each_request_is_counted_and_the_day_stops_at_the_limit(
 async def test_a_limit_of_zero_stops_the_first_request(
     app: FastAPI, join: Join, settings: Settings
 ) -> None:
-    client = await join("ada")
+    client = await join("owner")
     settings.free_team_ai_requests = 0
     app.state.writer = Scripted()
     with pytest.raises(HTTPException) as caught:
-        async with ai_as(app, "ada"):
+        async with ai_as(app, "owner"):
             pass
     assert caught.value.status_code == 429
     assert await left(client) == {"limit": 0, "left": 0}
