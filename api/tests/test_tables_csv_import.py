@@ -328,6 +328,28 @@ async def test_the_pairs_of_an_existing_table_are_checked(join: Join) -> None:
     )
 
 
+async def test_a_person_or_a_link_column_cannot_be_a_target(join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    book = await book_made(ada, team)
+    table = book["tables"][0]["id"]
+    person = await add_column(ada, table, "Owner", "person")
+    other = (await ok(ada.post(f"/api/books/{book['id']}/tables", json={"title": "Other"}))).json()
+    link = await add_column(ada, table, "Other link", "link", {"table": other["id"]})
+    for column in (person, link):
+        response = await import_into(
+            ada,
+            team,
+            b"Title\na\n",
+            {
+                "into": "existing",
+                "table": table,
+                "columns": [{"from": "Title", "to": column["id"]}],
+            },
+        )
+        assert (response.status_code, response.json()) == (422, {"detail": NOT_TARGET})
+
+
 async def test_a_new_book_is_not_made_past_the_book_limit(
     join: Join, monkeypatch: pytest.MonkeyPatch
 ) -> None:
