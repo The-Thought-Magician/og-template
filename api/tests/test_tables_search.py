@@ -160,3 +160,13 @@ async def test_every_role_may_search_only_if_it_is_in_the_team(
     target = "00000000-0000-0000-0000-000000000000" if who == "unknown" else book
     response = await client.post(f"/api/books/{target}/search", json={"search": "x"})
     assert response.status_code == status, response.text
+
+
+async def test_a_column_that_is_not_searched_is_passed_over(join: Join, app: FastAPI) -> None:
+    ada, _, book = await setup(join, app)
+    first = await first_table(app, book)
+    await column_named_or_new(ada, first, "Due", "date", {})
+    extra = await column_named_or_new(ada, first, "Extra", "text", {})
+    await rows_of(ada, first, extra, ["Found the needle here"])
+    [hit] = await find(ada, book, "needle")
+    assert hit["column_id"] == extra

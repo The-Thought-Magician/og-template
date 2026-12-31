@@ -212,3 +212,12 @@ async def test_the_history_is_for_everyone_in_the_team(
 async def test_an_unknown_row_has_no_history(join: Join, app: FastAPI) -> None:
     ada, _, _, _, _ = await setup(join, app)
     assert (await ada.get(f"/api/rows/{uuid4()}/history")).status_code == 404
+
+
+async def test_a_worked_out_column_is_not_part_of_a_change(join: Join, app: FastAPI) -> None:
+    ada, _, _, table, ids = await setup(join, app)
+    await column_named_or_new(ada, table, "Made", "created_at", {})
+    row = await add_row(ada, table, {ids["Name"]: "Eggs"})
+    await change(ada, table, row, {ids["Name"]: "Milk"})
+    [entry] = await history(ada, row)
+    assert [cell["title"] for cell in entry["cells"]] == ["Name"]
