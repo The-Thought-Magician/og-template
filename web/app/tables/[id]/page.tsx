@@ -3,6 +3,7 @@
 import { notFound, useParams, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { BookSearch } from "@/components/tables/book-search";
+import { FormsPanel } from "@/components/tables/forms";
 import { TableBody } from "@/components/tables/table-body";
 import { TableTabs } from "@/components/tables/table-tabs";
 import { useBook } from "@/components/tables/use-book";
@@ -65,6 +66,7 @@ function Detail({ id }: { id: string }) {
           {table && view && <ViewMenu key={view.id} book={book} table={table} view={view} act={act} />}
           {table && view && view.kind === "grid" && <TableBody key={view.id} book={book} table={table} view={view} act={act} version={version} />}
           {table && view && view.kind !== "grid" && <ViewBody key={view.id} book={book} table={table} view={view} act={act} version={version} />}
+          {table && <FormsPanel key={table.id} book={book} table={table} />}
           <BookSearch book={book} />
         </div>
       )}
