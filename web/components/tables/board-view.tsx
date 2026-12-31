@@ -180,7 +180,7 @@ function Card({ row, table, ctx, shown, lanes, listId, member, dragging, reading
 
   return (
     <li data-card-id={row.id} onPointerDown={(event) => start(event, row.id, title)} className={`select-none rounded-md border border-border bg-background p-3 ${dragging ? "opacity-50" : ""}`}>
-      <button type="button" className="break-words text-left font-medium" onClick={() => open(row.id, lanes.flatMap((item) => reading.current.get(item.id)?.map((other) => other.id) ?? []))}>
+      <button type="button" className="break-words text-left font-medium" onClick={() => open(row.id, lanes.flatMap((item) => reading.current.get(item.id)!.map((other) => other.id)))}>
         {title}
       </button>
       <dl className="mt-2 flex flex-col gap-1 text-sm">
@@ -222,7 +222,7 @@ function Card({ row, table, ctx, shown, lanes, listId, member, dragging, reading
 function MoveForm({ row, table, ctx, lanes, listId, reading, onMove }: { row: TableRow; table: BookTable; ctx: Context; lanes: Lane[]; listId: string; reading: Reading; onMove: (listId: string, before: string | null) => Promise<void> }) {
   const [lane, setLane] = useState(listId);
   const [before, setBefore] = useState("");
-  const places = (reading.current.get(lane) ?? []).filter((item) => item.id !== row.id);
+  const places = reading.current.get(lane)!.filter((item) => item.id !== row.id);
 
   return (
     <form
