@@ -127,6 +127,18 @@ describe("the public form page", () => {
     expect(screen.getByRole("spinbutton", { name: "Guests" })).toHaveAttribute("aria-invalid", "true");
   });
 
+  test("a tick box that is refused is marked as invalid, like the other questions", async () => {
+    const agree: PublicForm = { title: "Sign up", about: "", fields: [{ id: "c4", kind: "checkbox", label: "I agree", help: "", required: true, choices: [] }] };
+    open(<Form />, {
+      ...on,
+      "POST /api/forms/show": () => json(agree),
+      "POST /api/forms/send": () => json({ detail: "I agree is required." }, 422),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Send the answer" }));
+    expect(await screen.findByText("I agree is required.")).toHaveClass("fail");
+    expect(screen.getByRole("checkbox", { name: "I agree (required)" })).toHaveAttribute("aria-invalid", "true");
+  });
+
   test("shows a refusal that names no question as the page's alert", async () => {
     open(<Form />, {
       ...on,

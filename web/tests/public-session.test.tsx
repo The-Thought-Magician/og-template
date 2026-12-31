@@ -1,5 +1,6 @@
-import { screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
+import FormLayout from "@/app/form/layout";
 import { url } from "./navigation";
 import { open } from "./server";
 
@@ -26,4 +27,9 @@ test("a form is left out of search engines and sends no referrer", async () => {
   const { metadata } = await import("@/app/form/layout");
   expect(metadata.robots).toEqual({ index: false, follow: false });
   expect(metadata.referrer).toBe("no-referrer");
+});
+
+test("a form is shown inside its layout, unchanged", () => {
+  render(<FormLayout><p>Form inside</p></FormLayout>);
+  expect(screen.getByText("Form inside")).toBeInTheDocument();
 });

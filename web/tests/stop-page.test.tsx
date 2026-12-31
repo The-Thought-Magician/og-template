@@ -1,6 +1,7 @@
-import { screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
+import StopLayout from "@/app/stop/layout";
 import StopPage from "@/app/stop/page";
 import { url } from "./navigation";
 import { json, open } from "./server";
@@ -54,4 +55,9 @@ test("any other failure says what the server said", async () => {
 test("the stop page is left out of search engines and sends no referrer", async () => {
   const { metadata } = await import("@/app/stop/layout");
   expect(metadata).toEqual({ robots: { index: false, follow: false }, referrer: "no-referrer" });
+});
+
+test("the stop page is shown inside its layout, unchanged", () => {
+  render(<StopLayout><p>Stop inside</p></StopLayout>);
+  expect(screen.getByText("Stop inside")).toBeInTheDocument();
 });

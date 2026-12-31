@@ -29,7 +29,7 @@ function cellOf(field: PublicFormField, data: FormData): unknown {
     const ids = data.getAll(field.id).map(String);
     return ids.length > 0 ? ids : undefined;
   }
-  const text = String(data.get(field.id) ?? "").trim();
+  const text = String(data.get(field.id)).trim();
   if (text === "") return undefined;
   return field.kind === "number" || field.kind === "rating" ? Number(text) : text;
 }
@@ -54,9 +54,8 @@ function Answer() {
     api<PublicForm>("POST", "/api/forms/show", { token }).then(setForm, (error: ApiError) => setFailure(error.status === 404 ? GONE : fail(error)));
   }, [token, fail]);
 
-  async function send(event: FormEvent<HTMLFormElement>) {
+  async function send(event: FormEvent<HTMLFormElement>, form: PublicForm) {
     event.preventDefault();
-    if (!form) return;
     const data = new FormData(event.currentTarget);
     const cells: Record<string, unknown> = {};
     for (const field of form.fields) {
@@ -67,7 +66,7 @@ function Answer() {
     setProblem("");
     setErrors({});
     try {
-      const answer = await api<FormThanks>("POST", "/api/forms/send", { token, cells, trap: String(data.get("trap") ?? "") });
+      const answer = await api<FormThanks>("POST", "/api/forms/send", { token, cells, trap: String(data.get("trap")) });
       setThanks(answer.thanks || "Thank you. Your answer is in.");
     } catch (error) {
       const detail = fail(error);
@@ -105,7 +104,7 @@ function Answer() {
     <>
       <h1 tabIndex={-1}>{form.title}</h1>
       {form.about && <p className="mt-4 whitespace-pre-line">{form.about}</p>}
-      <form noValidate aria-label={form.title} className="mt-6 flex max-w-xl flex-col gap-6" onSubmit={send}>
+      <form noValidate aria-label={form.title} className="mt-6 flex max-w-xl flex-col gap-6" onSubmit={(event) => send(event, form)}>
         {form.fields.map((field) => (
           <Question key={field.id} field={field} error={errors[field.id]} />
         ))}
