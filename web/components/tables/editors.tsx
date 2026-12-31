@@ -375,7 +375,7 @@ function LinkEditor({ book, column, value, ctx, commit, cancel }: EditProps) {
                 setPicked(next);
               }}
             />
-            {names.get(id) ?? ""}
+            {names.get(id)}
           </label>
         ))}
       </fieldset>
