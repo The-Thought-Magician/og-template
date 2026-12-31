@@ -26,7 +26,7 @@ const book = (role = "member"): Book => ({
 const rows = {
   "POST /api/tables/t1/query": () => json({ rows: [{ id: "r1", cells: { c1: "Ana" }, sample: true }], total: 1, next: null }),
 };
-const on = (ai: boolean) => ({ "GET /api/config": () => json({ ...config, tables: true, ai }) });
+const on = (ai: boolean) => ({ "GET /api/config": () => json({ ...config, tables: true, ai }), "GET /api/books/i1/asks": () => json([]) });
 
 afterEach(() => {
   url.search = "";

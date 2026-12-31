@@ -3,6 +3,7 @@
 import { notFound, useParams, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { BookSearch } from "@/components/tables/book-search";
+import { AskBook } from "@/components/tables/ask-book";
 import { ChangeBook } from "@/components/tables/change-book";
 import { RemoveSamples, UndoLast } from "@/components/tables/book-ai";
 import { SaveTemplate } from "@/components/tables/book-template";
@@ -57,6 +58,7 @@ function Detail({ id }: { id: string }) {
         <div className="mt-4 flex flex-col gap-6">
           {book.role !== "viewer" && <SaveTemplate book={book} act={act} />}
           {config.ai && book.role !== "viewer" && <ChangeBook book={book} act={act} />}
+          {config.ai && <AskBook book={book} />}
           {config.ai && book.role !== "viewer" && (
             <div className="flex flex-wrap gap-4">
               <UndoLast book={book} act={act} />
