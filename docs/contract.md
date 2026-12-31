@@ -31,7 +31,7 @@ Ids are UUID strings.
 | `POST /api/billing/webhook` | Razorpay event | 204 | as above; Razorpay's first address |
 
 ```ts
-type Config = { app_name: string; insights: boolean; boards: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[]; platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] }
+type Config = { app_name: string; insights: boolean; boards: boolean; tables: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[]; platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] }
 type User = { id: string; email: string; name: string | null; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean }
 type Invoice = { id: string; amount: number; currency: string; status: "open" | "paid" | "void"; created_at: string; url: string | null }
 ```
@@ -246,6 +246,53 @@ type TrelloImport = { board: BoardSummary; counts: { lists: number; cards: numbe
 - Trello's export holds only the latest 1,000 actions, so older comments may be missing.
 - Over 100 lists, 50 labels or 5,000 cards answers 422, and nothing is made.
 - The file is refused with 413 once it passes 20 MB, before anything is read. Reading runs off the event loop, and the whole import is one transaction in batches.
+
+## Tables
+
+Only when `TABLES_ENABLED=true`; `config.tables` is then true.
+This part has books, tables and columns. Rows, queries and the views come in later parts.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/books` | viewer | | `BookSummary[]`, oldest first, archived ones too | 401, 404 |
+| `POST /api/teams/{id}/books` | member | `{title, colour}` | 201 `BookSummary`, with one table "Table 1": Name (text), Notes (long text), Status (choice: To do, Doing, Done) and three empty rows | 401, 403, 404, 409 100 books, 422 |
+| `GET /api/books/{id}` | viewer | | `Book` | 401, 404 |
+| `POST /api/books/{id}` | member | `{title?, colour?, archived?}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/books/{id}` | owner | | 204 | 401, 403, 404 |
+| `POST /api/books/{id}/tables` | member | `{title}` | 201 `{id, title}`, with no columns | 401, 403, 404, 409 50 tables, 422 |
+| `POST /api/tables/{id}` | member | `{title?}` | 204 | 401, 403, 404, 422 |
+| `POST /api/tables/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/tables/{id}` | member | | 204 | 401, 403, 404 |
+| `POST /api/tables/{id}/columns` | member | `{title, kind, options?}` | 201 `Column` | 401, 403, 404, 409 100 columns or title taken, 422 |
+| `POST /api/columns/{id}` | member | `{title?, kind?, options?}` | 204; with `?dry=true` 200 `{lost}` and nothing changed | 401, 403, 404, 409 title taken, 422 |
+| `POST /api/columns/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/columns/{id}` | member | | 204 | 401, 403, 404, 422 |
+
+```ts
+type BookSummary = { id: string; title: string; colour: string; archived: boolean }
+type Book = BookSummary & { team_id: string; role: Role; people: Person[]; tables: { id: string; title: string; rows: number; columns: Column[] }[] }
+type Column = { id: string; title: string; kind: Kind; options: Record<string, unknown> }
+```
+
+- A book of a team that the caller is not in answers 404, the same as one that does not exist. A role that is too low answers 403.
+- `Book.people` is the team's people, as on a board. `rows` is the number of rows of each table.
+- Titles of books, tables and columns are 1 to 200 readable characters after trimming. Colours are the board colours.
+- Kinds: `text`, `long_text`, `number`, `checkbox`, `date`, `choice`, `choices`, `person`, `url`, `email`, `phone`, `rating`, `file`, `link`, `created_at`, `updated_at` and `created_by`. `file` answers 422 when files are off. `created_at`, `updated_at` and `created_by` are worked out and cannot be set.
+- Options are strict for their kind: a field the kind does not name answers 422.
+  - `number`: `decimals` from 0 to 6, and `sign` one of "", `%`, `$`, `€`, `£`, `₹`.
+  - `date`: `time`, true for a date with a time, which is stored in UTC.
+  - `choice` and `choices`: `choices` of `{id?, name, colour}`, at most 200. An `id` that the column already has is kept; any other gets a new one.
+  - `link`: `table`, a table of the same book. The column gets a partner column in that table, with the title of this table.
+- The first column is the name of its table: `text`, `number` or `date`. It cannot be removed. A move or a kind change that would leave another kind first answers 422.
+- A `link` or `file` column keeps its kind, and a `link` keeps its table.
+- Titles of columns are unique in a table whatever their case, and a partner that would repeat one answers 409.
+- Removing a choice clears it from the cells that held it.
+- A change of kind converts each value that its new kind can hold. A value is lost when it cannot, or when a choice it held was removed. `?dry=true` answers the number lost and changes nothing.
+- Deleting a link column deletes its partner. Deleting a table deletes the link columns in it and those that lead to it, with their partners.
+- A `before` or a table or column from another book, or another team, answers 422 or 404.
+- The book page takes the same number of queries for any number of rows.
+- Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
+- `GET /api/config` says `tables`.
 
 ## Files
 
