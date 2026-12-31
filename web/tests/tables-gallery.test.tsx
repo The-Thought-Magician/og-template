@@ -69,7 +69,7 @@ describe("the gallery", () => {
   test("a card opens its row", async () => {
     const { opened, user } = setup();
     await user.click(await screen.findByRole("button", { name: "Sunset" }));
-    expect(opened).toHaveBeenCalledWith("r1");
+    expect(opened).toHaveBeenCalledWith("r1", ["r1", "r2", "r3"]);
   });
 
   test("reads the view's filter and sort", async () => {

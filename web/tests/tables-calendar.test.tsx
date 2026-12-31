@@ -90,7 +90,7 @@ describe("the calendar", () => {
   test("a row opens from its name", async () => {
     const { opened, user } = setup();
     await user.click(await within(await month()).findByRole("button", { name: "Launch" }));
-    expect(opened).toHaveBeenCalledWith("r1");
+    expect(opened).toHaveBeenCalledWith("r1", ["r1", "r2", "r3"]);
   });
 
   test("a month with no rows says so on a phone", async () => {

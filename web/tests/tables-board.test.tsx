@@ -55,18 +55,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(role: Book["role"] = "member") {
+function setup(role: Book["role"] = "member", opened = vi.fn()) {
   const act = vi.fn(async (change: () => Promise<unknown>) => {
     await change();
     return true;
   });
-  const calls = open(<BoardView book={book(role)} table={table} view={view} ctx={ctx} version={0} act={act} open={vi.fn()} draft={draftOf(view)} search="" />, {
+  const calls = open(<BoardView book={book(role)} table={table} view={view} ctx={ctx} version={0} act={act} open={opened} draft={draftOf(view)} search="" />, {
     "POST /api/tables/t1/query": answers,
     "POST /api/tables/t1/rows/change": () => json([]),
     "POST /api/rows/r1/move": () => new Response(null, { status: 204 }),
     "POST /api/rows/r2/move": () => new Response(null, { status: 204 }),
   });
-  return { act, calls, user: userEvent.setup() };
+  return { act, calls, user: userEvent.setup(), opened };
 }
 
 const titleOf = (title: string) => screen.findByRole("button", { name: title });
@@ -87,6 +87,14 @@ describe("the board", () => {
     expect(await titleOf("Ship it")).toBeInTheDocument();
     expect(screen.getAllByText("Amount")).toHaveLength(3);
     expect(screen.getByText("12")).toBeInTheDocument();
+  });
+
+  test("a card opens its row, with the ids of the cards shown in the order drawn, for Next and Previous", async () => {
+    const { opened, user } = setup();
+    await titleOf("Ship it");
+    await titleOf("Plan");
+    await user.click(await titleOf("Write the report"));
+    expect(opened).toHaveBeenCalledWith("r1", ["r3", "r1", "r2"]);
   });
 
   test("each column reads its rows with its choice added to the view's filter", async () => {

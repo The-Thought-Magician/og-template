@@ -307,6 +307,36 @@ test("a time trigger is made with its time and day, and a message takes a column
   );
 });
 
+test("a make-a-row step takes one of the book's tables, and its cells are that table's columns", async () => {
+  url.search = "table=t1";
+  const plans: BookTable = { id: "t2", title: "Plans", rows: 0, columns: [{ id: "p1", title: "Plan", kind: "text", options: {} }], views: [] };
+  const calls = open(<BookPage />, {
+    ...on(),
+    ...base(),
+    "GET /api/books/i1": () => json({ ...book(), tables: [members, plans] }),
+    "GET /api/books/i1/automations": () => json([]),
+    "POST /api/books/i1/automations": () => json({ ...welcome({ id: "a9", title: "Log", steps: [{ kind: "make_row", table_id: "t2", cells: { p1: "Gym" } }] }), secret: null }),
+  });
+  const make = within(await screen.findByRole("form", { name: "Make an automation" }));
+  await userEvent.type(make.getByLabelText("Title"), "Log");
+  await userEvent.click(make.getByRole("button", { name: "Add a step" }));
+  const step = within(make.getByRole("group", { name: "Step 1" }));
+  await userEvent.selectOptions(step.getByLabelText("Kind of step"), "make_row");
+  await userEvent.selectOptions(step.getByLabelText("Table"), "t2");
+  expect(step.getByRole("option", { name: "Plans" })).toBeInTheDocument();
+  expect(step.queryByLabelText("Name")).toBeNull();
+  await userEvent.type(step.getByLabelText("Plan"), "Gym");
+  await userEvent.click(make.getByRole("button", { name: "Make the automation" }));
+  await waitFor(() =>
+    expect(calls.find((call) => call.route === "POST /api/books/i1/automations")?.body).toEqual({
+      title: "Log",
+      trigger: { kind: "row_made", table_id: "t1" },
+      conditions: null,
+      steps: [{ kind: "make_row", table_id: "t2", cells: { p1: "Gym" } }],
+    }),
+  );
+});
+
 test("a step's cells are set one column at a time, and a removed step is taken out", async () => {
   url.search = "table=t1";
   const calls = open(<BookPage />, {

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import BookPage from "@/app/tables/[id]/page";
@@ -63,6 +63,38 @@ test("a grouped answer is drawn as a bar chart named by its measure", async () =
   await userEvent.type(await screen.findByLabelText("Ask about this book"), "By plan");
   await userEvent.click(screen.getByRole("button", { name: "Ask" }));
   expect(await screen.findByRole("img", { name: "Count by Plan" })).toBeInTheDocument();
+});
+
+test("the data of the answer's chart is also a table under a button", async () => {
+  url.search = "table=t1";
+  open(<BookPage />, {
+    ...on(),
+    ...rows,
+    "GET /api/books/i1": () => json(book()),
+    "GET /api/books/i1/asks": () => json([]),
+    "POST /api/books/i1/ask": () =>
+      json(
+        answer({
+          groups: {
+            groups: [
+              { key: "m", split: null, values: [2], count: 2 },
+              { key: "y", split: null, values: [1], count: 1 },
+            ],
+            more: 0,
+            total: 2,
+          },
+          by: "c2",
+          labels: ["Count"],
+        }),
+      ),
+  });
+  await userEvent.type(await screen.findByLabelText("Ask about this book"), "By plan");
+  await userEvent.click(screen.getByRole("button", { name: "Ask" }));
+  await screen.findByRole("img", { name: "Count by Plan" });
+  await userEvent.click(screen.getByRole("button", { name: "Show the data as a table" }));
+  const data = screen.getByRole("table", { name: "Found 3 rows in Members, in 2 groups." });
+  expect(within(data).getByRole("rowheader", { name: "Monthly" })).toBeInTheDocument();
+  expect(within(data).getByRole("cell", { name: "2" })).toBeInTheDocument();
 });
 
 test("an answer without groups is shown without a chart", async () => {
