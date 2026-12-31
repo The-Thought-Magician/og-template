@@ -34,9 +34,13 @@ async def ids_in_order(
 
 async def renumber(session: AsyncSession, model: Ordered, ids: list[UUID]) -> None:
     """Gives the rows the positions 1, 2, 3 in this order, in one statement."""
-    order = cast(literal(ids, ARRAY(Uuid)), ARRAY(Uuid))
+    listed = (
+        func.unnest(cast(literal(ids, ARRAY(Uuid)), ARRAY(Uuid)))
+        .table_valued("id", with_ordinality="place")
+        .render_derived()
+    )
     await session.execute(
-        update(model).where(model.id.in_(ids)).values(position=func.array_position(order, model.id))
+        update(model).where(model.id == listed.c.id).values(position=listed.c.place)
     )
 
 
