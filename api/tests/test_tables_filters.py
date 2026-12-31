@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
+from sqlalchemy import event
 from test_tables_books import column_named, make_book, ok
 from test_tables_rows import JSON, add_rows, new_column, new_table
 from test_teams import Join, add, make_team, user_id
@@ -94,6 +95,8 @@ CASES: dict[str, tuple[dict[str, object], list[object], list[tuple[str, object, 
             ("on_or_before", "2026-12-31", ["r1", "r2"]),
             ("on_or_after", "2026-12-31", ["r2"]),
             ("within", "tomorrow", []),
+            ("empty", None, ["r3"]),
+            ("not_empty", None, ["r1", "r2"]),
         ],
     ),
     "choice": (
@@ -324,7 +327,10 @@ async def test_a_filter_is_checked_and_refused_for_each_fault(app: FastAPI, join
     faults: list[tuple[object, str]] = [
         ({"column": flag, "op": "is", "value": "yes"}, "Pick true or false."),
         ({"column": day, "op": "within", "value": "someday"}, "Pick a period from the list."),
-        ({"column": pick, "op": "any_of", "value": "red"}, "Give a list to match."),
+        (
+            {"column": pick, "op": "any_of", "value": "red"},
+            "Give a list of at most 200 ids to match.",
+        ),
         ({"column": name, "op": "contains"}, "Give a value for the filter on Name."),
         ({"column": name, "op": "contains", "value": 5}, "Give some text to look for."),
         ({"column": name, "op": "contains", "value": ""}, "Give some text to look for."),
@@ -413,33 +419,106 @@ async def test_search_finds_text_in_any_text_column(app: FastAPI, join: Join) ->
     assert await query_names(ada, table, name, search="a_") == []
     assert await query_names(ada, table, name, search="%") == []
     assert await query_names(ada, table, name, search="   ") == ["Ana", "Bo"]
-    assert await query_names(ada, table, name, search="5") == []
+    assert await query_names(ada, table, name, search="5") == ["Bo"]
 
 
-async def test_a_search_over_a_table_with_no_text_column_finds_nothing(
+async def test_a_search_over_a_table_with_no_text_number_or_choice_column_finds_nothing(
     app: FastAPI, join: Join
 ) -> None:
     ada, _, book, _, _ = await made_table(app, join)
-    numbers = await new_table(ada, book, "Numbers")
-    count = (await new_column(ada, numbers, "Count", "number"))["id"]
-    await add_rows(ada, numbers, [{"cells": {count: "1"}}])
-    assert await query_names(ada, numbers, count, search="1") == []
+    checks = await new_table(ada, book, "Checks")
+    done = (await new_column(ada, checks, "Done", "checkbox"))["id"]
+    name = await column_named(app, checks, "Name")
+    await ok(add_rows(ada, checks, [{"cells": {name: "x", done: True}}]))
+    assert await query_names(ada, checks, name, search="true") == []
 
 
-async def test_a_person_or_link_filter_names_only_members_and_rows_of_the_linked_table(
-    app: FastAPI, join: Join
-) -> None:
-    ada, _, book, table, name = await made_table(app, join)
+async def test_a_filter_on_ids_refuses_a_list_that_is_not_ids(app: FastAPI, join: Join) -> None:
+    ada, _, book, table, _ = await made_table(app, join)
     owner = (await new_column(ada, table, "Owner", "person"))["id"]
     other = await new_table(ada, book, "Other")
     link = (await new_column(ada, table, "Links", "link", {"table": other}))["id"]
+    too_many = [str(UUID(int=n)) for n in range(201)]
     for tree in (
-        {"column": owner, "op": "any_of", "value": [str(UUID(int=2))]},
-        {"column": link, "op": "any_of", "value": [str(UUID(int=3))]},
-        {"column": link, "op": "any_of", "value": "not a list"},
+        {"column": owner, "op": "any_of", "value": "not a list"},
+        {"column": link, "op": "any_of", "value": ["not an id"]},
+        {"column": link, "op": "any_of", "value": [1]},
+        {"column": owner, "op": "any_of", "value": too_many},
     ):
         response = await post_query(ada, table, {"filter": tree})
         assert response.status_code == 422, tree
+
+
+async def test_an_id_that_is_gone_matches_nothing_and_the_filter_still_runs(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, book, table, name = await made_table(app, join)
+    colours = [{"name": "Red", "colour": "red"}, {"name": "Blue", "colour": "blue"}]
+    pick = await new_column(ada, table, "Pick", "choice", {"choices": colours})
+    red, blue = (choice["id"] for choice in pick["options"]["choices"])
+    await add_rows(ada, table, [{"cells": {name: "r1", pick["id"]: red}}])
+    saved = {"column": pick["id"], "op": "any_of", "value": [red]}
+    assert await query_names(ada, table, name, filter=saved) == ["r1"]
+    await ok(
+        ada.post(
+            f"/api/columns/{pick['id']}",
+            json={"options": {"choices": [{"id": blue, "name": "Blue", "colour": "blue"}]}},
+        )
+    )
+    assert await query_names(ada, table, name, filter=saved) == []
+    other = await new_table(ada, book, "Other")
+    link = (await new_column(ada, table, "Links", "link", {"table": other}))["id"]
+    row = (await add_rows(ada, table, [{"cells": {name: "r2", link: []}}])).json()[0]["id"]
+    await ok(ada.post(f"/api/tables/{table}/rows/delete", json={"ids": [row]}))
+    gone = {"column": link, "op": "any_of", "value": [row]}
+    assert await query_names(ada, table, name, filter=gone) == []
+
+
+async def test_an_id_list_costs_no_query_however_long_it_is(app: FastAPI, join: Join) -> None:
+    ada, _, _, table, name = await made_table(app, join)
+    owner = (await new_column(ada, table, "Owner", "person"))["id"]
+    await add_rows(ada, table, [{"cells": {name: "r1"}}])
+    statements: list[str] = []
+    engine = app.state.sessions.kw["bind"].sync_engine
+
+    def seen(connection: object, cursor: object, statement: str, *rest: object) -> None:
+        statements.append(statement)
+
+    async def count(ids: list[str]) -> int:
+        statements.clear()
+        filtered = {"column": owner, "op": "any_of", "value": ids}
+        await query_names(ada, table, name, filter=filtered)
+        return len(statements)
+
+    event.listen(engine, "before_cursor_execute", seen)
+    try:
+        one = await count([str(UUID(int=2))])
+        many = await count([str(UUID(int=n)) for n in range(2, 202)])
+    finally:
+        event.remove(engine, "before_cursor_execute", seen)
+    assert one == many
+
+
+async def test_search_finds_a_number_as_written_and_a_choice_by_its_name(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, _, table, name = await made_table(app, join)
+    amount = (await new_column(ada, table, "Amount", "number"))["id"]
+    colours = [{"name": "Red", "colour": "red"}, {"name": "Blue", "colour": "blue"}]
+    pick = await new_column(ada, table, "Pick", "choice", {"choices": colours})
+    many = await new_column(ada, table, "Many", "choices", {"choices": colours})
+    red, blue = (choice["id"] for choice in pick["options"]["choices"])
+    (_, many_blue) = (choice["id"] for choice in many["options"]["choices"])
+    cells = [
+        {name: "r1", amount: "12.5", pick["id"]: red, many["id"]: [many_blue]},
+        {name: "r2", amount: "3", pick["id"]: blue},
+    ]
+    await ok(add_rows(ada, table, [{"cells": cell} for cell in cells]))
+    assert await query_names(ada, table, name, search="12.5") == ["r1"]
+    assert await query_names(ada, table, name, search="3") == ["r2"]
+    assert await query_names(ada, table, name, search="RED") == ["r1"]
+    assert await query_names(ada, table, name, search="blu") == ["r1", "r2"]
+    assert await query_names(ada, table, name, search="green") == []
 
 
 async def test_a_limit_of_one_to_two_hundred_rows_is_checked(app: FastAPI, join: Join) -> None:

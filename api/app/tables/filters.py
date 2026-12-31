@@ -8,7 +8,6 @@ from collections.abc import Awaitable, Callable
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, NamedTuple
-from typing import cast as typed
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -32,10 +31,11 @@ from sqlalchemy.dialects.postgresql import ARRAY as PgArray
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.inputs import storable
-from app.models import TableColumn
-from app.tables.kinds import KINDS, Scope
+from app.models import TableColumn, TableRow
+from app.tables.kinds import CHOICE_KINDS, KINDS, Scope
 
 MAX_CONDITIONS = 50
+MAX_IDS = 200
 MAX_DEPTH = 5
 TEXT_LIMIT = 1000
 NOT_A_FILTER = "A filter is a group or a condition."
@@ -103,7 +103,7 @@ DATE_TESTS: dict[str, Callable[[ColumnElement[Any], date], ColumnElement[bool]]]
 OPS: dict[str, frozenset[str]] = {
     "text": frozenset(TEXT_SHAPES) | EMPTY,
     "number": frozenset(NUMBER_TESTS) | EMPTY,
-    "date": frozenset(DATE_TESTS) | {"within"},
+    "date": frozenset(DATE_TESTS) | {"within"} | EMPTY,
     "checkbox": frozenset({"is"}),
     "choice": frozenset({"any_of", "none_of"}) | EMPTY,
     "choices": frozenset({"any_of", "none_of", "all_of"}) | EMPTY,
@@ -193,17 +193,25 @@ async def checkbox_condition(
     return read.is_(True) if value else or_(read.is_(None), read.is_(False))
 
 
-async def ids_of(ctx: Ctx, column: TableColumn, value: object, kind: str) -> list[str]:
-    """Each id in the list, checked one by one by the kind it belongs to."""
-    if not isinstance(value, list):
-        raise HTTPException(422, "Give a list to match.")
-    return [str(await checked(ctx, kind, column.options, item)) for item in value]
+def ids_of(value: object) -> list[str]:
+    """Up to 200 ids, each a UUID. They are not looked up, so a choice, row or person that is gone
+    matches nothing, and a saved filter still runs."""
+    if (
+        not isinstance(value, list)
+        or len(value) > MAX_IDS
+        or not all(isinstance(i, str) for i in value)
+    ):
+        raise HTTPException(422, f"Give a list of at most {MAX_IDS} ids to match.")
+    try:
+        return [str(UUID(item)) for item in value]
+    except ValueError:
+        raise HTTPException(422, f"Give a list of at most {MAX_IDS} ids to match.") from None
 
 
 async def choice_condition(
     ctx: Ctx, column: TableColumn, read: ColumnElement[Any], op: str, value: object
 ) -> ColumnElement[bool]:
-    ids = await ids_of(ctx, column, value, "choice")
+    ids = ids_of(value)
     if op == "any_of":
         return read.in_(ids)
     return or_(read.is_(None), read.not_in(ids))
@@ -212,7 +220,7 @@ async def choice_condition(
 async def choices_condition(
     ctx: Ctx, column: TableColumn, read: ColumnElement[Any], op: str, value: object
 ) -> ColumnElement[bool]:
-    ids = cast(literal(await ids_of(ctx, column, value, "choice"), ARRAY(String)), ARRAY(String))
+    ids = text_array(ids_of(value))
     if op == "any_of":
         return func.jsonb_exists_any(read, ids, type_=Boolean)
     if op == "all_of":
@@ -223,7 +231,7 @@ async def choices_condition(
 async def person_condition(
     ctx: Ctx, column: TableColumn, read: ColumnElement[Any], op: str, value: object
 ) -> ColumnElement[bool]:
-    people = [UUID(id) for id in await ids_of(ctx, column, value, "person")]
+    people = [UUID(id) for id in ids_of(value)]
     hit = read.in_(people)
     return or_(read.is_(None), not_(hit)) if op == "none_of" else hit
 
@@ -231,8 +239,7 @@ async def person_condition(
 async def link_condition(
     ctx: Ctx, column: TableColumn, read: ColumnElement[Any], op: str, value: object
 ) -> ColumnElement[bool]:
-    linked = typed(list[str], await checked(ctx, "link", column.options, value))
-    rows = [UUID(id) for id in linked]
+    rows = [UUID(id) for id in ids_of(value)]
     ids = cast(read, PgArray(Uuid))
     if op == "any_of":
         return ids.overlap(rows)
@@ -297,14 +304,32 @@ async def compile_tree(ctx: Ctx, node: object, depth: int, seen: list[int]) -> C
     return await condition(ctx, column, node["op"], node.get("value"))
 
 
+def text_array(ids: list[str]) -> ColumnElement[Any]:
+    return cast(literal(ids, ARRAY(String)), ARRAY(String))
+
+
 def search_condition(columns: list[TableColumn], text: str) -> ColumnElement[bool]:
-    """Rows where a text column holds the text, in any letter case."""
+    """Rows where a text column holds the text, in any letter case, or a number holds it as written,
+    or a choice's name holds it. The choices are read from the columns, so no query is needed."""
     pattern = f"%{like(text)}%"
-    hits = [
-        KINDS[column.kind].read(column).ilike(pattern)
-        for column in columns
-        if column.kind in SEARCHED
-    ]
+    needle = text.casefold()
+    hits: list[ColumnElement[bool]] = []
+    for column in columns:
+        cell = TableRow.cells[str(column.id)].astext
+        if column.kind in SEARCHED:
+            hits.append(KINDS[column.kind].read(column).ilike(pattern))
+        elif column.kind == "number":
+            hits.append(cell.ilike(pattern))
+        elif column.kind in CHOICE_KINDS:
+            named = [c["id"] for c in column.options["choices"] if needle in c["name"].casefold()]
+            if column.kind == "choice":
+                hits.append(cell.in_(named))
+            else:
+                hits.append(
+                    func.jsonb_exists_any(
+                        KINDS[column.kind].read(column), text_array(named), type_=Boolean
+                    )
+                )
     return or_(*hits) if hits else false()
 
 
