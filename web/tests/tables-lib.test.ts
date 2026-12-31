@@ -240,10 +240,11 @@ describe("text as cells", () => {
   });
 
   test("reads a choice or choices by their names", () => {
-    expect(parse("choice", "doing")).toEqual({ value: "x1" });
-    expect(parse("choice", "Later")).toEqual({ error: "No choice called Later." });
-    expect(parse("choices", "Doing, Doing")).toEqual({ value: ["x1", "x1"] });
-    expect(parse("choices", "Doing, Later")).toEqual({ error: "No choice called Later." });
+    const choices = { choices: [{ id: "x1", name: "Doing", colour: "blue" }] };
+    expect(parse("choice", "doing", choices)).toEqual({ value: "x1" });
+    expect(parse("choice", "Later", choices)).toEqual({ error: "No choice called Later." });
+    expect(parse("choices", "Doing, Doing", choices)).toEqual({ value: ["x1", "x1"] });
+    expect(parse("choices", "Doing, Later", choices)).toEqual({ error: "No choice called Later." });
   });
 
   test("reads a team member by name", () => {

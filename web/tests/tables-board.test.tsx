@@ -65,6 +65,7 @@ function setup(role: Book["role"] = "member", opened = vi.fn()) {
     "POST /api/tables/t1/rows/change": () => json([]),
     "POST /api/rows/r1/move": () => new Response(null, { status: 204 }),
     "POST /api/rows/r2/move": () => new Response(null, { status: 204 }),
+    "POST /api/rows/r4/move": () => new Response(null, { status: 204 }),
   });
   return { act, calls, user: userEvent.setup(), opened };
 }

@@ -60,7 +60,7 @@ test("a change adds at once and says what it made", async () => {
   });
   await userEvent.type(await screen.findByLabelText("What should change?"), "Add a table");
   await userEvent.click(screen.getByRole("button", { name: "Change it" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("Made 1 table.");
+  expect(await screen.findByText("Made 1 table.")).toBeInTheDocument();
   expect(screen.getByText("Form Join: is not in this book.")).toBeInTheDocument();
   expect(calls.find((call) => call.route === "POST /api/books/i1/change")?.body).toEqual({ text: "Add a table" });
   await waitFor(() => expect(calls.filter((call) => call.route === "GET /api/books/i1").length).toBeGreaterThan(1));

@@ -55,17 +55,13 @@ function Detail({ id }: { id: string }) {
   );
 
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
     api<TeamSummary[]>("GET", "/api/teams").then(
       (found) => setTeams(found.filter((item) => item.role !== "viewer")),
       () => setTeams([]),
     );
   }, []);
 
-  // A sent part changes the parts, so the page reads them again when the outbox has run.
+  // The page reads the meeting when it opens, and again after the outbox has sent its parts.
   useEffect(() => {
     if (sending.waiting === 0) void load();
   }, [sending, load]);

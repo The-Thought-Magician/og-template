@@ -194,7 +194,7 @@ describe("a link cell", () => {
     const site = await screen.findByRole("link", { name: "Site" });
     expect(site).toHaveAttribute("href", "/tables/b1?table=t2&row=p7");
     expect(screen.getByRole("link", { name: "Untitled row" })).toHaveAttribute("href", "/tables/b1?table=t2&row=p8");
-    expect(screen.getByText(", ")).toBeInTheDocument();
+    expect(document.body).toHaveTextContent("Site, Untitled row");
   });
 
   test("a link cell with no rows shows no link", async () => {

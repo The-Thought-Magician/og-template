@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Talk } from "@/components/talk";
 import { config, json, open } from "./server";
@@ -60,23 +60,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const START = "Dear ";
+
+// The cursor starts at the end of the text, as it does when the person has typed there.
 function Form({ max }: { max?: number }) {
-  const [text, setText] = useState("Dear ");
+  const [text, setText] = useState(START);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => field.current?.setSelectionRange(START.length, START.length), []);
   return (
     <>
-      <textarea aria-label="Note" maxLength={max} value={text} onChange={(event) => setText(event.target.value)} />
+      <textarea ref={field} aria-label="Note" maxLength={max} value={text} onChange={(event) => setText(event.target.value)} />
       <Talk />
     </>
   );
 }
 
 const box = () => screen.getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement;
-const talk = () => userEvent.click(screen.getByRole("button", { name: "Talk" }));
+const talk = async () => userEvent.click(await screen.findByRole("button", { name: "Talk" }));
 const stop = async () => userEvent.click(await screen.findByRole("button", { name: "Stop talking" }));
 const posted = (calls: ReturnType<typeof open>) => calls.filter((call) => call.route === TALK);
 
-test("there is no Talk button while talk is off", () => {
+test("there is no Talk button while talk is off", async () => {
   open(<Form />);
+  await screen.findByRole("textbox", { name: "Note" });
   expect(screen.queryByRole("button", { name: "Talk" })).not.toBeInTheDocument();
 });
 
