@@ -107,6 +107,8 @@ type LaneProps = {
   onMove: (id: string, spot: Spot) => Promise<void>;
   open: (id: string, ids: string[]) => void;
   by: TableColumn;
+  draft: Draft;
+  search: string;
 };
 
 /** One column of the board. Its rows are read with the filter and sort on the page, and its own choice. */
