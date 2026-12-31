@@ -5,19 +5,21 @@ is called."""
 import json
 from datetime import date
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
+from sqlalchemy import select
 from test_ai_requests import Scripted
+from test_automations_runs import add_column
 from test_tables_describe import made_book
 from test_teams import Join, add, make_team, user_id
 
 from app.ai import as_content
 from app.config import Settings
-from app.models import BookAsk, BookTable, TableColumn
+from app.models import BookAsk, BookTable, TableColumn, TableView
 from app.platforms import PlatformError
 from app.tables import ask as ask_route
 from app.tables.ask_plan import AskPlan, ask_prompt, earlier_of, outline_of
@@ -28,6 +30,7 @@ from app.tables.ask_words import (
     measure_label,
     value_words,
 )
+from app.tables.query import SortBy
 from app.tables.reads import Context
 from app.tables.shape import RowOut, context_of
 from app.tables.summary import MeasureIn
@@ -462,3 +465,99 @@ def test_the_prompt_holds_the_date_and_marks_the_question_as_content() -> None:
 def test_the_model_answer_defaults_are_empty_queries() -> None:
     answer = AskPlan(answerable=False)
     assert answer.table is None and answer.sort == [] and answer.measures == []
+
+
+async def add_row_to(client: AsyncClient, table: str, cells: dict[str, str]) -> None:
+    made = await client.post(f"/api/tables/{table}/rows", json={"rows": [{"cells": cells}]})
+    assert made.status_code == 201, made.text
+
+
+async def test_email_and_phone_columns_never_reach_the_model(app: FastAPI, join: Join) -> None:
+    owner = await join("owner")
+    team, book, shape = await setup(app, owner)
+    members = table_of(shape, "Members")
+    name = column_of(shape, "Members", "Name")["id"]
+    mail = await add_column(app, members, "Mail", "email")
+    phone = await add_column(app, members, "Phone", "phone")
+    await owner.post(f"/api/teams/{team}/ai-reads-rows", json={"on": True})
+    await add_row_to(owner, members, {name: "Bo", mail: "bo@example.com", phone: "+1 415 555 0100"})
+    writer = Scripted(plan(table=members), json.dumps({"sentence": "Two members."}))
+    app.state.writer = writer
+    assert (await ask(owner, book)).status_code == 200
+    outline, rows = writer.prompts[0].messages[0].content, writer.prompts[1].messages[0].content
+    assert f"Column {mail}" not in outline and f"Column {phone}" not in outline
+    assert "bo@example.com" not in rows and "415 555" not in rows
+    assert "Mail:" not in rows and "Phone:" not in rows
+
+
+async def test_columns_hidden_in_the_first_view_never_reach_the_model(
+    app: FastAPI, join: Join
+) -> None:
+    owner = await join("owner")
+    team, book, shape = await setup(app, owner)
+    members = table_of(shape, "Members")
+    name = column_of(shape, "Members", "Name")["id"]
+    secret = await add_column(app, members, "Secret", "text")
+    async with app.state.sessions.begin() as session:
+        first = await session.scalar(
+            select(TableView)
+            .where(TableView.table_id == UUID(members))
+            .order_by(TableView.position, TableView.id)
+            .limit(1)
+        )
+        assert first is not None
+        first.options = {**first.options, "hidden": [secret]}
+    await owner.post(f"/api/teams/{team}/ai-reads-rows", json={"on": True})
+    await add_row_to(owner, members, {name: "Bo", secret: "classified"})
+    writer = Scripted(plan(table=members), json.dumps({"sentence": "Two members."}))
+    app.state.writer = writer
+    assert (await ask(owner, book)).status_code == 200
+    outline, rows = writer.prompts[0].messages[0].content, writer.prompts[1].messages[0].content
+    assert f"Column {secret}" not in outline
+    assert "classified" not in rows and "Secret:" not in rows
+
+
+async def test_a_column_the_model_was_not_given_is_not_answered(app: FastAPI, join: Join) -> None:
+    owner = await join("owner")
+    _, book, shape = await setup(app, owner)
+    members = table_of(shape, "Members")
+    mail = await add_column(app, members, "Mail", "email")
+    app.state.writer = Scripted(plan(table=members, sort=[{"column": mail, "dir": "asc"}]))
+    body = (await ask(owner, book)).json()
+    assert body["sentence"] == CANNOT
+    assert body["number"] is None
+
+
+async def test_one_question_is_deleted_by_its_person_and_others_are_not_found(
+    app: FastAPI, join: Join
+) -> None:
+    owner = await join("owner")
+    stranger = await join("stranger")
+    _, book, shape = await setup(app, owner)
+    app.state.writer = Scripted(*[plan(table=table_of(shape, "Members")) for _ in range(2)])
+    await ask(owner, book, "First")
+    await ask(owner, book, "Second")
+    turns = (await owner.get(f"/api/books/{book}/asks")).json()
+    first = turns[0]["id"]
+    assert (await stranger.delete(f"/api/books/{book}/asks/{first}")).status_code == 404
+    assert (await owner.delete(f"/api/books/{book}/asks/{uuid4()}")).status_code == 404
+    deleted = await owner.delete(f"/api/books/{book}/asks/{first}")
+    assert deleted.status_code == 204
+    left = (await owner.get(f"/api/books/{book}/asks")).json()
+    assert [turn["question"] for turn in left] == ["Second"]
+
+
+def test_the_ids_a_plan_names_are_all_the_columns_it_uses() -> None:
+    filtered, sorted_by, measured, by, split = (uuid4() for _ in range(5))
+    answer = AskPlan(
+        answerable=True,
+        filter={"all": [{"column": str(filtered), "op": "is", "value": "x"}, {"any": []}]},
+        sort=[SortBy(column=sorted_by)],
+        measures=[MeasureIn(measure="sum", column=measured), MeasureIn(measure="count")],
+        by=by,
+        split=split,
+    )
+    assert ask_route.named_ids(answer) == {
+        str(item) for item in (filtered, sorted_by, measured, by, split)
+    }
+    assert ask_route.named_ids(AskPlan(answerable=False)) == set()

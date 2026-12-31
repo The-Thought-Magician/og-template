@@ -21,7 +21,7 @@ from app.ai import Ai, ai_for, as_content
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.db import Session
-from app.models import Book, BookAsk, BookTable, TableColumn, Team
+from app.models import Book, BookAsk, BookTable, TableColumn, TableView, Team
 from app.tables.ask_plan import AskPlan, ask_prompt
 from app.tables.ask_words import draft_of, how_of, measure_label
 from app.tables.book_build import phrase
@@ -31,15 +31,17 @@ from app.tables.query import PAGE, QueryBody, guarded, run
 from app.tables.reads import Context, family
 from app.tables.shape import RowOut, columns_of, context_for, context_of
 from app.tables.summary import MeasureIn, SummaryBody, SummaryOut, run_summary
-from app.teams import find_team
+from app.teams import NOT_FOUND, find_team
 
 router = APIRouter(prefix="/api")
 
 ASK_TEXT = 1000
 HISTORY = 5
 CANNOT = "This book cannot answer that."
-# A person's name or an address is not sent to the model: person and file cells are left out.
+# A person's name or an address is not sent to the model: person and file cells are left out, and
+# so are the columns of an email address or a phone number, which are not sent at all.
 HIDDEN_FROM_AI = frozenset({"person", "file"})
+NEVER_SENT = frozenset({"email", "phone"})
 SENTENCE_RULES = (
     "Write one plain sentence that answers the question from the rows below. The number of "
     "matching rows is {total}. Say only what the rows show. If they do not answer the question, "
@@ -119,15 +121,53 @@ def rows_text(columns: list[TableColumn], ctx: Context, rows: list[RowOut], zone
 
 async def book_tables(
     session: AsyncSession, book_id: UUID
-) -> list[tuple[BookTable, list[TableColumn]]]:
+) -> list[tuple[BookTable, list[TableColumn], list[TableColumn]]]:
+    """Each table with its columns, and the columns the model may see: not the email and phone
+    columns, and not the ones hidden in the table's first view."""
     tables = await session.scalars(
         select(BookTable)
         .where(BookTable.book_id == book_id)
         .order_by(BookTable.position, BookTable.id)
     )
-    found: list[tuple[BookTable, list[TableColumn]]] = []
+    found: list[tuple[BookTable, list[TableColumn], list[TableColumn]]] = []
     for table in tables:
-        found.append((table, await columns_of(session, table.id)))
+        columns = await columns_of(session, table.id)
+        first = await session.scalar(
+            select(TableView)
+            .where(TableView.table_id == table.id)
+            .order_by(TableView.position, TableView.id)
+            .limit(1)
+        )
+        hidden = set(first.options.get("hidden", [])) if first is not None else set()
+        sent = [
+            column
+            for column in columns
+            if column.kind not in NEVER_SENT and str(column.id) not in hidden
+        ]
+        found.append((table, columns, sent))
+    return found
+
+
+def named_ids(plan: AskPlan) -> set[str]:
+    """Every column id the plan names: in its filter, its sorts, its measures, by and split."""
+    found: set[str] = set()
+
+    def walk(node: object) -> None:
+        if isinstance(node, dict):
+            if "column" in node:
+                found.add(str(node["column"]))
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(plan.filter)
+    found.update(str(item.column) for item in plan.sort)
+    found.update(str(item.column) for item in plan.measures if item.column is not None)
+    for column in (plan.by, plan.split):
+        if column is not None:
+            found.add(str(column))
     return found
 
 
@@ -147,6 +187,7 @@ async def read_answer(
     columns: list[TableColumn],
     plan: AskPlan,
     zone_name: str,
+    sent: list[TableColumn],
     reads_rows: bool,
 ) -> Found:
     """Runs the plan with the query and summary routes' code, then writes the sentence our way.
@@ -177,7 +218,7 @@ async def read_answer(
     title = table.title
     table_id = table.id
     words = how_of(title, plan, by_id, context)
-    text = rows_text(columns, context, query.rows, zone) if reads_rows else None
+    text = rows_text(sent, context, query.rows, zone) if reads_rows else None
     await session.rollback()
 
     labels: list[str] = []
@@ -270,18 +311,22 @@ async def ask_book(
     reads_rows = team.ai_reads_rows
     tables = await book_tables(session, book_id)
     context = context_of(
-        [column for _, columns in tables for column in columns], zone_of(body.zone)
+        [column for _, columns, _ in tables for column in columns], zone_of(body.zone)
     )
     history = await recent(session, book_id, user_id)
     # The model may take a while: no transaction is held while it answers.
     await session.commit()
-    plan = await ai.ask_json(AskPlan, ask_prompt(body.text, tables, history, context.today))
+    outline = [(table, sent) for table, _, sent in tables]
+    plan = await ai.ask_json(AskPlan, ask_prompt(body.text, outline, history, context.today))
     chosen = next((item for item in tables if plan.answerable and item[0].id == plan.table), None)
     found = Found(reading=Reading(sentence=CANNOT), plan={}, words=[], total=0, rows_text=None)
-    if chosen is not None:
-        table, columns = chosen
+    # The model names only the columns the book lists to it; any other id is not answered.
+    if chosen is not None and named_ids(plan) <= {str(column.id) for column in chosen[2]}:
+        table, columns, sent = chosen
         try:
-            found = await read_answer(session, team_id, table, columns, plan, body.zone, reads_rows)
+            found = await read_answer(
+                session, team_id, table, columns, plan, body.zone, sent, reads_rows
+            )
         except HTTPException as error:
             await session.rollback()
             found = Found(
@@ -308,6 +353,21 @@ async def asks(book_id: UUID, user: CurrentUser, session: Session) -> list[TurnO
         )
         for turn in turns
     ]
+
+
+@router.delete("/books/{book_id}/asks/{turn_id}", status_code=204)
+async def delete_ask(turn_id: UUID, book_id: UUID, user: CurrentUser, session: Session) -> None:
+    """Deletes one of the person's own questions. Someone else's or an unknown one is not found."""
+    book, _, _ = await find(session, Book, book_id, user.id, "viewer")
+    turn = await session.scalar(
+        select(BookAsk).where(
+            BookAsk.id == turn_id, BookAsk.book_id == book.id, BookAsk.user_id == user.id
+        )
+    )
+    if turn is None:
+        raise HTTPException(404, NOT_FOUND)
+    await session.delete(turn)
+    await session.commit()
 
 
 @router.delete("/books/{book_id}/asks", status_code=204)

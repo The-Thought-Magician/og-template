@@ -612,6 +612,7 @@ A question about a book, in words. The model answers one query in the shapes of 
 | `POST /api/books/{id}/ask` | viewer | `{text, zone?}` | 200 `AskAnswer` | 401, 403 AI is for its owner only here, 404, 422, 429, 502 |
 | `GET /api/books/{id}/asks` | viewer | | `AskTurn[]`, the person's last five, oldest first | 401, 404 |
 | `DELETE /api/books/{id}/asks` | viewer | | 204, the person's questions in the book are removed | 401, 404 |
+| `DELETE /api/books/{id}/asks/{turn}` | viewer | | 204, one of the person's questions is removed | 401, 404 (someone else's, or unknown) |
 | `POST /api/teams/{id}/ai-reads-rows` | owner | `{on}` | 204 | 401, 403, 404 |
 
 ```ts
@@ -622,6 +623,7 @@ type AskTurn = { id: string; question: string; sentence: string; created_at: str
 - The model answers `answerable`, a table, a filter, a sort, measures, `by`, `split` and `step`. A query with no measures, `by` or `split` gives rows: the number is the count, and `rows` holds up to 200 of them in the order of the sort. Otherwise it gives groups in `groups`, or one value as the number when there is no `by` or `split`.
 - When the book cannot answer, or names a table that is not in it, the answer is the sentence `This book cannot answer that.` with no table. When a check refuses the query, the same sentence comes with the check's reason after it.
 - Without the owner's switch, the model sees only the titles, kinds and choices of the book, and our code writes the sentence, such as `Found 3 rows in Clients.`
+- The model is never given the email or phone columns, nor the columns hidden in the table's first view: not their titles in the outline, not their cells in the rows. A query that names a column the model was not given gets the sentence `This book cannot answer that.`
 - With `ai_reads_rows` on, the model gets up to 200 matching rows, in the shown cells, without person or file cells, to write the sentence. If the model cannot write it, our sentence stands.
 - `how` is the query in plain lines. `draft` is the filter and sort as a view keeps them, every row when the book could not answer: the web opens the table with them as a view that is not saved.
 - The turns are kept for the person who asked, only the last five per book, and the last five are sent with the next question.
