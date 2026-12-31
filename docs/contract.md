@@ -278,7 +278,7 @@ type Column = { id: string; title: string; kind: Kind; options: Record<string, u
 - A book of a team that the caller is not in answers 404, the same as one that does not exist. A role that is too low answers 403.
 - `Book.people` is the team's people, as on a board. `rows` is the number of rows of each table.
 - Titles of books, tables and columns are 1 to 200 readable characters after trimming. Colours are the board colours.
-- Kinds: `text`, `long_text`, `number`, `checkbox`, `date`, `choice`, `choices`, `person`, `url`, `email`, `phone`, `rating`, `file`, `link`, `created_at`, `updated_at` and `created_by`. `file` answers 422 when files are off. `created_at`, `updated_at` and `created_by` are worked out and cannot be set.
+- Kinds: `text`, `long_text`, `number`, `checkbox`, `date`, `choice`, `choices`, `person`, `url`, `email`, `phone`, `rating`, `file`, `link`, `created_at`, `updated_at`, `created_by`, `formula`, `lookup` and `rollup`. `file` answers 422 when files are off. `created_at`, `updated_at`, `created_by`, `formula`, `lookup` and `rollup` are worked out and cannot be set: no row can hold their value (422).
 - Options are strict for their kind: a field the kind does not name answers 422.
   - `number`: `decimals` from 0 to 6, and `sign` one of "", `%`, `$`, `€`, `£`, `₹`. These only say how a number is shown; the stored value keeps every digit it was given. A number with more than 15 digits before the point or 6 after it answers 422.
   - `date`: `time`, true for a date with a time, which is stored in UTC.
@@ -339,6 +339,25 @@ type Page = { rows: Row[]; total: number; next: Cursor | null }
 - A table holds 50,000 rows (409). A free team holds `FREE_TEAM_ROWS` (10,000) rows in all its books (409), counted under the team lock; falling back to free deletes nothing.
 - A person cell holds team members only. When someone leaves the team, they leave every person cell of its books.
 - Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
+
+### Formulas, lookups and rollups
+
+Worked-out columns hold no cells: each one is read in the query. Each is made with `POST /api/tables/{id}/columns` and changed with `POST /api/columns/{id}`, with the errors of columns.
+
+- `formula`: options `{formula}`, a text with a column of the table written as `{Column title}`. A brace or a backslash inside a title is written as `\}` or `\\`. The formula is stored with column ids and shown with the present titles, so a renamed column keeps working. Its options come back as `{formula, result}`, where `result` is `text`, `number`, `checkbox`, `date` or `moment`, the type the formula gives.
+- A formula is at most 5,000 characters and 30 levels deep (422). Its parts are literals (numbers, `"text"` with `\"` and `\\` inside, `TRUE`, `FALSE`), column references, the operators `-` (unary), `* /`, `+ -`, `&`, then `= != < <= > >=` (weakest), and the functions IF, AND, OR, NOT, ROUND (places 0 to 6), ABS, MIN, MAX, LEN, UPPER, LOWER, TRIM, LEFT, RIGHT, CONTAINS (no regard to case), TODAY, NOW, DATEADD (days, weeks, months or years), DATEDIFF (days, hours, weeks, months or years, hours for moments only), YEAR, MONTH, DAY and BLANK. Function names are in any letter case.
+- A formula is checked before it is stored, and each refusal is a 422 with a sentence. A syntax error names its place: `Position 14: a ) is missing.` An unknown title: `There is no column called Nope in this table.` A wrong type: `ROUND needs a number.`, `+ needs numbers.`, `IF needs two results of the same type.`, `DATEADD takes days, weeks, months or years as text in the last place.`. A result that is not one of the five types: `A formula must give text, a number, a checkbox, a date or a moment.`
+- Columns read as: text kinds as text; a choice as its name; choices, person, created_by and link as their names joined with `, ` in place order (a person with no name reads as `Team member`, never an email address); rating as a number; a checkbox is never empty. A file column cannot be used (422).
+- Empty values: in `+` and `-` an empty side counts as 0, unless both are empty; in `*` and `/` the result is empty; `&`, MIN and MAX skip an empty side; `=` and `!=` treat empty as a value; `< <= > >=` with an empty side are false. Dividing by 0 is empty. A text result that is empty is empty.
+- No value makes a formula fail: a number of 10^15 or more is empty, numbers are rounded to 6 places, a date outside the years 1970 to 9000 is empty, and text is cut to 20,000 characters at each `&` and in the result. Sizes given to DATEADD, LEFT, RIGHT and ROUND are clamped.
+- Dates and moments use the zone of the request; routes without a zone use UTC.
+- `lookup`: options `{link, column}`: a link column of this table and a column of the linked table. A lookup cell is `{values, total}`: `values` are the first 100 linked values by place, as text (names where the target holds ids), and `total` counts all of them. A lookup filters as text, on its values joined with `, `, and cannot be sorted. A lookup cannot show a link, file or lookup column (422).
+- `rollup`: options `{link, column?, count}`, `count` one of `count` (no column), `filled`, `sum`, `average`, `min`, `max`. `sum` and `average` need numbers; `min` and `max` need numbers or dates; the others need a column of the linked table (422 with a sentence). With no linked row, count, filled and sum are 0, and the rest are empty. A sum is the same limits as a number.
+- A worked-out column that leads back to itself, through any columns of the book, is refused: `Total leads back to itself.` (422). A total of more than 500 steps, counted as it is walked, is refused: `This total has more than 500 steps. Use fewer columns in it.` (422). A chain of more than 100 columns is refused: `This total leads through more than 100 columns. Use fewer of them.` (422).
+- A column that a formula, lookup or rollup needs cannot be removed or changed in kind or options when the total would no longer work out: `Total uses this column.` (409), also with `?dry=true`. A link is refused this way when a lookup or rollup on either side reads it. Removing a table counts only the totals outside it.
+- A formula with a result of text, number or date may be the name column; the name of a linked row is then its value.
+- Changing a column to a worked-out kind drops its values, and `?dry=true` counts them. Changing a worked-out column to another kind keeps the values that fit, as text in UTC for a moment.
+- A page's worked-out values come in one query, however many rows and columns it has.
 
 ## Files
 

@@ -130,3 +130,14 @@ export type Overview = {
   notes: Note[];
   notices: Notice[];
 };
+export type BookSummary = { id: string; title: string; colour: BoardColour; archived: boolean };
+export type TableKind = "text" | "long_text" | "number" | "checkbox" | "date" | "choice" | "choices" | "person" | "url" | "email" | "phone" | "rating" | "file" | "link" | "created_at" | "updated_at" | "created_by" | "formula" | "lookup" | "rollup";
+export type TableColumn = { id: string; title: string; kind: TableKind; options: Record<string, unknown> };
+export type BookTable = { id: string; title: string; rows: number; columns: TableColumn[] };
+export type Book = BookSummary & { team_id: string; role: Role; people: Person[]; tables: BookTable[] };
+export type TableRow = { id: string; cells: Record<string, unknown> };
+export type TableCursor = { sort: (string | null)[]; position: number; id: string };
+export type TablePage = { rows: TableRow[]; total: number; next: TableCursor | null };
+export type FormulaResult = "text" | "number" | "checkbox" | "date" | "moment";
+export type RollupCount = "count" | "filled" | "sum" | "average" | "min" | "max";
+export type LookupCell = { values: string[]; total: number };
