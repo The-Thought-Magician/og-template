@@ -76,6 +76,9 @@ async def checked(session: AsyncSession, place: Place, user_id: UUID) -> Book | 
 
 @router.post("/presence", status_code=204)
 async def present(place: Place, request: Request, user: CurrentUser, session: Session) -> None:
+    # A message past the person's limit is dropped before anything is read: no error, nothing sent.
+    if not request.app.state.presence_limit.take(str(user.id)):
+        return
     box = await checked(session, place, user.id)
     members = list(
         await session.scalars(select(TeamMember.user_id).where(TeamMember.team_id == box.team_id))

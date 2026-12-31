@@ -131,6 +131,8 @@ class Settings(BaseSettings):
     transcribe_provider: str | None = None
     # Talk, see docs/contract.md "Talk": off until true. It needs TRANSCRIBE_PROVIDER to hear.
     talk_enabled: bool = False
+    # Recordings a person may make in an hour, in each server process. Talk is refused past it.
+    talk_recordings_an_hour: int = Field(default=60, ge=0)
     # Automations, see docs/contract.md "Automations": off until true. Web addresses in them
     # need FORM_KEY, which seals their signing secrets.
     automations_enabled: bool = False

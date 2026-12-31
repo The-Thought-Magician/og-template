@@ -701,7 +701,7 @@ Only when `REALTIME_PROVIDER` is set; `config.realtime` is then true. See [live-
 | `POST /api/presence` | `{kind: "book" or "board", id, row?, column?, card?, editing?}` | 204 | 401, 404 not on your team, or a row, column or card not on that book or board, 422 a place that does not fit its kind |
 
 - An event holds only `{kind, id}`, with kind `files`, `account`, `assistant` or `board`. The page then reads the data from the API.
-- Presence is the one event with more than `{kind, id}`. A viewer or member sends where they are about every 2 seconds, and it goes to each member of the team on their own channel: `kind` `presence`, `id` the person, `name` (`Someone` when unnamed), `place`, `box` the book or board id, `row`, `column`, `card` (empty when not given), `editing` (`1` or `0`) and `time`. A cell is `row` with `column`; `editing` needs both. No cell or card value is sent, and nothing is stored: a place not sent for 15 seconds is gone. Outsiders and public pages get nothing.
+- Presence is the one event with more than `{kind, id}`. A viewer or member sends where they are, at most once a second: a message sooner than that is dropped with a 204, and nothing is read or sent for it. The team's members are read once for each message that is sent, and it goes to each member of the team on their own channel: `kind` `presence`, `id` the person, `name` (`Someone` when unnamed), `place`, `box` the book or board id, `row`, `column`, `card` (empty when not given), `editing` (`1` or `0`) and `time`. A cell is `row` with `column`; `editing` needs both. No cell or card value is sent, and nothing is stored: a place not sent for 15 seconds is gone. Outsiders and public pages get nothing.
 - A `book` place holds a row, and a column only with its row. A `board` place holds a card only. A book has no card, a board no row or column.
 - After a change to a board, every member of its team gets `board` with the board's id.
 - A failed publish never fails the request that caused it.
@@ -827,7 +827,7 @@ Talk turns speech into text in any box for prose. It is on only while `TALK_ENAB
 
 | Route | Body | Success | Errors |
 |---|---|---|---|
-| `POST /api/talk` | the recording, with its `audio/...` content type | `Talked` | 404 no transcriber, 413 over 4 MB, 415 not audio, 422 no words or the platform's own sentence, 502 the recording could not be turned into text |
+| `POST /api/talk` | the recording, with its `audio/...` content type | `Talked` | 404 no transcriber, 413 over 4 MB, 415 not audio, 422 no words or the platform's own sentence, 429 over `TALK_RECORDINGS_AN_HOUR` in the hour (60), 502 the recording could not be turned into text |
 
 ```ts
 type Talked = { exact: string; tidy: string; note: string | null }
@@ -838,6 +838,7 @@ type Talked = { exact: string; tidy: string; note: string | null }
 - A tidy that fails (the AI is off, not allowed for this person, out of its day's requests, unavailable, not in the shape, empty, or more than twice the exact length plus 100 characters) gives `tidy` equal to `exact`, with `note` saying "Tidying did not run." and why. A tidy takes one of the person's AI requests, as the other AI routes do.
 - The page puts `tidy` in at the cursor, offers "Use my exact words" to put back `exact`, and "Undo" to remove what Talk put in.
 - The person's own requests are counted, not a team's: a recording is not tied to a team.
+- A person may make `TALK_RECORDINGS_AN_HOUR` recordings in any hour (60). The count is kept by each server process, so with several processes each lets through its own share.
 
 ## Automations
 

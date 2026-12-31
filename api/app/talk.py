@@ -24,6 +24,7 @@ MAX_BYTES = 4_000_000
 # The tidy words may be a little longer than the exact ones, such as the words of a fix.
 SLACK = 100
 TOO_BIG = "That recording is too long. Keep it to 2 minutes."
+TOO_OFTEN = "You have made too many recordings this hour. Try again later."
 NO_WORDS = "No words were heard. Try again, a little closer to the microphone."
 FAILED = "The recording could not be turned into text. Try again."
 OFF = "Not Found"
@@ -85,6 +86,8 @@ async def talk(request: Request, user: CurrentUser, session: Session) -> Talked:
     kind = request.headers.get("content-type", "").partition(";")[0].strip().lower()
     if kind not in EXTENSIONS:
         raise HTTPException(415, "Send a recording.")
+    if not request.app.state.talk_limit.take(str(user.id)):
+        raise HTTPException(429, TOO_OFTEN)
     data = bytearray()
     async for chunk in request.stream():
         data += chunk

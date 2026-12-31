@@ -50,6 +50,7 @@ from app.platforms.storage import Storage
 from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
+from app.rate import HOUR, Window
 from app.tables import (
     ask,
     book_change,
@@ -204,6 +205,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.storage_provider:
         app.state.storage = connect("storage", settings.storage_provider, http, Storage)
     app.state.live = live.configured(settings.realtime_provider, http)
+    # Per person, in this process: talk recordings an hour, and presence at most once a second.
+    app.state.talk_limit = Window(settings.talk_recordings_an_hour, HOUR)
+    app.state.presence_limit = Window(1, 1.0)
     app.state.captcha = (
         connect("captcha", settings.captcha_provider, http, Checker)
         if settings.captcha_provider

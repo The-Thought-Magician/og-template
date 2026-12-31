@@ -18,6 +18,7 @@ from app.config import Settings
 from app.main import create_app
 from app.models import TableColumn, TableRow, User
 from app.platforms import PlatformError
+from app.rate import Window
 
 KEYS = {"kind", "id", "name", "place", "box", "row", "column", "card", "editing", "time"}
 
@@ -113,6 +114,7 @@ async def test_every_role_may_say_where_it_is_and_others_get_404(
 
 async def test_a_row_or_column_of_another_book_is_not_found(join: Join, app: FastAPI) -> None:
     ada, team, book, _ = await setup(join, app)
+    app.state.presence_limit = Window(10, 3600.0)
     other = await make_book(ada, team, "Other")
     place = await book_place(app, book)
     other_place = await book_place(app, other)
@@ -231,6 +233,21 @@ async def test_a_person_without_a_name_is_shown_as_someone(
 
 
 @pytest.mark.parametrize("fault", [PlatformError("Fake", 500), RuntimeError("boom")])
+async def test_a_second_message_within_the_limit_is_dropped_without_an_error(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, book, _ = await setup(join, app)
+    platform = use(app, Silent())
+    app.state.presence_limit = Window(1, 3600.0)
+    place = {"kind": "book", "id": book}
+    assert (await say(ada, place)).status_code == 204
+    sent = len(platform.sent)
+    assert sent > 0
+    dropped = await say(ada, {"kind": "book", "id": str(uuid4())})
+    assert dropped.status_code == 204
+    assert len(platform.sent) == sent
+
+
 async def test_a_failed_send_does_not_fail_the_presence(
     join: Join, app: FastAPI, fault: Exception
 ) -> None:

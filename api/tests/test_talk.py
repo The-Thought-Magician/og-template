@@ -14,7 +14,8 @@ from app.config import Settings
 from app.main import create_app
 from app.platforms import PlatformError
 from app.platforms.transcribe import Audio, Unusable
-from app.talk import FAILED, MAX_BYTES, NO_WORDS, TOO_BIG
+from app.rate import Window
+from app.talk import FAILED, MAX_BYTES, NO_WORDS, TOO_BIG, TOO_OFTEN
 
 Join = Callable[[str], Awaitable[AsyncClient]]
 TALK = "/api/talk"
@@ -81,6 +82,21 @@ async def test_a_recording_over_the_limit_is_refused_before_it_is_heard(
     response = await ada.post(TALK, content=b"x" * (MAX_BYTES + 1), headers=WEBM)
     assert (response.status_code, response.json()) == (413, {"detail": TOO_BIG})
     assert app.state.transcriber.notes == []
+
+
+async def test_recordings_past_the_hourly_limit_are_refused_before_they_are_heard(
+    app: FastAPI, ada: AsyncClient
+) -> None:
+    app.state.talk_limit = Window(2, 3600.0)
+    assert (await ada.post(TALK, content=b"sound", headers=WEBM)).status_code == 200
+    assert (await ada.post(TALK, content=b"sound", headers=WEBM)).status_code == 200
+    third = await ada.post(TALK, content=b"sound", headers=WEBM)
+    assert (third.status_code, third.json()) == (429, {"detail": TOO_OFTEN})
+    assert len(app.state.transcriber.notes) == 2
+
+
+def test_the_hourly_limit_is_the_setting(app: FastAPI, settings: Settings) -> None:
+    assert app.state.talk_limit.limit == settings.talk_recordings_an_hour == 60
 
 
 async def test_off_without_a_transcriber(app: FastAPI, ada: AsyncClient) -> None:
