@@ -67,7 +67,7 @@ export function Recorder({
       else end();
     };
   });
-  useEffect(() => () => leave.current!(), []);
+  useEffect(() => () => leave.current?.(), []);
 
   function startPart() {
     const destination = mixed.current!;
