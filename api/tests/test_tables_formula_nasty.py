@@ -89,6 +89,17 @@ VALUES: dict[str, Any] = {
     "{Day} < TODAY()": True,
     "TODAY() = {Day}": False,
     'MIN({Day}, DATEADD({Day}, 1, "days")) & ""': "2026-03-05",
+    'IF({Flag}, {Day}, DATEADD({Day}, 1, "days")) & ""': "2026-03-05",
+    'IF({Flag2}, {Day}, DATEADD({Day}, 1, "days")) & ""': "2026-03-06",
+    "NOT(IF({Flag2}, TRUE, FALSE))": True,
+    'DATEDIFF({Day}, DATEADD({Day}, -3, "months"), "months")': "-3",
+    'DATEDIFF(DATEADD({Day}, -40, "days"), {Day}, "weeks")': "5",
+    '({Amount} > 2) & ""': "TRUE",
+    "MAX({Amount}, {Gap}, 1)": "2.5",
+    "ROUND(-2.5, 0)": "-3",
+    "-{Gap}": None,
+    'LEN(TRIM("   "))': "0",
+    'CONTAINS("", "")': True,
 }
 
 ERRORS: dict[str, str] = {
