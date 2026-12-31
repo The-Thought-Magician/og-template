@@ -90,7 +90,8 @@ async def talk(request: Request, user: CurrentUser, session: Session) -> Talked:
         data += chunk
         if len(data) > MAX_BYTES:
             raise HTTPException(413, TOO_BIG)
-    # Transcribing may take a while, so no transaction is held meanwhile.
-    await session.rollback()
+    # Transcribing may take a while, so the transaction is ended first. The sessions do not expire
+    # what was read, so the person is still there for the tidy words.
+    await session.commit()
     exact = await heard(transcriber, Audio(bytes(data), kind))
     return await tidied(request, session, user, exact)
