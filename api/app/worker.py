@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app import alerts, logs, metrics
 from app.alerts import describe
+from app.automations.run import TICK
 from app.cleanup import CLEAN
 from app.config import Settings
 from app.jobs import JOBS, Services, message
@@ -151,6 +152,8 @@ async def schedule(services: Services) -> None:
         wanted.append((CLEAN_AUDIO, "23 3 * * *"))
     if settings.uptime_provider == "database":
         wanted.append((CHECK, "*/5 * * * *"))
+    if settings.automations_enabled:
+        wanted.append((TICK, "*/5 * * * *"))
     if not (settings.schedule_provider and wanted):
         return
     scheduler = connect("schedule", settings.schedule_provider, services.http, Scheduler)

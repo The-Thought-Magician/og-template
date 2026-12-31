@@ -12,10 +12,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import accounts, alerts, auth, billing, files, live, logs, metrics, oauth, talk, teams
 from app.assistant import routes as assistant
+from app.automations import routes as automation_routes
+from app.automations import run as automation_run
 from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
+from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
 from app.meetings import routes as meeting_routes
 from app.meetings import tasks as meeting_tasks
@@ -275,6 +278,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(assistant.router)
     if settings.talk_enabled:
         app.include_router(talk.router)
+    if settings.automations_enabled:
+        # A change queues these jobs, so the web app must know them: fail at start if it does not.
+        assert automation_run.RUN_JOB in JOBS and automation_run.TICK in JOBS
+        app.include_router(automation_routes.router)
     if settings.realtime_provider:
         app.include_router(live.router)
 
