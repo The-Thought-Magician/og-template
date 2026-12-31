@@ -38,6 +38,7 @@ from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
 from app.tables import (
+    ask,
     book_change,
     book_undo,
     books,
@@ -266,6 +267,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(describe.router)
         app.include_router(book_change.router)
         app.include_router(book_undo.router)
+        app.include_router(ask.router)
         if settings.storage_provider:
             app.include_router(row_files.files_router)
     if settings.storage_provider:
