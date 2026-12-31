@@ -90,6 +90,15 @@ describe("the board", () => {
     expect(screen.getByText("12")).toBeInTheDocument();
   });
 
+  test("a card with no name is titled Untitled row", async () => {
+    const nameless: TableRow = { id: "r5", cells: { n1: null, a1: null, s1: "x2" } };
+    const empty = () => json({ rows: [], total: 0, next: null });
+    open(<BoardView book={book()} table={table} view={view} ctx={ctx} version={0} act={vi.fn()} open={vi.fn()} draft={draftOf(view)} search="" />, {
+      "POST /api/tables/t1/query": [empty, empty, () => json({ rows: [nameless], total: 1, next: null }), empty],
+    });
+    expect(await titleOf("Untitled row")).toBeInTheDocument();
+  });
+
   test("a card opens its row, with the ids of the cards shown in the order drawn, for Next and Previous", async () => {
     const { opened, user } = setup();
     await titleOf("Ship it");
