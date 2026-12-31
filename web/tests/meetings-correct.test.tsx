@@ -164,3 +164,30 @@ test("a task that is already a card says so, with who and when it is for", async
   expect(screen.queryByRole("form", { name: "Make cards" })).toBeNull();
 });
 
+test("a team whose boards cannot be read says why, and no board is offered", async () => {
+  open(<Notes meeting={meeting()} reload={async () => {}} />, { ...picking, "GET /api/teams/t1/boards": () => json({ detail: "Boards are busy." }, 500) });
+  const form = within(await screen.findByRole("form", { name: "Make cards" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "Team" }), await form.findByRole("option", { name: "Crew" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Boards are busy.");
+  expect(form.getByRole("combobox", { name: "Board" })).toBeDisabled();
+});
+
+test("a task whose card cannot be made says why, and the others are still made", async () => {
+  const reload = vi.fn(async () => {});
+  open(<Notes meeting={two} reload={reload} />, {
+    ...picking,
+    "POST /api/meetings/m1/tasks/k1/card": () => json({ detail: "The board is full." }, 409),
+    "POST /api/meetings/m1/tasks/k2/card": () => json({ card_id: "c2" }, 201),
+  });
+  const form = within(await screen.findByRole("form", { name: "Make cards" }));
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Book the room" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Send the minutes" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "Team" }), await form.findByRole("option", { name: "Crew" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "Board" }), await form.findByRole("option", { name: "Plan" }));
+  await userEvent.selectOptions(await form.findByRole("combobox", { name: "List" }), await form.findByRole("option", { name: "To do" }));
+  await userEvent.click(form.getByRole("button", { name: "Make cards for the ticked tasks" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent('"Book the room": The board is full.');
+  expect(await screen.findByRole("status")).toHaveTextContent("One card was made.");
+  expect(reload).toHaveBeenCalled();
+});
+
