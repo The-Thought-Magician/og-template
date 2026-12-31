@@ -14,7 +14,9 @@ export function TableTabs({ book, table, act }: { book: Book; table: BookTable; 
   const router = useRouter();
   const id = useId();
   const [title, setTitle] = useState("");
-  const [name, setName] = useState(table.title);
+  // The name typed for the rename is kept for the table it was typed for: another tab shows its own title.
+  const [typed, setTyped] = useState<{ table: string; name: string } | null>(null);
+  const name = typed?.table === table.id ? typed.name : table.title;
   const [problem, setProblem] = useState("");
   const member = book.role !== "viewer";
   const at = book.tables.findIndex((item) => item.id === table.id);
@@ -52,7 +54,7 @@ export function TableTabs({ book, table, act }: { book: Book; table: BookTable; 
           >
             <label className="flex flex-col gap-1">
               Table name
-              <input className="input" required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
+              <input className="input" required maxLength={200} value={name} onChange={(event) => setTyped({ table: table.id, name: event.target.value })} />
             </label>
             <button className="button-quiet">Rename the table</button>
           </form>
