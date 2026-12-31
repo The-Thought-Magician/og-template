@@ -57,10 +57,6 @@ type Props = { table: BookTable; view: TableView; ctx: Context; version: number 
 
 /** A chart of a table: a number, or bars, a line or a pie by a column. Each chart has its data as a table under a button. */
 export function ChartView({ table, view, ctx, version }: Props) {
-  const tableId = useId();
-  const [showTable, setShowTable] = useState(false);
-  const kind = String(view.options.chart);
-  const measure = String(view.options.measure);
   const by = table.columns.find((column) => column.id === view.options.by);
   const split = table.columns.find((column) => column.id === view.options.split);
   const column = table.columns.find((item) => item.id === view.options.column);
@@ -71,41 +67,54 @@ export function ChartView({ table, view, ctx, version }: Props) {
       by: by?.id,
       split: split?.id,
       step: view.options.step === undefined ? undefined : String(view.options.step),
-      measures: [{ measure, column: column?.id }],
+      measures: [{ measure: String(view.options.measure), column: column?.id }],
     },
     version,
   );
-  const plot = summary.summary ? plotOf(summary.summary, by, split, ctx) : null;
-  const measured = column ? `${MEASURE[measure]} of ${column.title}` : MEASURE[measure];
 
   return (
     <section aria-label="Chart" className="flex flex-col gap-4">
       <h2 className="text-lg font-medium">{view.title}</h2>
       {summary.error && <p role="alert">{summary.error}</p>}
       {summary.loading && <p role="status">Loading</p>}
-      {plot && (
-        <>
-          {kind === "number" ? (
-            <p className="text-5xl font-medium">{plot.cells[0]?.text ?? "No value"}</p>
-          ) : plot.cells.length === 0 ? (
-            <p className="text-muted">No rows to show.</p>
-          ) : kind === "pie" ? (
-            <Pie plot={plot} by={by} measured={measured} />
-          ) : (
-            <Bars kind={kind} plot={plot} by={by} measured={measured} />
-          )}
-          {summary.summary && summary.summary.more > 0 && <p role="status">{`${summary.summary.more} ${summary.summary.more === 1 ? "group is" : "groups are"} left out.`}</p>}
-          <div>
-            <button type="button" className="button-quiet" aria-expanded={showTable} aria-controls={tableId} onClick={() => setShowTable(!showTable)}>
-              {showTable ? "Hide the data" : "Show the data as a table"}
-            </button>
-          </div>
-          <div id={tableId} hidden={!showTable}>
-            {showTable && <DataTable title={view.title} plot={plot} by={by} split={split} measured={measured} />}
-          </div>
-        </>
-      )}
+      {summary.summary && <ChartDraw table={table} view={view} ctx={ctx} summary={summary.summary} />}
     </section>
+  );
+}
+
+/** The chart of a summary, with how many groups are left out and its data as a table under a button. The public view draws with it too. */
+export function ChartDraw({ table, view, ctx, summary }: { table: BookTable; view: TableView; ctx: Context; summary: TableSummary }) {
+  const tableId = useId();
+  const [showTable, setShowTable] = useState(false);
+  const kind = String(view.options.chart);
+  const measure = String(view.options.measure);
+  const by = table.columns.find((column) => column.id === view.options.by);
+  const split = table.columns.find((column) => column.id === view.options.split);
+  const column = table.columns.find((item) => item.id === view.options.column);
+  const plot = plotOf(summary, by, split, ctx);
+  const measured = column ? `${MEASURE[measure]} of ${column.title}` : MEASURE[measure];
+
+  return (
+    <>
+      {kind === "number" ? (
+        <p className="text-5xl font-medium">{plot.cells[0]?.text ?? "No value"}</p>
+      ) : plot.cells.length === 0 ? (
+        <p className="text-muted">No rows to show.</p>
+      ) : kind === "pie" ? (
+        <Pie plot={plot} by={by} measured={measured} />
+      ) : (
+        <Bars kind={kind} plot={plot} by={by} measured={measured} />
+      )}
+      {summary.more > 0 && <p role="status">{`${summary.more} ${summary.more === 1 ? "group is" : "groups are"} left out.`}</p>}
+      <div>
+        <button type="button" className="button-quiet" aria-expanded={showTable} aria-controls={tableId} onClick={() => setShowTable(!showTable)}>
+          {showTable ? "Hide the data" : "Show the data as a table"}
+        </button>
+      </div>
+      <div id={tableId} hidden={!showTable}>
+        {showTable && <DataTable title={view.title} plot={plot} by={by} split={split} measured={measured} />}
+      </div>
+    </>
   );
 }
 

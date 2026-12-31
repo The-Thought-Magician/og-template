@@ -7,6 +7,7 @@ import { api, type Book, type BookTable, type TableView } from "@/lib/api";
 import { groupable } from "@/lib/table-views";
 import { contextOf, orderedColumns } from "@/lib/tables";
 import { NewView } from "./view-form";
+import { ViewShare } from "./view-share";
 import type { BookAct } from "./use-book";
 
 const HEIGHTS = [
@@ -153,6 +154,7 @@ export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTa
               </label>
             </div>
           )}
+          {book.role === "owner" && <ViewShare table={table} view={view} act={act} />}
           <Ask
             label="Remove this view"
             question={`Remove ${view.title}? Its filter, sort and settings are lost.`}
