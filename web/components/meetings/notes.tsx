@@ -17,6 +17,10 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [summaryDraft, setSummaryDraft] = useState("");
+  const [decisionsDraft, setDecisionsDraft] = useState("");
+  const [taskDrafts, setTaskDrafts] = useState<Record<string, string>>({});
   const open = meeting.tasks.filter((task) => !task.made);
 
   useEffect(() => {
@@ -79,6 +83,34 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
     setNews(made === 1 ? "One card was made." : `${made} cards were made.`);
     setError(problems.join(" "));
     await reload();
+    setBusy(false);
+  }
+
+  function startCorrecting() {
+    setSummaryDraft(meeting.summary);
+    setDecisionsDraft(meeting.decisions.join("\n"));
+    setTaskDrafts(Object.fromEntries(meeting.tasks.map((task) => [task.id, task.text])));
+    setNews("");
+    setEditing(true);
+  }
+
+  /** Saves the owner's corrections. A save that fails keeps the draft, so nothing typed is lost. */
+  async function saveCorrections() {
+    setBusy(true);
+    setError("");
+    setNews("");
+    try {
+      await api("POST", `/api/meetings/${meeting.id}/notes`, {
+        summary: summaryDraft,
+        decisions: decisionsDraft.split("\n").map((line) => line.trim()).filter((line) => line !== ""),
+        tasks: meeting.tasks.map((task) => ({ id: task.id, text: taskDrafts[task.id] ?? task.text })),
+      });
+      setEditing(false);
+      setNews("The notes are saved.");
+      await reload();
+    } catch (failure) {
+      setError(fail(failure));
+    }
     setBusy(false);
   }
 
@@ -168,6 +200,46 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
             </form>
           )}
         </div>
+      )}
+      {meeting.mine && meeting.notes_state === "ready" && !editing && (
+        <div>
+          <button type="button" className="button-quiet" onClick={startCorrecting}>
+            Correct the notes
+          </button>
+        </div>
+      )}
+      {editing && (
+        <form
+          aria-label="Correct the notes"
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveCorrections();
+          }}
+        >
+          <label className="flex flex-col gap-1">
+            <span>Summary</span>
+            <textarea className="input" rows={3} maxLength={2000} value={summaryDraft} onChange={(event) => setSummaryDraft(event.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>Decisions, one on each line</span>
+            <textarea className="input" rows={3} value={decisionsDraft} onChange={(event) => setDecisionsDraft(event.target.value)} />
+          </label>
+          {meeting.tasks.map((task, index) => (
+            <label key={task.id} className="flex flex-col gap-1">
+              <span>{`Task ${index + 1}`}</span>
+              <input className="input" maxLength={300} value={taskDrafts[task.id] ?? ""} onChange={(event) => setTaskDrafts({ ...taskDrafts, [task.id]: event.target.value })} />
+            </label>
+          ))}
+          <div className="flex flex-wrap gap-3">
+            <button type="submit" className="button" disabled={busy}>
+              Save the notes
+            </button>
+            <button type="button" className="button-quiet" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
       )}
       {news && (
         <p role="status" className="mt-2">

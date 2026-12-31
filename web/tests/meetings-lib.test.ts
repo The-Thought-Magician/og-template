@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { audioWords, clock, missingWords, notesWords, partWords, recordingFormat, soundProblem } from "@/lib/meetings";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { audioWords, clock, lengthOf, lengthProblem, missingWords, notesWords, partWords, recordingFormat, soundProblem } from "@/lib/meetings";
 
 describe("meeting words and rules", () => {
   test("the clock shows minutes, then hours past an hour, and never a negative time", () => {
@@ -44,3 +44,45 @@ describe("meeting words and rules", () => {
     expect(recordingFormat(() => false)).toBeNull();
   });
 });
+
+describe("the length of an uploaded file", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("five minutes or less is allowed, and longer is refused with a sentence", () => {
+    expect(lengthProblem(300)).toBeNull();
+    expect(lengthProblem(301)).toBe("That file is longer than 5 minutes. Cut it, or upload a shorter one.");
+  });
+
+  test("the browser reads the length from the file", async () => {
+    vi.stubGlobal("Audio", fakeAudio("load"));
+    URL.createObjectURL = vi.fn(() => "blob:one");
+    URL.revokeObjectURL = vi.fn();
+    await expect(lengthOf(new Blob(["x"]))).resolves.toBe(12.5);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:one");
+  });
+
+  test("a file the browser cannot read is refused", async () => {
+    vi.stubGlobal("Audio", fakeAudio("fail"));
+    URL.createObjectURL = vi.fn(() => "blob:two");
+    URL.revokeObjectURL = vi.fn();
+    await expect(lengthOf(new Blob(["x"]))).rejects.toThrow("unreadable");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:two");
+  });
+});
+
+/** An audio element that reports its length, or fails, as soon as it is given an address. */
+function fakeAudio(outcome: "load" | "fail") {
+  return class {
+    preload = "";
+    duration = 12.5;
+    onloadedmetadata: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+
+    set src(address: string) {
+      expect(address).toMatch(/^blob:/);
+      queueMicrotask(() => (outcome === "load" ? this.onloadedmetadata : this.onerror)?.());
+    }
+  };
+}

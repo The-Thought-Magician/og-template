@@ -51,7 +51,7 @@ function PartRow({ meetingId, part, mine, reload }: { meetingId: string; part: M
       <h3>{`Part ${part.number}: ${partWords(part.state)}`}</h3>
       <p>{audioWords(part.audio_until)}</p>
       {part.problem && <p role="alert">{part.problem}</p>}
-      {mine && part.state === "failed" && (
+      {mine && (part.state === "failed" || part.state === "transcribing") && (
         <div>
           <button type="button" className="button-quiet" disabled={busy} onClick={() => void act(() => api("POST", `${base}/retry`))}>
             {`Try part ${part.number} again`}

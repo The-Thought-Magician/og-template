@@ -1,5 +1,8 @@
 import type { MeetingPartState } from "@/lib/api";
 
+/** The longest audio file that can be uploaded instead of recorded. */
+export const UPLOAD_SECONDS = 300;
+
 /** A part of a recording is this long, so each is a complete file of its own. */
 export const PART_SECONDS = 240;
 /** The most a part may be, as the API takes it. */
@@ -41,6 +44,29 @@ export function notesWords(state: "none" | "writing" | "ready" | "failed"): stri
 /** Which of the settings a meeting needs are missing, in words. Empty when all are set. */
 export function missingWords(names: string[]): string {
   return names.length === 0 ? "" : `Meetings need these settings first: ${names.join(", ")}.`;
+}
+
+/** The length of a sound file, as the browser reads it from the file's metadata. */
+export function lengthOf(file: Blob): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const address = URL.createObjectURL(file);
+    const audio = new Audio();
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () => {
+      URL.revokeObjectURL(address);
+      resolve(audio.duration);
+    };
+    audio.onerror = () => {
+      URL.revokeObjectURL(address);
+      reject(new Error("unreadable"));
+    };
+    audio.src = address;
+  });
+}
+
+/** A file longer than 5 minutes is refused, with a sentence. */
+export function lengthProblem(seconds: number): string | null {
+  return seconds > UPLOAD_SECONDS ? "That file is longer than 5 minutes. Cut it, or upload a shorter one." : null;
 }
 
 /** A sound file the API takes: one of its types and no bigger than a part may be. */

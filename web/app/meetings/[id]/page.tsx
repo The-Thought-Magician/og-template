@@ -10,7 +10,7 @@ import { Parts } from "@/components/meetings/parts";
 import { Recorder } from "@/components/meetings/recorder";
 import { api, type ApiError, type Meeting, type TeamSummary } from "@/lib/api";
 import { network, Outbox, type OutboxState } from "@/lib/meeting-upload";
-import { soundProblem } from "@/lib/meetings";
+import { lengthOf, lengthProblem, missingWords, soundProblem } from "@/lib/meetings";
 
 export default function MeetingPage() {
   const user = useSignedIn();
@@ -95,16 +95,24 @@ function Detail({ id }: { id: string }) {
   const mine = meeting.mine;
   const shared = teams.find((item) => item.id === meeting.team_id);
   const allHeard = meeting.parts.length > 0 && meeting.parts.every((part) => part.state === "done");
-  const canWrite = mine && meeting.state === "stopped" && allHeard && meeting.notes_state !== "writing";
+  // Notes left writing for a while are written again too: the API says when that is not yet allowed.
+  const canWrite = mine && meeting.state === "stopped" && allHeard;
   const nextNumber = () => {
     numbers.current += 1;
     return numbers.current;
   };
 
-  function upload(file: File) {
+  async function upload(file: File) {
     const problem = soundProblem(file);
     if (problem) {
       setError(problem);
+      return;
+    }
+    // The length is read by the browser; a file it cannot read is refused rather than sent.
+    const seconds = await lengthOf(file).catch(() => null);
+    const long = seconds === null ? "That file could not be read. Try another file." : lengthProblem(seconds);
+    if (long) {
+      setError(long);
       return;
     }
     setError("");
@@ -121,6 +129,7 @@ function Detail({ id }: { id: string }) {
 
         {error && <p role="alert">{error}</p>}
         {news && <p role="status">{news}</p>}
+        {meeting.missing.length > 0 && <p role="alert">{missingWords(meeting.missing)}</p>}
 
         {mine && (
           <section aria-label="Title" className="flex flex-col gap-3">
@@ -199,7 +208,7 @@ function Detail({ id }: { id: string }) {
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = "";
-                  if (file) upload(file);
+                  if (file) void upload(file);
                 }}
               />
             </label>

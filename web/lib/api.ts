@@ -181,5 +181,5 @@ export type MeetingPart = { number: number; state: MeetingPartState; text: strin
 export type MeetingWho = { text: string; user: string | null } | null;
 export type MeetingWhen = { text: string; day: string | null } | null;
 export type MeetingTask = { id: string; text: string; who: MeetingWho; when: MeetingWhen; made: boolean; card_id: string | null };
-export type Meeting = MeetingSummary & { problem: string | null; summary: string; decisions: string[]; tasks: MeetingTask[]; parts: MeetingPart[] };
+export type Meeting = MeetingSummary & { problem: string | null; summary: string; decisions: string[]; tasks: MeetingTask[]; parts: MeetingPart[]; missing: string[] };
 export type MeetingStarted = { url: string; headers: Record<string, string> };
