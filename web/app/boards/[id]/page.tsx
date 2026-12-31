@@ -8,6 +8,7 @@ import { CalendarView } from "@/components/boards/calendar";
 import { CardDialog } from "@/components/boards/card-dialog";
 import { empty, type Filter, FilterBar, isSet, matches } from "@/components/boards/filter";
 import { Lists } from "@/components/boards/lists";
+import { Rules } from "@/components/boards/rules";
 import { Settings } from "@/components/boards/settings";
 import { Swatch } from "@/components/boards/swatch";
 import { TableView } from "@/components/boards/table";
@@ -15,9 +16,9 @@ import { useBoard } from "@/components/boards/use-board";
 import { useSession, useSignedIn } from "@/components/session";
 import type { Board } from "@/lib/api";
 
-const views = ["lists", "table", "calendar", "archive", "settings"] as const;
+const views = ["lists", "table", "calendar", "rules", "archive", "settings"] as const;
 type View = (typeof views)[number];
-const names: Record<View, string> = { lists: "Lists", table: "Table", calendar: "Calendar", archive: "Archive", settings: "Settings" };
+const names: Record<View, string> = { lists: "Lists", table: "Table", calendar: "Calendar", rules: "Rules", archive: "Archive", settings: "Settings" };
 
 /** The board with only the cards that the filter keeps. */
 function keep(board: Board, filter: Filter): Board {
@@ -110,6 +111,7 @@ function Detail({ id }: { id: string }) {
         {board && shown && view === "lists" && <Lists board={shown} whole={board} act={act} move={move} onOpen={open} filtered={isSet(filter)} />}
         {board && shown && view === "table" && <TableView board={shown} onOpen={open} />}
         {board && shown && view === "calendar" && <CalendarView board={shown} onOpen={open} />}
+        {board && view === "rules" && <Rules board={board} version={version} act={act} />}
         {board && view === "archive" && <Archive board={board} version={version} act={act} onOpen={open} />}
         {board && view === "settings" && <Settings board={board} act={act} />}
       </div>
