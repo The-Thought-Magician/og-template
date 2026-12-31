@@ -66,7 +66,7 @@ def plan(step: Step) -> str:
             return "Would tell a person in the app."
         case Email():
             return "Would send an email."
-        case Web():
+        case _:
             return "Would send the data to a web address."
 
 
@@ -108,8 +108,8 @@ async def run_step(
                 return await make_card(session, services, ctx, list_id, title)
             case Give(user_id=user_id, column=column):
                 return await give(session, services, ctx, user_id, column)
-            case Notify(user_id=user_id, text=text):
-                return await notify(session, ctx, user_id, text)
+            case _:
+                return await notify(session, ctx, step.user_id, step.text)
     except HTTPException as error:
         raise StepFailed(str(error.detail)) from None
 
@@ -121,8 +121,8 @@ async def sending(services: Services, ctx: Ctx, step: Email | Web) -> str:
     match step:
         case Email():
             return await send_email(services, ctx, step)
-        case Web(url=url, columns=columns):
-            return await post(services, ctx, url, columns)
+        case _:
+            return await post(services, ctx, step.url, step.columns)
 
 
 async def change(

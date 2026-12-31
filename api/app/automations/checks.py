@@ -31,7 +31,6 @@ from app.automations.shapes import (
     RowChanged,
     RowMatches,
     Step,
-    Web,
     placeholders,
 )
 from app.automations.web import check_url
@@ -170,14 +169,14 @@ async def check_step(
                     raise HTTPException(422, EMAIL_COLUMN)
             if user_id is not None:
                 await member_or_422(session, team_id, user_id)
-        case Web(url=url, columns=shown):
+        case _:
             try:
-                check_url(url)
+                check_url(step.url)
             except ValueError as error:
                 raise HTTPException(422, str(error)) from None
-            if shown and not (book_id and target):
+            if step.columns and not (book_id and target):
                 raise HTTPException(422, PICK_COLUMN)
-            check_ids([str(column) for column in shown], columns)
+            check_ids([str(column) for column in step.columns], columns)
 
 
 async def check_body(

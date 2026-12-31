@@ -146,8 +146,6 @@ async def write(
     for row_id, old_state in before.items():
         cells: dict[str, Any] = {}
         for column in columns:
-            if column.kind in WORKED_OUT:
-                continue
             key = str(column.id)
             old, new = old_state.get(key), after[row_id].get(key)
             if column.kind in PAIRED:

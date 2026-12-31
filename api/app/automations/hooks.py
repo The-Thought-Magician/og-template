@@ -117,7 +117,7 @@ async def _skip(session: AsyncSession, run_id: UUID, sentence: str) -> None:
 
 
 async def on_table(
-    session: AsyncSession, team_id: UUID, table_id: UUID | None, kinds: tuple[str, ...]
+    session: AsyncSession, team_id: UUID, table_id: UUID, kinds: tuple[str, ...]
 ) -> list[Automation]:
     """The automations that are on, of these trigger kinds, on this table of the team."""
     kind = Automation.trigger["kind"].astext
@@ -125,9 +125,8 @@ async def on_table(
         Automation.team_id == team_id,
         Automation.turned_on.is_(True),
         kind.in_(kinds),
+        Automation.trigger["table_id"].astext == str(table_id),
     )
-    if table_id is not None:
-        statement = statement.where(Automation.trigger["table_id"].astext == str(table_id))
     return list(await session.scalars(statement.order_by(Automation.created_at, Automation.id)))
 
 

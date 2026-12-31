@@ -151,8 +151,7 @@ async def write_rows(
     A row whose values do not fit is left out alone. A link to a name that no row has is left out.
     Returns the ids of the rows made, by table, and the sentences of what was left out."""
     total = sum(len(spec["rows"]) for _, spec in tables)
-    if total and tables:
-        await check_room(session, tables[0][0].id, team_id, total, settings)
+    await check_room(session, tables[0][0].id, team_id, total, settings)
     scope = Scope(session, team_id)
     now = datetime.now(UTC)
     today = now.date()

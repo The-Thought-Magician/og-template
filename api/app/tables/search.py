@@ -58,11 +58,10 @@ def texts_of(column: TableColumn, ctx: Context, value: object) -> list[str]:
     if kind_family == "number":
         shown = present("number", value)
         return [] if shown is None else [str(shown)]
-    if kind_family in ("choice", "choices"):
-        names = {choice["id"]: choice["name"] for choice in column.options.get("choices", [])}
-        ids = value if isinstance(value, list) else [value]
-        return [names[str(item)] for item in ids if str(item) in names]
-    return []
+    # Only the choice families reach here: search_tables keeps only SEARCHED_FAMILIES.
+    names = {choice["id"]: choice["name"] for choice in column.options.get("choices", [])}
+    ids = value if isinstance(value, list) else [value]
+    return [names[str(item)] for item in ids if str(item) in names]
 
 
 def piece_at(text: str, needle: str) -> str | None:
