@@ -120,6 +120,18 @@ def _problem(error: ValidationError) -> str:
     )
 
 
+def one_object(text: str) -> str:
+    """The first JSON object in an answer. A code fence or a sentence around it is set aside."""
+    decoder = json.JSONDecoder()
+    for start in (index for index, char in enumerate(text) if char == "{"):
+        try:
+            _, end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            continue
+        return text[start:end]
+    return text
+
+
 def as_content(label: str, text: str) -> str:
     """Text from the app's records, marked as content. A closing tag inside it is broken up."""
     safe = text.replace("</content", "<\\/content")
@@ -154,7 +166,7 @@ class Ai:
         for _ in range(TRIES):
             reply = await self.answer(Prompt(system, messages, MAX_TOKENS))
             try:
-                return adapter.validate_json(reply.text, strict=True)
+                return adapter.validate_json(one_object(reply.text), strict=True)
             except ValidationError as error:
                 messages = [
                     *messages,

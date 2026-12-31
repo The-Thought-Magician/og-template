@@ -12,7 +12,16 @@ from pydantic import BaseModel
 from sqlalchemy import select, update
 from starlette.requests import Request
 
-from app.ai import NOT_SET, OWNER_ONLY, UNAVAILABLE, UNUSABLE, Ai, ai_for, as_content
+from app.ai import (
+    NOT_SET,
+    OWNER_ONLY,
+    UNAVAILABLE,
+    UNUSABLE,
+    Ai,
+    ai_for,
+    as_content,
+    one_object,
+)
 from app.config import Settings
 from app.main import create_app
 from app.models import User
@@ -185,6 +194,27 @@ async def test_a_failed_platform_gives_the_request_back(app: FastAPI, join: Join
 async def test_ask_json_reads_the_answer_into_the_shape(app: FastAPI, join: Join) -> None:
     await join("owner")
     app.state.writer = Scripted('{"count": 2, "label": "Gym"}')
+    async with ai_as(app, "owner") as ai:
+        assert await ai.ask_json(Shape, "Count the gyms") == Shape(count=2, label="Gym")
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ('{"count": 2, "label": "Gym"}', '{"count": 2, "label": "Gym"}'),
+        ('```json\n{"count": 2, "label": "Gym"}\n```', '{"count": 2, "label": "Gym"}'),
+        ('Here it is: {"count": 2, "label": "Gym"} Thanks.', '{"count": 2, "label": "Gym"}'),
+        ('Use {braces} first: {"count": 2, "label": "Gym"}', '{"count": 2, "label": "Gym"}'),
+        ("No object here", "No object here"),
+    ],
+)
+def test_one_object_is_read_out_of_the_answer(answer: str, expected: str) -> None:
+    assert one_object(answer) == expected
+
+
+async def test_ask_json_reads_an_answer_in_a_fence(app: FastAPI, join: Join) -> None:
+    await join("owner")
+    app.state.writer = Scripted('```json\n{"count": 2, "label": "Gym"}\n```')
     async with ai_as(app, "owner") as ai:
         assert await ai.ask_json(Shape, "Count the gyms") == Shape(count=2, label="Gym")
 
