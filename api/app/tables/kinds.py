@@ -4,15 +4,16 @@ Only this file knows the kinds. Every write goes through `check`, so a stored va
 castable, and `read` gives the value as a typed SQL expression, null when the cell is empty.
 An empty value is not stored: the cell has no key in `cells`.
 
-Link cells are not in `cells` either. `check` returns the ids of a link, and `store_links` writes
-them to `row_links`, on both sides at once. A link is held once, by the side whose column id is
-the smaller, and the partner column reads the same rows the other way round. File cells are
-written by the file routes only.
+Link cells are not in `cells` either. `check` returns what a link write does (`LinkEdit`), and
+`store_links` writes it to `row_links`, on both sides at once. A link is held once, by the side
+whose column id is the smaller, and the partner column reads the same rows the other way round.
+File cells are written by the file routes only.
 """
 
 import re
 from collections import Counter
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, NamedTuple, get_args
@@ -44,6 +45,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.inputs import TEXT_LENGTH as LONG_TEXT_LENGTH
@@ -58,6 +60,7 @@ PHONE = re.compile(r"\+?[0-9][0-9 ()\-]{5,24}")
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 CHOICES = 200
 LINKS_PER_CELL = 100
+LINK_ROWS_SHOWN = 100
 NAME_KINDS = frozenset({"text", "number", "date"})
 CHOICE_KINDS = frozenset({"choice", "choices"})
 TITLE = TypeAdapter(Title)
@@ -295,9 +298,16 @@ async def _file(_: Scope, __: dict[str, Any], value: object) -> object:
     raise ValueError("Files are added with the file routes.")
 
 
-async def _links(scope: Scope, options: dict[str, Any], value: object) -> object:
-    if value is None:
-        return []
+@dataclass(frozen=True)
+class LinkEdit:
+    """What a write does to a link cell: replace all of its rows, or add some and remove some."""
+
+    replace: list[str] | None
+    add: list[str] = field(default_factory=list)
+    remove: list[str] = field(default_factory=list)
+
+
+async def _linked_ids(scope: Scope, options: dict[str, Any], value: object) -> list[str]:
     if not isinstance(value, list) or len(value) > LINKS_PER_CELL:
         raise ValueError(f"Pick at most {LINKS_PER_CELL} rows.")
     ids = [_uuid(v) for v in value]
@@ -309,6 +319,19 @@ async def _links(scope: Scope, options: dict[str, Any], value: object) -> object
     if len(list(found)) != len(ids):
         raise ValueError("Pick rows from the linked table.")
     return [str(i) for i in ids]
+
+
+async def _links(scope: Scope, options: dict[str, Any], value: object) -> LinkEdit:
+    """A list replaces the cell's rows. `{"add": [...], "remove": [...]}` changes some of them."""
+    if value is None:
+        return LinkEdit(replace=[])
+    if not isinstance(value, dict):
+        return LinkEdit(replace=await _linked_ids(scope, options, value))
+    add, remove = value.get("add", []), value.get("remove", [])
+    if set(value) - {"add", "remove"} or not isinstance(add, list) or not isinstance(remove, list):
+        raise ValueError('Give a list of rows, or "add" and "remove" lists.')
+    ids = await _linked_ids(scope, options, add + remove)
+    return LinkEdit(replace=None, add=ids[: len(add)], remove=ids[len(add) :])
 
 
 async def _worked_out(_: Scope, __: dict[str, Any], value: object) -> object:
@@ -324,6 +347,15 @@ def _cell(column: TableColumn) -> ColumnElement[Any]:
 def stores_links(column: TableColumn) -> bool:
     """Whether this side of a link holds the rows. The side with the smaller column id does."""
     return column.id < UUID(column.options["partner"])
+
+
+def link_columns(
+    column: TableColumn,
+) -> tuple[UUID, InstrumentedAttribute[UUID], InstrumentedAttribute[UUID]]:
+    """The column id that holds a link in `row_links`, then this side's row and the other row."""
+    if stores_links(column):
+        return column.id, RowLink.row_id, RowLink.target_id
+    return UUID(column.options["partner"]), RowLink.target_id, RowLink.row_id
 
 
 def _links_read(column: TableColumn) -> ColumnElement[Any]:
@@ -430,26 +462,50 @@ async def check(scope: Scope, column: TableColumn, value: object) -> object:
 
 
 async def store_links(
-    session: AsyncSession, column: TableColumn, row_id: UUID, ids: list[str]
+    session: AsyncSession, column: TableColumn, row_id: UUID, edit: LinkEdit
 ) -> None:
-    """Replaces what this row links to in the column, so that both sides stay in step."""
-    partner = UUID(column.options["partner"])
-    if stores_links(column):
-        await session.execute(
-            delete(RowLink).where(RowLink.column_id == column.id, RowLink.row_id == row_id)
+    """Writes a link change from this row's side. The other side reads the same rows."""
+    key, mine, other = link_columns(column)
+    stores = stores_links(column)
+
+    def link(row: UUID, target: UUID, position: int) -> RowLink:
+        if stores:
+            return RowLink(column_id=key, row_id=row, target_id=target, position=position)
+        return RowLink(column_id=key, row_id=target, target_id=row, position=position)
+
+    if edit.replace is not None:
+        held = await session.scalar(
+            select(func.count()).where(RowLink.column_id == key, mine == row_id)
         )
-        session.add_all(
-            RowLink(column_id=column.id, row_id=row_id, target_id=UUID(i), position=n)
-            for n, i in enumerate(ids)
-        )
+        if (held or 0) > LINKS_PER_CELL:
+            raise HTTPException(
+                409,
+                f"This cell holds more than {LINKS_PER_CELL} rows. "
+                "Add and remove rows instead of replacing them.",
+            )
+        await session.execute(delete(RowLink).where(RowLink.column_id == key, mine == row_id))
+        session.add_all(link(row_id, UUID(i), n) for n, i in enumerate(edit.replace))
         return
-    await session.execute(
-        delete(RowLink).where(RowLink.column_id == partner, RowLink.target_id == row_id)
-    )
-    session.add_all(
-        RowLink(column_id=partner, row_id=UUID(i), target_id=row_id, position=n)
-        for n, i in enumerate(ids)
-    )
+    if edit.remove:
+        await session.execute(
+            delete(RowLink).where(
+                RowLink.column_id == key, mine == row_id, other.in_([UUID(i) for i in edit.remove])
+            )
+        )
+    if edit.add:
+        held = set(
+            await session.scalars(
+                select(other).where(
+                    RowLink.column_id == key, mine == row_id, other.in_([UUID(i) for i in edit.add])
+                )
+            )
+        )
+        last = await session.scalar(
+            select(func.max(RowLink.position)).where(RowLink.column_id == key, mine == row_id)
+        )
+        new = [UUID(i) for i in edit.add if UUID(i) not in held]
+        start = 0 if last is None else last + 1
+        session.add_all(link(row_id, target, start + n) for n, target in enumerate(new))
 
 
 def _choice_id(column: TableColumn, name: str) -> str | None:
