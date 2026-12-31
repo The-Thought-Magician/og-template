@@ -35,8 +35,8 @@ test("takes the token from the fragment, keeps it and asks a visitor to sign in"
   const calls = visit({ "GET /api/auth/me": signedOut });
   expect(await screen.findByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
   expect(screen.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "/signup");
-  expect(window.location.hash).toBe("");
-  expect(sessionStorage.getItem("invite")).toBe("abc");
+  await waitFor(() => expect(window.location.hash).toBe(""));
+  await waitFor(() => expect(sessionStorage.getItem("invite")).toBe("abc"));
   expect(router.replace).not.toHaveBeenCalled();
   expect(calls.map((call) => call.route).filter((route) => route.startsWith("POST"))).toEqual([]);
   expect(document.title).toBe("Join a team · Acme");
@@ -61,7 +61,7 @@ test("a newer link replaces the kept one", async () => {
   window.history.replaceState(null, "", "/invite#token=new");
   visit({ "GET /api/auth/me": signedOut });
   await screen.findByRole("link", { name: "Log in" });
-  expect(sessionStorage.getItem("invite")).toBe("new");
+  await waitFor(() => expect(sessionStorage.getItem("invite")).toBe("new"));
 });
 
 test("without a token it says that the link is not complete", async () => {
