@@ -400,3 +400,14 @@ test.each<[string, AutomationStep]>([
   const form = await openChange();
   expect(within(form).getByLabelText("Kind of step")).toHaveValue(step.kind);
 });
+
+test("a board's make-a-card step takes the list and the title that are typed", async () => {
+  openBoard("owner", [card({ steps: [{ kind: "make_card", list_id: "", title: "" }] })]);
+  const form = await openChange();
+  const step = within(within(form).getByRole("group", { name: "Step 1" }));
+  await userEvent.selectOptions(step.getByLabelText("List"), "l1");
+  await userEvent.type(step.getByLabelText("Title of the card"), "Call");
+  expect(step.getByLabelText("List")).toHaveValue("l1");
+  expect(step.getByLabelText("Title of the card")).toHaveValue("Call");
+});
+

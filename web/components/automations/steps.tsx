@@ -95,7 +95,7 @@ export function StepEditor({ index, step, context, onChange, onRemove }: { index
             Send to
             <select
               className="input"
-              value={step.column ? `column:${step.column}` : `user:${step.user_id ?? ""}`}
+              value={step.column ? `column:${step.column}` : `user:${step.user_id}`}
               onChange={(event) => {
                 const [kind, value] = event.target.value.split(":");
                 onChange(kind === "column" ? { ...step, column: value, user_id: null } : { ...step, column: null, user_id: value });
