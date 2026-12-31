@@ -148,7 +148,7 @@ async def write(
             old, new = old_state.get(key), after[row_id].get(key)
             if column.kind in PAIRED:
                 if ids_of(old) != ids_of(new):
-                    cells[key] = [summary(old), summary(new)]
+                    cells[key] = [summary(old or []), summary(new or [])]
             elif old != new:
                 cells[key] = [cut(old), cut(new)]
         if cells:
@@ -187,26 +187,27 @@ async def record(
     await write(session, columns, before, after, user_id, datetime.now(UTC))
 
 
-def name_of(people: dict[UUID, str], user_id: UUID | None) -> str:
+def name_of(people: dict[UUID, str | None], user_id: UUID | None) -> str:
     if user_id is None or user_id not in people:
         return FORMER
     return people[user_id] or ANYONE
 
 
-def shown_value(column: TableColumn, value: object, people: dict[UUID, str]) -> object:
+def shown_value(column: TableColumn, value: object, people: dict[UUID, str | None]) -> object:
     """A stored value as history shows it: a choice or person by its present name."""
     if column.kind == "choice":
         names = {choice["id"]: choice["name"] for choice in column.options.get("choices", [])}
         return None if value is None else names.get(str(value), NO_CHOICE)
     if column.kind == "choices":
         names = {choice["id"]: choice["name"] for choice in column.options.get("choices", [])}
-        return [names.get(str(item), NO_CHOICE) for item in value or []]
+        items = value if isinstance(value, list) else []
+        return [names.get(str(item), NO_CHOICE) for item in items]
     if column.kind == "person":
         return None if value is None else name_of(people, UUID(str(value)))
     return value
 
 
-async def people_of(session: AsyncSession, team_id: UUID) -> dict[UUID, str]:
+async def people_of(session: AsyncSession, team_id: UUID) -> dict[UUID, str | None]:
     found = await session.execute(
         select(User.id, User.name)
         .join(TeamMember, TeamMember.user_id == User.id)

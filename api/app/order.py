@@ -6,7 +6,16 @@ from fastapi import HTTPException
 from sqlalchemy import ARRAY, ColumnElement, Uuid, cast, func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import BoardList, BookTable, Card, Checklist, ChecklistItem, TableColumn, TableRow
+from app.models import (
+    BoardList,
+    BookTable,
+    Card,
+    Checklist,
+    ChecklistItem,
+    TableColumn,
+    TableRow,
+    TableView,
+)
 
 BAD_BEFORE = "You cannot move it in front of that one."
 
@@ -18,6 +27,7 @@ Ordered = (
     | type[BookTable]
     | type[TableColumn]
     | type[TableRow]
+    | type[TableView]
 )
 
 

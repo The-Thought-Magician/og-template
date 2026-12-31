@@ -1,7 +1,7 @@
 """Saved views of a table: kinds, options, limits, who may change them, and what a change to a
 column does to them."""
 
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -111,9 +111,10 @@ async def test_a_view_is_made_in_each_kind_with_its_options(
     join: Join, app: FastAPI, kind: str, options: dict[str, Any]
 ) -> None:
     ada, _, table, ids = await setup_table(join, app)
-    response = await add_view(ada, table, kind, fill(options, ids))
+    filled = cast(dict[str, Any], fill(options, ids))
+    response = await add_view(ada, table, kind, filled)
     assert response.status_code == 201, response.text
-    assert response.json()["options"] == fill(options, ids)
+    assert response.json()["options"] == filled
 
 
 @pytest.mark.parametrize(
@@ -173,7 +174,7 @@ async def test_bad_view_options_are_refused_with_a_sentence(
     join: Join, app: FastAPI, kind: str, options: dict[str, Any]
 ) -> None:
     ada, _, table, ids = await setup_table(join, app)
-    response = await add_view(ada, table, kind, fill(options, ids))
+    response = await add_view(ada, table, kind, cast(dict[str, Any], fill(options, ids)))
     assert response.status_code == 422, response.text
     assert response.json()["detail"]
 
