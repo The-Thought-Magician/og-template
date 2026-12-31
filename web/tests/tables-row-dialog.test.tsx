@@ -162,6 +162,33 @@ describe("the cells of the row", () => {
     expect(calls.some((call) => call.route === "POST /api/tables/t1/rows/change")).toBe(false);
   });
 
+  test("a cleared value is saved as empty", async () => {
+    const { user, calls } = setup({
+      routes: { "POST /api/tables/t1/rows/change": () => json([row]) },
+    });
+    await screen.findByRole("heading", { name: "Ada task" });
+    await user.click(screen.getByRole("button", { name: "Change Amount" }));
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "" } });
+    await user.keyboard("{Enter}");
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/rows/change")!.body).toEqual({ rows: [{ id: "r1", cells: { a1: null } }] });
+  });
+
+  test("an empty value that stays empty is not sent", async () => {
+    const empty = { ...row, cells: { ...row.cells, a1: null } };
+    const { user, calls } = setup({ routes: { "GET /api/rows/r1": () => json(empty) } });
+    await screen.findByRole("heading", { name: "Ada task" });
+    await user.click(screen.getByRole("button", { name: "Change Amount" }));
+    await user.keyboard("{Enter}");
+    expect(calls.some((call) => call.route === "POST /api/tables/t1/rows/change")).toBe(false);
+  });
+
+  test("a linked row shows the names of the rows it links to, each a link", async () => {
+    const linked = { ...row, cells: { ...row.cells, l1: { rows: [{ id: "p1", name: "Launch" }], total: 1 } } };
+    setup({ routes: { "GET /api/rows/r1": () => json(linked) } });
+    await screen.findByRole("heading", { name: "Ada task" });
+    expect(await screen.findByRole("link", { name: "Launch" })).toHaveAttribute("href", "/tables/b1?table=t2&row=p1");
+  });
+
   test("a change the server refuses says why, and the value stays as it was", async () => {
     const { user } = setup({
       routes: { "POST /api/tables/t1/rows/change": () => json({ detail: "Row 1, Amount: No." }, 422) },
