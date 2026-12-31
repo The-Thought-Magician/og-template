@@ -10,6 +10,7 @@ import { Comments } from "./card-comments";
 import { Details } from "./card-details";
 import { Files } from "./card-files";
 import { Labels } from "./card-labels";
+import { Links } from "./card-links";
 import { People } from "./card-people";
 import { type Report, type Run } from "./card-parts";
 import { Title } from "./card-title";
@@ -223,6 +224,7 @@ export function CardDialog({
               <People board={board} card={card} run={run} busy={busy} />
               <Checklists board={board} card={card} run={run} busy={busy} report={report} />
               <Comments board={board} card={card} run={run} busy={busy} report={report} />
+              {card.links.length > 0 && <Links board={board} card={card} run={run} busy={busy} />}
               {config.files && <Files board={board} card={card} run={run} busy={busy} />}
               <Actions board={board} card={card} run={run} busy={busy} move={moveCard} onGone={() => shell.current!.close()} />
               <Activity board={board} card={card} />
