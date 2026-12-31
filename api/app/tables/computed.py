@@ -159,9 +159,13 @@ def walk(ctx: Context, start: TableColumn) -> None:
         stack.extend((part, depth + 1) for part in column_parts(column, ctx))
 
 
-def end_position(ctx: Context, table_id: UUID) -> int:
-    """The place a new column takes: after every column of its table. A new column must not be
-    taken for the first column of its table, which is the name that links read."""
+def place_of(ctx: Context, table_id: UUID, column_id: UUID) -> int:
+    """The place a column is checked at: its own place when it is already in the table, else after
+    the table's last column. A new column must not be taken for the first column of its table,
+    which is the name that links read."""
+    existing = ctx.columns.get(str(column_id))
+    if existing is not None:
+        return existing.position
     return 1 + max((c.position for c in ctx.columns.values() if c.table_id == table_id), default=-1)
 
 
@@ -188,7 +192,7 @@ def check_formula(
         title=title,
         kind="formula",
         options={"formula": stored},
-        position=end_position(ctx, table_id),
+        position=place_of(ctx, table_id, column_id),
     )
     scoped = replace(ctx, columns={**ctx.columns, str(column_id): draft})
     walk(scoped, draft)
@@ -310,7 +314,7 @@ def settle(
         title=title,
         kind=kind,
         options=options,
-        position=end_position(ctx, table_id),
+        position=place_of(ctx, table_id, column_id),
     )
     scoped = replace(ctx, columns={**ctx.columns, str(column_id): probe})
     if kind == "lookup":
