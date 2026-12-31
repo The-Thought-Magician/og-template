@@ -166,6 +166,24 @@ The types are in `web/lib/api.ts`: `Board` with `template` and `shared`, `Card` 
 - A comment imported with no account has `user_id` null and its writer's name as `name`.
 - Leaving a team, or being removed from it, also deletes the board rules that assign that person.
 
+## Extras: share link
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/boards/{id}/share` | owner | | 201 `{link}`, shown once; a new one replaces the old | 401, 403, 404, 409 template |
+| `DELETE /api/boards/{id}/share` | owner | | 204 | 401, 403, 404 |
+| `POST /api/shared` | nobody, no sign-in | `{token}` | 200 `SharedBoard`, `Cache-Control: no-store` | 404, 422 |
+
+The types are in `web/lib/api.ts`: `ShareLink`, `SharedBoard`, `SharedCard`, `SharedChecklist`, `SharedComment` and `SharedUrl`.
+
+- The link is `WEB_ORIGIN/shared#token=...`, with 256 random bits. Only the SHA-256 of the token is stored, so the link cannot be shown again; a new one replaces it.
+- A link that is unknown, switched off or whose board is archived gets the same 404: "That board does not exist."
+- The shared board has no user ids, no email addresses, no activity and nothing archived. Files are a count only.
+- A person without a name is "Team member". A comment by someone who left is "Former member", and a comment imported from Trello keeps its writer's name.
+- No limit per address applies to `POST /api/shared`, because it takes no address; the token is too long to guess.
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).
