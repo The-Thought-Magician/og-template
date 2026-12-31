@@ -1,10 +1,11 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from app.config import Settings
 from app.main import create_app
+from tests.conftest import IsolatedSettings
 
 
 def write_env_file(folder: Path) -> None:
@@ -34,10 +35,10 @@ def test_tables_need_a_form_key_when_they_are_on() -> None:
     with pytest.raises(ValidationError, match="FORM_KEY.*token_urlsafe"):
         Settings(**on)  # pyright: ignore[reportCallIssue]
     with pytest.raises(ValidationError, match="FORM_KEY"):
-        Settings(**on, form_key="")  # pyright: ignore[reportCallIssue]
-    keyed = Settings(**on, form_key="a long random key")  # pyright: ignore[reportCallIssue]
+        Settings(**on, form_key=SecretStr(""))  # pyright: ignore[reportCallIssue]
+    keyed = Settings(**on, form_key=SecretStr("a long random key"))  # pyright: ignore[reportCallIssue]
     assert keyed.form_key.get_secret_value() == "a long random key"
-    off = Settings(_env_file=None, database_url=url)  # pyright: ignore[reportCallIssue]
+    off = IsolatedSettings(database_url=url)
     assert off.form_key.get_secret_value() == ""
     assert off.form_answers_a_day == 10
 
@@ -47,7 +48,7 @@ def test_automations_need_a_form_key_when_they_are_on() -> None:
     on = {"_env_file": None, "database_url": url, "automations_enabled": True}
     with pytest.raises(ValidationError, match="FORM_KEY.*AUTOMATIONS_ENABLED"):
         Settings(**on)  # pyright: ignore[reportCallIssue]
-    keyed = Settings(**on, form_key="a long random key")  # pyright: ignore[reportCallIssue]
+    keyed = Settings(**on, form_key=SecretStr("a long random key"))  # pyright: ignore[reportCallIssue]
     assert (keyed.automation_runs_a_day, keyed.automation_email) == (1000, False)
     assert (keyed.free_team_automation_emails, keyed.pro_team_automation_emails) == (20, 50)
 
@@ -61,5 +62,5 @@ def test_claude_cli_needs_the_owner_email() -> None:
         Settings(**values, claude_cli_owner_email="   ")
     owned = Settings(**values, claude_cli_owner_email="owner@example.com")
     assert (owned.free_team_ai_requests, owned.pro_team_ai_requests) == (10, 200)
-    other = Settings(_env_file=None, database_url=url, ai_text_provider="groq")
+    other = IsolatedSettings(database_url=url, ai_text_provider="groq")
     assert other.claude_cli_owner_email is None
