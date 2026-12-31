@@ -153,6 +153,22 @@ async def first_column(session: AsyncSession, table_id: UUID) -> TableColumn | N
     )
 
 
+def in_order(ctx: Context, order: list[UUID]) -> dict[UUID, TableColumn]:
+    """The columns of a table as they would stand in this order: copies, with their places."""
+    copies: dict[UUID, TableColumn] = {}
+    for place_no, column_id in enumerate(order):
+        was = ctx.columns[str(column_id)]
+        copies[column_id] = TableColumn(
+            id=was.id,
+            table_id=was.table_id,
+            title=was.title,
+            kind=was.kind,
+            options=was.options,
+            position=place_no,
+        )
+    return copies
+
+
 async def free_title(session: AsyncSession, table_id: UUID, title: str) -> str:
     """The title, or the title with the first number after it that no column of the table has."""
     candidate, number = title, 1
@@ -451,6 +467,12 @@ async def move_column(
     new_head = await session.get(TableColumn, order[0])
     if new_head is None or not is_name(new_head.kind, new_head.options):
         raise HTTPException(422, NAME_ONLY)
+    # The first column is the name that links and totals read, so a new order can make a loop.
+    ctx = await context_for(session, column.table_id)
+    try:
+        check_after(ctx, in_order(ctx, order))
+    except FormulaError as error:
+        raise HTTPException(409, str(error)) from None
     await place(session, TableColumn, among, column.id, body.before)
     await session.commit()
     tell(book.team_id, book.id)

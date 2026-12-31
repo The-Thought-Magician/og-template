@@ -213,3 +213,27 @@ async def test_a_formula_changed_to_text_keeps_its_values_as_text(app: FastAPI, 
     assert dry.json() == {"lost": 0}
     await ok(ada.post(f"/api/columns/{double}", json={"kind": "text"}))
     assert (await last_row(ada, table))[double] == "5"
+
+
+async def position_of(app: FastAPI, column: str) -> int:
+    async with app.state.sessions() as session:
+        found = await session.scalar(select(TableColumn.position).where(TableColumn.id == column))
+    assert found is not None
+    return found
+
+
+async def test_a_move_to_the_front_that_makes_a_loop_through_the_names_is_refused(
+    app: FastAPI, join: Join
+) -> None:
+    ada, book, table, _ = await table_with_amount(app, join)
+    projects = await new_table(ada, book, "Projects")
+    await new_column(ada, table, "Projects", "link", {"table": projects})
+    project_name = await column_named(app, projects, "Name")
+    # The link's partner in Projects is titled after its table, Table 1.
+    head = (await new_column(ada, projects, "Head", "formula", {"formula": "{Table 1}"}))["id"]
+    await ok(ada.post(f"/api/columns/{head}/move", json={"before": project_name}))
+    name = await column_named(app, table, "Name")
+    front = (await new_column(ada, table, "Front", "formula", {"formula": "{Projects}"}))["id"]
+    refused = await refusal(ada, "post", f"/api/columns/{front}/move", {"before": name})
+    assert refused in ('"Front" leads back to itself.', '"Head" leads back to itself.')
+    assert await position_of(app, front) > await position_of(app, name)
