@@ -843,7 +843,7 @@ type Talked = { exact: string; tidy: string; note: string | null }
 
 ## Automations
 
-Only when `AUTOMATIONS_ENABLED=true`, and it needs `FORM_KEY`. Email steps send mail only when `AUTOMATION_EMAIL=true`.
+Only when `AUTOMATIONS_ENABLED=true`, and it needs `FORM_KEY`, `QUEUE_PROVIDER` and `SCHEDULE_PROVIDER`; the server does not start without them. The worker does the steps. Email steps send mail only when `AUTOMATION_EMAIL=true`.
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|

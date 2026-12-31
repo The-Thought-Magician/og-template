@@ -161,6 +161,16 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def automations_need_a_queue_and_a_schedule(self) -> Self:
+        # Without a queue every run would wait for ever, and without a schedule no timed one starts.
+        if self.automations_enabled and not (self.queue_provider and self.schedule_provider):
+            raise ValueError(
+                "Set QUEUE_PROVIDER and SCHEDULE_PROVIDER when AUTOMATIONS_ENABLED is true, "
+                "and run the worker: it does the steps. See docs/jobs.md."
+            )
+        return self
+
+    @model_validator(mode="after")
     def claude_cli_needs_its_owner(self) -> Self:
         if (
             self.ai_text_provider == "claude_cli"
