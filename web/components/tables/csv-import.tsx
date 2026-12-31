@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { useSession } from "@/components/session";
-import { api, type Book, type BookSummary, type BoardColour, type CsvImported, type CsvInto, type CsvLook, request, type TableColumn, type TableKind, type TeamSummary } from "@/lib/api";
+import { api, type Book, type BookSummary, type BookTable, type BoardColour, type CsvImported, type CsvInto, type CsvLook, request, type TableColumn, type TableKind, type TeamSummary } from "@/lib/api";
 import { COLOURS, colourName } from "@/lib/boards";
 import { isWorkedOut, KIND_NAMES } from "@/lib/tables";
 import { Talk } from "@/components/talk";
@@ -54,7 +54,10 @@ export function CsvImport({ team, books, onMade }: { team: TeamSummary; books: B
     if (!chosen) return;
     setBusy(true);
     try {
-      setLook(await send<CsvLook>(`/api/teams/${team.id}/import/csv/look`, chosen));
+      const read = await send<CsvLook>(`/api/teams/${team.id}/import/csv/look`, chosen);
+      setLook(read);
+      // The columns of a new file are paired again with the table that is chosen.
+      setPairs(pairsOf(table, read.columns));
       setTitle(chosen.name.replace(/\.[^.]+$/, "").slice(0, 200));
     } catch (failure) {
       setFile(null);
@@ -78,15 +81,18 @@ export function CsvImport({ team, books, onMade }: { team: TeamSummary; books: B
   }
 
   // A file column is paired with the column of the same title, ignoring case, when there is one.
-  function chooseTable(id: string) {
-    setTableId(id);
-    const chosen = book?.tables.find((item) => item.id === id);
+  function pairsOf(chosen: BookTable | undefined, columns: CsvLook["columns"]) {
     const found: Record<string, string> = {};
-    for (const column of look?.columns ?? []) {
+    for (const column of columns) {
       const same = chosen?.columns.find((item) => isTarget(item) && item.title.toLowerCase() === column.title.toLowerCase());
       found[column.title] = same?.id ?? "";
     }
-    setPairs(found);
+    return found;
+  }
+
+  function chooseTable(id: string, columns: CsvLook["columns"]) {
+    setTableId(id);
+    setPairs(pairsOf(book?.tables.find((item) => item.id === id), columns));
   }
 
   async function make(event: FormEvent) {
@@ -126,7 +132,7 @@ export function CsvImport({ team, books, onMade }: { team: TeamSummary; books: B
             <ul className="flex flex-col gap-2">
               {look.columns.map((column) => (
                 <li key={column.title}>
-                  <span className="font-medium">{column.title}</span>, {KIND_NAMES[column.kind as TableKind] ?? column.kind}:{" "}
+                  <span className="font-medium">{column.title}</span>, {KIND_NAMES[column.kind as TableKind]}:{" "}
                   {column.samples.length > 0 ? column.samples.join(", ") : "no values"}
                 </li>
               ))}
@@ -189,7 +195,7 @@ export function CsvImport({ team, books, onMade }: { team: TeamSummary; books: B
               <>
                 <label className="flex flex-col gap-1">
                   Table
-                  <select aria-label="Table" className="input w-auto" value={tableId} onChange={(event) => chooseTable(event.target.value)}>
+                  <select aria-label="Table" className="input w-auto" value={tableId} onChange={(event) => chooseTable(event.target.value, look.columns)}>
                     <option value="">Choose a table</option>
                     {book.tables.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -202,7 +208,7 @@ export function CsvImport({ team, books, onMade }: { team: TeamSummary; books: B
                   look?.columns.map((column) => (
                     <label key={column.title} className="flex flex-col gap-1">
                       Put {column.title} in
-                      <select aria-label={`Put ${column.title} in`} className="input w-auto" value={pairs[column.title] ?? ""} onChange={(event) => setPairs({ ...pairs, [column.title]: event.target.value })}>
+                      <select aria-label={`Put ${column.title} in`} className="input w-auto" value={pairs[column.title]} onChange={(event) => setPairs({ ...pairs, [column.title]: event.target.value })}>
                         <option value="">Leave it out</option>
                         {table.columns.filter(isTarget).map((item) => (
                           <option key={item.id} value={item.id}>

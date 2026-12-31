@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CsvImport } from "@/components/tables/csv-import";
@@ -198,6 +198,135 @@ describe("importing a CSV file", () => {
     await userEvent.selectOptions(screen.getByLabelText("Put Name in"), "");
     await userEvent.click(screen.getByRole("button", { name: "Import the file" }));
     expect(await screen.findByText("No cell was left out.")).toBeInTheDocument();
+  });
+
+  test("choosing no file clears what was read", async () => {
+    open(<CsvImport team={team} books={books} onMade={vi.fn()} />, { "POST /api/teams/t1/import/csv/look": () => json(look) });
+    const input = await screen.findByLabelText("CSV file");
+    await userEvent.upload(input, file());
+    expect(await screen.findByText("2 rows, 2 columns.")).toBeInTheDocument();
+    fireEvent.change(input, { target: { files: [] } });
+    await waitFor(() => expect(screen.queryByText("2 rows, 2 columns.")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Import the file" })).not.toBeInTheDocument();
+  });
+
+  test("counts one row and one column in the singular", async () => {
+    open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
+      "POST /api/teams/t1/import/csv/look": () => json({ columns: [{ title: "Name", kind: "text", samples: ["Ann"] }], rows: 1 }),
+    });
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
+    expect(await screen.findByText("1 row, 1 column.")).toBeInTheDocument();
+  });
+
+  test("says one row when one row was made", async () => {
+    const into = { into: "book", title: "people", colour: "blue" };
+    open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
+      "POST /api/teams/t1/import/csv/look": () => json(look),
+      [importPath(into)]: () => json({ book_id: "b3", table_id: "t3", rows: 1, left_out: {} }, 201),
+    });
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
+    await userEvent.click(await screen.findByRole("button", { name: "Import the file" }));
+    expect(await screen.findByText("Made 1 row.")).toBeInTheDocument();
+  });
+
+  test("names the new book and picks its colour", async () => {
+    const into = { into: "book", title: "Team plan", colour: "red" };
+    const calls = open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
+      "POST /api/teams/t1/import/csv/look": () => json(look),
+      [importPath(into)]: () => json({ book_id: "b3", table_id: "t3", rows: 2, left_out: {} }, 201),
+    });
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
+    await userEvent.clear(screen.getByLabelText("Book name"));
+    await userEvent.type(screen.getByLabelText("Book name"), "Team plan");
+    await userEvent.selectOptions(screen.getByLabelText("Colour"), "red");
+    await userEvent.click(screen.getByRole("button", { name: "Import the file" }));
+    expect(await screen.findByText("Made 2 rows.")).toBeInTheDocument();
+    expect(calls.some((call) => call.route === importPath(into))).toBe(true);
+  });
+
+  test("names the new table", async () => {
+    const into = { into: "table", book: "b1", title: "Lists" };
+    open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
+      "POST /api/teams/t1/import/csv/look": () => json(look),
+      "GET /api/books/b1": () => json(planned),
+      [importPath(into)]: () => json({ book_id: "b1", table_id: "t4", rows: 2, left_out: {} }, 201),
+    });
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
+    await userEvent.click(await screen.findByRole("radio", { name: "In a new table of a book" }));
+    await userEvent.selectOptions(screen.getByLabelText("Book"), "b1");
+    await userEvent.clear(screen.getByLabelText("Table name"));
+    await userEvent.type(screen.getByLabelText("Table name"), "Lists");
+    await userEvent.click(screen.getByRole("button", { name: "Import the file" }));
+    expect(await screen.findByText("Made 2 rows.")).toBeInTheDocument();
+  });
+
+  test("a submit that is not ready sends nothing", async () => {
+    const calls = open(<CsvImport team={team} books={books} onMade={vi.fn()} />, { "POST /api/teams/t1/import/csv/look": () => json(look) });
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
+    await userEvent.clear(screen.getByLabelText("Book name"));
+    fireEvent.submit(screen.getByRole("form", { name: "Import a CSV file" }));
+    expect(calls.some((call) => call.route.startsWith("POST /api/teams/t1/import/csv?"))).toBe(false);
+    expect(screen.getByRole("button", { name: "Import the file" })).toBeDisabled();
+  });
+
+  test("says why a book could not be read, and choosing no book clears its table", async () => {
+    const calls = open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
+      "POST /api/teams/t1/import/csv/look": () => json(look),
+      "GET /api/books/b1": () => json(planned),
+    });
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
+    await userEvent.click(await screen.findByRole("radio", { name: "In an existing table" }));
+    await userEvent.selectOptions(screen.getByLabelText("Book"), "b1");
+    expect(await screen.findByLabelText("Table")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Book"), "");
+    expect(screen.queryByLabelText("Table")).not.toBeInTheDocument();
+    expect(calls.filter((call) => call.route === "GET /api/books/b1")).toHaveLength(1);
+  });
+
+  test("a book that cannot be read says why", async () => {
+    open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
+      "POST /api/teams/t1/import/csv/look": () => json(look),
+      "GET /api/books/b1": () => json({ detail: "That book is gone." }, 404),
+    });
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
+    await userEvent.click(await screen.findByRole("radio", { name: "In an existing table" }));
+    await userEvent.selectOptions(screen.getByLabelText("Book"), "b1");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That book is gone.");
+  });
+
+  test("a file column with no column of its title is left out until one is chosen", async () => {
+    const extra = { columns: [...look.columns, { title: "Notes", kind: "text", samples: ["Hi"] }], rows: 2 };
+    open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
+      "POST /api/teams/t1/import/csv/look": () => json(extra),
+      "GET /api/books/b1": () => json(planned),
+    });
+    await userEvent.upload(await screen.findByLabelText("CSV file"), file());
+    await userEvent.click(await screen.findByRole("radio", { name: "In an existing table" }));
+    await userEvent.selectOptions(screen.getByLabelText("Book"), "b1");
+    await userEvent.selectOptions(await screen.findByLabelText("Table"), "t9");
+    expect(screen.getByLabelText("Put Notes in")).toHaveValue("");
+    expect(screen.getByLabelText("Put Name in")).toHaveValue("c1");
+  });
+
+  test("a new file is paired again with the table that is chosen", async () => {
+    const other = { columns: [{ title: "name", kind: "text", samples: ["Ben"] }, { title: "due", kind: "date", samples: ["2026-02-03"] }], rows: 1 };
+    const into = { into: "existing", table: "t9", columns: [{ from: "name", to: "c1" }, { from: "due", to: "c2" }] };
+    open(<CsvImport team={team} books={books} onMade={vi.fn()} />, {
+      "POST /api/teams/t1/import/csv/look": [() => json(look), () => json(other)],
+      "GET /api/books/b1": () => json(planned),
+      [importPath(into)]: () => json({ book_id: "b1", table_id: "t9", rows: 1, left_out: {} }, 201),
+    });
+    const input = await screen.findByLabelText("CSV file");
+    await userEvent.upload(input, file());
+    await userEvent.click(await screen.findByRole("radio", { name: "In an existing table" }));
+    await userEvent.selectOptions(screen.getByLabelText("Book"), "b1");
+    await userEvent.selectOptions(await screen.findByLabelText("Table"), "t9");
+    await userEvent.upload(input, new File(["name,due\nBen,2026-02-03\n"], "other.csv", { type: "text/csv" }));
+    expect(await screen.findByText("1 row, 2 columns.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Put name in")).toHaveValue("c1");
+    expect(screen.getByLabelText("Put due in")).toHaveValue("c2");
+    await userEvent.click(screen.getByRole("button", { name: "Import the file" }));
+    expect(await screen.findByText("Made 1 row.")).toBeInTheDocument();
   });
 
   test("says why the import failed", async () => {
