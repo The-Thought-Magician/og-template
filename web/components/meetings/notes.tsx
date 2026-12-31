@@ -174,7 +174,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
               </label>
               <label className="flex flex-col gap-1">
                 <span>Board</span>
-                <select className="input" value={board?.id ?? ""} onChange={(event) => void chooseBoard(event.target.value)} disabled={!team}>
+                <select className="input" value={board?.id ?? ""} onChange={(event) => void chooseBoard(event.target.value)} disabled={boards.length === 0}>
                   <option value="">Choose a board</option>
                   {boards.map((item) => (
                     <option key={item.id} value={item.id}>
