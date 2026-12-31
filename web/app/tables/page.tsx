@@ -8,6 +8,7 @@ import { useSession, useSignedIn } from "@/components/session";
 import { api, type ApiError, type BookSummary, type BoardColour, type TeamSummary } from "@/lib/api";
 import { colourName, COLOURS } from "@/lib/boards";
 import { Swatch } from "@/components/boards/swatch";
+import { CsvImport } from "@/components/tables/csv-import";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
 
@@ -185,6 +186,7 @@ function TeamBooks({ team }: { team: TeamSummary }) {
               </button>
             </form>
           )}
+          {member && <CsvImport team={team} books={all} onMade={load} />}
         </>
       )}
     </section>

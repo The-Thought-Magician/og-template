@@ -6,6 +6,7 @@ import { useSession } from "@/components/session";
 import { api, type Book, type BookTable, type TableView } from "@/lib/api";
 import { type Draft, draftOf } from "@/lib/table-filter";
 import { contextOf } from "@/lib/tables";
+import { ExportCsv } from "./csv-export";
 import { FilterBar } from "./filter-bar";
 import { GroupSections } from "./group-sections";
 import { Grid } from "./grid";
@@ -35,6 +36,7 @@ export function TableBody({ book, table, view, act, version }: { book: Book; tab
   return (
     <div className="flex flex-col gap-4">
       <FilterBar book={book} table={table} view={view} ctx={ctx} member={member} draft={draft} onDraft={setDraft} search={search} onSearch={setSearch} onSave={save} />
+      <ExportCsv table={table} view={view} draft={draft} search={search} />
       {rows.error && <p role="alert">{rows.error}</p>}
       {rows.news && <p role="status">{rows.news}</p>}
       {rows.loading && rows.rows.length === 0 && <p role="status">Loading</p>}
