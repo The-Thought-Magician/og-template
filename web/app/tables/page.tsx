@@ -5,9 +5,10 @@ import { notFound, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
-import { api, type ApiError, type BookSummary, type BoardColour, type TeamSummary } from "@/lib/api";
+import { api, type ApiError, type BookSummary, type BookTemplates, type BoardColour, type TeamSummary } from "@/lib/api";
 import { colourName, COLOURS } from "@/lib/boards";
 import { Swatch } from "@/components/boards/swatch";
+import { Ask } from "@/components/ask";
 import { CsvImport } from "@/components/tables/csv-import";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
@@ -60,6 +61,9 @@ function TeamBooks({ team }: { team: TeamSummary }) {
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
   const [busy, setBusy] = useState(false);
+  const [templates, setTemplates] = useState<BookTemplates | null>(null);
+  // The template a new book starts from: "ours:" and our key, "team:" and the template's id, or "" for an empty book.
+  const [start, setStart] = useState("");
   const member = team.role !== "viewer";
 
   const load = useCallback(
@@ -71,6 +75,15 @@ function TeamBooks({ team }: { team: TeamSummary }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadTemplates = useCallback(
+    () => api<BookTemplates>("GET", `/api/teams/${team.id}/book-templates`).then(setTemplates, (failure: ApiError) => setError(fail(failure))),
+    [team.id, fail],
+  );
+
+  useEffect(() => {
+    void loadTemplates();
+  }, [loadTemplates]);
 
   async function act(change: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -91,7 +104,8 @@ function TeamBooks({ team }: { team: TeamSummary }) {
     setBusy(true);
     setError("");
     try {
-      const made = await api<BookSummary>("POST", `/api/teams/${team.id}/books`, { title: title.trim(), colour });
+      const template = start ? start.slice(start.indexOf(":") + 1) : undefined;
+      const made = await api<BookSummary>("POST", `/api/teams/${team.id}/books`, { title: title.trim(), colour, template });
       router.push(`/tables/${made.id}`);
     } catch (failure) {
       setError(fail(failure));
@@ -102,6 +116,7 @@ function TeamBooks({ team }: { team: TeamSummary }) {
   const all = books ?? [];
   const active = all.filter((book) => !book.archived);
   const archived = all.filter((book) => book.archived);
+  const ours = templates?.ours.find((item) => start === `ours:${item.key}`);
 
   return (
     <section aria-label={team.name} className="mt-10">
@@ -165,6 +180,36 @@ function TeamBooks({ team }: { team: TeamSummary }) {
               )}
             </>
           )}
+          {templates && templates.team.length > 0 && (
+            <section aria-labelledby={`templates-${team.id}`} className="mt-6">
+              <h3 id={`templates-${team.id}`} className="text-base">
+                Templates of the team
+              </h3>
+              <ul className="mt-2 divide-y divide-border">
+                {templates.team.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                    <span className="flex items-center gap-2">
+                      <Swatch colour={item.colour} />
+                      {item.title}
+                    </span>
+                    {team.role === "owner" && (
+                      <Ask
+                        label={`Remove the template ${item.title}`}
+                        question={`Remove the template ${item.title}? Books made from it stay as they are.`}
+                        yes="Remove the template"
+                        no="Keep it"
+                        disabled={busy}
+                        onYes={async () => {
+                          await act(() => api("DELETE", `/api/books/${item.id}`), `Removed the template ${item.title}.`);
+                          await loadTemplates();
+                        }}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {member && (
             <form className="panel mt-6 flex max-w-sm flex-col gap-4" onSubmit={make}>
               <label className="flex flex-col gap-1">
@@ -181,6 +226,29 @@ function TeamBooks({ team }: { team: TeamSummary }) {
                   ))}
                 </select>
               </label>
+              <label className="flex flex-col gap-1">
+                Start from
+                <select className="input" value={start} onChange={(event) => setStart(event.target.value)}>
+                  <option value="">An empty book</option>
+                  <optgroup label="Our templates">
+                    {templates?.ours.map((item) => (
+                      <option key={item.key} value={`ours:${item.key}`}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {templates && templates.team.length > 0 && (
+                    <optgroup label="The team's templates">
+                      {templates.team.map((item) => (
+                        <option key={item.id} value={`team:${item.id}`}>
+                          {item.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              </label>
+              {ours && <p className="text-sm text-muted">{ours.about}</p>}
               <button className="button self-start" disabled={busy}>
                 Make the book
               </button>

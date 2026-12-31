@@ -3,6 +3,7 @@
 import { notFound, useParams, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { BookSearch } from "@/components/tables/book-search";
+import { SaveTemplate } from "@/components/tables/book-template";
 import { FormsPanel } from "@/components/tables/forms";
 import { PublicNote } from "@/components/tables/view-share";
 import { TableBody } from "@/components/tables/table-body";
@@ -53,6 +54,7 @@ function Detail({ id }: { id: string }) {
       {!book && !error && <p role="status">Loading</p>}
       {book && (
         <div className="mt-4 flex flex-col gap-6">
+          {book.role !== "viewer" && <SaveTemplate book={book} act={act} />}
           {!table && <p>This book has no tables.</p>}
           {table && <TableTabs book={book} table={table} act={act} />}
           {table && view && (
