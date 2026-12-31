@@ -60,6 +60,23 @@ test("the panel says when there are no notices", async () => {
   expect(await screen.findByText("No notices.")).toBeInTheDocument();
 });
 
+test("the panel says it is loading until the list arrives", async () => {
+  open(<Bell />, { "GET /api/notices": () => new Promise<Response>(() => {}) });
+  await userEvent.click(await screen.findByRole("button", { name: "Notices" }));
+  expect(screen.getByRole("status")).toHaveTextContent("Loading");
+  expect(screen.queryByText("No notices.")).toBeNull();
+});
+
+test("the button closes an open panel without reading the list again", async () => {
+  const calls = open(<Bell />, { "GET /api/notices": () => json([unread]) });
+  const button = await screen.findByRole("button", { name: "Notices (1 unread)" });
+  await userEvent.click(button);
+  expect(screen.getByRole("region", { name: "Notices" })).toBeInTheDocument();
+  await userEvent.click(button);
+  expect(screen.queryByRole("region", { name: "Notices" })).toBeNull();
+  expect(calls.filter((call) => call.route === "GET /api/notices")).toHaveLength(2);
+});
+
 test("a list that cannot be read says why", async () => {
   open(<Bell />, { "GET /api/notices": () => json({ detail: "Gone wrong." }, 500) });
   await userEvent.click(await screen.findByRole("button", { name: "Notices" }));

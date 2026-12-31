@@ -210,6 +210,17 @@ test("Escape finishes the recording", async () => {
   expect(posted(calls)).toHaveLength(1);
 });
 
+test("a key other than Escape does not finish the recording", async () => {
+  const calls = open(<Form />, { ...SHOW, [TALK]: () => json(heard) });
+  await talk();
+  await screen.findByRole("button", { name: "Stop talking" });
+  await userEvent.keyboard("a");
+  expect(screen.getByRole("button", { name: "Stop talking" })).toBeInTheDocument();
+  expect(posted(calls)).toHaveLength(0);
+  await stop();
+  await screen.findByRole("button", { name: "Undo" });
+});
+
 test("the level shows while recording, and the time of the recording", async () => {
   open(<Form />, { ...SHOW, [TALK]: () => json(heard) });
   await talk();
