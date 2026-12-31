@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from live_fake import Silent, use
 from pydantic import SecretStr
+from test_files import FakeStorage, use_rustfs
 from test_tables_books import (
     column_kind,
     column_named,
@@ -167,6 +168,21 @@ async def test_a_form_refuses_the_kinds_a_person_cannot_fill(
     response = await ada.post(
         f"/api/tables/{table}/forms",
         json={"title": "Join", "fields": [ask(column)]},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == KIND_NOT_ASKED
+
+
+async def test_a_file_column_cannot_be_asked_once_files_are_on(
+    join: Join, app: FastAPI, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_rustfs(monkeypatch)
+    settings.storage_provider = "rustfs"
+    app.state.storage = FakeStorage()
+    ada, _, _, table = await setup(join, app)
+    column = await column_named_or_new(ada, table, "Docs", "file")
+    response = await ada.post(
+        f"/api/tables/{table}/forms", json={"title": "Join", "fields": [ask(column)]}
     )
     assert response.status_code == 422
     assert response.json()["detail"] == KIND_NOT_ASKED
