@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { type GridProps, Grid } from "@/components/tables/grid";
@@ -68,6 +68,8 @@ async function setup(props: Partial<GridProps> = {}, options: { rows?: TableRow[
 }
 
 const cell = (name: string) => screen.getByRole("gridcell", { name });
+// Two rows have an empty link; the first is the row the tests change.
+const emptyLink = () => screen.getAllByRole("gridcell", { name: "Projects: Empty" })[0];
 
 describe("drawing the grid", () => {
   test("shows each cell as text with its name, and an empty cell as empty", async () => {
@@ -85,9 +87,10 @@ describe("drawing the grid", () => {
 
   test("draws only the rows near the screen", async () => {
     await setup({}, { rows: many(100) });
+    // The grid first draws its opening rows, then keeps only the rows near the screen once it has measured it.
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Select row 37" })).not.toBeInTheDocument());
     expect(screen.getByRole("checkbox", { name: "Select row 1" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select row 36" })).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: "Select row 37" })).not.toBeInTheDocument();
   });
 
   test("offers more rows when the view has more", async () => {
@@ -304,7 +307,7 @@ describe("the editors", () => {
 
   test("links are searched in the linked table and added", async () => {
     const { user, edit, calls } = await setup({}, { routes: { "POST /api/tables/t2/query": () => json({ rows: [row("p1", { n2: "Plan" })], total: 1, next: null }) } });
-    await user.click(cell("Projects: Empty"));
+    await user.click(emptyLink());
     await user.keyboard("{Enter}");
     await user.type(screen.getByRole("searchbox", { name: "Search Projects" }), "Pl");
     await user.click(screen.getByRole("button", { name: "Search" }));
@@ -316,7 +319,7 @@ describe("the editors", () => {
 
   test("a link search that fails says so", async () => {
     const { user } = await setup({}, { routes: { "POST /api/tables/t2/query": () => json({ detail: "No." }, 500) } });
-    await user.click(cell("Projects: Empty"));
+    await user.click(emptyLink());
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("button", { name: "Search" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not search the table. Try again.");
@@ -324,7 +327,7 @@ describe("the editors", () => {
 
   test("a link that is left unchanged is cancelled", async () => {
     const { user, edit } = await setup();
-    await user.click(cell("Projects: Empty"));
+    await user.click(emptyLink());
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(edit).not.toHaveBeenCalled();

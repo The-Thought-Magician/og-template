@@ -210,13 +210,14 @@ describe("the column form", () => {
   test("a lookup or rollup with no link column says so", async () => {
     const plain: Book = { ...book, tables: [{ ...table, columns: [table.columns[0]] }, projects] };
     open(<ColumnForm book={plain} table={{ ...table, columns: [table.columns[0]] }} act={act()} files={false} />);
+    await ready();
     const user = userEvent.setup();
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Lookup");
     expect(screen.getByText(/Add a link column first/)).toBeInTheDocument();
   });
 
   test("a file column is offered only while files are on, and the name column keeps to its kinds", async () => {
-    form(undefined, false);
+    await form(undefined, false);
     expect(screen.queryByRole("option", { name: "File" })).not.toBeInTheDocument();
   });
 
@@ -269,7 +270,7 @@ describe("the column form", () => {
   });
 
   test("the name column can only be a text, number, date or formula", async () => {
-    form(table.columns[0], false);
+    await form(table.columns[0], false);
     expect(screen.queryByRole("option", { name: "Checkbox" })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Text" })).toBeInTheDocument();
   });
@@ -313,7 +314,7 @@ describe("the column form", () => {
   });
 
   test("files are offered once they are on", async () => {
-    form(undefined, true);
+    await form(undefined, true);
     expect(screen.getByRole("option", { name: "File" })).toBeInTheDocument();
   });
 });
