@@ -13,7 +13,6 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -32,6 +31,7 @@ from app.boards.boards import (
 from app.boards.cards import CARDS_PER_BOARD
 from app.config import AppSettings
 from app.db import Session
+from app.imports import Tally, body_of, cut, line, web_link
 from app.inputs import TEXT_LENGTH, TITLE_LENGTH, sensible
 from app.live_changes import Teller
 from app.models import (
@@ -49,12 +49,10 @@ from app.teams import find_team
 
 router = APIRouter(prefix="/api")
 
-MAX_FILE_BYTES = 20 * 1024 * 1024
 BATCH = 1000
 LINKS_PER_CARD = 50
 CHECKLISTS_PER_CARD = 20
 ITEMS_PER_CHECKLIST = 100
-URL_LENGTH = 2000
 WRITER_DEFAULT = "Trello member"
 # Trello's colours; the ones we lack are a near shade, and any other becomes grey.
 LABEL_COLOURS = {
@@ -69,12 +67,10 @@ LABEL_COLOURS = {
     "pink": "pink",
     "black": "grey",
 }
-TOO_LARGE = "The file is larger than 20 MB."
 NOT_JSON = "The file is not valid JSON."
 NOT_TRELLO = "This file is not a board exported from Trello."
 
 Row = dict[str, object]
-Tally = Counter[str]
 
 
 class Counts(BaseModel):
@@ -104,21 +100,6 @@ class Plan:
     items: list[Row]
     comments: list[Row]
     left_out: dict[str, int]
-
-
-def cut(text: str, limit: int, tally: Tally) -> str:
-    if len(text) <= limit:
-        return text
-    tally["cut"] += 1
-    return text[:limit]
-
-
-def line(value: object, limit: int, tally: Tally) -> str:
-    """A name or a title: one line of ordinary characters."""
-    if not isinstance(value, str):
-        return ""
-    kept = "".join(c for c in value if unicodedata.category(c) not in ("Cc", "Cs"))
-    return cut(" ".join(kept.split()), limit, tally)
 
 
 def block(value: object, limit: int, tally: Tally) -> str:
@@ -191,22 +172,6 @@ def in_order(entries: list[dict[str, object]]) -> list[dict[str, object]]:
 
 def lookup(ids: dict[str, UUID], key: object) -> UUID | None:
     return ids.get(key) if isinstance(key, str) else None
-
-
-def web_link(value: object) -> str | None:
-    """The address, when it is an http or https address of a length we keep."""
-    if not isinstance(value, str):
-        return None
-    address = value.strip()
-    if not address or len(address) > URL_LENGTH:
-        return None
-    if any(unicodedata.category(c) in ("Cc", "Cs") for c in address):
-        return None
-    try:
-        parts = urlsplit(address)
-    except ValueError:
-        return None
-    return address if parts.scheme in ("http", "https") and parts.netloc else None
 
 
 def check_room(count: int, most: int, noun: str) -> None:
@@ -446,18 +411,6 @@ def read(raw: bytes) -> Plan:
         comments=comments,
         left_out=dict(tally),
     )
-
-
-async def body_of(request: Request) -> bytes:
-    """The whole file, refused as soon as it is larger than the limit: nothing is parsed first."""
-    size = 0
-    chunks: list[bytes] = []
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > MAX_FILE_BYTES:
-            raise HTTPException(413, TOO_LARGE)
-        chunks.append(chunk)
-    return b"".join(chunks)
 
 
 async def store(session: AsyncSession, team_id: UUID, plan: Plan) -> Board:
