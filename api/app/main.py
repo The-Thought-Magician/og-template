@@ -24,6 +24,7 @@ from app import (
     talk,
     teams,
 )
+from app import ai as ai_routes
 from app.assistant import routes as assistant
 from app.automations import routes as automation_routes
 from app.automations import run as automation_run
@@ -251,7 +252,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.insights_enabled:
         app.include_router(insights.router)
     if settings.ai_text_provider:
-        app.include_router(ai.router)
+        app.include_router(ai_routes.router)
     if settings.teams:
         app.include_router(teams.router)
     if settings.boards_enabled:
