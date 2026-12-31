@@ -71,7 +71,7 @@ class Thanks(BaseModel):
     thanks: str
 
 
-async def reach(session: AsyncSession, token: str) -> Row[tuple[TableForm, UUID, UUID]] | None:
+async def reach(session: AsyncSession, token: str) -> Row[TableForm, UUID, UUID] | None:
     """The open form of this link, with its book's id and its team's id. Nothing is found for an
     unknown link, a closed form, a removed one or a form in an archived book: the same answer."""
     return (

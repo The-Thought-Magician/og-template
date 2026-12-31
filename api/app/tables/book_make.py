@@ -58,7 +58,7 @@ async def titles_of(session: AsyncSession, table_id: UUID) -> dict[str, TableCol
 async def plain_column(session: AsyncSession, table: BookTable, spec: SampleColumn) -> TableColumn:
     """A column that holds values, or a link. A link's partner is made in the other table."""
     kind = spec["kind"]
-    raw: dict[str, Any] = dict(spec["options"])
+    raw: dict[str, Any] = dict(spec.get("options", {}))
     if kind == "link":
         target = await table_titled(session, table.book_id, raw["table"])
         raw = {"table": str(target.id)}
@@ -88,7 +88,7 @@ async def computed_column(
 ) -> TableColumn:
     """A formula, lookup or rollup, with its names resolved to the ids the routes store."""
     kind = spec["kind"]
-    raw: dict[str, Any] = dict(spec["options"])
+    raw: dict[str, Any] = dict(spec.get("options", {}))
     if kind != "formula":
         link = await column_titled(session, table.id, raw["link"])
         resolved: dict[str, Any] = {"link": str(link.id)}

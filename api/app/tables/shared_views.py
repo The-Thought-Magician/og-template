@@ -114,6 +114,14 @@ def answer_options(options: dict[str, Any], public: set[str], every: set[str]) -
     return shown
 
 
+def named_column(
+    public: dict[str, TableColumn], options: dict[str, Any], name: str
+) -> TableColumn | None:
+    """The public column that the view names under `name`, or none when it names none."""
+    key = options.get(name)
+    return None if key is None else public.get(key)
+
+
 async def chart_summary(
     session: AsyncSession,
     table_id: UUID,
@@ -145,8 +153,8 @@ async def chart_summary(
     people = await people_of(session, team_id)
     groups = [
         GroupOut(
-            key=public_key(public.get(chart.get("by")), group.key, people),
-            split=public_key(public.get(chart.get("split")), group.split, people),
+            key=public_key(named_column(public, chart, "by"), group.key, people),
+            split=public_key(named_column(public, chart, "split"), group.split, people),
             values=group.values,
             count=group.count,
         )

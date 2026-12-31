@@ -136,7 +136,8 @@ async def search_tables(
             .order_by(TableRow.position, TableRow.id)
             .limit(PER_TABLE)
         )
-        for row_id, shown, *values in found.all():
+        for row in found.all():
+            row_id, shown, *values = tuple(row)
             column, piece = hit_of(searched, context, values, needle)
             hits.append(
                 Hit(

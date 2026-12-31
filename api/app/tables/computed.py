@@ -5,6 +5,7 @@ holds; a rollup counts, adds, averages or takes the least or greatest of it. Non
 cells: each reads its value in the query, and no row can be written with one of their kinds.
 """
 
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 from uuid import UUID
@@ -309,7 +310,7 @@ def settle(
     return options
 
 
-def check_after(ctx: Context, changed: dict[UUID, TableColumn | None]) -> None:
+def check_after(ctx: Context, changed: Mapping[UUID, TableColumn | None]) -> None:
     """Checks every computed column of the book as it would be after these columns change: a
     column mapped to None is removed. Raises FormulaError with the sentence for the total that
     would no longer work out, named by its title."""
