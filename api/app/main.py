@@ -41,6 +41,7 @@ from app.tables import (
     row_files,
     rows,
     search,
+    shared_views,
     summary,
     tables,
     view_share,
@@ -228,6 +229,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(summary.router)
         app.include_router(views.router)
         app.include_router(view_share.router)
+        app.include_router(shared_views.router)
         app.include_router(history.router)
         app.include_router(row_comments.router)
         app.include_router(search.router)
