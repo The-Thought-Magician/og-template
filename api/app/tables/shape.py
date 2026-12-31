@@ -13,6 +13,7 @@ from sqlalchemy import literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.types import String
 
+from app.files import ATTACHED
 from app.models import File, RowFile, RowLink, TableColumn, TableRow
 from app.tables.columns import first_column
 from app.tables.kinds import stores_links
@@ -73,7 +74,7 @@ async def file_names(
     found = await session.execute(
         select(RowFile.row_id, File.id, File.name)
         .join(File, File.id == RowFile.file_id)
-        .where(RowFile.column_id == column.id, RowFile.row_id.in_(row_ids))
+        .where(RowFile.column_id == column.id, RowFile.row_id.in_(row_ids), ATTACHED)
         .order_by(File.name, File.id)
     )
     shown: dict[UUID, list[dict[str, str]]] = {}

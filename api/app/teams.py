@@ -18,7 +18,7 @@ from app.accounts import deliver
 from app.auth import CurrentUser, Email, Name, digest, lock_user, readable
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.live_changes import Teller
+from app.live_changes import BookTeller, Teller
 from app.models import (
     Board,
     BoardRule,
@@ -33,6 +33,7 @@ from app.models import (
 from app.platforms.email import Email as Mail
 from app.platforms.email import Sender
 from app.platforms.email.outbox import Outbox
+from app.tables.people import drop_person
 
 router = APIRouter(prefix="/api/teams")
 
@@ -414,7 +415,12 @@ async def change_role(
 
 @router.delete("/{team_id}/people/{user_id}", status_code=204)
 async def remove_person(
-    team_id: UUID, user_id: UUID, user: CurrentUser, session: Session, tell: Teller
+    team_id: UUID,
+    user_id: UUID,
+    user: CurrentUser,
+    session: Session,
+    tell: Teller,
+    tell_books: BookTeller,
 ) -> None:
     # Anyone may leave; only an owner removes someone else.
     needed: Role = "viewer" if user_id == user.id else "owner"
@@ -445,8 +451,10 @@ async def remove_person(
         .returning(BoardRule.board_id)
     )
     boards = set(theirs) | set(ruled)
+    books = await drop_person(session, team_id, user_id)
     await session.execute(
         delete(TeamMember).where(TeamMember.team_id == team_id, TeamMember.user_id == user_id)
     )
     await session.commit()
     tell(team_id, *boards)
+    tell_books(team_id, *books)
