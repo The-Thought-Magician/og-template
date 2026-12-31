@@ -60,6 +60,8 @@ class Nothing(Strict):
 
 
 class NumberOptions(Strict):
+    """`decimals` and `sign` only say how a number is shown. The stored text keeps every digit."""
+
     decimals: StrictInt = Field(default=0, ge=0, le=6)
     sign: Literal["", "%", "$", "€", "£", "₹"] = ""
 
@@ -153,22 +155,30 @@ async def _phone(_: Scope, __: dict[str, Any], value: object) -> object:
     return text
 
 
+DIGITS_TOO_MANY = "Use at most 15 digits before the point and 6 after it."
+
+
 async def _number(_: Scope, __: dict[str, Any], value: object) -> object:
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, int | str):
         raise ValueError("Use a number, as text like 12.5.")
+    # Checked before any text is made, so a huge exponent or integer cannot make a huge string.
+    if isinstance(value, int) and abs(value) >= 10**15:
+        raise ValueError(DIGITS_TOO_MANY)
     try:
         number = Decimal(str(value).strip())
     except InvalidOperation:
         raise ValueError("Use a number, as text like 12.5.") from None
     if not number.is_finite():
         raise ValueError("Use a number, as text like 12.5.")
-    whole, point, fraction = format(number, "f").lstrip("-").partition(".")
-    if len(whole.lstrip("0")) > 15 or len(fraction.rstrip("0")) > 6:
-        raise ValueError("Use at most 15 digits before the point and 6 after it.")
     if number.is_zero():
         return "0"
+    if not -6 <= number.adjusted() <= 14:
+        raise ValueError(DIGITS_TOO_MANY)
+    whole, point, fraction = format(number, "f").lstrip("-").partition(".")
+    if len(whole.lstrip("0")) > 15 or len(fraction.rstrip("0")) > 6:
+        raise ValueError(DIGITS_TOO_MANY)
     return format(number.normalize(), "f")
 
 

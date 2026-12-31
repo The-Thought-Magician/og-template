@@ -279,7 +279,7 @@ type Column = { id: string; title: string; kind: Kind; options: Record<string, u
 - Titles of books, tables and columns are 1 to 200 readable characters after trimming. Colours are the board colours.
 - Kinds: `text`, `long_text`, `number`, `checkbox`, `date`, `choice`, `choices`, `person`, `url`, `email`, `phone`, `rating`, `file`, `link`, `created_at`, `updated_at` and `created_by`. `file` answers 422 when files are off. `created_at`, `updated_at` and `created_by` are worked out and cannot be set.
 - Options are strict for their kind: a field the kind does not name answers 422.
-  - `number`: `decimals` from 0 to 6, and `sign` one of "", `%`, `$`, `€`, `£`, `₹`.
+  - `number`: `decimals` from 0 to 6, and `sign` one of "", `%`, `$`, `€`, `£`, `₹`. These only say how a number is shown; the stored value keeps every digit it was given.
   - `date`: `time`, true for a date with a time, which is stored in UTC.
   - `choice` and `choices`: `choices` of `{id?, name, colour}`, at most 200. An `id` that the column already has is kept; any other gets a new one.
   - `link`: `table`, a table of the same book. The column gets a partner column in that table, with the title of this table.

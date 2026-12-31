@@ -134,6 +134,7 @@ async def test_web_email_and_phone_values_are_checked_by_their_shape(
         (100, "100"),
         ("0.000001", "0.000001"),
         ("123456789012345", "123456789012345"),
+        ("0E-999999999", "0"),
         (None, None),
     ],
 )
@@ -146,7 +147,19 @@ async def test_numbers_are_stored_as_exact_text(
 
 
 @pytest.mark.parametrize(
-    "value", [0.5, True, "abc", "NaN", "Infinity", "1234567890123456", "0.1234567"]
+    "value",
+    [
+        0.5,
+        True,
+        "abc",
+        "NaN",
+        "Infinity",
+        "1234567890123456",
+        "0.1234567",
+        "1E+999999999",
+        "1e-999999999",
+        "9" * 5000,
+    ],
 )
 async def test_numbers_refuse_floats_words_and_too_many_digits(
     app: FastAPI, join: Join, value: object
@@ -154,6 +167,15 @@ async def test_numbers_refuse_floats_words_and_too_many_digits(
     ada, team, _, table = await setup(join, app)
     column = (await new_column(ada, table, "Amount", "number"))["id"]
     await refused(app, team, column, value)
+
+
+async def test_a_huge_number_is_refused_with_the_usual_sentence(app: FastAPI, join: Join) -> None:
+    ada, team, _, table = await setup(join, app)
+    column = (await new_column(ada, table, "Amount", "number"))["id"]
+    sentence = "Use at most 15 digits before the point and 6 after it."
+    for value in ["1E+999999999", "1e-999999999", 10**5000, "1E-7"]:
+        with pytest.raises(ValueError, match=sentence):
+            await check(app, team, column, value)
 
 
 async def test_checkbox_is_true_or_absent(app: FastAPI, join: Join) -> None:
