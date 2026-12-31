@@ -1,14 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { api, type ApiError, type TableCursor, type TablePage, type TableRow } from "@/lib/api";
+import { type Clash, forget, type Ours } from "@/lib/table-clash";
 
 /** Rows per page, as the query route allows at most 200. */
 export const PAGE = 200;
 
 type Shown = { key: string; rows: TableRow[]; total: number; next: TableCursor | null };
 type Edit = { id: string; cells: Record<string, unknown> };
+
+/** What this person saved, kept for the cells they changed, so that a later save by someone else can be seen. */
+function kept(prev: Ours, edits: Edit[], saved: TableRow[]): Ours {
+  const next = new Map(prev);
+  for (const item of edits) {
+    const row = saved.find((found) => found.id === item.id);
+    if (!row) continue;
+    const cells: Record<string, unknown> = {};
+    for (const column of Object.keys(item.cells)) cells[column] = row.cells[column] ?? null;
+    next.set(item.id, { ...prev.get(item.id), ...cells });
+  }
+  return next;
+}
 
 /**
  * The rows of a table that a view asks for, a page at a time. `options` holds the view's filter and sort;
@@ -19,6 +33,7 @@ export function useRows(tableId: string, options: Record<string, unknown>, searc
   const [shown, setShown] = useState<Shown>({ key: "", rows: [], total: 0, next: null });
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
+  const [ours, setOurs] = useState<Ours>(() => new Map());
   // Only the newest request is kept, so an older answer never replaces a newer one.
   const latest = useRef(0);
   const query = JSON.stringify({ filter: options.filter, sort: options.sort, search: search || undefined });
@@ -65,6 +80,9 @@ export function useRows(tableId: string, options: Record<string, unknown>, searc
     setError("");
     try {
       const saved = await api<TableRow[]>("POST", `/api/tables/${tableId}/rows/change`, { rows: edits });
+      // A read that started before this save is dropped, so that it cannot show the old value again.
+      latest.current++;
+      setOurs((prev) => kept(prev, edits, saved));
       setShown((prev) => ({ ...prev, rows: prev.rows.map((row) => saved.find((item) => item.id === row.id) ?? row) }));
       setNews(done);
       return true;
@@ -116,8 +134,22 @@ export function useRows(tableId: string, options: Record<string, unknown>, searc
     }
   }
 
+  const rows = useMemo(() => (current ? shown.rows : []), [current, shown.rows]);
+
+  // A later save by someone else stands until the person picks: "keep mine" saves theirs again, the other forgets theirs.
+  function keepMine(clash: Clash) {
+    return edit([{ id: clash.row, cells: { [clash.column.id]: clash.mine } }]);
+  }
+
+  function useSaved(clash: Clash) {
+    setOurs((prev) => forget(prev, clash));
+  }
+
   return {
-    rows: current ? shown.rows : [],
+    rows,
+    ours,
+    keepMine,
+    useSaved,
     total: current ? shown.total : 0,
     hasMore: current && shown.next !== null,
     loading: !current && error === "",

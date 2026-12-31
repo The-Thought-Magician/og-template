@@ -1,10 +1,12 @@
 "use client";
 
+import { useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "@/components/session";
 import { type Book, type BookTable, type TableView } from "@/lib/api";
 import type { Draft } from "@/lib/table-filter";
-import { contextOf } from "@/lib/tables";
+import { clashesOf } from "@/lib/table-clash";
+import { cellText, contextOf } from "@/lib/tables";
 import { GroupSections } from "./group-sections";
 import { Grid } from "./grid";
 import { RowDialog } from "./row-dialog";
@@ -19,6 +21,7 @@ export function TableBody({ book, table, view, act, version, draft, search }: { 
   const rows = useRows(table.id, { filter: draft.filter, sort: draft.sort }, search, version);
   const ctx = contextOf(book, Intl.DateTimeFormat().resolvedOptions().timeZone);
   const rowId = params.get("row");
+  const clashes = useMemo(() => clashesOf(rows.rows, rows.ours, table.columns), [rows.rows, rows.ours, table.columns]);
   // The row in the address is open over the grid; Back closes it.
   const openRow = useOpenRow();
 
@@ -26,6 +29,19 @@ export function TableBody({ book, table, view, act, version, draft, search }: { 
     <>
       {rows.error && <p role="alert">{rows.error}</p>}
       {rows.news && <p role="status">{rows.news}</p>}
+      {clashes.map((clash) => (
+          <div key={`${clash.row}/${clash.column.id}`} role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
+            <p>
+              {clash.column.title} was saved again by someone else. Your value: {cellText(clash.column, clash.mine, ctx) || "Empty"}. Saved now: {cellText(clash.column, clash.theirs, ctx) || "Empty"}.
+            </p>
+            <button type="button" className="button" onClick={() => void rows.keepMine(clash)}>
+              Keep mine
+            </button>
+            <button type="button" className="button-quiet" onClick={() => rows.useSaved(clash)}>
+              Use the saved one
+            </button>
+          </div>
+      ))}
       {rows.loading && rows.rows.length === 0 && <p role="status">Loading</p>}
       {!config.files && table.columns.some((column) => column.kind === "file") && <p className="text-sm text-muted">Files are turned off, so file cells cannot be changed.</p>}
       {view.options.group ? (
