@@ -364,7 +364,7 @@ async def test_a_form_closed_while_an_answer_waited_is_not_found_and_keeps_nothi
 
     async def closed_after_the_first_read(
         session: AsyncSession, link: str
-    ) -> Row[tuple[TableForm, UUID, UUID]] | None:
+    ) -> Row[TableForm, UUID, UUID] | None:
         reads.append(link)
         return await real(session, link) if len(reads) == 1 else None
 

@@ -233,7 +233,6 @@ async def test_a_person_without_a_name_is_shown_as_someone(
     assert [data["name"] for _, _, data in platform.sent] == [shown]
 
 
-@pytest.mark.parametrize("fault", [PlatformError("Fake", 500), RuntimeError("boom")])
 async def test_a_message_reads_the_team_once_and_passes_it_on_once(
     join: Join, app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -268,6 +267,7 @@ async def test_a_second_message_within_the_limit_is_dropped_without_an_error(
     assert len(platform.sent) == sent
 
 
+@pytest.mark.parametrize("fault", [PlatformError("Fake", 500), RuntimeError("boom")])
 async def test_a_failed_send_does_not_fail_the_presence(
     join: Join, app: FastAPI, fault: Exception
 ) -> None:

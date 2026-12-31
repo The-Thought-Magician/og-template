@@ -38,11 +38,14 @@ def settings(settings: Settings) -> Settings:
 
 
 def text_of(columns: dict[str, list[str]]) -> str:
-    """A CSV file with one column per key and the values of each down the rows."""
+    """A CSV file with one column per key and the values of each down the rows. A shorter
+    column is blank below its last value."""
+    height = max(len(values) for values in columns.values())
+    padded = [[*values, *[""] * (height - len(values))] for values in columns.values()]
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(columns.keys())
-    for row in zip(*columns.values(), strict=True):
+    for row in zip(*padded, strict=True):
         writer.writerow(row)
     return out.getvalue()
 

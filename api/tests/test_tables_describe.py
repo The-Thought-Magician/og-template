@@ -291,7 +291,8 @@ async def test_a_sample_row_that_does_not_fit_is_left_out_alone(
     team = await make_team(owner)
     plan = deepcopy(PLAN)
     plan["tables"][0]["rows"].append({"Nope": "Bo"})
-    app.state.writer = Scripted(json.dumps(plan))
+    # The part that fails is sent back once, and the model answers the same plan again.
+    app.state.writer = Scripted(json.dumps(plan), json.dumps(plan))
     pieces = await describe_with(owner, team)
     assert pieces[-1][1]["left_out"] == ["Row 2 of Members is left out: a value does not fit."]
     rows = await rows_of(app, UUID(pieces[0][1]["id"]))
@@ -305,7 +306,7 @@ async def test_a_link_to_a_name_no_row_has_is_left_out_and_said(
     team = await make_team(owner)
     plan = deepcopy(PLAN)
     plan["tables"][1]["rows"] = [{"Name": "Gym", "Member": ["Nobody"]}]
-    app.state.writer = Scripted(json.dumps(plan))
+    app.state.writer = Scripted(json.dumps(plan), json.dumps(plan))
     pieces = await describe_with(owner, team)
     assert pieces[-1][1]["left_out"] == [
         "A link in row 1 of Member is left out: no row is named Nobody."
