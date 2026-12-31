@@ -26,7 +26,7 @@ from app.config import AppSettings, Settings
 from app.db import Session
 from app.inputs import TEXT_LENGTH
 from app.live_changes import BookTeller
-from app.models import Book, BookTable, FormSend, Team, TableColumn, TableForm, TableRow
+from app.models import Book, BookTable, FormSend, TableColumn, TableForm, TableRow, Team
 from app.tables.form_rules import FIELDS_PER_FORM, FULL
 from app.tables.kinds import Scope, check
 from app.tables.rows import check_room, place_new

@@ -19,7 +19,19 @@ from app.models import TableForm
 from app.tables.shape import columns_of
 
 FORM_KINDS = frozenset(
-    {"text", "long_text", "url", "email", "phone", "number", "checkbox", "date", "choice", "choices", "rating"}
+    {
+        "text",
+        "long_text",
+        "url",
+        "email",
+        "phone",
+        "number",
+        "checkbox",
+        "date",
+        "choice",
+        "choices",
+        "rating",
+    }
 )
 FORMS_PER_TABLE = 20
 FIELDS_PER_FORM = 100

@@ -95,7 +95,9 @@ async def change_form(
 
 
 @router.post("/forms/{form_id}/copy", status_code=201)
-async def copy_form(form_id: UUID, user: CurrentUser, session: Session, tell: BookTeller) -> FormOut:
+async def copy_form(
+    form_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
+) -> FormOut:
     form, book, _ = await find(session, TableForm, form_id, user.id, "member", lock=True)
     if await count_forms(session, form.table_id) >= FORMS_PER_TABLE:
         raise HTTPException(409, FORMS_LIMIT)

@@ -1,6 +1,7 @@
-"""The public link of a form: an owner makes it, makes another in its place, or stops it. Anyone with
-the link reads and answers the form (see form_send). The token follows the rules of the board link
-(see boards/share.py), and only its hash is kept.
+"""The public link of a form: an owner makes it, makes another in its place, or stops it.
+
+Anyone with the link reads and answers the form (see form_send). The token follows the rules of the
+board link (see boards/share.py), and only its hash is kept.
 """
 
 import secrets

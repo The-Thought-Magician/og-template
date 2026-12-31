@@ -118,9 +118,7 @@ async def find[
     also: UUID | None = None,
 ) -> tuple[Row, Board, str]: ...
 @overload
-async def find[
-    Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableView, RowComment)
-](
+async def find[Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableView, RowComment)](
     session: AsyncSession,
     model: type[Row],
     id: UUID,
