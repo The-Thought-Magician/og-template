@@ -1,5 +1,5 @@
 export type Config = {
-  app_name: string; insights: boolean; ai: boolean; boards: boolean; tables: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
+  app_name: string; insights: boolean; ai: boolean; boards: boolean; tables: boolean; meetings: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
   /** The chosen browser platform of each feature, their public settings, and where uploads and live updates go. */
   platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] };
 /** What is left of a day's AI requests, for a team or for the person. */
@@ -173,3 +173,13 @@ export type TableExport = { view?: string | null; filter?: unknown; search?: str
 export type CsvLook = { columns: { title: string; kind: string; samples: string[] }[]; rows: number };
 export type CsvInto = { into: "book"; title: string; colour: string } | { into: "table"; book: string; title: string } | { into: "existing"; table: string; columns: { from: string; to: string }[] };
 export type CsvImported = { book_id: string; table_id: string; rows: number; left_out: Record<string, number> };
+
+export type MeetingSummary = { id: string; title: string; mine: boolean; team_id: string | null; started_at: string; seconds: number; state: "recording" | "stopped"; notes_state: "none" | "writing" | "ready" | "failed" };
+export type MeetingListing = { meetings: MeetingSummary[]; missing: string[] };
+export type MeetingPartState = "uploading" | "uploaded" | "transcribing" | "done" | "failed";
+export type MeetingPart = { number: number; state: MeetingPartState; text: string; problem: string | null; audio_until: string | null };
+export type MeetingWho = { text: string; user: string | null } | null;
+export type MeetingWhen = { text: string; day: string | null } | null;
+export type MeetingTask = { id: string; text: string; who: MeetingWho; when: MeetingWhen; made: boolean; card_id: string | null };
+export type Meeting = MeetingSummary & { problem: string | null; summary: string; decisions: string[]; tasks: MeetingTask[]; parts: MeetingPart[] };
+export type MeetingStarted = { url: string; headers: Record<string, string> };
