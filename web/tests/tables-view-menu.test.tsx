@@ -196,6 +196,15 @@ describe("a grid's grouping and height", () => {
 });
 
 describe("a new view", () => {
+  test("a grid needs nothing more than its name", async () => {
+    const { user, calls } = setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v4", title: "Plain", kind: "grid", options: {} }, 201) } });
+    await openMenu(user);
+    await user.type(screen.getByRole("textbox", { name: "Name of the new view" }), "Plain");
+    await user.click(screen.getByRole("button", { name: "Add the view" }));
+    await vi.waitFor(() => expect(calls.some((call) => call.route === "POST /api/tables/t1/views")).toBe(true));
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/views")!.body).toEqual({ title: "Plain", kind: "grid", options: {} });
+  });
+
   test("a board is made with its choice column, and the page opens it", async () => {
     const { user, calls } = setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v7", title: "Late", kind: "board", options: { by: "s1" } }, 201) } });
     await openMenu(user);
