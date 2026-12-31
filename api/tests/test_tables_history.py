@@ -167,7 +167,7 @@ async def test_a_change_of_many_rows_takes_the_same_queries_as_one(
     made = await ok(
         ada.post(
             f"/api/tables/{table}/rows",
-            json={"rows": [{"cells": {ids["Name"]: "n"}} for _ in range(50)]},
+            json={"rows": [{"cells": {ids["Name"]: "n"}} for _ in range(500)]},
         )
     )
     rows = [row["id"] for row in made.json()]
