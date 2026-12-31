@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CalendarView } from "@/components/tables/calendar-view";
@@ -77,6 +77,7 @@ describe("the calendar", () => {
     await within(month()).findByRole("button", { name: "Launch" });
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { level: 2, name: "January 2027" })).toBeInTheDocument();
+    await waitFor(() => expect(queries(calls)).toHaveLength(2));
     expect((queries(calls)[1].body as { filter: { all: unknown[] } }).filter.all[1]).toEqual({ all: [{ column: "d1", op: "on_or_after", value: "2027-01-01" }, { column: "d1", op: "on_or_before", value: "2027-01-31" }] });
     await user.click(screen.getByRole("button", { name: "Previous" }));
     await user.click(screen.getByRole("button", { name: "Previous" }));
@@ -97,10 +98,11 @@ describe("the calendar", () => {
   });
 
   test("More reads the next page when the month has more rows", async () => {
-    const more = [() => json({ rows: [rows[0]], total: 2, next: { sort: [], position: 1, id: "r1" } }), () => json({ rows: [rows[1]], total: 2, next: null })];
+    // Trip starts in November and has no end column here, so the second page is a December row.
+    const more = [() => json({ rows: [rows[0]], total: 2, next: { sort: [], position: 1, id: "r1" } }), () => json({ rows: [rows[2]], total: 2, next: null })];
     const { calls, user } = setup(plain, more);
     await user.click(await screen.findByRole("button", { name: "More" }));
-    expect(await within(month()).findByRole("button", { name: "Trip" })).toBeInTheDocument();
+    expect(await within(month()).findByRole("button", { name: "Fair" })).toBeInTheDocument();
     expect((queries(calls)[1].body as { after: unknown }).after).toEqual({ sort: [], position: 1, id: "r1" });
   });
 
