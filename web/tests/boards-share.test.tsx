@@ -43,8 +43,6 @@ const link = "https://app.example.test/shared#token=test-token";
 const page = (routes: Parameters<typeof open>[1] = {}, role: Board["role"] = "owner") =>
   open(<Harness role={role} />, { "GET /api/boards/b1": () => json(plan), ...routes });
 
-const make = () => screen.findByRole("button", { name: /^Make (the|a new) link$/ });
-
 test("an owner sees the view-only link part with what it does", async () => {
   page();
   expect(await screen.findByRole("region", { name: "View-only link" })).toBeInTheDocument();
@@ -62,6 +60,8 @@ test("making the link shows it once in a read-only field, then reads the board a
   const field = await screen.findByRole("textbox", { name: "Link to this board" });
   expect(field).toHaveValue(link);
   expect(field).toHaveAttribute("readonly");
+  await userEvent.click(field);
+  expect(field).toHaveFocus();
   expect(screen.getByText("The link is shown only now.")).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("Made the link.");
   expect(calls.map((call) => call.route)).toContain("POST /api/boards/b1/share");
@@ -142,4 +142,15 @@ test("a template gets no link part even for an owner", async () => {
   page({ "GET /api/boards/b1": () => json({ ...plan, template: true }) });
   expect(await screen.findByRole("button", { name: "Save the changes" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "View-only link" })).toBeNull();
+});
+
+test("a refused stop says why and keeps the link on", async () => {
+  page({
+    "GET /api/boards/b1": () => json({ ...plan, shared: true }),
+    "DELETE /api/boards/b1/share": refused(404, "This board has no link."),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Stop sharing" }));
+  await userEvent.click(screen.getByRole("button", { name: "Yes, stop" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("This board has no link.");
+  expect(screen.getByRole("button", { name: "Stop sharing" })).toBeInTheDocument();
 });

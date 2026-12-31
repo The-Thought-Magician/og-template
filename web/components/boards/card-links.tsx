@@ -27,20 +27,27 @@ export function Links({ board, card, run, busy }: { board: Board; card: Card; ru
   );
 }
 
-function LinkRow({ board, link, run, busy }: { board: Board; link: CardLink; run: Run; busy: boolean }) {
+/** A link's name, which opens its address in a new tab when that is http or https, and its address under a different name. */
+export function Address({ link }: { link: { name: string; url: string } }) {
   const href = safeHref(link.url);
   return (
+    <div className="min-w-0 break-words">
+      {href ? (
+        <a href={href} target="_blank" rel="noopener noreferrer" className="link">
+          {link.name}
+        </a>
+      ) : (
+        <span>{link.name}</span>
+      )}
+      {link.name !== link.url && <p className="break-all text-sm text-muted">{link.url}</p>}
+    </div>
+  );
+}
+
+function LinkRow({ board, link, run, busy }: { board: Board; link: CardLink; run: Run; busy: boolean }) {
+  return (
     <li className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 break-words">
-        {href ? (
-          <a href={href} target="_blank" rel="noopener noreferrer" className="link">
-            {link.name}
-          </a>
-        ) : (
-          <span>{link.name}</span>
-        )}
-        {link.name !== link.url && <p className="break-all text-sm text-muted">{link.url}</p>}
-      </div>
+      <Address link={link} />
       {canChange(board) && (
         <Ask
           label="Delete"

@@ -46,6 +46,7 @@ const sheet = (links: CardLink[]): Card => ({
 const docs: CardLink = { id: "k1", name: "Design notes", url: "https://docs.example.test/design" };
 const bare: CardLink = { id: "k2", name: "https://example.test/bare", url: "https://example.test/bare" };
 const odd: CardLink = { id: "k3", name: "Odd link", url: "javascript:alert(1)" };
+const broken: CardLink = { id: "k4", name: "Broken link", url: "not an address" };
 
 // The board's own act, which answers false when a change fails instead of throwing.
 const attempt = async (change: () => Promise<unknown>) => {
@@ -91,10 +92,12 @@ test("a link opens in a new tab without a referrer and shows its address under a
 });
 
 test("an address that is not http or https is shown as text, never as a link", async () => {
-  mount("member", [odd]);
+  mount("member", [odd, broken]);
   expect(await screen.findByText("Odd link")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Odd link" })).toBeNull();
   expect(screen.getByText("javascript:alert(1)")).toBeInTheDocument();
+  expect(screen.getByText("Broken link")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Broken link" })).toBeNull();
 });
 
 test("a viewer sees the links and no Delete", async () => {
