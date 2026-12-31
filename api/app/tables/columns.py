@@ -36,6 +36,7 @@ from app.tables.kinds import (
     zone_of,
 )
 from app.tables.tables import Before
+from app.tables.views_use import after_removal, check_views, table_columns
 
 router = APIRouter(prefix="/api")
 
@@ -310,6 +311,18 @@ async def change_column(
     if head is not None and head.id == column.id and kind not in NAME_KINDS:
         raise HTTPException(422, NAME_ONLY)
     options = await options_after(session, column, kind, body.options)
+    changed = TableColumn(
+        id=column.id,
+        table_id=column.table_id,
+        title=column.title,
+        kind=kind,
+        options=options,
+        position=column.position,
+    )
+    shown = [
+        changed if c.id == column.id else c for c in await table_columns(session, column.table_id)
+    ]
+    await check_views(session, book.team_id, column.table_id, shown)
     lost, changes = 0, []
     if kind != column.kind or options != column.options:
         lost, changes = await reshape(session, book.team_id, column, kind, options, zone)
@@ -336,6 +349,8 @@ async def move_column(
     new_head = await session.get(TableColumn, order[0])
     if new_head is None or new_head.kind not in NAME_KINDS:
         raise HTTPException(422, NAME_ONLY)
+    by_id = {c.id: c for c in await table_columns(session, column.table_id)}
+    await check_views(session, book.team_id, column.table_id, [by_id[i] for i in order])
     await place(session, TableColumn, among, column.id, body.before)
     await session.commit()
     tell(book.team_id, book.id)
@@ -352,7 +367,8 @@ async def remove_column(
     ids = [column.id]
     if column.kind == "link":
         ids.append(UUID(column.options["partner"]))
-    else:
+    await after_removal(session, book.team_id, ids)
+    if column.kind != "link":
         await strip_cells(session, column.table_id, column.id)
     await session.execute(delete(TableColumn).where(TableColumn.id.in_(ids)))
     await session.commit()

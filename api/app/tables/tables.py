@@ -15,6 +15,7 @@ from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn
 from app.order import end_of, place
 from app.tables.kinds import settle
+from app.tables.views_use import after_removal, grid_view
 
 router = APIRouter(prefix="/api")
 
@@ -77,6 +78,7 @@ async def make_table(
             position=1,
         )
     )
+    session.add(grid_view(table.id, 1))
     made = Made(id=table.id, title=table.title)
     await session.commit()
     tell(book.team_id, book.id)
@@ -109,9 +111,9 @@ async def remove_table(
     table_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
 ) -> None:
     table, book, _ = await find(session, BookTable, table_id, user.id, "member", lock=True)
-    await session.execute(
-        delete(TableColumn).where(TableColumn.id.in_(await link_ends(session, table.id)))
-    )
+    ends = await link_ends(session, table.id)
+    await after_removal(session, book.team_id, ends, skip_table=table.id)
+    await session.execute(delete(TableColumn).where(TableColumn.id.in_(ends)))
     await session.execute(delete(BookTable).where(BookTable.id == table.id))
     await session.commit()
     tell(book.team_id, book.id)
