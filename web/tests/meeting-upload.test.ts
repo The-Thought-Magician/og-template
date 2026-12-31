@@ -95,6 +95,22 @@ describe("the outbox", () => {
     await vi.advanceTimersByTimeAsync(120_000);
     expect(send.start).toHaveBeenCalledTimes(1);
   });
+
+  test("a part added while another is being sent waits its turn and is sent once", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const send = sender({ put: vi.fn(async () => gate) });
+    const outbox = new Outbox("m1", send, () => undefined);
+    outbox.add(1, blob());
+    outbox.add(2, blob());
+    expect(send.start).toHaveBeenCalledTimes(1);
+    release();
+    await vi.runAllTimersAsync();
+    expect(send.start).toHaveBeenCalledTimes(2);
+    expect(send.finish).toHaveBeenNthCalledWith(1, "m1", 1);
+    expect(send.finish).toHaveBeenNthCalledWith(2, "m1", 2);
+    expect(outbox.waiting).toBe(0);
+  });
 });
 
 describe("the network sender", () => {

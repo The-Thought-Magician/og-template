@@ -197,6 +197,18 @@ describe("a link cell", () => {
     expect(document.body).toHaveTextContent("Site, Untitled row");
   });
 
+  test("clicking a linked row opens it without reaching the cell around it", async () => {
+    const link: TableColumn = { id: "c9", title: "Projects", kind: "link", options: { table: "t2" } };
+    const cellClick = vi.fn();
+    open(
+      <div onClick={cellClick}>
+        <LinkNames book={book} column={link} value={{ rows: [{ id: "p7", name: "Site" }], total: 1 }} />
+      </div>,
+    );
+    fireEvent.click(await screen.findByRole("link", { name: "Site" }));
+    expect(cellClick).not.toHaveBeenCalled();
+  });
+
   test("a link cell with no rows shows no link", async () => {
     const link: TableColumn = { id: "c9", title: "Projects", kind: "link", options: { table: "t2" } };
     open(<><LinkNames book={book} column={link} value={{ rows: [], total: 0 }} /><p>Ready</p></>);
