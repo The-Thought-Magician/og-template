@@ -475,6 +475,24 @@ type TableExport = { view?: string | null; filter?: unknown; search?: string | n
 - A number stays a number as stored. A text, name or formula text that begins with `=`, `+`, `-`, `@`, a tab, or a line break gets an apostrophe in front, so a spreadsheet does not run it. The header is written the same way.
 - Rows are written in batches of 200 and each is read in a session of its own.
 
+### CSV import
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/import/csv/look` | member | the file, as the raw body | `CsvLook` | 401, 403, 404, 413, 422 |
+
+```ts
+type CsvLook = { columns: { title: string; kind: string; samples: string[] }[]; rows: number }
+```
+
+- The file is refused when it is larger than 20 MB (413) before any of it is read. An empty file answers 422.
+- The separator is a comma, a semicolon or a tab: the one that gives the first line the most fields. The text is UTF-8 with or without its byte order mark, UTF-16 with its mark or, without one, when the empty bytes are every second byte, else Windows-1252.
+- The first line holds the titles. An empty title becomes `Column N`, N being its place, and a repeat gets ` 2`, ` 3` and so on, whatever the case. A title is cut to 200 characters.
+- A file has at most 100 columns (422). A line whose cells are all empty is not a row. A short line is filled with empty cells, and a cell past the last column is left out.
+- Each kind is guessed from every value of its column, in this order: `checkbox` (yes, no, true, false, in any case), `number`, `date` (all days `2026-12-31`, or all moments with their zone), `url`, `email`, `choice` (at most 20 different values, each used twice on average, at most 60 characters, each a readable name), `long_text` (a line break, or more than 1000 characters), else `text`. A date in another form, such as `01/02/2026`, stays text.
+- The first column is the name of its table, so a guess other than `text`, `number` or `date` becomes `text`.
+- `samples` are the first three values that are not empty, each cut to 100 characters.
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).
