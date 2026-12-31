@@ -191,6 +191,11 @@ DIGITS_TOO_MANY = "Use at most 15 digits before the point and 6 after it."
 async def _number(_: Scope, __: dict[str, Any], value: object) -> object:
     if value is None:
         return None
+    return number_text(value)
+
+
+def number_text(value: object) -> str:
+    """The stored text of a number: at most 15 digits before the point and 6 after it."""
     if isinstance(value, bool) or not isinstance(value, int | str):
         raise ValueError("Use a number, as text like 12.5.")
     # Checked before any text is made, so a huge exponent or integer cannot make a huge string.
