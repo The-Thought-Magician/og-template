@@ -480,9 +480,12 @@ type TableExport = { view?: string | null; filter?: unknown; search?: string | n
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
 | `POST /api/teams/{id}/import/csv/look` | member | the file, as the raw body | `CsvLook` | 401, 403, 404, 413, 422 |
+| `POST /api/teams/{id}/import/csv?into=...` | member | the file, as the raw body; `into` in the query, as JSON | 201 `CsvImported` | 401, 403, 404, 409 a team holds 100 books, a book 50 tables, a free team or a table its rows, 413, 422 |
 
 ```ts
 type CsvLook = { columns: { title: string; kind: string; samples: string[] }[]; rows: number }
+type CsvInto = { into: "book"; title: string; colour: string } | { into: "table"; book: string; title: string } | { into: "existing"; table: string; columns: { from: string; to: string }[] }
+type CsvImported = { book_id: string; table_id: string; rows: number; left_out: Record<string, number> }
 ```
 
 - The file is refused when it is larger than 20 MB (413) before any of it is read. An empty file answers 422.
@@ -492,6 +495,17 @@ type CsvLook = { columns: { title: string; kind: string; samples: string[] }[]; 
 - Each kind is guessed from every value of its column, in this order: `checkbox` (yes, no, true, false, in any case), `number`, `date` (all days `2026-12-31`, or all moments with their zone), `url`, `email`, `choice` (at most 20 different values, each used twice on average, at most 60 characters, each a readable name), `long_text` (a line break, or more than 1000 characters), else `text`. A date in another form, such as `01/02/2026`, stays text.
 - The first column is the name of its table, so a guess other than `text`, `number` or `date` becomes `text`.
 - `samples` are the first three values that are not empty, each cut to 100 characters.
+
+Import (`into` is one of three, as JSON in the query, so `into={"into":"book",...}`):
+
+- `book`: a new book, coloured as given, with one table of the same title holding the file's columns and rows. The importer is the creator of each row.
+- `table`: a new table of a book (a book of this team, else 422), with the file's columns and rows.
+- `existing`: an existing table of this team. `columns` pairs a title of the file (`from`, as the look gives it) with a column of the table (`to`), each title and each column once (422). A file column that is not paired is not imported. A link, person, file, `created_at`, `updated_at`, `created_by`, formula, lookup or rollup column cannot be a target (422).
+- A new book or table takes each file column with the kind it was guessed to be. Its choices are the names found in the file, in the order they first come, and no choice is made for an existing table.
+- A cell that does not fit its column's kind is left empty and counted in `left_out` under the column's title. An empty cell is not counted. Each kind is read as follows: a checkbox takes `yes`, `no`, `true` or `false`; a choice is found by its name, in any case; a choices column takes its names joined with `, ` (or one name that holds commas); a date takes `YYYY-MM-DD`, and a column that keeps a time takes that day at midnight UTC or a moment with its zone; every other kind takes its usual check.
+- A line whose cells are all empty is not a row.
+- The limits are checked under the team's lock before anything is made, and a refusal makes nothing: 100 books a team, 50 tables a book, the free team's rows and a table's 50,000 rows (409). A file of more than 100 columns is 422.
+- Rows are written in one transaction, in batches of 1,000, with the team and the book locked. The answer is sent after the commit, and the team's open pages are told with live kind `book`.
 
 ## Files
 
