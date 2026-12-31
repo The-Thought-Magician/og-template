@@ -6,8 +6,8 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from live_fake import Silent, use
-from test_boards import storage, upload  # noqa: F401  (storage is a fixture, used by every test)
-from test_files import use_rustfs
+from test_boards import upload
+from test_files import FakeStorage, use_rustfs
 from test_tables_books import make_book, ok
 from test_tables_rows import add_rows, new_column, new_table
 from test_teams import Join, add, make_team, user_id
@@ -17,6 +17,12 @@ from app.tables import row_files
 
 NOT_A_FILE = "Pick a file column of this row's table."
 NO_FILE = "That file does not exist."
+
+
+@pytest.fixture
+def storage(app: FastAPI) -> FakeStorage:
+    app.state.storage = FakeStorage()
+    return app.state.storage
 
 
 pytestmark = pytest.mark.usefixtures("storage")
