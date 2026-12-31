@@ -27,6 +27,7 @@ from app.models import (
     ChecklistItem,
     RowComment,
     TableColumn,
+    TableForm,
     TableRow,
     TableView,
     TeamMember,
@@ -86,6 +87,11 @@ PATHS: dict[type, tuple[str, type[Board] | type[Book], tuple[tuple[type, Any], .
         Book,
         ((BookTable, BookTable.id == TableView.table_id), (Book, Book.id == BookTable.book_id)),
     ),
+    TableForm: (
+        "form",
+        Book,
+        ((BookTable, BookTable.id == TableForm.table_id), (Book, Book.id == BookTable.book_id)),
+    ),
     RowComment: (
         "row comment",
         Book,
@@ -112,7 +118,9 @@ async def find[
     also: UUID | None = None,
 ) -> tuple[Row, Board, str]: ...
 @overload
-async def find[Row: (Book, BookTable, TableColumn, TableRow, TableView, RowComment)](
+async def find[
+    Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableView, RowComment)
+](
     session: AsyncSession,
     model: type[Row],
     id: UUID,
@@ -135,6 +143,7 @@ async def find[
         Book,
         BookTable,
         TableColumn,
+        TableForm,
         TableRow,
         TableView,
         RowComment,
