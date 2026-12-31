@@ -188,6 +188,16 @@ async def conditions_of(
     return conditions
 
 
+async def rows_matching(
+    session: AsyncSession, team_id: UUID, table_id: UUID, filter: object
+) -> ColumnElement[bool]:
+    """The rows of a table that a filter in the query's shape keeps. A change removes them."""
+    columns = await columns_of(session, table_id)
+    context = await context_for(session, table_id)
+    ctx = Ctx(Scope(session, team_id), context, {str(c.id): c for c in columns})
+    return and_(*await conditions_of(ctx, table_id, filter, None))
+
+
 async def guarded[T](session: AsyncSession, work: Callable[[], Awaitable[T]]) -> T:
     """Runs a read with the statement timeout. A bad zone or a timeout is answered as a sentence."""
     await session.execute(select(func.set_config("statement_timeout", STATEMENT_TIMEOUT, True)))

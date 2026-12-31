@@ -1,6 +1,7 @@
 """Undo for the last AI change to a book. It takes back what that change made, and only when the
 book is still as the change left it: nothing made was edited, and nothing was added or removed
-since. A removal cannot be put back, so a change that removed things is refused."""
+since, and nothing it made was renamed. A removal or a changed kind cannot be put back, so such a
+change is refused."""
 
 from uuid import UUID
 
@@ -18,7 +19,7 @@ from app.tables.book_build import counts_of
 router = APIRouter(prefix="/api")
 
 NOTHING = "There is no AI change to undo here."
-REMOVED = "That change removed things. Removed things cannot be put back."
+REMOVED = "That change removed or changed things. Those cannot be put back."
 CHANGED = "Someone changed these since, so Undo cannot take them back."
 
 
@@ -43,6 +44,13 @@ async def changed_since(session: AsyncSession, book_id: UUID, action: BookAction
             .where(TableRow.id.in_(rows), TableRow.updated_at != TableRow.created_at)
         )
         if edited:
+            return True
+    names: dict[str, str] = made.get("names", {})
+    for model in (BookTable, TableColumn, TableView, TableForm):
+        named = await session.execute(
+            select(model.id, model.title).where(model.id.in_(list(names)))
+        )
+        if any(names[str(row_id)] != title for row_id, title in named.all()):
             return True
     kept = {
         "rows": (TableRow, TableRow.id),

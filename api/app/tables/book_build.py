@@ -120,14 +120,31 @@ class RemovedColumn(BaseModel):
     column: Name
 
 
+class ChangedColumn(BaseModel):
+    table: Name
+    column: Name
+    kind: ColumnKind
+    options: dict[str, Any] | None = None
+
+
+class RemovedRows(BaseModel):
+    """The rows of a table that a filter in the query's shape keeps."""
+
+    table: Name
+    filter: object
+
+
 class ChangePlan(BaseModel):
-    """What the model answers for a change to a book: tables and forms to add, or columns and
-    tables to remove. Tables that already exist get the columns, rows and views listed here."""
+    """What the model answers for a change to a book: tables and forms to add, or columns, rows
+    and tables to remove, and columns to change the kind of. Tables that already exist get the
+    columns, rows and views listed here."""
 
     tables: list[PlanTable] = Field(default_factory=list, max_length=TABLES)
     forms: list[PlanForm] = Field(default_factory=list, max_length=FORMS)
     remove_tables: list[Name] = Field(default_factory=list, max_length=TABLES)
     remove_columns: list[RemovedColumn] = Field(default_factory=list, max_length=COLUMNS)
+    remove_rows: list[RemovedRows] = Field(default_factory=list, max_length=TABLES)
+    change_columns: list[ChangedColumn] = Field(default_factory=list, max_length=COLUMNS)
 
 
 @dataclass(frozen=True)
@@ -197,6 +214,16 @@ async def counts_of(session: AsyncSession, book_id: UUID) -> dict[str, int]:
         "forms": await count(TableForm, TableForm.table_id.in_(in_book)),
         "rows": await count(TableRow, TableRow.table_id.in_(in_book)),
     }
+
+
+async def names_of(session: AsyncSession, made: Made) -> dict[str, str]:
+    """The title of each table, column, view and form that a change made, as they stand now."""
+    ids = [*made.tables, *made.columns, *made.views, *made.forms]
+    names: dict[str, str] = {}
+    for model in (BookTable, TableColumn, TableView, TableForm):
+        found = await session.execute(select(model.id, model.title).where(model.id.in_(ids)))
+        names.update({str(row_id): title for row_id, title in found.all()})
+    return names
 
 
 async def table_for(
@@ -309,6 +336,7 @@ class Run:
         self.action.what = sentence(self.made)
         self.action.made = {
             **self.made.as_dict(),
+            "names": await names_of(self.session, self.made),
             "after": await counts_of(self.session, self.book.id),
         }
         await self.session.commit()
@@ -419,11 +447,11 @@ async def build(
             sample=sample,
         )
         if written is not None:
+            made_by_table, skipped = written
+            run.left_out.extend(skipped)
             pieces: list[Piece] = []
-            start = 0
-            for table, spec in with_rows:
-                chunk = [str(row) for row in written[start : start + len(spec.rows)]]
-                start += len(spec.rows)
+            for (table, _), ids in zip(with_rows, made_by_table, strict=True):
+                chunk = [str(row) for row in ids]
                 run.made.rows.extend(chunk)
                 pieces.append(
                     Piece("rows", {"table": str(table.id), "count": len(chunk), "ids": chunk})

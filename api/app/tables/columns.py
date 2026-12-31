@@ -406,30 +406,26 @@ async def add_column(
     return out(column, await context_for(session, table_id))
 
 
-@router.post("/columns/{column_id}", status_code=204, response_model=None)
-async def change_column(
-    column_id: UUID,
-    body: ColumnChange,
-    user: CurrentUser,
-    session: Session,
-    tell: BookTeller,
-    dry: bool = False,
-) -> JSONResponse | None:
-    column, book, _ = await find(session, TableColumn, column_id, user.id, "member", lock=True)
-    kind = body.kind or column.kind
-    zone = zone_of(body.zone)
+async def change_kind(
+    session: AsyncSession,
+    team_id: UUID,
+    column: TableColumn,
+    kind: str,
+    sent: dict[str, Any] | None,
+    zone: ZoneInfo,
+    title: str,
+    *,
+    dry: bool,
+) -> int:
+    """Changes a column's kind, options and title, and converts its values. Returns the values
+    lost. A dry run writes nothing. Every check runs first. Does not commit."""
     if kind != column.kind and {"link", "file"} & {kind, column.kind}:
         raise HTTPException(422, LINK_KIND)
-    if column.kind == "link" and body.options is not None:
+    if column.kind == "link" and sent is not None:
         raise HTTPException(422, LINK_TABLE)
-    if body.title is not None and await title_taken(
-        session, column.table_id, body.title, except_id=column.id
-    ):
-        raise HTTPException(409, TAKEN)
     ctx = await context_for(session, column.table_id)
     head = await first_column(session, column.table_id)
-    title = column.title if body.title is None else body.title
-    options = await options_after(session, column.table_id, column, kind, body.options, ctx, title)
+    options = await options_after(session, column.table_id, column, kind, sent, ctx, title)
     if head is not None and head.id == column.id and not is_name(kind, options):
         raise HTTPException(422, NAME_ONLY)
     if kind != column.kind and kind not in FORM_KINDS:
@@ -450,16 +446,40 @@ async def change_column(
         except FormulaError as error:
             raise HTTPException(409, str(error)) from None
         after = replace(ctx, columns={**ctx.columns, str(column.id): changed})
-        await check_views(session, book.team_id, column.table_id, after)
-        lost, changes = await reshape(session, book.team_id, ctx, column, kind, options, zone)
+        await check_views(session, team_id, column.table_id, after)
+        lost, changes = await reshape(session, team_id, ctx, column, kind, options, zone)
     if dry:
-        return JSONResponse({"lost": lost})
+        return lost
     if changes:
         await write_cells(session, column, changes)
     column.kind = kind
     column.options = options
-    if body.title is not None:
-        column.title = body.title
+    column.title = title
+    return lost
+
+
+@router.post("/columns/{column_id}", status_code=204, response_model=None)
+async def change_column(
+    column_id: UUID,
+    body: ColumnChange,
+    user: CurrentUser,
+    session: Session,
+    tell: BookTeller,
+    dry: bool = False,
+) -> JSONResponse | None:
+    column, book, _ = await find(session, TableColumn, column_id, user.id, "member", lock=True)
+    kind = body.kind or column.kind
+    zone = zone_of(body.zone)
+    if body.title is not None and await title_taken(
+        session, column.table_id, body.title, except_id=column.id
+    ):
+        raise HTTPException(409, TAKEN)
+    title = column.title if body.title is None else body.title
+    lost = await change_kind(
+        session, book.team_id, column, kind, body.options, zone, title, dry=dry
+    )
+    if dry:
+        return JSONResponse({"lost": lost})
     await session.commit()
     tell(book.team_id, book.id)
     return None
@@ -493,11 +513,8 @@ async def move_column(
     tell(book.team_id, book.id)
 
 
-@router.delete("/columns/{column_id}", status_code=204)
-async def remove_column(
-    column_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
-) -> None:
-    column, book, _ = await find(session, TableColumn, column_id, user.id, "member", lock=True)
+async def drop_column(session: AsyncSession, team_id: UUID, column: TableColumn) -> None:
+    """Removes a column, its partner link and its values, after every check. Does not commit."""
     head = await first_column(session, column.table_id)
     if head is not None and head.id == column.id:
         raise HTTPException(422, NAME_GONE)
@@ -510,9 +527,17 @@ async def remove_column(
         check_after(ctx, {gone: None for gone in ids})
     except FormulaError as error:
         raise HTTPException(409, str(error)) from None
-    await after_removal(session, book.team_id, ctx, ids)
+    await after_removal(session, team_id, ctx, ids)
     if column.kind != "link":
         await strip_cells(session, column.table_id, column.id)
     await session.execute(delete(TableColumn).where(TableColumn.id.in_(ids)))
+
+
+@router.delete("/columns/{column_id}", status_code=204)
+async def remove_column(
+    column_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
+) -> None:
+    column, book, _ = await find(session, TableColumn, column_id, user.id, "member", lock=True)
+    await drop_column(session, book.team_id, column)
     await session.commit()
     tell(book.team_id, book.id)

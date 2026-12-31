@@ -109,11 +109,9 @@ async def move_table(
     tell(book.team_id, book.id)
 
 
-@router.delete("/tables/{table_id}", status_code=204)
-async def remove_table(
-    table_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
-) -> None:
-    table, book, _ = await find(session, BookTable, table_id, user.id, "member", lock=True)
+async def drop_table(session: AsyncSession, team_id: UUID, table: BookTable) -> None:
+    """Removes a table with its columns, and the partners of its links, after every check. Does
+    not commit."""
     ends = await link_ends(session, table.id)
     ctx = await context_for(session, table.id)
     own = [column.id for column in ctx.columns.values() if column.table_id == table.id]
@@ -121,8 +119,16 @@ async def remove_table(
         check_after(ctx, {gone: None for gone in [*ends, *own]})
     except FormulaError as error:
         raise HTTPException(409, str(error)) from None
-    await after_removal(session, book.team_id, ctx, [*ends, *own], skip_table=table.id)
+    await after_removal(session, team_id, ctx, [*ends, *own], skip_table=table.id)
     await session.execute(delete(TableColumn).where(TableColumn.id.in_(ends)))
     await session.execute(delete(BookTable).where(BookTable.id == table.id))
+
+
+@router.delete("/tables/{table_id}", status_code=204)
+async def remove_table(
+    table_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
+) -> None:
+    table, book, _ = await find(session, BookTable, table_id, user.id, "member", lock=True)
+    await drop_table(session, book.team_id, table)
     await session.commit()
     tell(book.team_id, book.id)

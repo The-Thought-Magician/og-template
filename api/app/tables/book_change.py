@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import ai_for, as_content
@@ -31,9 +31,11 @@ from app.tables.book_build import (
     phrase,
     sentence,
 )
-from app.tables.columns import first_column, remove_column
+from app.tables.columns import change_kind, drop_column, first_column
+from app.tables.kinds import zone_of
+from app.tables.query import rows_matching
 from app.tables.shape import columns_of
-from app.tables.tables import remove_table
+from app.tables.tables import drop_table
 from app.teams import find_team
 
 router = APIRouter(prefix="/api")
@@ -103,39 +105,97 @@ def made_from(pieces: list[Piece]) -> Made:
     return made
 
 
+async def table_titled(session: AsyncSession, book_id: UUID, title: str) -> BookTable | None:
+    return await session.scalar(
+        select(BookTable).where(BookTable.book_id == book_id, BookTable.title == title)
+    )
+
+
+async def column_titled(session: AsyncSession, table_id: UUID, title: str) -> TableColumn | None:
+    return await session.scalar(
+        select(TableColumn).where(TableColumn.table_id == table_id, TableColumn.title == title)
+    )
+
+
 async def removal_items(
-    session: AsyncSession, book_id: UUID, plan: ChangePlan
+    session: AsyncSession, team_id: UUID, book_id: UUID, plan: ChangePlan
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """What the plan removes that the book holds: each with its id, label and row count. Returns
-    also the sentences of what was left out, since it is not in the book or cannot go."""
-    items: list[dict[str, Any]] = []
+    """What the plan changes that the book holds, in the order it runs: rows, kinds, columns,
+    then tables. Each item has its id, the sentence to ask with, and the sentence it is done as.
+    Returns also the sentences of what was left out, since it is not in the book or cannot go."""
+    rows_items: list[dict[str, Any]] = []
+    kind_items: list[dict[str, Any]] = []
+    column_items: list[dict[str, Any]] = []
+    table_items: list[dict[str, Any]] = []
     left: list[str] = []
-    for title in plan.remove_tables:
-        table = await session.scalar(
-            select(BookTable).where(BookTable.book_id == book_id, BookTable.title == title)
-        )
-        if table is None:
-            left.append(f"Table {title}: is not in this book.")
+    removing_tables = set(plan.remove_tables)
+    removing_columns = {(gone.table, gone.column) for gone in plan.remove_columns}
+    for gone_rows in plan.remove_rows:
+        if gone_rows.table in removing_tables:
             continue
-        held = await session.scalar(
-            select(func.count()).select_from(TableRow).where(TableRow.table_id == table.id)
+        table = await table_titled(session, book_id, gone_rows.table)
+        if table is None:
+            left.append(f"Rows of {gone_rows.table}: that table is not in this book.")
+            continue
+        try:
+            matching = await rows_matching(session, team_id, table.id, gone_rows.filter)
+        except HTTPException as error:
+            left.append(f"Rows of {gone_rows.table}: {error.detail}")
+            continue
+        held = await session.scalar(select(func.count()).select_from(TableRow).where(matching))
+        count = phrase(held or 0, "row")
+        rows_items.append(
+            {
+                "kind": "rows",
+                "id": str(table.id),
+                "filter": gone_rows.filter,
+                "sentence": f"Remove {count} of {gone_rows.table} that match the filter.",
+                "done": f"Removed {count} of {gone_rows.table} that matched.",
+            }
         )
-        items.append(
-            {"kind": "table", "id": str(table.id), "label": f"table {title}", "rows": held or 0}
+    for changed in plan.change_columns:
+        if changed.table in removing_tables:
+            continue
+        table = await table_titled(session, book_id, changed.table)
+        column = None if table is None else await column_titled(session, table.id, changed.column)
+        if table is None or column is None:
+            left.append(f"Column {changed.column}: is not in {changed.table}.")
+            continue
+        if (changed.table, changed.column) in removing_columns:
+            left.append(f"Column {changed.column}: it is being removed.")
+            continue
+        try:
+            lost = await change_kind(
+                session,
+                team_id,
+                column,
+                changed.kind,
+                changed.options,
+                zone_of("UTC"),
+                column.title,
+                dry=True,
+            )
+        except HTTPException as error:
+            left.append(f"Column {changed.column}: {error.detail}")
+            continue
+        kind_items.append(
+            {
+                "kind": "kind",
+                "id": str(column.id),
+                "to": changed.kind,
+                "options": changed.options,
+                "sentence": (
+                    f"Change column {changed.column} to {changed.kind}, "
+                    f"which loses {phrase(lost, 'value')}."
+                ),
+                "done": f"Changed column {changed.column} to {changed.kind}.",
+            }
         )
     for gone in plan.remove_columns:
-        if gone.table in plan.remove_tables:
+        if gone.table in removing_tables:
             continue
-        table = await session.scalar(
-            select(BookTable).where(BookTable.book_id == book_id, BookTable.title == gone.table)
-        )
-        column = None
-        if table is not None:
-            column = await session.scalar(
-                select(TableColumn).where(
-                    TableColumn.table_id == table.id, TableColumn.title == gone.column
-                )
-            )
+        table = await table_titled(session, book_id, gone.table)
+        column = None if table is None else await column_titled(session, table.id, gone.column)
         if table is None or column is None:
             left.append(f"Column {gone.column}: is not in {gone.table}.")
             continue
@@ -148,19 +208,66 @@ async def removal_items(
             .select_from(TableRow)
             .where(TableRow.table_id == table.id, TableRow.cells.has_key(str(column.id)))
         )
-        items.append(
+        count = phrase(held or 0, "row")
+        column_items.append(
             {
                 "kind": "column",
                 "id": str(column.id),
-                "label": f"column {gone.column}",
-                "rows": held or 0,
+                "sentence": f"Remove column {gone.column} with {count}.",
+                "done": f"Removed column {gone.column}.",
             }
         )
-    return items, left
+    for title in plan.remove_tables:
+        table = await table_titled(session, book_id, title)
+        if table is None:
+            left.append(f"Table {title}: is not in this book.")
+            continue
+        held = await session.scalar(
+            select(func.count()).select_from(TableRow).where(TableRow.table_id == table.id)
+        )
+        count = phrase(held or 0, "row")
+        table_items.append(
+            {
+                "kind": "table",
+                "id": str(table.id),
+                "sentence": f"Remove table {title} with {count}.",
+                "done": f"Removed table {title}.",
+            }
+        )
+    return rows_items + kind_items + column_items + table_items, left
 
 
-def removal_sentence(item: dict[str, Any]) -> str:
-    return f"Remove {item['label']} with {phrase(item['rows'], 'row')}."
+async def apply_item(session: AsyncSession, team_id: UUID, item: dict[str, Any]) -> None:
+    """Runs one planned change, through the same functions as the routes, without a commit."""
+    target = UUID(item["id"])
+    if item["kind"] == "rows":
+        table = await session.get(BookTable, target)
+        assert table is not None
+        matching = await rows_matching(session, team_id, table.id, item["filter"])
+        await session.execute(delete(TableRow).where(matching))
+        return
+    if item["kind"] == "kind":
+        column = await session.get(TableColumn, target)
+        assert column is not None
+        await change_kind(
+            session,
+            team_id,
+            column,
+            item["to"],
+            item["options"],
+            zone_of("UTC"),
+            column.title,
+            dry=False,
+        )
+        return
+    if item["kind"] == "column":
+        column = await session.get(TableColumn, target)
+        assert column is not None
+        await drop_column(session, team_id, column)
+        return
+    table = await session.get(BookTable, target)
+    assert table is not None
+    await drop_table(session, team_id, table)
 
 
 @router.post("/books/{book_id}/change")
@@ -219,13 +326,13 @@ async def change_book_in_words(
     ]
     made = made_from(pieces)
     left_out = next(piece.data["left_out"] for piece in pieces if piece.event == "done")
-    items, missing = await removal_items(session, book_id, plan)
+    items, missing = await removal_items(session, team_id, book_id, plan)
     waiting: BookAction | None = None
     if items:
         waiting = BookAction(
             book_id=book_id,
             user_id=user.id,
-            what=" ".join(removal_sentence(item) for item in items),
+            what=" ".join(item["sentence"] for item in items),
             state="waiting",
             made={},
             plan={"items": items},
@@ -238,7 +345,7 @@ async def change_book_in_words(
         done=sentence(made) if has_made else None,
         left_out=[*left_out, *missing],
         plan=waiting.id if waiting is not None else None,
-        remove=[removal_sentence(item) for item in items],
+        remove=[item["sentence"] for item in items],
     )
 
 
@@ -250,7 +357,8 @@ async def confirm_removal(
     plan_id: UUID,
     tell: BookTeller,
 ) -> ChangeOut:
-    """Runs a waiting removal. Each one goes through the route that removes it by hand."""
+    """Runs a waiting plan: every change in it, in one transaction, so that all of them or none
+    are made. Each one goes through the same functions as the route that does it by hand."""
     await find_team(session, team_id, user.id, "member", lock=True)
     await find(session, Book, book_id, user.id, "member", lock=True)
     action = await session.scalar(
@@ -266,14 +374,12 @@ async def confirm_removal(
         raise HTTPException(404, NO_PLAN)
     items: list[dict[str, Any]] = action.plan["items"]
     for item in items:
-        if item["kind"] == "table":
-            await remove_table(UUID(item["id"]), user, session, tell)
-        else:
-            await remove_column(UUID(item["id"]), user, session, tell)
+        await apply_item(session, team_id, item)
     action.state = "done"
     action.made = {
-        "removed": [item["label"] for item in items],
+        "removed": [item["done"] for item in items],
         "after": await counts_of(session, book_id),
     }
     await session.commit()
-    return ChangeOut(done=f"Removed {', '.join(item['label'] for item in items)}.")
+    tell(team_id, book_id)
+    return ChangeOut(done=" ".join(item["done"] for item in items))

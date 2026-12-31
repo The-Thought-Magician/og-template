@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -145,9 +146,10 @@ async def write_rows(
     tables: list[tuple[BookTable, SampleTable]],
     *,
     sample: bool = False,
-) -> list[UUID]:
+) -> tuple[list[list[UUID]], list[str]]:
     """Writes the example rows of every table, then their links to the rows of the other tables.
-    Returns the ids of the rows made."""
+    A row whose values do not fit is left out alone. A link to a name that no row has is left out.
+    Returns the ids of the rows made, by table, and the sentences of what was left out."""
     total = sum(len(spec["rows"]) for _, spec in tables)
     if total and tables:
         await check_room(session, tables[0][0].id, team_id, total, settings)
@@ -155,47 +157,59 @@ async def write_rows(
     now = datetime.now(UTC)
     today = now.date()
     written: list[tuple[list[TableColumn], list[tuple[TableRow, dict[str, list[str]]]]]] = []
-    made_ids: list[UUID] = []
+    made_ids: list[list[UUID]] = []
+    left_out: list[str] = []
     for table, spec in tables:
         columns = await columns_of(session, table.id)
         by_title = {column.title: column for column in columns}
         made: list[tuple[TableRow, dict[str, list[str]]]] = []
-        for given in spec["rows"]:
-            cells: dict[str, Any] = {}
-            links: dict[str, list[str]] = {}
-            for title, value in given.items():
-                column = by_title[title]
-                if column.kind == "link":
-                    links[str(column.id)] = value
-                else:
-                    cells[str(column.id)] = encoded(column, value, today)
-            row = TableRow(
-                id=uuid4(),
-                table_id=table.id,
-                cells={},
-                position=0,
-                created_at=now,
-                updated_at=now,
-                created_by=user_id,
-                sample=sample,
-            )
-            kept, _ = await cells_to_store(scope, columns, cells, len(made) + 1)
+        for number, given in enumerate(spec["rows"], 1):
+            try:
+                cells: dict[str, Any] = {}
+                links: dict[str, list[str]] = {}
+                for title, value in given.items():
+                    column = by_title[title]
+                    if column.kind == "link":
+                        links[str(column.id)] = value
+                    else:
+                        cells[str(column.id)] = encoded(column, value, today)
+                row = TableRow(
+                    id=uuid4(),
+                    table_id=table.id,
+                    cells={},
+                    position=0,
+                    created_at=now,
+                    updated_at=now,
+                    created_by=user_id,
+                    sample=sample,
+                )
+                kept, _ = await cells_to_store(scope, columns, cells, len(made) + 1)
+            except (HTTPException, LookupError, ValueError):
+                reason = f"Row {number} of {table.title} is left out: a value does not fit."
+                left_out.append(reason)
+                continue
             row.cells = kept
             made.append((row, links))
-            made_ids.append(row.id)
         await place_new(session, table.id, [row for row, _ in made], None)
         written.append((columns, made))
+        made_ids.append([row.id for row, _ in made])
     # Every table has its rows now, so a link can name a row of a table after it in the book.
     for columns, made in written:
         by_id = {str(column.id): column for column in columns}
         for number, (row, links) in enumerate(made, 1):
             for key, names in links.items():
                 target = await row_ids_by_name(session, UUID(by_id[key].options["table"]))
-                ids = [target[name] for name in names]
+                missing = [name for name in names if name not in target]
+                if missing:
+                    left_out.append(
+                        f"A link in row {number} of {by_id[key].title} is left out: "
+                        f"no row is named {', '.join(missing)}."
+                    )
+                ids = [target[name] for name in names if name in target]
                 _, pairs = await cells_to_store(scope, columns, {key: ids}, number)
                 for linked, edit in pairs:
                     await store_links(session, linked, row.id, edit)
-    return made_ids
+    return made_ids, left_out
 
 
 def view_refs(raw: dict[str, Any], by_title: dict[str, TableColumn]) -> dict[str, Any]:

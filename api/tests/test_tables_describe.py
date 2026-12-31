@@ -267,3 +267,33 @@ async def test_remove_samples_is_404_for_a_stranger(
     eve = await join("eve")
     response = await eve.delete(f"/api/books/{book}/samples")
     assert response.status_code == 404
+
+
+async def test_a_sample_row_that_does_not_fit_is_left_out_alone(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    plan = deepcopy(PLAN)
+    plan["tables"][0]["rows"].append({"Nope": "Bo"})
+    app.state.writer = Scripted(json.dumps(plan))
+    pieces = await describe_with(owner, team)
+    assert pieces[-1][1]["left_out"] == ["Row 2 of Members is left out: a value does not fit."]
+    rows = await rows_of(app, UUID(pieces[0][1]["id"]))
+    assert [row.sample for row in rows] == [True]
+
+
+async def test_a_link_to_a_name_no_row_has_is_left_out_and_said(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    plan = deepcopy(PLAN)
+    plan["tables"][1]["rows"] = [{"Name": "Gym", "Member": ["Nobody"]}]
+    app.state.writer = Scripted(json.dumps(plan))
+    pieces = await describe_with(owner, team)
+    assert pieces[-1][1]["left_out"] == [
+        "A link in row 1 of Member is left out: no row is named Nobody."
+    ]
+    book = UUID(pieces[0][1]["id"])
+    assert len(await rows_of(app, book)) == 2
