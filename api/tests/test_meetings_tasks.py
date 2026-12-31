@@ -5,7 +5,7 @@ from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from test_boards import archive, board_of, lists_of, make_board
 from test_meetings_routes import equip, share_with, start_meeting
 from test_teams import Join, add, make_team, user_id
@@ -56,7 +56,7 @@ async def with_tasks(app: FastAPI, meeting: str, *texts: str) -> None:
 
 async def place(
     client: AsyncClient, meeting: str, board: str, list_id: str, task: str = TASK
-) -> object:
+) -> Response:
     return await client.post(
         f"/api/meetings/{meeting}/tasks/{task}/card",
         json={"board_id": board, "list_id": list_id},

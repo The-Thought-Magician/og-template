@@ -838,15 +838,17 @@ async def test_texts_read_a_row_or_nothing(app: FastAPI, join: Join) -> None:
     ada, team, _, table, name = await setup_book(app, join)
     row = await add_row(ada, table, {name: "Ana"})
     async with app.state.sessions() as session:
-        none = await texts_of(session, Ctx(uuid4(), team, "t", None, None, None, 0, None, False))
+        none = await texts_of(
+            session, Ctx(uuid4(), UUID(team), "t", None, None, None, 0, None, False)
+        )
         gone_row = await texts_of(
-            session, Ctx(uuid4(), team, "t", None, UUID(table), uuid4(), 0, None, False)
+            session, Ctx(uuid4(), UUID(team), "t", None, UUID(table), uuid4(), 0, None, False)
         )
         found = await texts_of(
-            session, Ctx(uuid4(), team, "t", None, UUID(table), UUID(row), 0, None, False)
+            session, Ctx(uuid4(), UUID(team), "t", None, UUID(table), UUID(row), 0, None, False)
         )
         gone_card = await texts_of(
-            session, Ctx(uuid4(), team, "t", None, None, uuid4(), 0, None, False)
+            session, Ctx(uuid4(), UUID(team), "t", None, None, uuid4(), 0, None, False)
         )
     assert none == values.NO_TEXTS and gone_row == values.NO_TEXTS and gone_card == values.NO_TEXTS
     assert found.by_title["name"] == "Ana"

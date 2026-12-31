@@ -6,7 +6,7 @@ from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from sqlalchemy import select
 from test_files import FakeStorage
 from test_meetings_routes import (
@@ -55,7 +55,7 @@ def new_part(
     return {"number": number, "size": size, "content_type": content_type}
 
 
-async def start_part(client: AsyncClient, meeting: str, **changes: object) -> object:
+async def start_part(client: AsyncClient, meeting: str, **changes: object) -> Response:
     body = {**new_part(), **changes}
     return await client.post(f"/api/meetings/{meeting}/parts", json=body)
 
