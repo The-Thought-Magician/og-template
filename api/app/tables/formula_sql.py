@@ -6,6 +6,8 @@ to 20,000 characters. Arguments that set a size (DATEADD, LEFT, RIGHT, ROUND) ar
 """
 
 import json
+import operator
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
@@ -54,10 +56,33 @@ SQL_TYPES: dict[str, Any] = {
     "date": Date(),
     "moment": DateTime(timezone=True),
 }
+COMPARE = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}
+
+
+def once(
+    parts: Sequence[ColumnElement[Any]], shape: Callable[..., ColumnElement[Any]]
+) -> ColumnElement[Any]:
+    """`shape` applied to the parts, with each part's SQL written once.
+
+    The parts are read in a derived table, and OFFSET 0 stops PostgreSQL from merging that table
+    into the query, which would copy each part's SQL wherever `shape` uses it. Without this, a
+    formula that nests n levels deep is written about 2^n times. `correlate_except(None)` keeps
+    the table's own SQL correlated to the row of the query that holds it.
+    """
+    read_once = (
+        select(*(part.label(f"v{place}") for place, part in enumerate(parts)))
+        .correlate_except(None)
+        .offset(0)
+        .subquery()
+    )
+    return select(shape(*read_once.c)).select_from(read_once).scalar_subquery()
 
 
 def num_out(value: ColumnElement[Any]) -> ColumnElement[Any]:
-    return case((func.abs(value) >= NUMBER_LIMIT, null()), else_=func.round(value, 6))
+    return once(
+        [value],
+        lambda v: case((func.abs(v) >= NUMBER_LIMIT, null()), else_=func.round(v, 6)),
+    )
 
 
 def text_out(value: ColumnElement[Any]) -> ColumnElement[Any]:
@@ -66,12 +91,12 @@ def text_out(value: ColumnElement[Any]) -> ColumnElement[Any]:
 
 def day_out(value: ColumnElement[Any]) -> ColumnElement[Any]:
     low, high = DATE_LIMITS
-    return case((and_(value >= low, value < high), value), else_=null())
+    return once([value], lambda v: case((and_(v >= low, v < high), v), else_=null()))
 
 
 def moment_out(value: ColumnElement[Any]) -> ColumnElement[Any]:
     low, high = MOMENT_LIMITS
-    return case((and_(value >= low, value < high), value), else_=null())
+    return once([value], lambda v: case((and_(v >= low, v < high), v), else_=null()))
 
 
 def out_for(kind: str, value: ColumnElement[Any]) -> ColumnElement[Any]:
@@ -221,11 +246,14 @@ def pair(expr: Pair, row: Row, ctx: Context) -> ColumnElement[Any]:
     left = expression(expr.left, row, ctx, common)
     right = expression(expr.right, row, ctx, common)
     if expr.op == "=":
-        return left.is_not_distinct_from(right)
+        return once([left, right], lambda a, b: a.is_not_distinct_from(b))
     if expr.op == "!=":
-        return left.is_distinct_from(right)
-    tests = {"<": left < right, "<=": left <= right, ">": left > right, ">=": left >= right}
-    return and_(left.is_not(None), right.is_not(None), tests[expr.op])
+        return once([left, right], lambda a, b: a.is_distinct_from(b))
+    compare = COMPARE[expr.op]
+    return once(
+        [left, right],
+        lambda a, b: and_(a.is_not(None), b.is_not(None), compare(a, b)),
+    )
 
 
 def arithmetic(expr: Pair, row: Row, ctx: Context) -> ColumnElement[Any]:
@@ -234,14 +262,22 @@ def arithmetic(expr: Pair, row: Row, ctx: Context) -> ColumnElement[Any]:
     if expr.op == "*":
         return num_out(left * right)
     if expr.op == "/":
-        return num_out(case((or_(right.is_(None), right == 0), null()), else_=left / right))
-    # An empty side counts as 0, unless both sides are empty.
-    both_empty = and_(left.is_(None), right.is_(None))
-    if expr.op == "+":
-        total = func.coalesce(left, 0) + func.coalesce(right, 0)
-    else:
-        total = func.coalesce(left, 0) - func.coalesce(right, 0)
-    return num_out(case((both_empty, null()), else_=total))
+        quotient = once(
+            [left, right],
+            lambda a, b: case((or_(b.is_(None), b == 0), null()), else_=a / b),
+        )
+        return num_out(quotient)
+
+    def total(a: ColumnElement[Any], b: ColumnElement[Any]) -> ColumnElement[Any]:
+        # An empty side counts as 0, unless both sides are empty.
+        both_empty = and_(a.is_(None), b.is_(None))
+        if expr.op == "+":
+            added = func.coalesce(a, 0) + func.coalesce(b, 0)
+        else:
+            added = func.coalesce(a, 0) - func.coalesce(b, 0)
+        return case((both_empty, null()), else_=added)
+
+    return num_out(once([left, right], total))
 
 
 def call(expr: Call, row: Row, ctx: Context, want: str) -> ColumnElement[Any]:
@@ -311,20 +347,24 @@ def date_add(expr: Call, row: Row, ctx: Context) -> ColumnElement[Any]:
     step = unit.value.lower()
     limit = STEP_LIMITS[step]
     given = expression(expr.args[1], row, ctx, "number")
-    count = whole(given, -limit, limit)
-    years, months, weeks = (0, 0, 0)
-    days = count
-    if step == "years":
-        years, days = count, 0
-    elif step == "months":
-        months, days = count, 0
-    elif step == "weeks":
-        weeks, days = count, 0
-    moved = start + func.make_interval(years, months, weeks, days)
-    too_far = func.abs(given) > limit
-    if kind == "moment":
-        return case((too_far, null()), else_=moment_out(moved))
-    return case((too_far, null()), else_=day_out(cast(moved, Date())))
+
+    def moved(begin: ColumnElement[Any], amount: ColumnElement[Any]) -> ColumnElement[Any]:
+        count = whole(amount, -limit, limit)
+        years, months, weeks = (0, 0, 0)
+        days = count
+        if step == "years":
+            years, days = count, 0
+        elif step == "months":
+            months, days = count, 0
+        elif step == "weeks":
+            weeks, days = count, 0
+        later = begin + func.make_interval(years, months, weeks, days)
+        too_far = func.abs(amount) > limit
+        if kind == "moment":
+            return case((too_far, null()), else_=moment_out(later))
+        return case((too_far, null()), else_=day_out(cast(later, Date())))
+
+    return once([start, given], moved)
 
 
 def date_diff(expr: Call, row: Row, ctx: Context) -> ColumnElement[Any]:
@@ -343,7 +383,10 @@ def date_diff(expr: Call, row: Row, ctx: Context) -> ColumnElement[Any]:
     if step == "weeks":
         return func.trunc(cast(last - first, Numeric(21, 6)) / 7)
     span = func.age(cast(last, DateTime()), cast(first, DateTime()))
-    months_between = cast(extract("year", span) * 12 + extract("month", span), Integer)
+    months_between = once(
+        [span],
+        lambda s: cast(extract("year", s) * 12 + extract("month", s), Integer),
+    )
     if step == "months":
         return cast(months_between, Numeric(21, 6))
     return func.trunc(cast(months_between, Numeric(21, 6)) / 12)
