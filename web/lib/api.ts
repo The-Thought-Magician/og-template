@@ -139,7 +139,14 @@ export type BookTable = { id: string; title: string; rows: number; columns: Tabl
 export type Book = BookSummary & { team_id: string; role: Role; people: Person[]; tables: BookTable[] };
 export type OurBookTemplate = { key: string; title: string; about: string };
 export type BookTemplates = { ours: OurBookTemplate[]; team: BookSummary[] };
-export type TableRow = { id: string; cells: Record<string, unknown> };
+export type TableRow = { id: string; cells: Record<string, unknown>; sample?: boolean };
+export type ChangeOut = { done: string | null; left_out: string[]; plan: string | null; remove: string[] };
+export type DescribeEvent =
+  | { event: 'title' | 'table' | 'form'; data: { id: string; title: string } }
+  | { event: 'view'; data: { id: string; table: string; title: string; kind: string } }
+  | { event: 'column'; data: { id: string; ids: string[]; table: string; title: string; kind: string } }
+  | { event: 'rows'; data: { table: string; count: number; ids: string[] } }
+  | { event: 'done'; data: { book: string; left_out: string[] } };
 export type TableCursor = { sort: (string | null)[]; position: number; id: string };
 export type TablePage = { rows: TableRow[]; total: number; next: TableCursor | null };
 export type SummaryGroup = { key: unknown; split: unknown; values: unknown[]; count: number };

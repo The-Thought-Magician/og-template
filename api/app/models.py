@@ -327,11 +327,31 @@ class TableRow(Base):
     # Keys are column ids. An empty cell has no key.
     cells: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     position: Mapped[int]
+    # Made by the describe route as an example. "Remove the samples" removes only these.
+    sample: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
     created_by: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
+
+
+class BookAction(Base):
+    """An AI change to a book, kept so that the last one can be undone. `made` holds the ids of
+    what it made, and the counts of the whole book after it. A removal waits in `plan` with the
+    state "waiting" until its second call."""
+
+    __tablename__ = "book_actions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    what: Mapped[str]
+    # "done", "waiting" (a removal to confirm) or "undone".
+    state: Mapped[str]
+    made: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    plan: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class RowLink(Base):

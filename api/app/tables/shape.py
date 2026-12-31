@@ -32,6 +32,7 @@ UTC_ZONE = ZoneInfo("UTC")
 class RowOut(BaseModel):
     id: UUID
     cells: dict[str, Any]
+    sample: bool = False
 
 
 Listed = Callable[[AsyncSession, Context, TableColumn, list[UUID]], Awaitable[dict[UUID, Any]]]
@@ -198,4 +199,4 @@ async def shape(
         else:
             for row in rows:
                 cells[row.id][key] = plain(column, row)
-    return [RowOut(id=row.id, cells=cells[row.id]) for row in rows]
+    return [RowOut(id=row.id, cells=cells[row.id], sample=row.sample) for row in rows]

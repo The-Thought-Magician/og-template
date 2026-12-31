@@ -143,8 +143,11 @@ async def write_rows(
     user_id: UUID,
     settings: AppSettings,
     tables: list[tuple[BookTable, SampleTable]],
-) -> None:
-    """Writes the example rows of every table, then their links to the rows of the other tables."""
+    *,
+    sample: bool = False,
+) -> list[UUID]:
+    """Writes the example rows of every table, then their links to the rows of the other tables.
+    Returns the ids of the rows made."""
     total = sum(len(spec["rows"]) for _, spec in tables)
     if total and tables:
         await check_room(session, tables[0][0].id, team_id, total, settings)
@@ -152,6 +155,7 @@ async def write_rows(
     now = datetime.now(UTC)
     today = now.date()
     written: list[tuple[list[TableColumn], list[tuple[TableRow, dict[str, list[str]]]]]] = []
+    made_ids: list[UUID] = []
     for table, spec in tables:
         columns = await columns_of(session, table.id)
         by_title = {column.title: column for column in columns}
@@ -173,10 +177,12 @@ async def write_rows(
                 created_at=now,
                 updated_at=now,
                 created_by=user_id,
+                sample=sample,
             )
             kept, _ = await cells_to_store(scope, columns, cells, len(made) + 1)
             row.cells = kept
             made.append((row, links))
+            made_ids.append(row.id)
         await place_new(session, table.id, [row for row, _ in made], None)
         written.append((columns, made))
     # Every table has its rows now, so a link can name a row of a table after it in the book.
@@ -189,6 +195,7 @@ async def write_rows(
                 _, pairs = await cells_to_store(scope, columns, {key: ids}, number)
                 for linked, edit in pairs:
                     await store_links(session, linked, row.id, edit)
+    return made_ids
 
 
 def view_refs(raw: dict[str, Any], by_title: dict[str, TableColumn]) -> dict[str, Any]:
@@ -206,7 +213,10 @@ def view_refs(raw: dict[str, Any], by_title: dict[str, TableColumn]) -> dict[str
     return shown
 
 
-async def write_forms(session: AsyncSession, book_id: UUID, forms: tuple[SampleForm, ...]) -> None:
+async def write_forms(
+    session: AsyncSession, book_id: UUID, forms: tuple[SampleForm, ...] | list[SampleForm]
+) -> list[UUID]:
+    made: list[UUID] = []
     for spec in forms:
         table = await table_titled(session, book_id, spec["table"])
         by_title = await titles_of(session, table.id)
@@ -219,9 +229,10 @@ async def write_forms(session: AsyncSession, book_id: UUID, forms: tuple[SampleF
             )
             for field in spec["fields"]
         ]
+        form_id = uuid4()
         session.add(
             TableForm(
-                id=uuid4(),
+                id=form_id,
                 table_id=table.id,
                 title=spec["title"],
                 about=spec["about"],
@@ -233,6 +244,8 @@ async def write_forms(session: AsyncSession, book_id: UUID, forms: tuple[SampleF
             )
         )
         await session.flush()
+        made.append(form_id)
+    return made
 
 
 async def make_book(

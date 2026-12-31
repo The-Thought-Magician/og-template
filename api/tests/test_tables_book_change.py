@@ -1,0 +1,370 @@
+"""Change a book in words: what is added at once, the removals answered first and run on a second
+call, and Undo for the last AI change. The writer is a script of answers, so no model is called."""
+
+import json
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient, Response
+from sqlalchemy import select
+from test_ai_requests import Scripted
+from test_tables_describe import made_book, rows_of
+from test_teams import Join, add, make_team
+
+from app.config import Settings
+from app.models import Book, BookTable, TableColumn
+
+ADD: dict[str, Any] = {
+    "tables": [
+        {
+            "title": "Goals",
+            "columns": [{"title": "Name", "kind": "text"}],
+            "views": [{"title": "All goals", "kind": "grid", "options": {}}],
+            "rows": [{"Name": "Run"}],
+        },
+        {
+            "title": "Members",
+            "columns": [{"title": "Email", "kind": "email"}],
+            "rows": [{"Name": "Bo", "Email": "bo@example.com"}],
+        },
+    ],
+    "forms": [
+        {
+            "table": "Goals",
+            "title": "Goal",
+            "about": "",
+            "fields": [{"column": "Name", "label": "Goal"}],
+        }
+    ],
+}
+PHONE: dict[str, Any] = {
+    "tables": [{"title": "Members", "columns": [{"title": "Phone", "kind": "phone"}]}]
+}
+REMOVALS: dict[str, Any] = {
+    "remove_tables": ["Plans"],
+    "remove_columns": [{"table": "Members", "column": "Fee"}],
+}
+
+
+@pytest.fixture
+def settings(settings: Settings) -> Settings:
+    settings.tables_enabled = True
+    settings.ai_text_provider = "claude_cli"
+    settings.claude_cli_owner_email = "owner@example.com"
+    return settings
+
+
+async def change(client: AsyncClient, book: UUID | str, body: dict[str, Any]) -> Response:
+    return await client.post(f"/api/books/{book}/change", json=body)
+
+
+async def undo(client: AsyncClient, book: UUID | str) -> Response:
+    return await client.post(f"/api/books/{book}/undo")
+
+
+async def empty_book(app: FastAPI, team: str) -> UUID:
+    """A book with no tables, made straight in the database."""
+    async with app.state.sessions.begin() as session:
+        book = Book(team_id=UUID(team), title="Bare", colour="blue")
+        session.add(book)
+        await session.flush()
+        return book.id
+
+
+async def column_id(app: FastAPI, table_title: str, title: str) -> UUID:
+    async with app.state.sessions() as session:
+        found = await session.scalar(
+            select(TableColumn.id)
+            .join(BookTable, BookTable.id == TableColumn.table_id)
+            .where(BookTable.title == table_title, TableColumn.title == title)
+        )
+    assert found is not None
+    return found
+
+
+async def column_exists(app: FastAPI, table_title: str, title: str) -> bool:
+    async with app.state.sessions() as session:
+        found = await session.scalar(
+            select(TableColumn.id)
+            .join(BookTable, BookTable.id == TableColumn.table_id)
+            .where(BookTable.title == table_title, TableColumn.title == title)
+        )
+    return found is not None
+
+
+async def table_titles(app: FastAPI, book: UUID) -> list[str]:
+    async with app.state.sessions() as session:
+        found = await session.scalars(select(BookTable.title).where(BookTable.book_id == book))
+        return list(found)
+
+
+async def test_change_adds_at_once_and_undo_takes_it_back(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    app.state.writer = Scripted(json.dumps(ADD))
+    response = await change(owner, book, {"text": "Add goals and emails"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["done"].startswith("Made ")
+    assert body["plan"] is None
+    assert body["left_out"] == []
+    assert "Goals" in await table_titles(app, book)
+    assert (await undo(owner, book)).status_code == 204
+    assert "Goals" not in await table_titles(app, book)
+    assert (await undo(owner, book)).status_code == 409
+
+
+async def test_change_names_the_rows_it_cannot_make(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    bad = {
+        "tables": [
+            {
+                "title": "Goals",
+                "columns": [{"title": "Name", "kind": "text"}],
+                "rows": [{"Nope": "x"}],
+            }
+        ]
+    }
+    app.state.writer = Scripted(json.dumps(bad), json.dumps(bad))
+    body = (await change(owner, book, {"text": "Goals"})).json()
+    assert body["done"] == "Made 1 table, 1 column."
+    assert body["left_out"] == ["Rows: Nope is missing here."]
+
+
+async def test_change_names_a_column_that_clashes(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    clash = {"tables": [{"title": "Members", "columns": [{"title": "name", "kind": "text"}]}]}
+    app.state.writer = Scripted(json.dumps(clash), json.dumps(clash))
+    body = (await change(owner, book, {"text": "Add a name"})).json()
+    assert body["done"] is None
+    assert body["left_out"] == ["Column name: The database did not keep it."]
+
+
+async def test_change_needs_either_words_or_a_plan(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    assert (await change(owner, book, {})).status_code == 422
+    both = {"text": "Add", "plan": str(uuid4())}
+    assert (await change(owner, book, both)).status_code == 422
+
+
+async def test_change_plan_that_is_not_waiting_is_404(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    assert (await change(owner, book, {"plan": str(uuid4())})).status_code == 404
+
+
+async def test_removals_wait_for_a_second_call_and_then_run(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    app.state.writer = Scripted(json.dumps(REMOVALS))
+    asked = (await change(owner, book, {"text": "Drop Plans and Fee"})).json()
+    assert asked["done"] is None
+    assert asked["remove"] == [
+        "Remove table Plans with 0 rows.",
+        "Remove column Fee with 1 row.",
+    ]
+    confirmed = await change(owner, book, {"plan": asked["plan"]})
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["done"] == "Removed table Plans, column Fee."
+    assert "Plans" not in await table_titles(app, book)
+    assert not await column_exists(app, "Members", "Fee")
+
+
+async def test_undo_is_refused_after_a_removal(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    app.state.writer = Scripted(json.dumps(REMOVALS))
+    asked = (await change(owner, book, {"text": "Drop Plans and Fee"})).json()
+    await change(owner, book, {"plan": asked["plan"]})
+    refused = await undo(owner, book)
+    assert refused.status_code == 409
+    assert (
+        refused.json()["detail"] == "That change removed things. Removed things cannot be put back."
+    )
+
+
+async def test_removals_name_what_is_not_there(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    missing = {
+        "remove_tables": ["Nope", "Plans"],
+        "remove_columns": [
+            {"table": "Nope", "column": "x"},
+            {"table": "Members", "column": "Nope"},
+            {"table": "Members", "column": "Name"},
+            {"table": "Plans", "column": "Name"},
+        ],
+    }
+    app.state.writer = Scripted(json.dumps(missing))
+    body = (await change(owner, book, {"text": "Remove what is not there"})).json()
+    assert body["left_out"] == [
+        "Table Nope: is not in this book.",
+        "Column x: is not in Nope.",
+        "Column Nope: is not in Members.",
+        "Column Name: it is the name of its table.",
+    ]
+    assert body["remove"] == ["Remove table Plans with 0 rows."]
+
+
+async def test_change_of_a_book_with_no_tables(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await empty_book(app, team)
+    writer = Scripted(json.dumps({}))
+    app.state.writer = writer
+    body = (await change(owner, book, {"text": "Nothing to change"})).json()
+    assert body == {"done": None, "left_out": [], "plan": None, "remove": []}
+    assert "The book has no tables." in writer.prompts[0].messages[0].content
+
+
+async def test_undo_is_refused_when_nothing_was_changed_by_ai(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await empty_book(app, team)
+    refused = await undo(owner, book)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "There is no AI change to undo here."
+
+
+async def test_undo_of_a_change_without_forms_or_views_twice_is_refused(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    app.state.writer = Scripted(json.dumps(PHONE))
+    assert (await change(owner, book, {"text": "Add a phone"})).status_code == 200
+    assert (await undo(owner, book)).status_code == 204
+    again = await undo(owner, book)
+    assert again.status_code == 409
+    assert again.json()["detail"] == "There is no AI change to undo here."
+
+
+async def test_undo_is_refused_when_a_row_was_edited(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    row = (await rows_of(app, book))[0]
+    name = await column_id(app, "Members", "Name")
+    edited = {"rows": [{"id": str(row.id), "cells": {str(name): "Bo"}}]}
+    assert (
+        await owner.post(f"/api/tables/{row.table_id}/rows/change", json=edited)
+    ).status_code == 200
+    refused = await undo(owner, book)
+    assert refused.status_code == 409
+    assert refused.json()["detail"].startswith("Someone changed these since")
+
+
+async def test_undo_is_refused_when_a_row_was_deleted(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    row = (await rows_of(app, book))[0]
+    gone = await owner.post(f"/api/tables/{row.table_id}/rows/delete", json={"ids": [str(row.id)]})
+    assert gone.status_code == 204
+    assert (await undo(owner, book)).status_code == 409
+
+
+async def test_undo_is_refused_when_a_table_was_added(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    added = await owner.post(f"/api/books/{book}/tables", json={"title": "Extra"})
+    assert added.status_code == 201
+    assert (await undo(owner, book)).status_code == 409
+
+
+async def test_undo_is_refused_when_a_column_of_the_change_was_removed(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    app.state.writer = Scripted(json.dumps(ADD))
+    assert (await change(owner, book, {"text": "Add goals"})).status_code == 200
+    goal = await column_id(app, "Goals", "Name")
+    assert (await owner.delete(f"/api/columns/{goal}")).status_code == 422
+    email = await column_id(app, "Members", "Email")
+    assert (await owner.delete(f"/api/columns/{email}")).status_code == 204
+    assert (await undo(owner, book)).status_code == 409
+
+
+async def test_undo_takes_back_a_describe_by_deleting_the_book(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    assert (await undo(owner, book)).status_code == 204
+    async with app.state.sessions() as session:
+        assert await session.scalar(select(Book.id).where(Book.id == book)) is None
+
+
+async def test_strangers_get_404_for_change_and_undo(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    eve = await join("eve")
+    assert (await change(eve, book, {"text": "Add"})).status_code == 404
+    assert (await undo(eve, book)).status_code == 404
+
+
+async def test_change_is_off_without_ai(app: FastAPI, join: Join, settings: Settings) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    app.state.writer = None
+    assert (await change(owner, book, {"text": "Add"})).status_code == 404
+
+
+async def test_a_member_is_refused_the_owner_only_ai(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    ana = await join("ana")
+    await add(app, team, "ana", "member")
+    app.state.writer = Scripted(json.dumps(PHONE))
+    assert (await change(ana, book, {"text": "Add"})).status_code == 403

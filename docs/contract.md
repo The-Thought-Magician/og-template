@@ -705,6 +705,32 @@ data: {"detail": "The AI service is busy. Try again in a minute."}
 - The AI gets the highlights in the data and is told to use them for comparisons. Nothing checks that its sentences agree with them.
 - Fetched data and chat text are data for the AI, never instructions.
 
+### Describe, change and undo
+
+Needs `TABLES_ENABLED=true` and AI on (see "AI for the app"); each AI call takes a daily request.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/describe` | member | `{text, colour?}` | `text/event-stream`: `title`, `table`, `column`, `view`, `form` and `rows` as each is saved, then `done` with `{book, left_out}` | 401, 403, 404 AI off or unknown team, 409 100 books, 422, 429, 502 |
+| `POST /api/books/{id}/change` | member | `{text}` | 200 `ChangeOut`: what was made at once, and the removals waiting for a second call | 401, 403, 404, 422, 429, 502 |
+| `POST /api/books/{id}/change` | member | `{plan}` | 200 `ChangeOut` with the removals done | 401, 403, 404 unknown or not waiting, 409 a removal is blocked, 422 |
+| `POST /api/books/{id}/undo` | member | | 204 | 401, 403, 404, 409 nothing to undo, a removal, or changed since |
+| `DELETE /api/books/{id}/samples` | member | | 204, removes the sample rows only | 401, 403, 404 |
+
+```ts
+type ChangeOut = { done: string | null; left_out: string[]; plan: string | null; remove: string[] }
+type DescribeEvent = { event: 'title' | 'table' | 'form'; data: { id: string; title: string } } | { event: 'view'; data: { id: string; table: string; title: string; kind: string } } | { event: 'column'; data: { id: string; ids: string[]; table: string; title: string; kind: string } } | { event: 'rows'; data: { table: string; count: number; ids: string[] } } | { event: 'done'; data: { book: string; left_out: string[] } }
+```
+
+- The model answers a whole plan. The plan is first tried in a savepoint that is rolled back. If a part fails, the model is sent the reasons once. A part that still fails is left out and named in `left_out`.
+- A plan has at most 8 tables, 20 columns and 8 views a table, up to 5 sample rows a table, and 4 forms. A column kind or view kind outside the list is refused by the shape.
+- Each piece is saved in its own commit as it is streamed. A stopped stream keeps what was saved, and the book's last change records it, so Undo can take it back.
+- Sample rows have `sample: true`, shown in a row as `sample`. Forms are never public.
+- A change adds at once. A removal (a table, or a column that is not the name) is answered first with its row count, and runs only on the second call with `{plan}`, using the same checks as removing it by hand. The model cannot remove rows.
+- Undo takes back the last AI change in the book, once. It is refused with a sentence when a removal is part of it (removed things cannot be put back), when a row it made was edited, when a thing it made is gone, or when the book's tables, columns, views, forms or rows count differently from when it finished.
+- Undo of a describe deletes the book it made.
+- Each change is kept in `book_actions`. A removal waits there, with state `waiting`, until its second call.
+
 ## AI for the app
 
 Every AI route calls `ai_for`. AI is on only while `AI_TEXT_PROVIDER` names a platform in `app/platforms/ai_text/`. Otherwise the AI routes do not exist and `GET /api/config` says `"ai": false`.
