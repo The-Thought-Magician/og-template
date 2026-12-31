@@ -14,6 +14,7 @@ from app.automations import web
 from app.automations.hooks import Chain
 from app.automations.mail import send_email
 from app.automations.shapes import (
+    OWNER_STEPS,
     ChangeCells,
     Email,
     Give,
@@ -32,6 +33,7 @@ from app.tables.rows import NewRow, RowChange, write_changes, write_new_rows
 from app.teams import NO_PERSON, role_of
 
 NO_MAKER = "The person who made this automation is no longer in the team."
+NOT_OWNER = "Its maker is no longer an owner, so email and web address steps do not run."
 UNREACHABLE = "The web address could not be reached."
 
 
@@ -67,9 +69,19 @@ def chain_of(ctx: Ctx) -> Chain:
 async def run_step(services: Services, ctx: Ctx, step: Step) -> str:
     """Does one step and says what it did. Raises StepFailed with the sentence when it cannot."""
     try:
+        if step.kind in OWNER_STEPS:
+            await owner_check(services, ctx)
         return await _perform(services, ctx, step)
     except HTTPException as error:
         raise StepFailed(str(error.detail)) from None
+
+
+async def owner_check(services: Services, ctx: Ctx) -> None:
+    """An email or web address step runs only while its maker is still an owner."""
+    async with services.sessions() as session:
+        role = await role_of(session, ctx.team_id, maker_of(ctx))
+    if role != "owner":
+        raise StepFailed(NOT_OWNER)
 
 
 async def _perform(services: Services, ctx: Ctx, step: Step) -> str:

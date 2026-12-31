@@ -17,7 +17,7 @@ from test_tables_books import column_named, first_table, make_book, ok
 from test_teams import Join, add, make_team
 
 from app import worker
-from app.automations import mail, run, values, web
+from app.automations import mail, run, steps, values, web
 from app.automations.mail import EMAIL_OFF
 from app.automations.run import perform, settle, tick
 from app.automations.steps import NO_MAKER
@@ -955,3 +955,33 @@ async def test_a_timed_run_waits_for_its_weekday_and_its_time(app: FastAPI, join
         assert found is not None
         await run.fire_timed(session, services, found, monday_late)
     assert len(await runs_of(app, weekly)) == 1
+
+
+async def test_an_email_or_web_step_stops_when_its_maker_is_no_longer_an_owner(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[str] = []
+
+    async def fake_send(url: str, secret: str, body: bytes) -> int:
+        sent.append(url)
+        return 200
+
+    monkeypatch.setattr(web, "send", fake_send)
+    ada, team, book, table, name = await setup_book(app, join)
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "web", "url": "https://example.com/hook"}],
+    )
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(TeamMember)
+            .where(TeamMember.user_id == UUID(await id_of(app, "ada")))
+            .values(role="member")
+        )
+    await add_row(ada, table, {name: "Ana"})
+    await run_queued(app)
+    [found] = await runs_of(app, auto)
+    assert found.state == "failed" and found.what.endswith(steps.NOT_OWNER)
+    assert sent == []
