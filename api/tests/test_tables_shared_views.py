@@ -99,6 +99,7 @@ async def test_a_link_shows_its_columns_and_rows_with_no_account(
     assert body["next"] is None
     assert body["summary"] is None
     assert str(await user_id(app, "ada")) not in response.text
+    assert "@" not in response.text
 
 
 async def test_a_column_not_shared_stays_private(
