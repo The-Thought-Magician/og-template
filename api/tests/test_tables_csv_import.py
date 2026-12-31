@@ -219,14 +219,7 @@ async def test_each_value_is_checked_by_the_kind_of_its_column(join: Join) -> No
     assert response.status_code == 201
     made = response.json()
     assert made["rows"] == 3
-    assert made["left_out"] == {
-        "When": 1,
-        "Flag": 1,
-        "Score": 2,
-        "Mail": 1,
-        "Site": 1,
-        "Short": 1,
-    }
+    assert made["left_out"] == {"When": 1, "Flag": 1, "Score": 2, "Mail": 1, "Site": 1}
     listed = (await table_rows(ada, table))["rows"]
     one, two, three = (row["cells"] for row in listed[3:])
     assert one[when["id"]] == "2026-01-02T00:00:00+00:00"
@@ -238,7 +231,8 @@ async def test_each_value_is_checked_by_the_kind_of_its_column(join: Join) -> No
     assert one[mail["id"]] == "a@b.example"
     assert one[site["id"]] == "https://a.example"
     assert one[note["id"]] == "ok"
-    assert two[note["id"]] is None
+    # A text column keeps a line break: only a long text is split into lines.
+    assert two[note["id"]] == "line\nbreak"
 
 
 async def test_a_file_that_is_too_large_or_empty_is_refused_before_it_is_read(join: Join) -> None:

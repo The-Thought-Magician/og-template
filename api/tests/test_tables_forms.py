@@ -97,7 +97,7 @@ async def listed(client: AsyncClient, table: str) -> list[dict[str, Any]]:
 
 async def stored(app: FastAPI, form: str) -> TableForm | None:
     async with app.state.sessions() as session:
-        return await session.get(TableForm, form)
+        return await session.get(TableForm, UUID(form))
 
 
 def body_for(kind: str | None, column: str) -> dict[str, Any] | None:
