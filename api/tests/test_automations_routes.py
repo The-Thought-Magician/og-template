@@ -17,6 +17,7 @@ from test_tables_books import column_named, first_table, make_book, ok
 from test_teams import Join, add, make_team
 
 from app.automations import saved
+from app.automations.checks import NO_ROW_VALUES, PICK_TABLE, WRONG_BOARD, WRONG_STEP
 from app.config import Settings
 from app.models import Automation, AutomationRun, AutomationStop, Notice, User
 
@@ -187,9 +188,20 @@ async def test_a_board_automation_runs_on_cards_and_refuses_row_triggers(
     made = await ok(ada.post(f"/api/boards/{board}/automations", json=body))
     assert made.status_code == 201
     assert made.json()["board_id"] == board
-    row = {"title": "x", "trigger": {"kind": "row_made", "table_id": str(uuid4())}, "steps": []}
+    row = {
+        "title": "x",
+        "trigger": {"kind": "row_made", "table_id": str(uuid4())},
+        "steps": [{"kind": "notify", "user_id": me, "text": "x"}],
+    }
     refused = await ada.post(f"/api/boards/{board}/automations", json=row)
-    assert refused.status_code == 422
+    assert (refused.status_code, refused.json()) == (422, {"detail": WRONG_BOARD})
+    rows_step = {
+        "title": "x",
+        "trigger": {"kind": "card_made"},
+        "steps": [{"kind": "change", "cells": {str(uuid4()): "x"}}],
+    }
+    refused = await ada.post(f"/api/boards/{board}/automations", json=rows_step)
+    assert (refused.status_code, refused.json()) == (422, {"detail": WRONG_STEP})
     moved = {
         "title": "Moved",
         "trigger": {"kind": "card_moved", "list_id": first},
@@ -547,3 +559,49 @@ async def test_a_change_needs_a_member_and_an_owner_for_email_steps(
     assert refused.status_code == 403
     renamed = await ok(mia.post(change_url(made), json=body))
     assert renamed.json()["title"] == "Renamed"
+
+
+async def test_a_step_that_does_not_fit_its_trigger_says_why(app: FastAPI, join: Join) -> None:
+    owner = await join("ada")
+    _, book, table = await book_with_table(app, owner)
+    me = await owner_id(app, "ada")
+    bea = await join("bea")
+    other_team = await make_team(bea)
+    other_table = await first_table(app, await make_book(bea, other_team))
+    every = {"kind": "every", "time": "09:00", "zone": "Europe/London"}
+    cases = [
+        (
+            {
+                "title": "t",
+                "trigger": every,
+                "steps": [{"kind": "notify", "user_id": me, "text": "Hi {Name}"}],
+            },
+            NO_ROW_VALUES,
+        ),
+        (
+            row_made(table, [{"kind": "make_row", "table_id": other_table, "cells": {}}]),
+            PICK_TABLE,
+        ),
+    ]
+    for body, sentence in cases:
+        response = await owner.post(f"/api/books/{book}/automations", json=body)
+        assert (response.status_code, response.json()) == (422, {"detail": sentence})
+
+
+async def test_describe_shows_the_model_the_forms_of_each_table(app: FastAPI, join: Join) -> None:
+    owner = await join("owner")
+    _, book, table = await book_with_table(app, owner)
+    name = await column_named(app, table, "Name")
+    form = (
+        await ok(
+            owner.post(
+                f"/api/tables/{table}/forms",
+                json={"title": "Join us", "fields": [{"column": name, "label": "Name"}]},
+            )
+        )
+    ).json()
+    app.state.writer = Scripted(json.dumps(row_made(table, [change_name(name)])))
+    response = await owner.post(f"/api/books/{book}/automations/describe", json={"text": "Greet"})
+    assert response.status_code == 201, response.text
+    [prompt] = app.state.writer.prompts
+    assert f"Form {form['id']}: Join us" in prompt.messages[0].content

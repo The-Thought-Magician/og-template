@@ -14,12 +14,12 @@ from httpx import AsyncClient
 from sqlalchemy import delete, select, update
 from test_boards import lists_of, make_board
 from test_tables_books import column_named, first_table, make_book, ok
-from test_teams import Join, add, make_team
+from test_teams import Join, add, make_pro, make_team
 
 from app import worker
 from app.automations import mail, run, steps, values, web
 from app.automations.mail import EMAIL_OFF
-from app.automations.run import perform, settle, tick
+from app.automations.run import perform, run_one, settle, tick
 from app.automations.steps import NO_MAKER
 from app.automations.values import Ctx, texts_of
 from app.config import Settings
@@ -131,7 +131,7 @@ async def run_queued(app: FastAPI) -> None:
         if not queued:
             return
         for run_id in queued:
-            await perform(services, run_id)
+            await run_one(services, {"run": str(run_id)})
 
 
 async def runs_of(app: FastAPI, auto: str) -> list[AutomationRun]:
@@ -1010,3 +1010,52 @@ async def test_an_email_or_web_step_stops_when_its_maker_is_no_longer_an_owner(
     [found] = await runs_of(app, auto)
     assert found.state == "failed" and found.what.endswith(steps.NOT_OWNER)
     assert sent == []
+
+
+async def test_a_pro_team_has_its_own_email_limit(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app.state.settings.automation_email = True
+    sender = FakeSender()
+    monkeypatch.setattr(mail, "connect", lambda kind, name, http, protocol: sender)
+    ada, _, book, table, name = await setup_book(app, join)
+    await make_pro(app, "ada")
+    email_column = await add_column(app, table, "Mail", "email")
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "email", "column": email_column, "subject": "Hi", "text": "Hi"}],
+    )
+    app.state.settings.free_team_automation_emails = 0
+    app.state.settings.pro_team_automation_emails = 1
+    await add_row(ada, table, {name: "Ana", email_column: "ana@example.com"})
+    await run_queued(app)
+    assert len(sender.sent) == 1
+    await add_row(ada, table, {name: "Bo", email_column: "bo@example.com"})
+    await run_queued(app)
+    assert len(sender.sent) == 1
+    assert any(r.what == mail.USED_UP for r in await runs_of(app, auto))
+
+
+async def test_a_give_to_someone_who_has_left_fails_the_run_with_the_sentence(
+    app: FastAPI, join: Join
+) -> None:
+    ada, team, book, table, name = await setup_book(app, join)
+    owner_column = await add_column(app, table, "Owner", "person")
+    await join("bea")
+    await add(app, team, "bea", "member")
+    bea = await id_of(app, "bea")
+    auto = await automation(
+        ada,
+        book,
+        {"kind": "row_made", "table_id": table},
+        [{"kind": "give", "user_id": bea, "column": owner_column}],
+    )
+    async with app.state.sessions.begin() as session:
+        await session.execute(delete(TeamMember).where(TeamMember.user_id == UUID(bea)))
+    row = await add_row(ada, table, {name: "Ana"})
+    await run_queued(app)
+    [found] = await runs_of(app, auto)
+    assert (found.state, found.what) == ("failed", NO_PERSON)
+    assert owner_column not in await cells_of(app, row)
