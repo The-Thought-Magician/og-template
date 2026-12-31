@@ -71,7 +71,6 @@ def notes_answer(summary: str) -> str:
 @pytest.fixture
 def settings(settings: Settings) -> Settings:
     settings.meetings_enabled = True
-    settings.ai_text_provider = "fake-ai"
     return settings
 
 
@@ -81,12 +80,15 @@ def storage() -> FakeStorage:
 
 
 def wire(
+    app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
     storage: FakeStorage | None = None,
     heard: Heard | None = None,
     writer: Scripted | None = None,
 ) -> None:
-    """Connects the fakes wherever a job asks for a platform."""
+    """Connects the fakes wherever a job asks for a platform. A writer means AI is set up."""
+    # Set after the app is built: a name is connected when the app starts, and this one is fake.
+    app.state.settings.ai_text_provider = None if writer is None else "fake-ai"
     fakes: dict[str, object] = {"storage": storage, "transcribe": heard, "ai_text": writer}
 
     def connect(feature: str, name: str, http: httpx.AsyncClient, kind: type) -> object:
@@ -161,7 +163,7 @@ async def hear(app: FastAPI, meeting_id: UUID, number: int, services: Services) 
 async def test_a_part_that_is_not_waiting_is_left_alone(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:
-    wire(monkeypatch, storage=storage, heard=Heard("Never heard"))
+    wire(app, monkeypatch, storage=storage, heard=Heard("Never heard"))
     meeting_id, _ = await make_meeting(app)
     await insert_part(app, meeting_id, 1, state="done", text="Kept")
     await hear(app, meeting_id, 1, services_for(app))
@@ -173,7 +175,7 @@ async def test_a_heard_part_keeps_its_words(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:
     heard = Heard("  Hello there \n")
-    wire(monkeypatch, storage=storage, heard=heard)
+    wire(app, monkeypatch, storage=storage, heard=heard)
     meeting_id, _ = await make_meeting(app, state="recording")
     await insert_part(app, meeting_id, 1, state="uploaded")
     storage.objects[f"meetings/{meeting_id}/1"] = Info(size=4, content_type="audio/webm")
@@ -191,7 +193,7 @@ async def test_a_heard_part_keeps_its_words(
 async def test_the_last_part_starts_the_notes_when_the_meeting_has_stopped(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:
-    wire(monkeypatch, storage=storage, heard=Heard("second"), writer=Scripted())
+    wire(app, monkeypatch, storage=storage, heard=Heard("second"), writer=Scripted())
     meeting_id, _ = await make_meeting(app)
     await insert_part(app, meeting_id, 1, state="done", text="first")
     await insert_part(app, meeting_id, 2, state="uploaded")
@@ -206,7 +208,7 @@ async def test_the_notes_say_why_they_cannot_be_written_without_ai(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:
     app.state.settings.ai_text_provider = None
-    wire(monkeypatch, storage=storage, heard=Heard("only"))
+    wire(app, monkeypatch, storage=storage, heard=Heard("only"))
     meeting_id, _ = await make_meeting(app)
     await insert_part(app, meeting_id, 1, state="uploaded")
     await hear(app, meeting_id, 1, services_for(app))
@@ -218,7 +220,7 @@ async def test_the_notes_say_why_they_cannot_be_written_without_ai(
 async def test_a_part_of_a_meeting_still_recording_waits_for_the_stop(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:
-    wire(monkeypatch, storage=storage, heard=Heard("only"), writer=Scripted())
+    wire(app, monkeypatch, storage=storage, heard=Heard("only"), writer=Scripted())
     meeting_id, _ = await make_meeting(app, state="recording")
     await insert_part(app, meeting_id, 1, state="uploaded")
     await hear(app, meeting_id, 1, services_for(app))
@@ -229,7 +231,7 @@ async def test_a_part_of_a_meeting_still_recording_waits_for_the_stop(
 async def test_a_part_of_the_wrong_size_is_failed_and_says_so(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:
-    wire(monkeypatch, storage=storage, heard=Heard("never"))
+    wire(app, monkeypatch, storage=storage, heard=Heard("never"))
     meeting_id, _ = await make_meeting(app, state="recording")
     await insert_part(app, meeting_id, 1, state="uploaded", size=9)
     await hear(app, meeting_id, 1, services_for(app))
@@ -241,7 +243,7 @@ async def test_a_part_of_the_wrong_size_is_failed_and_says_so(
 async def test_a_speech_platform_that_fails_fails_the_part(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:
-    wire(monkeypatch, storage=storage, heard=Heard(RuntimeError("platform down")))
+    wire(app, monkeypatch, storage=storage, heard=Heard(RuntimeError("platform down")))
     meeting_id, _ = await make_meeting(app, state="recording")
     await insert_part(app, meeting_id, 1, state="uploaded")
     await hear(app, meeting_id, 1, services_for(app))
@@ -253,7 +255,7 @@ async def test_a_speech_platform_that_fails_fails_the_part(
 async def test_audio_the_platform_cannot_read_gives_its_own_sentence(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:
-    wire(monkeypatch, storage=storage, heard=Heard(Unusable("That is too long.")))
+    wire(app, monkeypatch, storage=storage, heard=Heard(Unusable("That is too long.")))
     meeting_id, _ = await make_meeting(app, state="recording")
     await insert_part(app, meeting_id, 1, state="uploaded")
     await hear(app, meeting_id, 1, services_for(app))
@@ -265,7 +267,7 @@ async def test_audio_the_platform_cannot_read_gives_its_own_sentence(
 async def test_a_download_that_fails_fails_the_part(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, storage: FakeStorage
 ) -> None:
-    wire(monkeypatch, storage=storage, heard=Heard("never"))
+    wire(app, monkeypatch, storage=storage, heard=Heard("never"))
     storage.failing = True
     meeting_id, _ = await make_meeting(app, state="recording")
     await insert_part(app, meeting_id, 1, state="uploaded")
@@ -302,7 +304,7 @@ async def test_notes_are_written_from_the_parts_in_order(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     writer = Scripted(notes_answer("The whole talk."))
-    wire(monkeypatch, writer=writer)
+    wire(app, monkeypatch, writer=writer)
     meeting_id, owner = await make_meeting(app)
     await insert_part(app, meeting_id, 2, state="done", text="second part")
     await insert_part(app, meeting_id, 1, state="done", text="first part")
@@ -339,7 +341,7 @@ async def test_notes_are_not_written_for_a_meeting_that_is_not_writing(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     writer = Scripted()
-    wire(monkeypatch, writer=writer)
+    wire(app, monkeypatch, writer=writer)
     meeting_id, owner = await make_meeting(app)
     await write_job(app, meeting_id, owner)
     assert writer.prompts == []
@@ -358,8 +360,10 @@ async def test_notes_that_cannot_be_written_say_why(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch, ai: str, problem: str
 ) -> None:
     writer = Scripted()
-    wire(monkeypatch, writer=None if ai == "no_ai" else writer)
+    wire(app, monkeypatch, writer=None if ai == "no_ai" else writer)
     meeting_id, owner = await make_meeting(app)
+    if ai == "no_ai":
+        await insert_part(app, meeting_id, 1, state="done", text="words")
     async with app.state.sessions.begin() as session:
         row = await session.get(Meeting, meeting_id)
         assert row is not None
@@ -375,7 +379,7 @@ async def test_a_platform_that_fails_gives_the_request_back_and_says_so(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     writer = Scripted(PlatformError("ai", 500))
-    wire(monkeypatch, writer=writer)
+    wire(app, monkeypatch, writer=writer)
     meeting_id, owner = await make_meeting(app)
     await insert_part(app, meeting_id, 1, state="done", text="words")
     async with app.state.sessions.begin() as session:
@@ -392,7 +396,7 @@ async def test_an_unexpected_error_in_the_writer_is_said_and_not_shown(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     writer = Scripted(RuntimeError("secret detail"))
-    wire(monkeypatch, writer=writer)
+    wire(app, monkeypatch, writer=writer)
     meeting_id, owner = await make_meeting(app)
     await insert_part(app, meeting_id, 1, state="done", text="words")
     async with app.state.sessions.begin() as session:
@@ -409,7 +413,7 @@ async def test_a_meeting_too_long_for_notes_is_said(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     writer = Scripted()
-    wire(monkeypatch, writer=writer)
+    wire(app, monkeypatch, writer=writer)
     meeting_id, owner = await make_meeting(app)
     await insert_part(app, meeting_id, 1, state="done", text="a" * (12_000 * 41))
     async with app.state.sessions.begin() as session:
@@ -426,7 +430,7 @@ async def test_notes_that_change_state_while_written_are_not_stored(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     writer = Interfering(app, notes_answer("Too late."))
-    wire(monkeypatch, writer=writer)
+    wire(app, monkeypatch, writer=writer)
     meeting_id, owner = await make_meeting(app)
     await insert_part(app, meeting_id, 1, state="done", text="words")
     async with app.state.sessions.begin() as session:
@@ -488,7 +492,7 @@ async def test_the_clean_up_job_fails_for_the_worker_to_retry(
     storage = FakeStorage()
     storage.objects["meetings/left/1"] = Info(4, "audio/webm")
     storage.failing = True
-    wire(monkeypatch, storage=storage)
+    wire(app, monkeypatch, storage=storage)
     with pytest.raises(RuntimeError):
         await meeting_jobs.clean_audio(services_for(app), {})
     storage.failing = False

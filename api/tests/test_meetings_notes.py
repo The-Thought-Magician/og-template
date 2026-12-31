@@ -56,7 +56,7 @@ def test_a_long_transcript_is_cut_at_line_ends_and_keeps_every_word() -> None:
     found = pieces(text)
     assert len(found) > 1
     assert all(len(item) <= PIECE_CHARS for item in found)
-    assert "".join(found).split() == text.split()
+    assert "\n".join(found).split() == text.split()
 
 
 def test_a_line_longer_than_a_piece_is_cut_at_the_limit() -> None:
