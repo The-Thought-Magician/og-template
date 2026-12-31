@@ -56,9 +56,9 @@ export function FilterBar({ book, table, view, ctx, member, draft, onDraft, sear
   return (
     <div className="panel flex flex-col gap-4 p-3 sm:p-3">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex min-w-48 flex-1 flex-col gap-1">
-          Search this table
-          <input type="search" className="input" value={search} onChange={(event) => onSearch(event.target.value)} />
+        <label className="flex min-w-48 flex-1 flex-col">
+          <span className="sr-only">Search this table</span>
+          <input type="search" className="input" placeholder="Search this table" value={search} onChange={(event) => onSearch(event.target.value)} />
           <Talk />
         </label>
         <button type="button" className="button-quiet" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>

@@ -265,11 +265,11 @@ export function Grid(props: GridProps) {
   return (
     <div className="flex flex-col gap-3">
       <Here words={(person) => gridWords(person, rows.map((item) => item.id), Object.fromEntries(columns.map((column) => [column.id, column.title])))} />
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="relative overflow-x-auto rounded-lg border border-border">
         <table role="grid" aria-rowcount={total + 1} aria-colcount={cols} className="w-max min-w-full border-collapse text-left" onKeyDown={onKeyDown} onCopy={onCopy} onPaste={(event) => void onPaste(event)}>
           <thead>
             <tr role="row" aria-rowindex={1}>
-              <th role="columnheader" className="sticky left-0 w-24 bg-surface px-2 py-2 font-medium">
+              <th role="columnheader" className="sticky left-0 bg-surface px-2 py-2 font-medium">
                 <span className="sr-only">Select rows</span>
               </th>
               {columns.map((column) => (
@@ -299,35 +299,37 @@ export function Grid(props: GridProps) {
             {visible.map((row, offset) => {
               const index = first + offset;
               return (
-                <tr key={row.id} role="row" aria-rowindex={index + 2} aria-selected={picked.has(row.id)} style={{ height }}>
+                <tr key={row.id} role="row" aria-rowindex={index + 2} aria-selected={picked.has(row.id)} style={{ height }} className="border-t border-border">
                   <td role="gridcell" className="sticky left-0 bg-background px-2">
-                    {row.sample && <span className="mr-2 text-xs text-muted">Sample</span>}
-                    {member && (
-                      <span className="flex items-center gap-2">
-                        <input type="checkbox" aria-label={`Select row ${index + 1}`} className="size-5 accent-accent" checked={picked.has(row.id)} onChange={(event) => {
-                          const next = new Set(picked);
-                          if (event.target.checked) next.add(row.id);
-                          else next.delete(row.id);
-                          setPicked(next);
-                        }} />
-                        <select aria-label={`Move row ${index + 1}`} className="w-20 rounded border border-control bg-surface text-sm" value="" onChange={(event) => {
-                          const target = event.target.value;
-                          if (target === "top") void move(row.id, rows[0].id);
-                          else if (target === "up") void move(row.id, rows[index - 1].id);
-                          else if (target === "down") void move(row.id, rows[index + 2]?.id ?? null);
-                          else void move(row.id, null);
-                        }}>
-                          <option value="">Move</option>
-                          {index > 0 && <option value="top">To the top</option>}
-                          {index > 0 && <option value="up">Up</option>}
-                          {index < rows.length - 1 && <option value="down">Down</option>}
-                          {index < rows.length - 1 && <option value="bottom">To the bottom</option>}
-                        </select>
-                      </span>
-                    )}
-                    <button type="button" className="button-quiet mt-1 min-h-9 px-2 py-1 text-sm" aria-label={`Open row ${index + 1}`} onClick={() => open(row.id)}>
-                      Open
-                    </button>
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      {row.sample && <span className="text-xs text-muted">Sample</span>}
+                      {member && (
+                        <span className="flex items-center gap-2">
+                          <input type="checkbox" aria-label={`Select row ${index + 1}`} className="size-5 accent-accent" checked={picked.has(row.id)} onChange={(event) => {
+                            const next = new Set(picked);
+                            if (event.target.checked) next.add(row.id);
+                            else next.delete(row.id);
+                            setPicked(next);
+                          }} />
+                          <select aria-label={`Move row ${index + 1}`} className="w-20 rounded border border-control bg-surface text-sm" value="" onChange={(event) => {
+                            const target = event.target.value;
+                            if (target === "top") void move(row.id, rows[0].id);
+                            else if (target === "up") void move(row.id, rows[index - 1].id);
+                            else if (target === "down") void move(row.id, rows[index + 2]?.id ?? null);
+                            else void move(row.id, null);
+                          }}>
+                            <option value="">Move</option>
+                            {index > 0 && <option value="top">To the top</option>}
+                            {index > 0 && <option value="up">Up</option>}
+                            {index < rows.length - 1 && <option value="down">Down</option>}
+                            {index < rows.length - 1 && <option value="bottom">To the bottom</option>}
+                          </select>
+                        </span>
+                      )}
+                      <button type="button" className="button-quiet min-h-9 px-2 py-1 text-sm" aria-label={`Open row ${index + 1}`} onClick={() => open(row.id)}>
+                        Open
+                      </button>
+                    </span>
                   </td>
                   {columns.map((column, c) => {
                     const value = row.cells[column.id];
@@ -394,22 +396,24 @@ export function Grid(props: GridProps) {
         </button>
       )}
       {member && (
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="button-quiet" onClick={() => void add(1)}>
-          Add a row
-        </button>
-        <Ask
-          label={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
-          name={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
-          question={`Remove ${counted(selectedRows.length, "row", "rows")}? They cannot be brought back.`}
-          yes="Remove the rows"
-          no="Keep them"
-          disabled={selectedRows.length === 0}
-          onYes={async () => {
-            if (await remove(selectedRows.map((row) => row.id), `Removed ${counted(selectedRows.length, "row", "rows")}.`)) setPicked(new Set());
-          }}
-        />
-      </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="button-quiet" onClick={() => void add(1)}>
+            Add a row
+          </button>
+          {selectedRows.length > 0 && (
+            <Ask
+              label={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
+              name={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
+              question={`Remove ${counted(selectedRows.length, "row", "rows")}? They cannot be brought back.`}
+              yes="Remove the rows"
+              no="Keep them"
+              disabled={false}
+              onYes={async () => {
+                if (await remove(selectedRows.map((row) => row.id), `Removed ${counted(selectedRows.length, "row", "rows")}.`)) setPicked(new Set());
+              }}
+            />
+          )}
+        </div>
       )}
     </div>
   );

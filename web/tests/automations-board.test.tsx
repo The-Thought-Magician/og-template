@@ -62,6 +62,21 @@ test("the board's automations are a view that makes a card-made automation", asy
   expect(await screen.findByText("Made Tell Ada. It is in test mode.")).toBeInTheDocument();
 });
 
+test("the make form opens from its summary, and the describe box is open at once", async () => {
+  const user = userEvent.setup();
+  url.search = "view=automations";
+  open(<BoardPage />, {
+    ...on({ ai: true }),
+    "GET /api/boards/i1": () => json(board),
+    "GET /api/boards/i1/automations": () => json([]),
+  });
+  const summary = await screen.findByText("Make an automation", { selector: "summary" });
+  expect(screen.getByText("Describe an automation", { selector: "h3" })).toBeVisible();
+  expect(screen.getByText("Make an automation", { selector: "h3" })).not.toBeVisible();
+  await user.click(summary);
+  expect(screen.getByText("Make an automation", { selector: "h3" })).toBeVisible();
+});
+
 test("the make button stays off until the automation has a title and a complete step", async () => {
   url.search = "view=automations";
   open(<BoardPage />, {

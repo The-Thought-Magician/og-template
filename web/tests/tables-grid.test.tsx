@@ -523,7 +523,32 @@ describe("rows", () => {
     await user.click(screen.getByRole("button", { name: "Remove 1 selected row" }));
     await user.click(screen.getByRole("button", { name: "Remove the rows" }));
     expect(remove).toHaveBeenCalledWith(["r1"], "Removed 1 row.");
-    expect(await screen.findByRole("button", { name: "Remove 0 selected rows" })).toBeDisabled();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove 1 selected row" })).not.toBeInTheDocument());
+  });
+
+  test("the removal button is shown only when a row is ticked", async () => {
+    const { user } = await setup();
+    expect(screen.queryByRole("button", { name: "Remove 0 selected rows" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select row 1" }));
+    expect(screen.getByRole("button", { name: "Remove 1 selected row" })).toBeEnabled();
+  });
+
+  test("a sample row says so on the same line as its tick, Move and Open", async () => {
+    await setup({}, { rows: [{ ...row("s1", { n1: "Ada" }), sample: true }] });
+    expect(screen.getByText("Sample").parentElement).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("checkbox", { name: "Select row 1" }).closest("span.whitespace-nowrap")).toBe(screen.getByText("Sample").parentElement);
+  });
+
+  test("a row is laid out with its tick, Move and Open on one line, and a thin line under it", async () => {
+    await setup();
+    expect(screen.getByRole("grid").parentElement).toHaveClass("relative", "overflow-x-auto");
+    const open = screen.getByRole("button", { name: "Open row 1" });
+    const line = open.parentElement!;
+    expect(line).toHaveClass("flex", "items-center", "whitespace-nowrap");
+    expect(line).toContainElement(screen.getByRole("checkbox", { name: "Select row 1" }));
+    expect(line).toContainElement(screen.getByRole("combobox", { name: "Move row 1" }));
+    expect(open).not.toHaveClass("mt-1");
+    expect(open.closest("tr")).toHaveClass("border-t", "border-border");
   });
 
   test("a row is added", async () => {
@@ -551,7 +576,7 @@ describe("rows", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select row 1" }));
     expect(screen.getByRole("button", { name: "Remove 1 selected row" })).toBeEnabled();
     await user.click(screen.getByRole("checkbox", { name: "Select row 1" }));
-    expect(screen.getByRole("button", { name: "Remove 0 selected rows" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Remove 0 selected rows" })).not.toBeInTheDocument();
   });
 
   test("a removal the server refuses keeps the rows selected", async () => {

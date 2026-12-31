@@ -90,7 +90,12 @@ export function Automations({ place }: { place: Place }) {
       {member && (
         <div className="mt-6 flex flex-col gap-6">
           {config.ai && <DescribeAutomation base={base} onMade={made} />}
-          <MakeAutomation place={place} base={base} onMade={made} />
+          <details>
+            <summary className="link cursor-pointer">Make an automation</summary>
+            <div className="mt-4">
+              <MakeAutomation place={place} base={base} onMade={made} />
+            </div>
+          </details>
         </div>
       )}
     </section>

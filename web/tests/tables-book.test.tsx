@@ -126,10 +126,46 @@ describe("the book page", () => {
   });
 });
 
+describe("the order of the page", () => {
+  test("shows the tables and the rows above the AI panels", async () => {
+    url.search = "table=t1";
+    const row = { id: "r1", cells: { c1: "Ada" }, sample: false };
+    open(<BookPage />, {
+      ...page,
+      "POST /api/tables/t1/query": () => json({ rows: [row], total: 1, next: null }),
+      "GET /api/config": () => json({ ...config, tables: true, ai: true }),
+      "GET /api/books/i1": () => json(book()),
+    });
+    const tables = await screen.findByRole("navigation", { name: "Tables" });
+    const rows = await screen.findByRole("searchbox", { name: "Search this table" });
+    const grid = await screen.findByRole("grid");
+    const menu = screen.getByRole("button", { name: "Change this view" });
+    const exported = screen.getByRole("button", { name: "Export as CSV" });
+    const change = screen.getByRole("heading", { name: "Change it" });
+    expect(tables.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(menu.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(grid.compareDocumentPosition(exported) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(grid.compareDocumentPosition(change) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("keeps one 'Change this view' when the book is read again, with no duplicate-key warning", async () => {
+    const user = userEvent.setup();
+    url.search = "table=t1";
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/tables/t1/move": () => new Response(null, { status: 204 }) });
+    await user.click(await screen.findByText("Change the tables"));
+    await user.click(screen.getByRole("button", { name: "Move the table right" }));
+    expect(await screen.findByText("Moved Tasks.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Change this view" })).toHaveLength(1);
+    expect(error.mock.calls.some((args) => String(args[0]).includes("same key"))).toBe(false);
+  });
+});
+
 describe("tables of the book", () => {
   test("adds a table and opens it", async () => {
     const user = userEvent.setup();
     const calls = open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/books/i1/tables": () => json({ id: "t9", title: "Stock" }, 201) });
+    await user.click(await screen.findByText("Change the tables"));
     const add = await screen.findByRole("form", { name: "New table" });
     await user.type(within(add).getByRole("textbox", { name: "Table name" }), "Stock");
     await user.click(screen.getByRole("button", { name: "Add the table" }));
@@ -140,6 +176,7 @@ describe("tables of the book", () => {
   test("a table that cannot be added shows its sentence", async () => {
     const user = userEvent.setup();
     open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/books/i1/tables": () => json({ detail: "This book has 50 tables." }, 409) });
+    await user.click(await screen.findByText("Change the tables"));
     const add = await screen.findByRole("form", { name: "New table" });
     await user.type(within(add).getByRole("textbox", { name: "Table name" }), "Stock");
     await user.click(screen.getByRole("button", { name: "Add the table" }));
@@ -150,6 +187,7 @@ describe("tables of the book", () => {
     const user = userEvent.setup();
     url.search = "table=t1";
     const calls = open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/tables/t1": () => new Response(null, { status: 204 }) });
+    await user.click(await screen.findByText("Change the tables"));
     const form = await screen.findByRole("form", { name: "Rename Tasks" });
     const name = within(form).getByRole("textbox", { name: "Table name" });
     await user.clear(name);
@@ -163,6 +201,7 @@ describe("tables of the book", () => {
     const user = userEvent.setup();
     url.search = "table=t1";
     const calls = open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/tables/t1/move": () => new Response(null, { status: 204 }) });
+    await user.click(await screen.findByText("Change the tables"));
     expect(await screen.findByRole("button", { name: "Move the table left" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Move the table right" }));
     expect(calls.find((call) => call.route === "POST /api/tables/t1/move")?.body).toEqual({ before: null });
@@ -172,6 +211,7 @@ describe("tables of the book", () => {
     const user = userEvent.setup();
     url.search = "table=t2";
     const calls = open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/tables/t2/move": () => new Response(null, { status: 204 }) });
+    await user.click(await screen.findByText("Change the tables"));
     await user.click(await screen.findByRole("button", { name: "Move the table left" }));
     expect(calls.find((call) => call.route === "POST /api/tables/t2/move")?.body).toEqual({ before: "t1" });
     expect(screen.getByRole("button", { name: "Move the table right" })).toBeDisabled();
@@ -181,6 +221,7 @@ describe("tables of the book", () => {
     const user = userEvent.setup();
     url.search = "table=t2";
     const calls = open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "DELETE /api/tables/t2": () => new Response(null, { status: 204 }) });
+    await user.click(await screen.findByText("Change the tables"));
     await user.click(await screen.findByRole("button", { name: "Remove this table" }));
     await user.click(screen.getByRole("button", { name: "Remove the table" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Removed Projects.");
@@ -192,6 +233,7 @@ describe("tables of the book", () => {
     const user = userEvent.setup();
     url.search = "table=t2";
     open(<BookPage />, { ...on, ...page, "POST /api/tables/t2/query": () => json({ rows: [], total: 0, next: null }), "GET /api/books/i1": () => json(book()), "DELETE /api/tables/t2": () => json({ detail: "Not allowed." }, 403) });
+    await user.click(await screen.findByText("Change the tables"));
     await user.click(await screen.findByRole("button", { name: "Remove this table" }));
     await user.click(screen.getByRole("button", { name: "Remove the table" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not allowed.");
@@ -199,8 +241,10 @@ describe("tables of the book", () => {
   });
 
   test("does not offer to remove the only table", async () => {
+    const user = userEvent.setup();
     url.search = "table=t1";
     open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book("member", [tasks])) });
+    await user.click(await screen.findByText("Change the tables"));
     expect(await screen.findByRole("button", { name: "Move the table right" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove this table" })).not.toBeInTheDocument();
   });
