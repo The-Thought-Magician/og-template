@@ -4,7 +4,7 @@ import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useI
 import type { Spot } from "@/components/boards/drop";
 import { type Drag, useDrag } from "@/components/boards/use-drag";
 import { api, type Book, type BookTable, type TableColumn, type TableRow, type TableView } from "@/lib/api";
-import { type Condition, groupOf, type Node } from "@/lib/table-filter";
+import { type Condition, type Draft } from "@/lib/table-filter";
 import { type Context, cellText, shownColumns } from "@/lib/tables";
 import type { BookAct } from "./use-book";
 import { useRows } from "./use-rows";
@@ -15,7 +15,7 @@ type Lane = { id: string; name: string; cond: Condition };
 type Reading = RefObject<Map<string, TableRow[]>>;
 /** Starts a drag of a card. The title is kept for the panel that follows the pointer. */
 type Start = (event: ReactPointerEvent<HTMLElement>, cardId: string, title: string) => void;
-type Props = { book: Book; table: BookTable; view: TableView; ctx: Context; version: number; act: BookAct; open: (id: string) => void };
+type Props = { book: Book; table: BookTable; view: TableView; ctx: Context; version: number; act: BookAct; open: (id: string) => void; draft: Draft; search: string };
 
 /** The title of a row: its name column as the grid reads it. */
 const titleOf = (table: BookTable, row: TableRow, ctx: Context) => cellText(table.columns[0], row.cells[table.columns[0].id], ctx) || "Untitled row";
@@ -24,7 +24,7 @@ const titleOf = (table: BookTable, row: TableRow, ctx: Context) => cellText(tabl
  * The rows of a table as one column per choice of a choice column, and one for rows with no choice.
  * A card is dragged to another column or moved with its Move form. Each column reads its own rows.
  */
-export function BoardView({ book, table, view, ctx, version, act, open }: Props) {
+export function BoardView({ book, table, view, ctx, version, act, open, draft, search }: Props) {
   const member = book.role !== "viewer";
   const by = table.columns.find((column) => column.id === String(view.options.by))!;
   const choices = (by.options.choices as { id: string; name: string }[] | undefined) ?? [];
@@ -69,7 +69,7 @@ export function BoardView({ book, table, view, ctx, version, act, open }: Props)
       </div>
       <div ref={area} role="region" aria-label="Lanes" tabIndex={-1} className="flex items-start gap-4 overflow-x-auto pb-2">
         {lanes.map((lane) => (
-          <LaneColumn
+          <LaneColumn draft={draft} search={search}
             key={lane.id || "none"}
             lane={lane}
             lanes={lanes}
@@ -107,10 +107,10 @@ type LaneProps = {
   by: TableColumn;
 };
 
-/** One column of the board. Its rows are read with the view's filter and sort, and its own choice. */
-function LaneColumn({ lane, lanes, table, view, ctx, version, drag, member, reading, start, onMove, open, by }: LaneProps) {
+/** One column of the board. Its rows are read with the filter and sort on the page, and its own choice. */
+function LaneColumn({ lane, lanes, table, view, ctx, version, drag, member, reading, start, onMove, open, by, draft, search }: LaneProps) {
   const titleId = useId();
-  const rows = useRows(table.id, { filter: { all: [groupOf(view.options.filter as Node | undefined), lane.cond] }, sort: view.options.sort ?? [] }, "", version);
+  const rows = useRows(table.id, { filter: { all: [draft.filter, lane.cond] }, sort: draft.sort }, search, version);
   useEffect(() => {
     reading.current.set(lane.id, rows.rows);
   }, [reading, lane.id, rows.rows]);

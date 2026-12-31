@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import type { BookTable, TableColumn, TableSummary, TableView } from "@/lib/api";
-import { groupOf, type Node } from "@/lib/table-filter";
+import type { Draft } from "@/lib/table-filter";
 import { type Context, keyText } from "@/lib/tables";
 import { pieSlices, slicePath, ticksOf } from "@/lib/table-chart";
 import { useSummary } from "./use-summary";
@@ -53,17 +53,18 @@ function plotOf(summary: TableSummary, by: TableColumn | undefined, split: Table
   return { categories, series, cells };
 }
 
-type Props = { table: BookTable; view: TableView; ctx: Context; version: number };
+type Props = { table: BookTable; view: TableView; ctx: Context; version: number; draft: Draft; search: string };
 
 /** A chart of a table: a number, or bars, a line or a pie by a column. Each chart has its data as a table under a button. */
-export function ChartView({ table, view, ctx, version }: Props) {
+export function ChartView({ table, view, ctx, version, draft, search }: Props) {
   const by = table.columns.find((column) => column.id === view.options.by);
   const split = table.columns.find((column) => column.id === view.options.split);
   const column = table.columns.find((item) => item.id === view.options.column);
   const summary = useSummary(
     table.id,
     {
-      filter: groupOf(view.options.filter as Node | undefined),
+      filter: draft.filter,
+      search: search || undefined,
       by: by?.id,
       split: split?.id,
       step: view.options.step === undefined ? undefined : String(view.options.step),

@@ -3,17 +3,18 @@
 import { useEffect, useState } from "react";
 import { api, type BookTable, type TableRow, type TableView } from "@/lib/api";
 import { type Context, cellText, shownColumns } from "@/lib/tables";
+import type { Draft } from "@/lib/table-filter";
 import { useRows } from "./use-rows";
 
 type StoredFile = { id: string; name: string };
 const IMAGE = /\.(avif|gif|jpe?g|png|svg|webp)$/i;
 
-type Props = { table: BookTable; view: TableView; ctx: Context; version: number; open: (id: string) => void };
+type Props = { table: BookTable; view: TableView; ctx: Context; version: number; open: (id: string) => void; draft: Draft; search: string };
 
 /** The rows as cards: each with the first image of its cover column, and the cells shown in the view. */
-export function GalleryView({ table, view, ctx, version, open }: Props) {
+export function GalleryView({ table, view, ctx, version, open, draft, search }: Props) {
   const coverId = String(view.options.cover);
-  const rows = useRows(table.id, { filter: view.options.filter, sort: view.options.sort ?? [] }, "", version);
+  const rows = useRows(table.id, { filter: draft.filter, sort: draft.sort }, search, version);
   const shown = shownColumns(table, view).filter((column) => column.id !== table.columns[0].id && column.id !== coverId);
   const title = (row: TableRow) => cellText(table.columns[0], row.cells[table.columns[0].id], ctx) || "Untitled row";
 

@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import type { BookTable, TableRow, TableView } from "@/lib/api";
-import { groupOf, type Group, type Node } from "@/lib/table-filter";
+import type { Draft, Group } from "@/lib/table-filter";
 import { type Context, cellText } from "@/lib/tables";
 import { addMonths, dayName, dayOf, monthEnd, monthName, monthStart, todayIn, weekdayName, weeksOf } from "@/lib/table-days";
 import { useRows } from "./use-rows";
 
-type Props = { table: BookTable; view: TableView; ctx: Context; version: number; open: (id: string) => void };
+type Props = { table: BookTable; view: TableView; ctx: Context; version: number; open: (id: string) => void; draft: Draft; search: string };
 type Entry = { row: TableRow; role: "Starts" | "Ends" };
 
 /** The rows of a month of a date column, and of its end column when the view has one. Only this month is read. */
@@ -17,13 +17,13 @@ function monthFilter(dateId: string, endId: string | null, first: string, last: 
 }
 
 /** One month of the rows by their date: each row shows on its start day and, when it has one, on its end day. */
-export function CalendarView({ table, view, ctx, version, open }: Props) {
+export function CalendarView({ table, view, ctx, version, open, draft, search }: Props) {
   const zone = ctx.zone;
   const [first, setFirst] = useState(() => monthStart(todayIn(zone)));
   const dateId = String(view.options.date);
   const endId = view.options.end ? String(view.options.end) : null;
   const last = monthEnd(first);
-  const rows = useRows(table.id, { filter: { all: [groupOf(view.options.filter as Node | undefined), monthFilter(dateId, endId, first, last)] } }, "", version);
+  const rows = useRows(table.id, { filter: { all: [draft.filter, monthFilter(dateId, endId, first, last)] } }, search, version);
   const weeks = weeksOf(first);
 
   // The rows on each day, in the order the rows came.
