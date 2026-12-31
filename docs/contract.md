@@ -251,7 +251,7 @@ type TrelloImport = { board: BoardSummary; counts: { lists: number; cards: numbe
 
 Only when `TABLES_ENABLED=true`; `config.tables` is then true.
 This part has books, tables, columns and rows.
-The views come in a later part.
+Views, row history, row comments and search in a book are described after the rows.
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
@@ -339,6 +339,75 @@ type Page = { rows: Row[]; total: number; next: Cursor | null }
 - A table holds 50,000 rows (409). A free team holds `FREE_TEAM_ROWS` (10,000) rows in all its books (409), counted under the team lock; falling back to free deletes nothing.
 - A person cell holds team members only. When someone leaves the team, they leave every person cell of its books.
 - Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
+
+### Views
+
+Each table has views. A new table, and a table of the migration, starts with a grid view "Grid". The book page (`Book.tables[].views`) lists them in order, with the same number of queries for any number of tables.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/tables/{id}/views` | member | `{title, kind, options?}` | 201 `TableView` | 401, 403, 404, 409 50 views, 422 |
+| `POST /api/views/{id}` | member | `{title?, options?}` | 204; `options` replaces all options | 401, 403, 404, 422 |
+| `POST /api/views/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 422 |
+| `POST /api/views/{id}/copy` | member | | 201 `TableView`, titled with " copy" (cut to 200 characters) | 401, 403, 404, 409 50 views |
+| `DELETE /api/views/{id}` | member | | 204 | 401, 403, 404, 409 the last view |
+
+```ts
+type TableView = { id: string; title: string; kind: "grid" | "board" | "calendar" | "gallery" | "chart"; options: Record<string, unknown> }
+```
+
+- The kind is set on creation and does not change.
+- Options are strict for their kind. Every kind takes `filter` (checked by compiling it, as the query route does), `sort` (up to 3 `{column, dir}`, each column once, not a choice list, link or file), `hidden` and `order` (column ids; the name column cannot be hidden) and `widths` (column id to 60 to 800).
+- `grid`: `group` (a column that is not long text, file or lookup) and `height` (`short`, `medium` or `tall`).
+- `board`: `by` (a choice column), required.
+- `calendar`: `date` (a date, created or updated column), required, and `end` (the same kinds).
+- `gallery`: `cover` (a file column).
+- `chart`: `chart` (`bar`, `line`, `pie` or `number`), `measure` (`count`, `filled`, `empty`, `sum`, `average`, `min`, `max` or `checked`), `column` (not for `count`; `checked` needs a checkbox, `sum` and `average` a number, `min` and `max` a number or a date), `by` and `split` (any column but long text, file and lookup), and `step` (`day`, `week`, `month` or `year`), required when `by` or `split` is a date and refused otherwise.
+- A view's columns are checked on every save. A change to a column, or its removal, that a view can no longer take answers 409 `The view "Open" uses this column.`, with `?dry=true` too. The columns a view only shows, sorts, hides, orders, sizes, groups under a grid, or uses as a calendar end or a gallery cover are taken out of the view on removal.
+- Moving the name column to the front, when a view hides it, answers 409 the same way.
+
+### Row history
+
+A change of cells, links or files writes one entry for the row in its transaction. Creating a row writes none. Only the cells that differ are kept, and nothing is kept when none does. A row keeps its last 50 entries. Text is kept up to 1,000 characters. A link or file cell is kept as the names at that time: `{names, count}`, at most 20 names.
+
+| Route | Who | Answer | Errors |
+|---|---|---|---|
+| `GET /api/rows/{id}/history` | viewer | `HistoryChange[]`, newest first | 401, 404 |
+
+```ts
+type HistoryChange = { id: string; who: string; at: string; cells: { column_id: string; title: string; kind: string; old: unknown; new: unknown }[] }
+```
+
+- `who` is the name of the person who made the change, or "Former member" when they left the team, or "Team member" when they have no name.
+- A choice shows its present name, "Removed choice" when it is gone; a person shows their present name, or "Former member" when they left. A column that is gone is left out.
+- No email address is ever shown.
+
+### Row comments
+
+The same rules, limits and answers as comments on a card: a member writes, each person changes or deletes their own comment, and an owner may delete any. At most 1,000 a row (409 `A row holds 1000 comments.`).
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/rows/{id}/comments` | viewer | | `Comment[]`, oldest first | 401, 404 |
+| `POST /api/rows/{id}/comments` | member | `{text}` | 201 `Comment` | 401, 403, 404, 409, 422 |
+| `POST /api/row-comments/{id}` | member, author | `{text}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/row-comments/{id}` | member, author or owner | | 204 | 401, 403, 404 |
+
+`GET /api/rows/{id}` now also answers `comments`: the number of comments on the row.
+
+### Search in a book
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/books/{id}/search` | viewer | `{search}` | `SearchHit[]`, by table order, then row place | 401, 404, 422 |
+
+```ts
+type SearchHit = { table_id: string; row_id: string; name: string; column_id: string; text: string }
+```
+
+- A text column, a number as written, and a choice's name are searched, in any letter case; `%` and `_` mean themselves.
+- A row gives one hit, at its first matching column. `text` is a piece of up to 200 characters around the hit. At most 20 rows a table and 100 in all.
+- A blank search answers an empty list. The statement timeout and its 422 are those of the query route.
 
 ## Files
 
