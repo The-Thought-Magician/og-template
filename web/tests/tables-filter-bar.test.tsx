@@ -105,6 +105,13 @@ describe("the bar above the rows", () => {
     fireEvent.change(screen.getByLabelText("Search this table"), { target: { value: "Bob" } });
     expect(onSearch).toHaveBeenCalledWith("Bob");
   });
+
+  test("the search box shows its words in place of a label above it", async () => {
+    await setup();
+    const box = screen.getByRole("searchbox", { name: "Search this table" });
+    expect(box).toHaveAttribute("placeholder", "Search this table");
+    expect(screen.getByText("Search this table", { selector: "span" })).toHaveClass("sr-only");
+  });
 });
 
 describe("conditions", () => {
