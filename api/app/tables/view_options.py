@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import TableColumn
-from app.tables.filters import UNSORTED, Ctx, compile_tree
+from app.tables.filters import Ctx, compile_tree, sort_expression
 from app.tables.kinds import Scope
 
 VIEW_KINDS = ("grid", "board", "calendar", "gallery", "chart")
@@ -105,8 +105,7 @@ def sorting(value: object, columns: dict[str, TableColumn]) -> list[dict[str, st
     shown: list[dict[str, str]] = []
     for item in items:
         column = pick(columns, item.column, "sort")
-        if column.kind in UNSORTED:
-            raise bad(f'"{column.title}" cannot be sorted.')
+        sort_expression(column)
         shown.append({"column": str(column.id), "dir": item.dir})
     return shown
 
