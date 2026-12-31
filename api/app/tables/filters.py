@@ -144,7 +144,9 @@ async def text_condition(
 async def number_condition(
     ctx: Ctx, column: TableColumn, read: ColumnElement[Any], op: str, value: object
 ) -> ColumnElement[bool]:
-    number = Decimal(str(await checked(ctx, column.kind, column.options, value)))
+    # The value is checked as a number whatever the column is: a formula or lookup is only
+    # worked out, so its own kind would refuse every number that is compared with it.
+    number = Decimal(str(await checked(ctx, "number", {}, value)))
     return NUMBER_TESTS[op](read, number)
 
 
