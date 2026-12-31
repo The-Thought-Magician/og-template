@@ -8,7 +8,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -43,7 +43,7 @@ from app.tables.filters import (
     search_condition,
     sort_expression,
 )
-from app.tables.kinds import Scope
+from app.tables.kinds import Scope, zone_of
 from app.tables.shape import RowOut, columns_of, shape
 
 router = APIRouter(prefix="/api")
@@ -52,7 +52,6 @@ PAGE = 200
 STATEMENT_TIMEOUT = "10s"
 SLOW = "That query took too long. Narrow the filter or the sort."
 BAD_PAGE = "That page link is not valid."
-BAD_ZONE = "Use a time zone name like Europe/London."
 NO_SORT_COLUMN = "Pick a column of this table to sort by."
 
 
@@ -98,13 +97,6 @@ READ_BACK: dict[type[TypeEngine[Any]], Any] = {
 
 def encode(value: object) -> str | None:
     return None if value is None else str(value)
-
-
-def zone_of(name: str) -> ZoneInfo:
-    try:
-        return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
-        raise HTTPException(422, BAD_ZONE) from None
 
 
 def cursor_value(sort: ColumnElement[Any] | None, cursor: Cursor) -> object:

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
@@ -14,6 +14,7 @@ from app.inputs import Title
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn
 from app.order import end_of, place
+from app.tables.kinds import settle
 
 router = APIRouter(prefix="/api")
 
@@ -38,15 +39,13 @@ class Made(BaseModel):
 
 
 async def link_ends(session: AsyncSession, table_id: UUID) -> list[UUID]:
-    """The link columns in this table or leading to it, and the partner of each."""
+    """The link columns that lead to this table, and the link columns in it, with their partners.
+
+    Every link that leads to a table has its partner in that table, so the columns of this table
+    are enough.
+    """
     links = await session.scalars(
-        select(TableColumn).where(
-            TableColumn.kind == "link",
-            or_(
-                TableColumn.table_id == table_id,
-                TableColumn.options["table"].astext == str(table_id),
-            ),
-        )
+        select(TableColumn).where(TableColumn.table_id == table_id, TableColumn.kind == "link")
     )
     ids: set[UUID] = set()
     for link in links:
@@ -69,6 +68,15 @@ async def make_table(
     )
     session.add(table)
     await session.flush()
+    session.add(
+        TableColumn(
+            table_id=table.id,
+            title="Name",
+            kind="text",
+            options=settle("text", {}),
+            position=1,
+        )
+    )
     made = Made(id=table.id, title=table.title)
     await session.commit()
     tell(book.team_id, book.id)

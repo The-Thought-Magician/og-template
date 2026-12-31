@@ -255,16 +255,16 @@ This part has books, tables, columns and rows. The views come in a later part.
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
 | `GET /api/teams/{id}/books` | viewer | | `BookSummary[]`, oldest first, archived ones too | 401, 404 |
-| `POST /api/teams/{id}/books` | member | `{title, colour}` | 201 `BookSummary`, with one table "Table 1": Name (text), Notes (long text), Status (choice: To do, Doing, Done) and three empty rows | 401, 403, 404, 409 100 books, 422 |
+| `POST /api/teams/{id}/books` | member | `{title, colour}` | 201 `BookSummary`, with one table "Table 1": Name (text), Notes (long text), Status (choice: To do, Doing, Done) and three empty rows, or fewer when the free rows run out | 401, 403, 404, 409 100 books, 422 |
 | `GET /api/books/{id}` | viewer | | `Book` | 401, 404 |
 | `POST /api/books/{id}` | member | `{title?, colour?, archived?}` | 204 | 401, 403, 404, 422 |
 | `DELETE /api/books/{id}` | owner | | 204 | 401, 403, 404 |
-| `POST /api/books/{id}/tables` | member | `{title}` | 201 `{id, title}`, with no columns | 401, 403, 404, 409 50 tables, 422 |
+| `POST /api/books/{id}/tables` | member | `{title}` | 201 `{id, title}`, with one column: Name (text) | 401, 403, 404, 409 50 tables, 422 |
 | `POST /api/tables/{id}` | member | `{title?}` | 204 | 401, 403, 404, 422 |
 | `POST /api/tables/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 422 |
 | `DELETE /api/tables/{id}` | member | | 204 | 401, 403, 404 |
 | `POST /api/tables/{id}/columns` | member | `{title, kind, options?}` | 201 `Column` | 401, 403, 404, 409 100 columns or title taken, 422 |
-| `POST /api/columns/{id}` | member | `{title?, kind?, options?}` | 204; with `?dry=true` 200 `{lost}` and nothing changed | 401, 403, 404, 409 title taken, 422 |
+| `POST /api/columns/{id}` | member | `{title?, kind?, options?, zone?}` | 204; with `?dry=true` 200 `{lost}` and nothing changed | 401, 403, 404, 409 title taken, 422 |
 | `POST /api/columns/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 422 |
 | `DELETE /api/columns/{id}` | member | | 204 | 401, 403, 404, 422 |
 
@@ -279,17 +279,21 @@ type Column = { id: string; title: string; kind: Kind; options: Record<string, u
 - Titles of books, tables and columns are 1 to 200 readable characters after trimming. Colours are the board colours.
 - Kinds: `text`, `long_text`, `number`, `checkbox`, `date`, `choice`, `choices`, `person`, `url`, `email`, `phone`, `rating`, `file`, `link`, `created_at`, `updated_at` and `created_by`. `file` answers 422 when files are off. `created_at`, `updated_at` and `created_by` are worked out and cannot be set.
 - Options are strict for their kind: a field the kind does not name answers 422.
-  - `number`: `decimals` from 0 to 6, and `sign` one of "", `%`, `$`, `€`, `£`, `₹`. These only say how a number is shown; the stored value keeps every digit it was given.
+  - `number`: `decimals` from 0 to 6, and `sign` one of "", `%`, `$`, `€`, `£`, `₹`. These only say how a number is shown; the stored value keeps every digit it was given. A number with more than 15 digits before the point or 6 after it answers 422.
   - `date`: `time`, true for a date with a time, which is stored in UTC.
-  - `choice` and `choices`: `choices` of `{id?, name, colour}`, at most 200. An `id` that the column already has is kept; any other gets a new one.
-  - `link`: `table`, a table of the same book. The column gets a partner column in that table, with the title of this table.
+  - `choice` and `choices`: `choices` of `{id?, name, colour}`, at most 200. An `id` that the column already has is kept; any other gets a new one. Two choices cannot have the same name, whatever the case (422).
+  - `link`: `table`, a table of the same book. The column gets a partner column in that table, titled with this table's title, or with the next number after it when that title is taken ("Projects", "Projects 2"). The partner takes one of the 100 columns of its table; a link to this table needs two places.
 - The first column is the name of its table: `text`, `number` or `date`. It cannot be removed. A move or a kind change that would leave another kind first answers 422.
 - A `link` or `file` column keeps its kind, and a `link` keeps its table.
 - Titles of columns are unique in a table whatever their case, and a partner that would repeat one answers 409.
 - Removing a choice clears it from the cells that held it.
 - A change of kind converts each value that its new kind can hold. A value is lost when it cannot, or when a choice it held was removed. `?dry=true` answers the number lost and changes nothing.
+- A choice or choices column changed without `options` keeps its choices and their ids. Any other kind changed to a choice or choices without `options` gets the choices made from its values: the 200 most used texts, most used first, one of each name whatever the case, with colours in turn. The other values are lost.
+- A date changes its time with `zone` (an IANA name, default `UTC`; an unknown one answers 422). A time becomes its day in that zone; a day becomes midnight in it. Nothing is lost.
+- A change of kind writes only the changed cells, in batches of 1,000 rows.
 - Deleting a link column deletes its partner. Deleting a table deletes the link columns in it and those that lead to it, with their partners.
 - A `before` or a table or column from another book, or another team, answers 422 or 404.
+- A row is written under its book's lock, and so is a person's removal: no change to a row is lost when someone leaves the team.
 - The book page takes the same number of queries for any number of rows.
 - Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
 - `GET /api/config` says `tables`.
@@ -307,6 +311,8 @@ type Column = { id: string; title: string; kind: Kind; options: Record<string, u
 | `POST /api/rows/{id}/files/{column_id}` | member | `{file_id}` | 204, only when files are on | 401, 403, 404, 409 20 files, 422 |
 | `GET /api/rows/{id}/files/{column_id}/{file_id}/download` | viewer | | `{url}`, valid for 5 minutes | 401, 404, 502 |
 | `DELETE /api/rows/{id}/files/{column_id}/{file_id}` | member | | 204 | 401, 403, 404 |
+
+Attaching or detaching a file sets the row's `updated_at`.
 
 ```ts
 type Row = { id: string; cells: Record<string, unknown> }

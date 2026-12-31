@@ -335,7 +335,10 @@ class RowLink(Base):
     """A link between two rows, held once: by the side with the smaller column id."""
 
     __tablename__ = "row_links"
-    __table_args__ = (Index("ix_row_links_target", "column_id", "target_id"),)
+    __table_args__ = (
+        Index("ix_row_links_row_id", "row_id"),
+        Index("ix_row_links_target", "target_id", "column_id"),
+    )
 
     column_id: Mapped[UUID] = mapped_column(
         ForeignKey("table_columns.id", ondelete="CASCADE"), primary_key=True
@@ -356,7 +359,7 @@ class RowFile(Base):
         ForeignKey("table_columns.id", ondelete="CASCADE"), primary_key=True
     )
     row_id: Mapped[UUID] = mapped_column(
-        ForeignKey("table_rows.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("table_rows.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     file_id: Mapped[UUID] = mapped_column(
         ForeignKey("files.id", ondelete="CASCADE"), primary_key=True, index=True

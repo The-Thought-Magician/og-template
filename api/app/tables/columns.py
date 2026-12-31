@@ -5,13 +5,15 @@ Changing a kind or the choices of a column converts its cells, and a dry run onl
 values that would be lost.
 """
 
+import json
 from typing import Annotated, Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, Field
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import ARRAY, Text, Uuid, case, cast, delete, func, literal, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,14 +25,23 @@ from app.inputs import Title
 from app.live_changes import BookTeller
 from app.models import BookTable, TableColumn, TableRow
 from app.order import arrange, end_of, ids_in_order, place
-from app.tables.kinds import KINDS, NAME_KINDS, Scope, convert, settle
+from app.tables.kinds import (
+    CHOICE_KINDS,
+    KINDS,
+    NAME_KINDS,
+    Scope,
+    choices_from,
+    convert,
+    settle,
+    zone_of,
+)
 from app.tables.tables import Before
 
 router = APIRouter(prefix="/api")
 
 COLUMNS_PER_TABLE = 100
+WRITE_BATCH = 1000
 TAKEN = "A column in this table already has that title."
-OTHER_TAKEN = "That title is taken in the other table."
 NAME_ONLY = "The first column is the name of its table. Use text, a number or a date for it."
 NAME_GONE = "The first column is the name of its table. It cannot be removed."
 LINK_KIND = "A link or file column keeps its kind."
@@ -57,6 +68,8 @@ class ColumnChange(BaseModel):
     title: Title | None = None
     kind: Kind | None = None
     options: dict[str, Any] | None = None
+    # The zone that dates keep their day in when their time is switched on or off.
+    zone: str = "UTC"
 
 
 class ColumnOut(BaseModel):
@@ -98,8 +111,21 @@ async def first_column(session: AsyncSession, table_id: UUID) -> TableColumn | N
     )
 
 
+async def free_title(session: AsyncSession, table_id: UUID, title: str) -> str:
+    """The title, or the title with the first number after it that no column of the table has."""
+    candidate, number = title, 1
+    while await title_taken(session, table_id, candidate):
+        number += 1
+        candidate = f"{title} {number}"
+    return candidate
+
+
 async def pair_up(session: AsyncSession, table: BookTable, column: TableColumn) -> None:
-    """Makes the partner column in the linked table, and points each side at the other."""
+    """Makes the partner column in the linked table, and points each side at the other.
+
+    Call after the column is flushed: when the link leads to this table, the partner needs a
+    place in it too, and the column already counts.
+    """
     other = await session.scalar(
         select(BookTable).where(
             BookTable.id == UUID(column.options["table"]), BookTable.book_id == table.book_id
@@ -107,12 +133,13 @@ async def pair_up(session: AsyncSession, table: BookTable, column: TableColumn) 
     )
     if other is None:
         raise HTTPException(422, LINK_BOOK)
-    if await title_taken(session, other.id, table.title):
-        raise HTTPException(409, OTHER_TAKEN)
+    held = await session.scalar(select(func.count()).where(TableColumn.table_id == other.id))
+    if (held or 0) + 1 > COLUMNS_PER_TABLE:
+        raise HTTPException(409, f"A table holds {COLUMNS_PER_TABLE} columns.")
     partner = TableColumn(
         id=uuid4(),
         table_id=other.id,
-        title=table.title,
+        title=await free_title(session, other.id, table.title),
         kind="link",
         options={"table": str(table.id), "partner": str(column.id)},
         position=await end_of(session, TableColumn, TableColumn.table_id == other.id),
@@ -130,14 +157,44 @@ async def strip_cells(session: AsyncSession, table_id: UUID, column_id: UUID) ->
     )
 
 
+async def held_values(session: AsyncSession, column: TableColumn) -> list[tuple[UUID, object]]:
+    """The id of each row that holds a value in the column, and the value."""
+    key = str(column.id)
+    found = await session.execute(
+        select(TableRow.id, TableRow.cells[key]).where(
+            TableRow.table_id == column.table_id, TableRow.cells.has_key(key)
+        )
+    )
+    return [(row_id, value) for row_id, value in found.all()]
+
+
+async def options_after(
+    session: AsyncSession, column: TableColumn, kind: str, sent: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The options a column gets. Without options sent, choices keep theirs, and any other kind
+    that becomes a choice gets the choices made from its values."""
+    if sent is not None:
+        return options_for(kind, sent, column.options)
+    if kind == column.kind:
+        return column.options
+    if kind in CHOICE_KINDS:
+        if column.kind in CHOICE_KINDS:
+            return column.options
+        values = [value for _, value in await held_values(session, column)]
+        return choices_from(column, values)
+    return options_for(kind, {}, None)
+
+
 async def reshape(
     session: AsyncSession,
     team_id: UUID,
     column: TableColumn,
     kind: str,
     options: dict[str, Any],
-) -> tuple[int, list[dict[str, Any]]]:
-    """The rows whose value changes under the new kind and options, and how many values are lost."""
+    zone: ZoneInfo,
+) -> tuple[int, list[tuple[UUID, object]]]:
+    """The rows whose value changes under the new kind and options, with the new value (None to
+    empty the cell), and how many values are lost."""
     new = TableColumn(
         id=column.id,
         table_id=column.table_id,
@@ -147,25 +204,52 @@ async def reshape(
         position=column.position,
     )
     scope = Scope(session, team_id)
-    key = str(column.id)
-    found = await session.execute(
-        select(TableRow.id, TableRow.cells).where(
-            TableRow.table_id == column.table_id, TableRow.cells.has_key(key)
-        )
-    )
     lost = 0
-    changes: list[dict[str, Any]] = []
-    for row_id, cells in found.all():
-        value, gone = await convert(scope, column, new, cells[key])
+    changes: list[tuple[UUID, object]] = []
+    for row_id, old in await held_values(session, column):
+        value, gone = await convert(scope, column, new, old, zone)
         lost += gone
-        changed = dict(cells)
-        if value is None:
-            del changed[key]
-        else:
-            changed[key] = value
-        if changed != cells:
-            changes.append({"id": row_id, "cells": changed})
+        if value != old:
+            changes.append((row_id, value))
     return lost, changes
+
+
+async def write_cells(
+    session: AsyncSession, column: TableColumn, changes: list[tuple[UUID, object]]
+) -> None:
+    """Writes only the column's cell of each row, a batch of rows at a time, in SQL."""
+    key = str(column.id)
+    for start in range(0, len(changes), WRITE_BATCH):
+        batch = changes[start : start + WRITE_BATCH]
+        listed = (
+            func.unnest(
+                cast(literal([row for row, _ in batch], ARRAY(Uuid)), ARRAY(Uuid)),
+                cast(
+                    literal(
+                        [None if value is None else json.dumps(value) for _, value in batch],
+                        ARRAY(Text),
+                    ),
+                    ARRAY(Text),
+                ),
+            )
+            .table_valued("id", "value")
+            .render_derived()
+        )
+        set_cell = case(
+            (
+                listed.c.value.is_(None),
+                TableRow.cells.op("-", return_type=JSONB)(key),
+            ),
+            else_=TableRow.cells.op("||", return_type=JSONB)(
+                func.jsonb_build_object(key, cast(listed.c.value, JSONB))
+            ),
+        )
+        await session.execute(
+            update(TableRow)
+            .where(TableRow.id == listed.c.id)
+            .values(cells=set_cell)
+            .execution_options(synchronize_session=False)
+        )
 
 
 @router.post("/tables/{table_id}/columns", status_code=201)
@@ -185,8 +269,6 @@ async def add_column(
         raise HTTPException(409, TAKEN)
     if body.kind == "file" and settings.storage_provider is None:
         raise HTTPException(422, "Files are off, so there are no file columns.")
-    if not held and body.kind not in NAME_KINDS:
-        raise HTTPException(422, NAME_ONLY)
     column = TableColumn(
         id=uuid4(),
         table_id=table_id,
@@ -215,6 +297,7 @@ async def change_column(
 ) -> JSONResponse | None:
     column, book, _ = await find(session, TableColumn, column_id, user.id, "member", lock=True)
     kind = body.kind or column.kind
+    zone = zone_of(body.zone)
     if kind != column.kind and {"link", "file"} & {kind, column.kind}:
         raise HTTPException(422, LINK_KIND)
     if column.kind == "link" and body.options is not None:
@@ -226,18 +309,14 @@ async def change_column(
     head = await first_column(session, column.table_id)
     if head is not None and head.id == column.id and kind not in NAME_KINDS:
         raise HTTPException(422, NAME_ONLY)
-    options = column.options
+    options = await options_after(session, column, kind, body.options)
     lost, changes = 0, []
-    if body.options is not None or kind != column.kind:
-        options = options_for(
-            kind, body.options or {}, None if kind != column.kind else column.options
-        )
     if kind != column.kind or options != column.options:
-        lost, changes = await reshape(session, book.team_id, column, kind, options)
+        lost, changes = await reshape(session, book.team_id, column, kind, options, zone)
     if dry:
         return JSONResponse({"lost": lost})
     if changes:
-        await session.execute(update(TableRow), changes)
+        await write_cells(session, column, changes)
     column.kind = kind
     column.options = options
     if body.title is not None:

@@ -10,12 +10,14 @@ from sqlalchemy import func, select
 
 from app.auth import CurrentUser
 from app.boards.access import find
+from app.config import AppSettings
 from app.db import Session
 from app.inputs import Colour, Title
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn, TableRow, TeamMember, User
 from app.tables.columns import ColumnOut
 from app.tables.kinds import settle
+from app.tables.rows import rows_room
 from app.teams import Person, find_team
 
 router = APIRouter(prefix="/api")
@@ -80,8 +82,10 @@ def summary(book: Book) -> BookSummary:
     )
 
 
-async def build_book(session: Session, team_id: UUID, user_id: UUID, body: NewBook) -> Book:
-    """A book with one table, its three columns and three empty rows. Call with the team locked."""
+async def build_book(
+    session: Session, team_id: UUID, user_id: UUID, body: NewBook, rows: int
+) -> Book:
+    """A book with one table, its three columns and `rows` empty rows. Call with the team locked."""
     book = Book(team_id=team_id, title=body.title, colour=body.colour)
     session.add(book)
     await session.flush()
@@ -100,7 +104,7 @@ async def build_book(session: Session, team_id: UUID, user_id: UUID, body: NewBo
     )
     session.add_all(
         TableRow(table_id=table.id, cells={}, position=position, created_by=user_id)
-        for position in range(1, FIRST_ROWS + 1)
+        for position in range(1, rows + 1)
     )
     return book
 
@@ -116,13 +120,20 @@ async def list_books(team_id: UUID, user: CurrentUser, session: Session) -> list
 
 @router.post("/teams/{team_id}/books", status_code=201)
 async def create_book(
-    team_id: UUID, body: NewBook, user: CurrentUser, session: Session, tell: BookTeller
+    team_id: UUID,
+    body: NewBook,
+    user: CurrentUser,
+    session: Session,
+    settings: AppSettings,
+    tell: BookTeller,
 ) -> BookSummary:
     await find_team(session, team_id, user.id, "member", lock=True)
     held = await session.scalar(select(func.count()).where(Book.team_id == team_id))
     if (held or 0) >= BOOKS_PER_TEAM:
         raise HTTPException(409, f"A team holds {BOOKS_PER_TEAM} books.")
-    book = await build_book(session, team_id, user.id, body)
+    room = await rows_room(session, team_id, settings)
+    rows = FIRST_ROWS if room is None else min(FIRST_ROWS, room)
+    book = await build_book(session, team_id, user.id, body, rows)
     await session.commit()
     tell(team_id, book.id)
     return summary(book)

@@ -95,14 +95,10 @@ async def lock_for_rows(
     return table, book
 
 
-async def check_room(
-    session: AsyncSession, table_id: UUID, team_id: UUID, adding: int, settings: AppSettings
-) -> None:
-    held = await session.scalar(select(func.count()).where(TableRow.table_id == table_id))
-    if (held or 0) + adding > ROWS_PER_TABLE:
-        raise HTTPException(409, f"A table holds {ROWS_PER_TABLE} rows.")
+async def rows_room(session: AsyncSession, team_id: UUID, settings: AppSettings) -> int | None:
+    """How many more rows the team's books can take, or None when a Pro team has no limit."""
     if await is_pro(session, team_id):
-        return
+        return None
     in_team = (
         select(func.count())
         .select_from(TableRow)
@@ -111,7 +107,17 @@ async def check_room(
         .where(Book.team_id == team_id)
     )
     team_held = await session.scalar(in_team)
-    if (team_held or 0) + adding > settings.free_team_rows:
+    return max(0, settings.free_team_rows - (team_held or 0))
+
+
+async def check_room(
+    session: AsyncSession, table_id: UUID, team_id: UUID, adding: int, settings: AppSettings
+) -> None:
+    held = await session.scalar(select(func.count()).where(TableRow.table_id == table_id))
+    if (held or 0) + adding > ROWS_PER_TABLE:
+        raise HTTPException(409, f"A table holds {ROWS_PER_TABLE} rows.")
+    room = await rows_room(session, team_id, settings)
+    if room is not None and adding > room:
         raise HTTPException(
             409,
             f"A free team holds {settings.free_team_rows} rows in all its books. "

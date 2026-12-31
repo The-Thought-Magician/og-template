@@ -3,6 +3,7 @@
 The files routes exist only when files are on.
 """
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -59,6 +60,7 @@ async def attach_file(
         if (held or 0) >= FILES_PER_CELL:
             raise HTTPException(409, f"A cell holds {FILES_PER_CELL} files.")
         session.add(RowFile(column_id=column.id, row_id=row.id, file_id=file.id))
+        row.updated_at = datetime.now(UTC)
     await session.commit()
     tell(book.team_id, book.id)
 
@@ -104,5 +106,6 @@ async def detach_file(
     if link is None:
         raise HTTPException(404, NOT_FOUND)
     await session.delete(link)
+    row.updated_at = datetime.now(UTC)
     await session.commit()
     tell(book.team_id, book.id)

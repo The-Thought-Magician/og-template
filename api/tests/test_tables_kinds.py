@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import FastAPI
@@ -51,7 +52,9 @@ async def convert(
             options=options,
             position=before.position,
         )
-        return await kinds.convert(kinds.Scope(session, UUID(team)), before, after, value)
+        return await kinds.convert(
+            kinds.Scope(session, UUID(team)), before, after, value, ZoneInfo("UTC")
+        )
 
 
 async def rows_in(app: FastAPI, table: str, count: int) -> list[UUID]:
@@ -453,3 +456,15 @@ async def test_choices_and_text_convert_both_ways_and_plain_values_stay(
     assert await convert(app, team, many["id"], "text", {}, both) == ("To do, Done", False)
     assert await convert(app, team, many["id"], "text", {}, [unknown]) == (None, True)
     assert await convert(app, team, plain, "text", {}, "same") == ("same", False)
+
+
+async def test_a_text_with_a_comma_matches_a_choice_whose_name_has_one(
+    app: FastAPI, join: Join
+) -> None:
+    ada, team, _, table = await setup(join, app)
+    tag = (await new_column(ada, table, "Tag", "text"))["id"]
+    choices = kinds.settle("choices", {"choices": [{"name": "Red, big", "colour": "red"}]})
+    assert await convert(app, team, tag, "choices", choices, "Red, big") == (
+        [choices["choices"][0]["id"]],
+        False,
+    )

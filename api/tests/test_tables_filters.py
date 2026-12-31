@@ -7,7 +7,7 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
-from test_tables_books import make_book, ok
+from test_tables_books import column_named, make_book, ok
 from test_tables_rows import JSON, add_rows, new_column, new_table
 from test_teams import Join, add, make_team, user_id
 
@@ -177,7 +177,7 @@ async def column_for(
     }
     if kind == "link":
         other = await new_table(ada, book, "Other")
-        names = await new_column(ada, other, "Name", "text")
+        names = {"id": await column_named(app, other, "Name")}
         for name in ("x1", "x2"):
             made = await add_rows(ada, other, [{"cells": {names["id"]: name}}])
             env[name] = made.json()[0]["id"]
@@ -206,7 +206,7 @@ async def made_table(app: FastAPI, join: Join) -> tuple[AsyncClient, str, str, s
     await add(app, team, "bob", "member")
     book = await make_book(ada, team)
     table = await new_table(ada, book, "Items")
-    name = (await new_column(ada, table, "Name", "text"))["id"]
+    name = await column_named(app, table, "Name")
     return ada, team, book, table, name
 
 

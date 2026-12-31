@@ -110,7 +110,9 @@ def upgrade() -> None:
         owned_by("target_id", "table_rows", primary_key=True),
         sa.Column("position", sa.Integer(), nullable=False),
     )
-    op.create_index("ix_row_links_target", "row_links", ["column_id", "target_id"])
+    # Found by the row a delete removes, and by the row it points at, so both need an index.
+    index("row_links", "row_id")
+    op.create_index("ix_row_links_target", "row_links", ["target_id", "column_id"])
     op.create_table(
         "row_files",
         owned_by("column_id", "table_columns", primary_key=True),
@@ -123,6 +125,7 @@ def upgrade() -> None:
             nullable=False,
         ),
     )
+    index("row_files", "row_id")
     index("row_files", "file_id")
 
 

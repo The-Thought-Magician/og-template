@@ -8,7 +8,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import event, text
-from test_tables_books import ok
+from test_tables_books import column_named, ok
 from test_tables_filters import made_table
 from test_tables_rows import add_rows, new_column, new_table
 from test_teams import Join, add
@@ -145,7 +145,7 @@ async def test_a_page_takes_the_same_number_of_queries_for_one_row_and_for_200(
     ada, _, book, table, name = await made_table(app, join)
     amount = (await new_column(ada, table, "Amount", "number"))["id"]
     other = await new_table(ada, book, "Other")
-    other_name = (await new_column(ada, other, "Name", "text"))["id"]
+    other_name = await column_named(app, other, "Name")
     target = (await add_rows(ada, other, [{"cells": {other_name: "t"}}])).json()[0]["id"]
     link = (await new_column(ada, table, "Links", "link", {"table": other}))["id"]
     await add_rows(ada, table, [{"cells": {name: "one", amount: "1", link: [target]}}])

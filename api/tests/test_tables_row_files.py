@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from live_fake import Silent, use
+from sqlalchemy import select
 from test_boards import upload
 from test_files import FakeStorage, use_rustfs
 from test_tables_books import make_book, ok
@@ -13,6 +14,7 @@ from test_tables_rows import add_rows, new_column, new_table
 from test_teams import Join, add, make_team, user_id
 
 from app.config import Settings
+from app.models import TableRow
 from app.tables import row_files
 
 NOT_A_FILE = "Pick a file column of this row's table."
@@ -40,7 +42,6 @@ async def docs_row(ada: AsyncClient, team: str, app: FastAPI) -> tuple[str, str,
     """A book with a table, a file column and one row. Returns the row, the column and the book."""
     book = await make_book(ada, team)
     table = await new_table(ada, book, "Docs")
-    await new_column(ada, table, "Name", "text")
     column = (await new_column(ada, table, "Files", "file"))["id"]
     row = (await add_rows(ada, table, [{"cells": {}}])).json()[0]["id"]
     return row, column, book
@@ -87,7 +88,6 @@ async def test_only_own_ready_files_of_this_rows_file_column_attach(
     text_column = next(key for key in name if key != column)
     file = await upload(app, ada)
     other_table = await new_table(ada, book, "Other")
-    await new_column(ada, other_table, "Name", "text")
     other_column = (await new_column(ada, other_table, "Files", "file"))["id"]
     theirs = await upload(app, bob)
     pending = (
@@ -169,3 +169,25 @@ async def first_table_of(app: FastAPI, row: str) -> str:
 
     async with app.state.sessions() as session:
         return str(await session.scalar(select(TableRow.table_id).where(TableRow.id == row)))
+
+
+async def test_attaching_and_detaching_a_file_sets_the_row_updated_at(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    row, column, _ = await docs_row(ada, team, app)
+    file = await upload(app, ada)
+    url = f"/api/rows/{row}/files/{column}"
+
+    async def stamp() -> str:
+        async with app.state.sessions() as session:
+            found = await session.scalar(select(TableRow.updated_at).where(TableRow.id == row))
+        assert found is not None
+        return found.isoformat()
+
+    before = await stamp()
+    await ok(ada.post(url, json={"file_id": file}))
+    attached = await stamp()
+    await ok(ada.delete(f"{url}/{file}"))
+    assert before < attached < await stamp()

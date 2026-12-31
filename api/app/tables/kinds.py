@@ -11,14 +11,25 @@ written by the file routes only.
 """
 
 import re
+from collections import Counter
 from collections.abc import Awaitable, Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal, InvalidOperation
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, get_args
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationError
+from fastapi import HTTPException
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    TypeAdapter,
+    ValidationError,
+)
 from sqlalchemy import (
     Boolean,
     Date,
@@ -39,6 +50,7 @@ from app.inputs import TEXT_LENGTH as LONG_TEXT_LENGTH
 from app.inputs import Colour, Title, sensible, storable
 from app.models import RowFile, RowLink, TableColumn, TableRow, TeamMember
 
+BAD_ZONE = "Use a time zone name like Europe/London."
 TEXT_LENGTH = 1000
 URL_LENGTH = 2000
 EMAIL_LENGTH = 254
@@ -47,6 +59,8 @@ EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 CHOICES = 200
 LINKS_PER_CELL = 100
 NAME_KINDS = frozenset({"text", "number", "date"})
+CHOICE_KINDS = frozenset({"choice", "choices"})
+TITLE = TypeAdapter(Title)
 
 
 class Strict(BaseModel):
@@ -382,6 +396,9 @@ def settle(kind: str, raw: dict[str, Any], current: dict[str, Any] | None = None
         given = [str(choice.id) for choice in model.choices if choice.id is not None]
         if len(set(given)) != len(given):
             raise ValueError("Give each choice once.")
+        names = [choice.name.casefold() for choice in model.choices]
+        if len(set(names)) != len(names):
+            raise ValueError("Two choices cannot have the same name.")
         known = {choice["id"] for choice in (current or {}).get("choices", [])}
         choices: list[dict[str, str]] = []
         for choice in model.choices:
@@ -467,13 +484,17 @@ async def convert(
     old: TableColumn,
     new: TableColumn,
     value: object,
+    zone: ZoneInfo,
 ) -> tuple[object, bool]:
     """What a stored value becomes in the new column, and whether something was lost on the way.
 
-    Within one kind only choices that the new options dropped are lost. Across kinds, the value
-    goes as text into the new kind's check, and a choice is matched by its name.
+    Within one kind only choices that the new options dropped are lost. A date changes its form
+    when its time is switched on or off, in the zone given. Across kinds, the value goes as text
+    into the new kind's check, and a choice is matched by its name.
     """
     if old.kind == new.kind:
+        if old.kind == "date" and old.options.get("time") != new.options.get("time"):
+            return await date_in_form(scope, new, value, zone)
         kept = keep(new, value)
         return kept, kept != value
     text = as_text(old, value)
@@ -486,7 +507,8 @@ async def convert(
             return None, True
         target = found
     elif new.kind == "choices":
-        ids = [_choice_id(new, part) for part in text.split(",")]
+        whole = _choice_id(new, text)
+        ids = [whole] if whole is not None else [_choice_id(new, part) for part in text.split(",")]
         if None in ids:
             return None, True
         target = ids
@@ -494,3 +516,58 @@ async def convert(
         return await check(scope, new, target), False
     except ValueError:
         return None, True
+
+
+async def date_in_form(
+    scope: Scope, new: TableColumn, value: object, zone: ZoneInfo
+) -> tuple[object, bool]:
+    """A date with a time becomes its day in the zone; a day becomes midnight in the zone."""
+    assert isinstance(value, str)
+    if new.options.get("time"):
+        target = datetime.combine(date.fromisoformat(value), time(), tzinfo=zone).isoformat()
+    else:
+        target = datetime.fromisoformat(value).astimezone(zone).date().isoformat()
+    try:
+        return await check(scope, new, target), False
+    except ValueError:
+        return None, True
+
+
+def zone_of(name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(422, BAD_ZONE) from None
+
+
+def _is_title(text: str) -> bool:
+    try:
+        TITLE.validate_python(text)
+    except ValidationError:
+        return False
+    return True
+
+
+def choices_from(column: TableColumn, values: list[object]) -> dict[str, Any]:
+    """Choices made from the texts a column holds, for a kind that has no choices of its own.
+
+    The most used texts come first, ties by text. Each name is kept once whatever the case, a text
+    that is not a valid title is left out, and at most CHOICES are made. Colours come in turn.
+    """
+    counts = Counter(text for value in values if (text := as_text(column, value)) is not None)
+    names: list[str] = []
+    seen: set[str] = set()
+    for text, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0])):
+        if text.casefold() in seen or not _is_title(text):
+            continue
+        seen.add(text.casefold())
+        names.append(text)
+        if len(names) == CHOICES:
+            break
+    colours = get_args(Colour)
+    return {
+        "choices": [
+            {"id": str(uuid4()), "name": name, "colour": colours[number % len(colours)]}
+            for number, name in enumerate(names)
+        ]
+    }

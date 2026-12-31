@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from live_fake import Silent, use
-from sqlalchemy import select
+from sqlalchemy import select, text
 from test_tables_books import column_named, first_table, make_book, ok
 from test_teams import Join, add, codes_of, make_pro, make_team, together, user_id
 
@@ -121,7 +121,6 @@ async def test_rows_are_added_in_front_of_a_row(app: FastAPI, join: Join) -> Non
 async def test_rows_go_in_front_of_a_row_of_this_table_only(app: FastAPI, join: Join) -> None:
     ada, _, book, table, _ = await setup(join, app)
     other = await new_table(ada, book, "Other")
-    await new_column(ada, other, "Name", "text")
     elsewhere = (await add_rows(ada, other, [{"cells": {}}])).json()[0]["id"]
     response = await add_rows(ada, table, [{"cells": {}}], before=elsewhere)
     assert (response.status_code, response.json()) == (
@@ -245,7 +244,7 @@ async def test_choices_and_people_are_written_as_lists_of_ids(app: FastAPI, join
 async def test_a_link_is_written_on_both_sides_and_names_the_rows(app: FastAPI, join: Join) -> None:
     ada, _, book, table, _ = await setup(join, app)
     other = await new_table(ada, book, "Other")
-    target_name = (await new_column(ada, other, "Name", "text"))["id"]
+    target_name = await column_named(app, other, "Name")
     target = (await add_rows(ada, other, [{"cells": {target_name: "Ana"}}])).json()[0]["id"]
     link = await new_column(ada, table, "Friends", "link", {"table": other})
     owner = (await add_rows(ada, table, [{"cells": {link["id"]: [target]}}])).json()[0]["id"]
@@ -478,3 +477,54 @@ async def test_a_row_change_tells_the_team_with_kind_book(app: FastAPI, join: Jo
     )
     channel = f"private-user-{await user_id(app, 'ada')}"
     assert platform.sent == [(channel, "changed", {"kind": "book", "id": book})]
+
+
+async def test_each_link_and_file_of_a_row_has_an_index_on_the_row(app: FastAPI) -> None:
+    async with app.state.sessions() as session:
+        found = await session.execute(
+            text(
+                "SELECT tablename, indexdef FROM pg_indexes "
+                "WHERE tablename IN ('row_links', 'row_files')"
+            )
+        )
+        definitions = {definition for _, definition in found.all()}
+    assert any(d.endswith("(row_id)") and "row_links" in d for d in definitions)
+    assert any(d.endswith("(row_id)") and "row_files" in d for d in definitions)
+    assert any(d.endswith("(target_id, column_id)") for d in definitions)
+    assert not any(d.endswith("(column_id, target_id)") for d in definitions)
+
+
+async def test_a_move_writes_only_the_rows_whose_place_changes(app: FastAPI, join: Join) -> None:
+    ada, _, _, table, _ = await setup(join, app)
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            text("DELETE FROM table_rows WHERE table_id = :table"), {"table": table}
+        )
+        await session.execute(
+            text(
+                "INSERT INTO table_rows (id, table_id, cells, position, created_at, updated_at) "
+                "SELECT gen_random_uuid(), CAST(:table AS uuid), '{}'::jsonb, n, now(), now() "
+                "FROM generate_series(1, 50000) AS n"
+            ),
+            {"table": table},
+        )
+
+    async def ordered_with_stamps() -> tuple[list[str], dict[str, str]]:
+        async with app.state.sessions() as session:
+            found = await session.execute(
+                text(
+                    "SELECT id, xmin::text FROM table_rows "
+                    "WHERE table_id = CAST(:table AS uuid) ORDER BY position"
+                ),
+                {"table": table},
+            )
+            pairs = [(str(row_id), stamp) for row_id, stamp in found.all()]
+        return [row_id for row_id, _ in pairs], dict(pairs)
+
+    ids, before = await ordered_with_stamps()
+    await ok(ada.post(f"/api/rows/{ids[-1]}/move", json={"before": ids[0]}))
+    ids, stamps = await ordered_with_stamps()
+    assert sum(stamps[row] != before[row] for row in before) == 50_000
+    await ok(ada.post(f"/api/rows/{ids[100]}/move", json={"before": ids[102]}))
+    _, after = await ordered_with_stamps()
+    assert sum(after[row] != stamps[row] for row in stamps) == 2

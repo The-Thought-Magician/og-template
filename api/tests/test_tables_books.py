@@ -2,14 +2,14 @@
 
 from collections.abc import Awaitable
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from live_fake import Silent, use
 from sqlalchemy import event, select
-from test_teams import Join, add, make_team, user_id
+from test_teams import Join, add, make_pro, make_team, user_id
 
 from app.config import Settings
 from app.main import create_app
@@ -111,6 +111,17 @@ async def put_cells(app: FastAPI, table: str, column: str, values: list[Any]) ->
 async def cells_of(app: FastAPI, table: str) -> list[dict[str, Any]]:
     async with app.state.sessions() as session:
         return list(await session.scalars(select(TableRow.cells).where(TableRow.table_id == table)))
+
+
+def kept_cells(cells: list[dict[str, Any]], column: str) -> list[Any]:
+    return [cell[column] for cell in cells if column in cell]
+
+
+async def column_named_or_new(
+    client: AsyncClient, table: str, title: str, kind: str, options: dict[str, Any] | None = None
+) -> str:
+    body = {"title": title, "kind": kind, "options": options or {}}
+    return str((await ok(client.post(f"/api/tables/{table}/columns", json=body))).json()["id"])
 
 
 async def setup(join: Join, app: FastAPI) -> tuple[AsyncClient, str, str, str]:
@@ -451,10 +462,10 @@ async def test_a_link_makes_a_partner_in_the_other_table_that_goes_with_it(
     clients = (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Clients"}))).json()
     body = {"title": "Client", "kind": "link", "options": {"table": clients["id"]}}
     link = (await ok(ada.post(f"/api/tables/{table}/columns", json=body))).json()
-    assert await column_count(app, clients["id"]) == 1
+    assert await column_count(app, clients["id"]) == 2
     assert await column_named(app, clients["id"], "Table 1")
     await ok(ada.delete(f"/api/columns/{link['id']}"))
-    assert await column_count(app, clients["id"]) == 0
+    assert await column_count(app, clients["id"]) == 1
 
 
 async def test_a_link_needs_a_table_of_the_same_book(app: FastAPI, join: Join) -> None:
@@ -473,7 +484,7 @@ async def test_deleting_a_table_removes_the_links_that_lead_to_it_and_their_part
     clients = made.json()["id"]
     body = {"title": "Client", "kind": "link", "options": {"table": clients}}
     await ok(ada.post(f"/api/tables/{table}/columns", json=body))
-    assert await column_count(app, clients) == 1
+    assert await column_count(app, clients) == 2
     await ok(ada.delete(f"/api/tables/{clients}"))
     assert await column_count(app, table) == 3
 
@@ -552,30 +563,24 @@ async def test_an_unknown_kind_is_refused(app: FastAPI, join: Join) -> None:
     assert response.status_code == 422
 
 
-async def test_a_linked_table_already_holding_the_title_refuses_the_link(
+async def test_a_linked_table_already_holding_the_title_gives_the_partner_the_next_number(
     app: FastAPI, join: Join
 ) -> None:
     ada, _, book, table = await setup(join, app)
     clients = (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Clients"}))).json()
     url = f"/api/tables/{clients['id']}/columns"
-    await ok(ada.post(url, json={"title": "Name", "kind": "text"}))
     await ok(ada.post(url, json={"title": "Table 1", "kind": "url"}))
     body = {"title": "Link", "kind": "link", "options": {"table": clients["id"]}}
-    response = await ada.post(f"/api/tables/{table}/columns", json=body)
-    assert (response.status_code, response.json()) == (
-        409,
-        {"detail": "That title is taken in the other table."},
-    )
+    await ok(ada.post(f"/api/tables/{table}/columns", json=body))
+    titles = [c["title"] for c in (await shown(ada, book))["tables"][1]["columns"]]
+    assert titles == ["Name", "Table 1", "Table 1 2"]
 
 
-async def test_a_table_without_columns_takes_only_a_name_kind_first(
-    app: FastAPI, join: Join
-) -> None:
+async def test_a_new_table_takes_more_columns_after_its_name(app: FastAPI, join: Join) -> None:
     ada, _, book, _ = await setup(join, app)
-    empty = (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Empty"}))).json()["id"]
-    refused = await ada.post(f"/api/tables/{empty}/columns", json={"title": "Url", "kind": "url"})
-    assert refused.status_code == 422
-    await ok(ada.post(f"/api/tables/{empty}/columns", json={"title": "Name", "kind": "text"}))
+    made = (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "More"}))).json()["id"]
+    await ok(ada.post(f"/api/tables/{made}/columns", json={"title": "Url", "kind": "url"}))
+    assert await column_count(app, made) == 2
 
 
 async def test_link_options_cannot_change_on_a_link(app: FastAPI, join: Join) -> None:
@@ -592,3 +597,285 @@ async def test_a_table_can_be_changed_without_a_title(app: FastAPI, join: Join) 
     ada, _, book, table = await setup(join, app)
     assert (await ada.post(f"/api/tables/{table}", json={})).status_code == 204
     assert (await shown(ada, book))["tables"][0]["title"] == "Table 1"
+
+
+async def test_a_date_changes_its_time_and_keeps_its_day_in_the_zone(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, _, table = await setup(join, app)
+    due = await column_named_or_new(ada, table, "Due", "date")
+    await put_cells(app, table, due, ["2026-03-05"])
+    url = f"/api/columns/{due}"
+    await ok(ada.post(url, json={"options": {"time": True}, "zone": "Asia/Kolkata"}))
+    assert kept_cells(await cells_of(app, table), due) == ["2026-03-04T18:30:00+00:00"]
+    await ok(ada.post(url, json={"options": {"time": False}, "zone": "Asia/Kolkata"}))
+    assert kept_cells(await cells_of(app, table), due) == ["2026-03-05"]
+
+
+async def test_a_time_without_a_zone_is_its_day_in_utc(app: FastAPI, join: Join) -> None:
+    ada, _, _, table = await setup(join, app)
+    due = await column_named_or_new(ada, table, "Due", "date", {"time": True})
+    await put_cells(app, table, due, ["2026-03-05T23:30:00+00:00"])
+    response = await ada.post(f"/api/columns/{due}", json={"options": {"time": False}})
+    assert response.status_code == 204
+    assert kept_cells(await cells_of(app, table), due) == ["2026-03-05"]
+    response = await ada.post(
+        f"/api/columns/{due}", json={"options": {"time": True}, "zone": "Nowhere/Town"}
+    )
+    assert (response.status_code, response.json()) == (
+        422,
+        {"detail": "Use a time zone name like Europe/London."},
+    )
+
+
+async def test_a_choice_becomes_choices_and_keeps_its_choices_and_their_ids(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, book, table = await setup(join, app)
+    status = await column_named(app, table, "Status")
+    todo, doing, done = (await shown(ada, book))["tables"][0]["columns"][2]["options"]["choices"]
+    await put_cells(app, table, status, [todo["id"], done["id"]])
+    await ok(ada.post(f"/api/columns/{status}", json={"kind": "choices"}))
+    assert await column_kind(app, status) == "choices"
+    chosen = (await shown(ada, book))["tables"][0]["columns"][2]["options"]["choices"]
+    assert [c["id"] for c in chosen] == [todo["id"], doing["id"], done["id"]]
+    cells = [tuple(cell[status]) for cell in await cells_of(app, table) if status in cell]
+    assert sorted(cells) == sorted([(todo["id"],), (done["id"],)])
+
+
+async def test_sent_choice_ids_of_the_old_column_stay_and_the_rest_is_lost(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, book, table = await setup(join, app)
+    status = await column_named(app, table, "Status")
+    todo, _, done = (await shown(ada, book))["tables"][0]["columns"][2]["options"]["choices"]
+    await put_cells(app, table, status, [todo["id"], done["id"]])
+    body = {
+        "kind": "choices",
+        "options": {
+            "choices": [
+                {"id": done["id"], "name": "Done", "colour": "green"},
+                {"name": "Later", "colour": "blue"},
+            ]
+        },
+    }
+    dry = await ok(ada.post(f"/api/columns/{status}?dry=true", json=body))
+    assert dry.json() == {"lost": 1}
+    await ok(ada.post(f"/api/columns/{status}", json=body))
+    chosen = (await shown(ada, book))["tables"][0]["columns"][2]["options"]["choices"]
+    assert chosen[0]["id"] == done["id"]
+    assert chosen[1]["id"] not in (todo["id"], done["id"])
+    assert kept_cells(await cells_of(app, table), status) == [[done["id"]]]
+
+
+async def test_a_text_column_becomes_choices_made_from_its_values(app: FastAPI, join: Join) -> None:
+    ada, _, book, table = await setup(join, app)
+    notes = await column_named(app, table, "Notes")
+    await put_cells(app, table, notes, ["Red", "Red", "Red", "blue", "blue", "red", "green"])
+    body = {"kind": "choice"}
+    assert (await ok(ada.post(f"/api/columns/{notes}?dry=true", json=body))).json() == {"lost": 0}
+    await ok(ada.post(f"/api/columns/{notes}", json=body))
+    chosen = (await shown(ada, book))["tables"][0]["columns"][1]["options"]["choices"]
+    assert [(c["name"], c["colour"]) for c in chosen] == [
+        ("Red", "blue"),
+        ("blue", "green"),
+        ("green", "yellow"),
+    ]
+    names = {c["id"]: c["name"] for c in chosen}
+    kept = kept_cells(await cells_of(app, table), notes)
+    assert sorted(names[value] for value in kept) == ["Red"] * 4 + ["blue"] * 2 + ["green"]
+
+
+async def test_the_most_used_two_hundred_values_become_choices(app: FastAPI, join: Join) -> None:
+    ada, _, _, table = await setup(join, app)
+    notes = await column_named(app, table, "Notes")
+    await put_cells(app, table, notes, [f"item{number:03d}" for number in range(201)])
+    assert (
+        await ok(ada.post(f"/api/columns/{notes}?dry=true", json={"kind": "choice"}))
+    ).json() == {"lost": 1}
+    await ok(ada.post(f"/api/columns/{notes}", json={"kind": "choice"}))
+    async with app.state.sessions() as session:
+        loaded = await session.get(TableColumn, UUID(notes))
+    assert loaded is not None
+    assert len(loaded.options["choices"]) == 200
+    assert len(kept_cells(await cells_of(app, table), notes)) == 200
+
+
+async def test_two_choices_with_one_name_are_refused_whatever_the_case(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, _, table = await setup(join, app)
+    body = {
+        "title": "Pick",
+        "kind": "choice",
+        "options": {
+            "choices": [{"name": "Red", "colour": "red"}, {"name": " RED ", "colour": "blue"}]
+        },
+    }
+    response = await ada.post(f"/api/tables/{table}/columns", json=body)
+    assert response.status_code == 422
+
+
+async def test_a_link_takes_a_column_of_the_other_table_into_the_count(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(columns, "COLUMNS_PER_TABLE", 3)
+    ada, _, book, first = await setup(join, app)
+    projects = await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Projects"}))
+    response = await ada.post(
+        f"/api/tables/{projects.json()['id']}/columns",
+        json={"title": "Tasks", "kind": "link", "options": {"table": first}},
+    )
+    assert (response.status_code, response.json()) == (409, {"detail": "A table holds 3 columns."})
+
+
+async def test_a_link_to_its_own_table_needs_two_places(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(columns, "COLUMNS_PER_TABLE", 4)
+    ada, _, _, table = await setup(join, app)
+    body = {"title": "Next", "kind": "link", "options": {"table": table}}
+    response = await ada.post(f"/api/tables/{table}/columns", json=body)
+    assert (response.status_code, response.json()) == (409, {"detail": "A table holds 4 columns."})
+    monkeypatch.setattr(columns, "COLUMNS_PER_TABLE", 5)
+    await ok(ada.post(f"/api/tables/{table}/columns", json=body))
+
+
+async def test_a_new_book_at_the_row_limit_is_made_without_the_rows_that_do_not_fit(
+    join: Join, settings: Settings
+) -> None:
+    settings.free_team_rows = 2
+    ada = await join("ada")
+    team = await make_team(ada)
+    first = (
+        await ok(ada.post(f"/api/teams/{team}/books", json={"title": "One", "colour": "blue"}))
+    ).json()
+    second = await make_book(ada, team, "Two")
+    assert (await shown(ada, first["id"]))["tables"][0]["rows"] == 2
+    assert (await shown(ada, second))["tables"][0]["rows"] == 0
+
+
+async def test_a_second_link_to_the_same_table_takes_a_free_title_for_its_partner(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, book, first = await setup(join, app)
+    projects = (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Projects"}))).json()
+    for title in ("Tasks", "Other tasks", "Last tasks"):
+        body = {"title": title, "kind": "link", "options": {"table": first}}
+        await ok(ada.post(f"/api/tables/{projects['id']}/columns", json=body))
+    titles = [c["title"] for c in (await shown(ada, book))["tables"][0]["columns"]]
+    assert titles[3:] == ["Projects", "Projects 2", "Projects 3"]
+
+
+async def test_a_new_table_starts_with_a_name_column(app: FastAPI, join: Join) -> None:
+    ada, _, book, _ = await setup(join, app)
+    await ok(ada.post(f"/api/books/{book}/tables", json={"title": "More"}))
+    more = [t for t in (await shown(ada, book))["tables"] if t["title"] == "More"][0]
+    assert [(c["title"], c["kind"]) for c in more["columns"]] == [("Name", "text")]
+
+
+async def test_a_change_of_kind_writes_one_statement_per_thousand_rows(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, _, table = await setup(join, app)
+    notes = await column_named_or_new(ada, table, "Amount", "long_text")
+    await put_cells(app, table, notes, [f"{number}.50" for number in range(1500)])
+    statements: list[str] = []
+    engine = app.state.sessions.kw["bind"].sync_engine
+
+    def seen(connection: object, cursor: object, statement: str, *rest: object) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", seen)
+    try:
+        await ok(ada.post(f"/api/columns/{notes}", json={"kind": "number"}))
+    finally:
+        event.remove(engine, "before_cursor_execute", seen)
+    assert sum(s.startswith("UPDATE table_rows") for s in statements) == 2
+
+
+async def test_a_change_of_kind_takes_the_same_queries_for_one_row_and_five_hundred(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, _, table = await setup(join, app)
+    one = await column_named_or_new(ada, table, "One", "long_text")
+    many = await column_named_or_new(ada, table, "Many", "long_text")
+    await put_cells(app, table, one, ["12"])
+    await put_cells(app, table, many, [str(number) for number in range(500)])
+    statements: list[str] = []
+    engine = app.state.sessions.kw["bind"].sync_engine
+
+    def seen(connection: object, cursor: object, statement: str, *rest: object) -> None:
+        statements.append(statement)
+
+    async def count(column: str) -> int:
+        statements.clear()
+        await ok(ada.post(f"/api/columns/{column}", json={"kind": "number"}))
+        return len(statements)
+
+    event.listen(engine, "before_cursor_execute", seen)
+    try:
+        assert await count(one) == await count(many)
+    finally:
+        event.remove(engine, "before_cursor_execute", seen)
+
+
+async def test_deleting_a_table_reads_only_the_columns_of_that_table(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, book, table = await setup(join, app)
+    other = (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Other"}))).json()
+    await ok(
+        ada.post(
+            f"/api/tables/{other['id']}/columns",
+            json={"title": "Link", "kind": "link", "options": {"table": table}},
+        )
+    )
+    statements: list[str] = []
+    engine = app.state.sessions.kw["bind"].sync_engine
+
+    def seen(connection: object, cursor: object, statement: str, *rest: object) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", seen)
+    try:
+        await ok(ada.delete(f"/api/tables/{table}"))
+    finally:
+        event.remove(engine, "before_cursor_execute", seen)
+    assert not any("options ->" in statement for statement in statements)
+    remaining = (await shown(ada, book))["tables"]
+    assert [c["title"] for c in remaining[0]["columns"]] == ["Name"]
+
+
+async def test_a_pro_team_gets_all_three_rows_whatever_the_free_limit(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    settings.free_team_rows = 1
+    ada = await join("ada")
+    team = await make_team(ada)
+    await make_pro(app, "ada")
+    book = await make_book(ada, team)
+    assert (await shown(ada, book))["tables"][0]["rows"] == 3
+
+
+async def test_a_text_too_long_for_a_name_is_left_out_of_the_choices(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, book, table = await setup(join, app)
+    notes = await column_named(app, table, "Notes")
+    await put_cells(app, table, notes, ["x" * 201, "short"])
+    await ok(ada.post(f"/api/columns/{notes}", json={"kind": "choice"}))
+    chosen = (await shown(ada, book))["tables"][0]["columns"][1]["options"]["choices"]
+    assert [c["name"] for c in chosen] == ["short"]
+
+
+async def test_a_day_before_1970_in_the_zone_is_lost_when_the_time_goes(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, _, table = await setup(join, app)
+    due = await column_named_or_new(ada, table, "Due", "date", {"time": True})
+    await put_cells(app, table, due, ["1970-01-01T00:00:00+00:00"])
+    body = {"options": {"time": False}, "zone": "America/New_York"}
+    assert (await ok(ada.post(f"/api/columns/{due}?dry=true", json=body))).json() == {"lost": 1}
+    await ok(ada.post(f"/api/columns/{due}", json=body))
+    assert kept_cells(await cells_of(app, table), due) == []
