@@ -247,6 +247,11 @@ test("says that an archived board is archived", async () => {
   expect(await screen.findByText("This board is archived.")).toBeInTheDocument();
 });
 
+test("says that a template is a template", async () => {
+  page({ "GET /api/boards/i1": () => json({ ...plan, template: true }) });
+  expect(await screen.findByText("This board is a template. New boards can start from it.")).toBeInTheDocument();
+});
+
 test("links to the views, and marks the one that is open", async () => {
   page();
   expect(await view("Lists")).toHaveAttribute("aria-current", "page");

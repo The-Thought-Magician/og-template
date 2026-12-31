@@ -98,6 +98,7 @@ function Detail({ id }: { id: string }) {
         {board ? board.title : "Board"}
       </h1>
       {board?.archived && <p className="mt-2 text-muted">This board is archived.</p>}
+      {board?.template && <p className="mt-2 text-muted">This board is a template. New boards can start from it.</p>}
       <div className="mt-4 flex flex-col gap-4">
         <nav aria-label="Views" className="flex flex-wrap gap-4">
           {views.map((name) => (
