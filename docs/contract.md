@@ -359,6 +359,33 @@ Worked-out columns hold no cells: each one is read in the query. Each is made wi
 - Changing a column to a worked-out kind drops its values, and `?dry=true` counts them. Changing a worked-out column to another kind keeps the values that fit, as text in UTC for a moment.
 - A page's worked-out values come in one query, however many rows and columns it has.
 
+### Summary
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/tables/{id}/summary` | viewer | `{filter?, search?, zone?, by?, step?, split?, measures}` | `TableSummary` | 401, 404, 422 |
+
+```ts
+type SummaryGroup = { key: unknown; split: unknown; values: unknown[]; count: number }
+type TableSummary = { groups: SummaryGroup[]; more: number; total: number }
+```
+
+- `measures` is 1 to 20 of `{measure, column?}`.
+- `count` takes no column; `filled` and `empty` take any column; `checked` needs a checkbox; `sum` and `average` need numbers; `min` and `max` need numbers or dates.
+- Every measure but `count` needs a column of this table of a fitting kind (422).
+- `by` and `split` are columns of this table, except long text, file and lookup (422).
+- Without `by`, one group has key `null` and holds all rows; without `split`, every group has split `null`.
+- `step` is `day`, `week` (from Monday), `month` or `year`, in `zone`.
+- A date or date-with-time column in `by` or `split` needs a step, and both use the same one; a step with no date column is 422.
+- A key is the choice's id, the person's id, `{id, name}` for a linked row, the number as text, the day as ISO, a checkbox as true or false, or the text itself; an empty row has key `null`.
+- A checkbox is never empty: a cell that is not set counts as false.
+- A choices or link column counts a row once in each of its values.
+- `values` follow `measures`: counts are numbers; `sum` is text, `0` when nothing is summed; `average` is text rounded to 6 places, `null` when nothing is summed; `min` and `max` are text for numbers, ISO days, or ISO moments in `zone`, `null` when empty.
+- Groups are ordered: choices in their own order; numbers, days and checkboxes ascending; other keys by count, most first, then by name (a person's name, or `Team member`; a linked row's name); empty last.
+- At most 200 groups and 50 split values are listed; `more` counts the groups left out, so nothing is cut silently.
+- `total` counts the rows that the filter and search keep.
+- `filter`, `search` and `zone` work as on the query route, with its timeout (422) and its errors.
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).
