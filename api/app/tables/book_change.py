@@ -129,7 +129,7 @@ def key_of(item: dict[str, Any]) -> str:
     )
 
 
-def changed(shown: list[dict[str, Any]], fresh: list[dict[str, Any]]) -> bool:
+def grew_or_gone(shown: list[dict[str, Any]], fresh: list[dict[str, Any]]) -> bool:
     """True when a removal that was shown is gone, or now takes more rows or values than it did."""
     now = {key_of(item): item["count"] for item in fresh}
     return any(key_of(item) not in now or now[key_of(item)] > item["count"] for item in shown)
@@ -398,7 +398,7 @@ async def confirm_removal(
     # nothing is removed: the list is made again with the new counts, and the person says yes to it.
     removals = ChangePlan.model_validate(action.plan["removals"])
     items, left = await removal_items(session, team_id, book_id, removals)
-    if changed(action.plan["items"], items):
+    if grew_or_gone(action.plan["items"], items):
         if not items:
             action.state = "done"
         action.plan = {"items": items, "removals": action.plan["removals"]}
