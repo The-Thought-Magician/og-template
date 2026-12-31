@@ -266,6 +266,18 @@ export function cellText(column: TableColumn, value: unknown, ctx: Context): str
   }
 }
 
+/** A group's key as its heading reads it: a choice's or person's name, a linked row's name, a day, a number or a text. */
+export function keyText(column: TableColumn, key: unknown, ctx: Context): string {
+  if (key === null || key === undefined) return "Empty";
+  if (typeof key === "object") return (key as { name: string }).name;
+  const family = ctx.family(column);
+  if (family === "checkbox") return key ? "Yes" : "No";
+  if (column.kind === "choice" || column.kind === "choices") return choiceName(column, String(key));
+  if (column.kind === "person" || column.kind === "created_by") return cellText(column, key, ctx);
+  if (family === "date") return dayText(String(key));
+  return String(key);
+}
+
 /** Whether a cell holds nothing. A checkbox holds nothing when it is not ticked. */
 export function isEmpty(value: unknown): boolean {
   if (value === null || value === undefined || value === false || value === "") return true;

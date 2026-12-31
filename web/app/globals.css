@@ -12,6 +12,12 @@
   --border: #e0e2e0;
   --control: #858b87;
   --danger: #a3262a;
+  --series-1: #1f6f8b;
+  --series-2: #b5562c;
+  --series-3: #5b7d24;
+  --series-4: #7a4a9c;
+  --series-5: #a0457d;
+  --series-6: #6b6b2a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,6 +31,12 @@
     --border: #2f3331;
     --control: #747b77;
     --danger: #ff9a94;
+    --series-1: #6fb8d6;
+    --series-2: #e3976f;
+    --series-3: #9cc866;
+    --series-4: #c09adf;
+    --series-5: #e497c0;
+    --series-6: #c9c56b;
   }
 }
 
@@ -38,6 +50,12 @@
   --color-border: var(--border);
   --color-control: var(--control);
   --color-danger: var(--danger);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
+  --color-series-6: var(--series-6);
   --font-sans: var(--font-app), system-ui, sans-serif;
 }
 
