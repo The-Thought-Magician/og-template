@@ -18,6 +18,21 @@ export type CardLink = { id: string; name: string; url: string };
 export type OurTemplate = { key: string; title: string; about: string };
 export type TeamTemplate = { id: string; title: string; colour: BoardColour; archived: boolean };
 export type Templates = { ours: OurTemplate[]; team: TeamTemplate[] };
+export type RuleTrigger =
+  | { kind: "created"; list_id: string }
+  | { kind: "moved"; list_id: string }
+  | { kind: "labelled"; label_id: string }
+  | { kind: "checklists_done"; list_id: string | null };
+export type RuleAction =
+  | { kind: "move"; to_list_id: string }
+  | { kind: "label"; with_label_id: string }
+  | { kind: "unlabel"; with_label_id: string }
+  | { kind: "assign"; user_id: string }
+  | { kind: "tick" }
+  | { kind: "done" }
+  | { kind: "due_in"; days: number }
+  | { kind: "archive" };
+export type Rule = { id: string; trigger: RuleTrigger; action: RuleAction };
 export type Checklist = { id: string; title: string; items: { id: string; text: string; done: boolean }[] };
 /** A null name is a member without one: show the email from the board's people. */
 export type Comment = { id: string; user_id: string | null; name: string | null; text: string; created_at: string };

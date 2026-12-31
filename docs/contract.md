@@ -166,6 +166,28 @@ The types are in `web/lib/api.ts`: `Board` with `template` and `shared`, `Card` 
 - A comment imported with no account has `user_id` null and its writer's name as `name`.
 - Leaving a team, or being removed from it, also deletes the board rules that assign that person.
 
+## Extras: rules
+
+Only when `BOARDS_ENABLED=true`, as for Boards.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/boards/{id}/rules` | viewer | | `Rule[]`, oldest first | 401, 404 |
+| `POST /api/boards/{id}/rules` | member | `{trigger, action}` | 201 `Rule` | 401, 403, 404, 409 50 rules, 422 |
+| `DELETE /api/rules/{id}` | member | | 204 | 401, 403, 404 |
+
+The types are in `web/lib/api.ts`: `Rule`, `RuleTrigger` and `RuleAction`.
+
+- A trigger is `created` in a list, `moved` to a list, `labelled` with a label, or `checklists_done` (`list_id` may be null for any list). An action is `move` (to the end of `to_list_id`), `label` or `unlabel` (`with_label_id`), `assign` (`user_id`), `tick` (every item), `done` (the due date), `due_in` (`days` from 0 to 365) or `archive`.
+- A body holds exactly the fields its kind names. A missing or extra field answers 422, as does an unknown kind.
+- Every list, label or person in a body must belong to the board, or to its team for a person. Otherwise 422.
+- A rule cannot be edited. Delete it and make it again.
+- Rules run in the same transaction as the change that set them off, oldest first. A rule never starts another rule.
+- A rule with nothing to do is passed over, with no error and no activity line: a label already there, a list archived or the same as the card's, a card already archived, a person no longer in the team, a due date missing or already done.
+- A rule that does something writes one activity line, kind `rule`, with the action's name (`move`, `label`, and so on) and the person it assigned.
+- A `checklists_done` rule runs when a tick finishes the last open item of the card.
+- Removing a person from a team, or leaving it, deletes the rules that assign them.
+
 ## Extras: share link
 
 Only when `BOARDS_ENABLED=true`, as for Boards.
