@@ -1,5 +1,5 @@
 export type Config = {
-  app_name: string; insights: boolean; boards: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
+  app_name: string; insights: boolean; boards: boolean; tables: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
   /** The chosen browser platform of each feature, their public settings, and where uploads and live updates go. */
   platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] };
 export type User = { id: string; email: string; name: string | null; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean };
@@ -133,7 +133,7 @@ export type Overview = {
 export type BookSummary = { id: string; title: string; colour: BoardColour; archived: boolean };
 export type TableKind = "text" | "long_text" | "number" | "checkbox" | "date" | "choice" | "choices" | "person" | "url" | "email" | "phone" | "rating" | "file" | "link" | "created_at" | "updated_at" | "created_by" | "formula" | "lookup" | "rollup";
 export type TableColumn = { id: string; title: string; kind: TableKind; options: Record<string, unknown> };
-export type BookTable = { id: string; title: string; rows: number; columns: TableColumn[] };
+export type BookTable = { id: string; title: string; rows: number; columns: TableColumn[]; views: TableView[] };
 export type Book = BookSummary & { team_id: string; role: Role; people: Person[]; tables: BookTable[] };
 export type TableRow = { id: string; cells: Record<string, unknown> };
 export type TableCursor = { sort: (string | null)[]; position: number; id: string };

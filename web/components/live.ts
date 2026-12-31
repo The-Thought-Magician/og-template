@@ -9,7 +9,7 @@ import { useSession } from "./session";
  * connection, so that nothing is missed. With an `id`, only changes to that item count.
  * `load` handles its own errors.
  */
-export function useLive(kind: "files" | "account" | "assistant" | "board", load: () => Promise<unknown>, id?: string) {
+export function useLive(kind: "files" | "account" | "assistant" | "board" | "book", load: () => Promise<unknown>, id?: string) {
   const { config, user } = useSession();
   const who = config.realtime ? user?.id : undefined;
 
