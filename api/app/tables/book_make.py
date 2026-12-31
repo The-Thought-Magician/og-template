@@ -151,11 +151,11 @@ async def write_rows(
     scope = Scope(session, team_id)
     now = datetime.now(UTC)
     today = now.date()
+    written: list[tuple[list[TableColumn], list[tuple[TableRow, dict[str, list[str]]]]]] = []
     for table, spec in tables:
         columns = await columns_of(session, table.id)
         by_title = {column.title: column for column in columns}
-        by_id = {str(column.id): column for column in columns}
-        made: list[tuple[TableRow, dict[str, Any]]] = []
+        made: list[tuple[TableRow, dict[str, list[str]]]] = []
         for given in spec["rows"]:
             cells: dict[str, Any] = {}
             links: dict[str, list[str]] = {}
@@ -174,15 +174,18 @@ async def write_rows(
                 updated_at=now,
                 created_by=user_id,
             )
-            made.append((row, {"cells": cells, "links": links}))
-        for number, (row, parts) in enumerate(made, 1):
-            kept, _ = await cells_to_store(scope, columns, parts["cells"], number)
+            kept, _ = await cells_to_store(scope, columns, cells, len(made) + 1)
             row.cells = kept
+            made.append((row, links))
         await place_new(session, table.id, [row for row, _ in made], None)
-        for number, (row, parts) in enumerate(made, 1):
-            for key, names in parts["links"].items():
-                names_of = await row_ids_by_name(session, UUID(by_id[key].options["table"]))
-                ids = [names_of[name] for name in names]
+        written.append((columns, made))
+    # Every table has its rows now, so a link can name a row of a table after it in the book.
+    for columns, made in written:
+        by_id = {str(column.id): column for column in columns}
+        for number, (row, links) in enumerate(made, 1):
+            for key, names in links.items():
+                target = await row_ids_by_name(session, UUID(by_id[key].options["table"]))
+                ids = [target[name] for name in names]
                 _, pairs = await cells_to_store(scope, columns, {key: ids}, number)
                 for linked, edit in pairs:
                     await store_links(session, linked, row.id, edit)
