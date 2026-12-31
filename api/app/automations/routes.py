@@ -169,6 +169,8 @@ async def switch(automation_id: UUID, body: Switch, user: CurrentUser, session: 
     owner_steps = any(step["kind"] in OWNER_STEPS for step in automation.steps)
     if body.turned_on and owner_steps and role != "owner":
         raise HTTPException(403, OWNER_TO_TURN_ON)
+    if body.turned_on and not automation.turned_on:
+        automation.turned_on_at = datetime.now(UTC)
     automation.turned_on = body.turned_on
     automation.test = body.test
     if body.turned_on:

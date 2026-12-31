@@ -216,19 +216,29 @@ async def perform(services: Services, run_id: UUID) -> None:
 async def fire_timed(
     session: AsyncSession, services: Services, automation: Automation, now: datetime
 ) -> None:
-    """Queues the runs a timed automation has due now. A run's key stops a second queueing."""
+    """Queues the runs a timed automation has due now. A run's key stops a second queueing.
+
+    One turned on after its time today waits for the next time; a date one turned on today
+    waits for tomorrow.
+    """
     trigger = automation.trigger
-    local = now.astimezone(ZoneInfo(trigger["zone"]))
+    zone = ZoneInfo(trigger["zone"])
+    local = now.astimezone(zone)
+    turned_on = automation.turned_on_at
     if trigger["kind"] == "every":
         weekday = trigger.get("weekday")
         if weekday is not None and local.weekday() != weekday:
             return
         if local.strftime("%H:%M") < trigger["time"]:
             return
+        if turned_on is not None and turned_on > at_time(local, trigger["time"]):
+            return
         event = f"every:{local.date().isoformat()}"
         await queue(
             session, services.settings, automation.team_id, [automation], [None], event, ROOT
         )
+        return
+    if turned_on is not None and turned_on.astimezone(zone).date() >= local.date():
         return
     today = local.date().isoformat()
     rows = list(
@@ -242,6 +252,11 @@ async def fire_timed(
     await queue(
         session, services.settings, automation.team_id, [automation], rows, f"date:{today}", ROOT
     )
+
+
+def at_time(local: datetime, hhmm: str) -> datetime:
+    hour, minute = (int(part) for part in hhmm.split(":"))
+    return local.replace(hour=hour, minute=minute, second=0, microsecond=0)
 
 
 @job(TICK)

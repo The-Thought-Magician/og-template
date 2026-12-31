@@ -1143,6 +1143,8 @@ class Automation(Base):
     )
     title: Mapped[str]
     turned_on: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # When it was last turned on. A timed trigger that came before this waits for its next time.
+    turned_on_at: Mapped[datetime | None]
     # New automations start in test mode: a run says what it would do and does nothing.
     test: Mapped[bool] = mapped_column(default=True, server_default=true())
     trigger: Mapped[dict[str, Any]]

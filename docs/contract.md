@@ -859,6 +859,7 @@ The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTr
 
 - A book takes row triggers (`row_made`, `row_changed`, `row_matches`, `date_arrives`, `form_answer`) and `every`. A board takes `card_made`, `card_moved` and `every`.
 - `every` is `{time: "HH:MM", weekday: 0-6 or null, zone}`, checked every 5 minutes. `date_arrives` is a date column without a time, when its value is today in the zone.
+- An automation keeps when it was last turned on. A timed one turned on after its time today starts at its next time; a `date_arrives` one turned on today starts tomorrow. Turning on an automation that is already on changes nothing.
 - `row_matches` fires when a row comes to match its filter: it did not match before the change and matches after. `conditions` (a book only) must hold when a run starts.
 - Steps run in order, up to 10. `change` and `give` need a row or card to act on, so they are not allowed with `every`. A step's value may hold `{Column}` (its title in braces), put in as text; a time trigger has no row, so it may not.
 - A book's steps: `change`, `make_row`, `make_card`, `give` (a person column of the row), `notify`, `email`, `web`. A board's: `make_card`, `give` (the card's people), `notify`, `email`, `web`.

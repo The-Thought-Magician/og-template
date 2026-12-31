@@ -105,6 +105,14 @@ async def automation(
     return auto
 
 
+async def turned_on_at(app: FastAPI, auto: str, moment: datetime) -> None:
+    """Says when an automation was turned on, so that a timed trigger after it may fire."""
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(Automation).where(Automation.id == UUID(auto)).values(turned_on_at=moment)
+        )
+
+
 async def add_row(client: AsyncClient, table: str, cells: dict[str, Any]) -> str:
     made = await ok(client.post(f"/api/tables/{table}/rows", json={"rows": [{"cells": cells}]}))
     return str(made.json()[0]["id"])
@@ -547,6 +555,9 @@ async def test_the_timed_trigger_queues_one_run_per_day_and_a_date_one_per_row(
         {"kind": "date_arrives", "table_id": table, "column": due, "zone": "UTC"},
         [{"kind": "change", "cells": {due: "2099-01-01"}}],
     )
+    yesterday = datetime.now(UTC) - timedelta(days=1)
+    await turned_on_at(app, daily, yesterday)
+    await turned_on_at(app, dated, yesterday)
     today = datetime.now(UTC).date().isoformat()
     row = await add_row(ada, table, {name: "Ana", due: today})
     services = services_of(app)
@@ -940,6 +951,7 @@ async def test_a_timed_run_waits_for_its_weekday_and_its_time(app: FastAPI, join
         {"kind": "every", "time": "09:00", "weekday": 0, "zone": "UTC"},
         [{"kind": "notify", "user_id": me, "text": "Monday"}],
     )
+    await turned_on_at(app, weekly, datetime(2026, 1, 1, tzinfo=UTC))
     services = services_of(app)
     monday_early = datetime(2026, 1, 5, 8, 0, tzinfo=UTC)
     monday_late = datetime(2026, 1, 5, 10, 0, tzinfo=UTC)
