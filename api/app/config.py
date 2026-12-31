@@ -32,9 +32,11 @@ class Settings(BaseSettings):
 
     insights_enabled: bool = True
     boards_enabled: bool = False
+    tables_enabled: bool = False
     # The limits of a team that has no owner on the pro plan.
     free_team_people: PositiveInt = 10
     free_team_boards: PositiveInt = 10
+    free_team_rows: PositiveInt = 10_000
     # Per inviter, so that invites cannot be used to mail strangers in bulk.
     invite_emails_a_day: int = Field(default=20, ge=0)
     anthropic_api_key: str | None = None
@@ -117,7 +119,7 @@ class Settings(BaseSettings):
     @property
     def teams(self) -> bool:
         """On when any feature that uses teams is on."""
-        return self.boards_enabled
+        return self.boards_enabled or self.tables_enabled
 
     @property
     def browser_platforms(self) -> dict[str, str]:

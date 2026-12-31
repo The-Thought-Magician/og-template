@@ -277,6 +277,92 @@ class BoardActivity(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class Book(Base):
+    __tablename__ = "books"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str]
+    colour: Mapped[str]
+    archived_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BookTable(Base):
+    __tablename__ = "book_tables"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str]
+    position: Mapped[int]
+
+
+class TableColumn(Base):
+    __tablename__ = "table_columns"
+    # Titles are unique in a table whatever their case. The routes check first, under the lock.
+    __table_args__ = (
+        Index("ux_table_columns_title", "table_id", text("lower(title)"), unique=True),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    table_id: Mapped[UUID] = mapped_column(
+        ForeignKey("book_tables.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str]
+    kind: Mapped[str]
+    options: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    position: Mapped[int]
+
+
+class TableRow(Base):
+    __tablename__ = "table_rows"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    table_id: Mapped[UUID] = mapped_column(
+        ForeignKey("book_tables.id", ondelete="CASCADE"), index=True
+    )
+    # Keys are column ids. An empty cell has no key.
+    cells: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    position: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    created_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+
+class RowLink(Base):
+    """A link between two rows, held once: by the side with the smaller column id."""
+
+    __tablename__ = "row_links"
+    __table_args__ = (Index("ix_row_links_target", "column_id", "target_id"),)
+
+    column_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_columns.id", ondelete="CASCADE"), primary_key=True
+    )
+    row_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="CASCADE"), primary_key=True
+    )
+    target_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int]
+
+
+class RowFile(Base):
+    __tablename__ = "row_files"
+
+    column_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_columns.id", ondelete="CASCADE"), primary_key=True
+    )
+    row_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="CASCADE"), primary_key=True
+    )
+    file_id: Mapped[UUID] = mapped_column(
+        ForeignKey("files.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
 class Subscription(Base):
     __tablename__ = "subscriptions"
     __table_args__ = (
