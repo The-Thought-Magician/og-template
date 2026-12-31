@@ -4,6 +4,7 @@ import { ViewBody } from "@/components/tables/view-body";
 import type { Book, BookTable, TableView } from "@/lib/api";
 import { url } from "./navigation";
 import { config, json, open } from "./server";
+import { draftOf } from "@/lib/table-filter";
 
 const columns: BookTable["columns"] = [
   { id: "n1", title: "Name", kind: "text", options: {} },
@@ -19,7 +20,7 @@ afterEach(() => {
 });
 
 function setup(view: TableView) {
-  return open(<ViewBody book={book} table={table} view={view} act={async () => true} version={0} />, {
+  return open(<ViewBody book={book} table={table} view={view} act={async () => true} version={0} draft={draftOf(view)} search="" />, {
     "GET /api/config": () => json({ ...config, tables: true }),
     "POST /api/tables/t1/query": () => json({ rows: [row], total: 1, next: null }),
     "POST /api/tables/t1/summary": () => json({ groups: [], more: 0, total: 0 }),

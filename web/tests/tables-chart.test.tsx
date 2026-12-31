@@ -5,6 +5,7 @@ import { ChartView } from "@/components/tables/chart-view";
 import type { Book, BookTable, TableView } from "@/lib/api";
 import { contextOf } from "@/lib/tables";
 import { json, open } from "./server";
+import { draftOf } from "@/lib/table-filter";
 
 const choice = (id: string, name: string) => ({ id, name, colour: "blue" });
 const columns: BookTable["columns"] = [
@@ -26,7 +27,7 @@ afterEach(() => {
 });
 
 function setup(view: TableView, answer: () => Response = () => summary([group("x1", [3]), group("x2", [5])])) {
-  const calls = open(<ChartView table={table} view={view} ctx={ctx} version={0} />, { "POST /api/tables/t1/summary": answer });
+  const calls = open(<ChartView table={table} view={view} ctx={ctx} version={0} draft={draftOf(view)} search="" />, { "POST /api/tables/t1/summary": answer });
   return { calls, user: userEvent.setup() };
 }
 

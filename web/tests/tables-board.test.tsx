@@ -5,6 +5,7 @@ import { BoardView } from "@/components/tables/board-view";
 import type { Book, BookTable, TableRow, TableView } from "@/lib/api";
 import { contextOf } from "@/lib/tables";
 import { json, open } from "./server";
+import { draftOf } from "@/lib/table-filter";
 
 const choice = (id: string, name: string) => ({ id, name, colour: "blue" });
 const columns: BookTable["columns"] = [
@@ -59,7 +60,7 @@ function setup(role: Book["role"] = "member") {
     await change();
     return true;
   });
-  const calls = open(<BoardView book={book(role)} table={table} view={view} ctx={ctx} version={0} act={act} open={vi.fn()} />, {
+  const calls = open(<BoardView book={book(role)} table={table} view={view} ctx={ctx} version={0} act={act} open={vi.fn()} draft={draftOf(view)} search="" />, {
     "POST /api/tables/t1/query": answers,
     "POST /api/tables/t1/rows/change": () => json([]),
     "POST /api/rows/r1/move": () => new Response(null, { status: 204 }),

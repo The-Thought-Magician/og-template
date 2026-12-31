@@ -5,6 +5,7 @@ import { GalleryView } from "@/components/tables/gallery-view";
 import type { Book, BookTable, TableRow, TableView } from "@/lib/api";
 import { contextOf } from "@/lib/tables";
 import { json, open } from "./server";
+import { draftOf } from "@/lib/table-filter";
 
 const columns: BookTable["columns"] = [
   { id: "n1", title: "Name", kind: "text", options: {} },
@@ -31,7 +32,8 @@ type Answers = (() => Response) | (() => Response)[];
 
 function setup(routes: Record<string, Answers> = {}, options: { filter?: object; rowsAnswer?: Answers } = {}) {
   const opened = vi.fn();
-  const calls = open(<GalleryView table={table} view={options.filter ? { ...view, options: { ...view.options, filter: options.filter } } : view} ctx={ctx} version={0} open={opened} />, {
+  const shown = options.filter ? { ...view, options: { ...view.options, filter: options.filter } } : view;
+  const calls = open(<GalleryView table={table} view={shown} ctx={ctx} version={0} open={opened} draft={draftOf(shown)} search="" />, {
     "POST /api/tables/t1/query": options.rowsAnswer ?? answer,
     "GET /api/rows/r1/files/f1/f9/download": () => json({ url: "https://files.example/sun.png" }),
     ...routes,

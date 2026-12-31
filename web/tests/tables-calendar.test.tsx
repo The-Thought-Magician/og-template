@@ -5,6 +5,7 @@ import { CalendarView } from "@/components/tables/calendar-view";
 import type { Book, BookTable, TableRow, TableView } from "@/lib/api";
 import { contextOf } from "@/lib/tables";
 import { json, open } from "./server";
+import { draftOf } from "@/lib/table-filter";
 
 const columns: BookTable["columns"] = [
   { id: "n1", title: "Name", kind: "text", options: {} },
@@ -35,7 +36,7 @@ afterEach(() => {
 
 function setup(view: TableView = spanning, answers: (() => Response)[] = [() => json({ rows, total: rows.length, next: null })]) {
   const opened = vi.fn();
-  const calls = open(<CalendarView table={table} view={view} ctx={ctx} version={0} open={opened} />, { "POST /api/tables/t1/query": answers });
+  const calls = open(<CalendarView table={table} view={view} ctx={ctx} version={0} open={opened} draft={draftOf(view)} search="" />, { "POST /api/tables/t1/query": answers });
   return { calls, opened, user: userEvent.setup() };
 }
 
