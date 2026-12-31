@@ -236,3 +236,46 @@ export const readyToSave = (form: Form) => form.title.trim() !== "" && triggerRe
 export function conditionsOf(form: Form, place: Place): Group | null {
   return place.kind === "book" && form.kind !== "every" && itemsOf(form.conditions).length > 0 ? form.conditions : null;
 }
+
+/** The route that lists and makes the automations of a book or board. */
+export const automationsBase = (place: Place) => (place.kind === "book" ? `/api/books/${place.id}/automations` : `/api/boards/${place.id}/automations`);
+
+/** The form an automation is changed in: its trigger, conditions and steps as they are saved. */
+export function formOf(automation: Automation, place: Place): Form {
+  const form: Form = { ...startForm(place), title: automation.title, conditions: automation.conditions ?? { all: [] }, steps: automation.steps };
+  const trigger = automation.trigger;
+  switch (trigger.kind) {
+    case "row_made":
+      return { ...form, kind: trigger.kind, table: trigger.table_id };
+    case "row_changed":
+      return { ...form, kind: trigger.kind, table: trigger.table_id, columns: trigger.columns };
+    case "row_matches":
+      return { ...form, kind: trigger.kind, table: trigger.table_id, filter: trigger.filter };
+    case "date_arrives":
+      return { ...form, kind: trigger.kind, table: trigger.table_id, column: trigger.column };
+    case "form_answer":
+      return { ...form, kind: trigger.kind, table: trigger.table_id, form: trigger.form_id };
+    case "every":
+      return { ...form, kind: trigger.kind, time: trigger.time, weekday: trigger.weekday === null ? "" : String(trigger.weekday) };
+    case "card_made":
+      return { ...form, kind: trigger.kind };
+    case "card_moved":
+      return { ...form, kind: trigger.kind, list: trigger.list_id ?? "" };
+  }
+}
+
+/** Whether two values hold the same data, whatever the order of their keys. */
+export function sameValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(ordered(left)) === JSON.stringify(ordered(right));
+}
+
+function ordered(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(ordered);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered((value as Record<string, unknown>)[key])]));
+}
+
+/** Whether saving the form changes the trigger, the conditions or the steps: those send the automation back to test mode. A title alone does not. */
+export function restartsTest(form: Form, place: Place, automation: Automation, zone: string): boolean {
+  return !sameValue(triggerOf(form, zone), automation.trigger) || !sameValue(conditionsOf(form, place), automation.conditions) || !sameValue(form.steps, automation.steps);
+}

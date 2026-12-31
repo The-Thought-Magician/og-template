@@ -4,16 +4,18 @@ import { useEffect, useId, useState } from "react";
 import { useSession } from "@/components/session";
 import { Talk } from "@/components/talk";
 import { GroupBox, type Scope } from "@/components/tables/filter-bar";
-import { api, type MadeAutomation, type TableForm } from "@/lib/api";
+import { api, type Automation, type MadeAutomation, type TableForm } from "@/lib/api";
 import {
   BOARD_TRIGGERS,
   BOOK_TRIGGERS,
   conditionsOf,
   type Form,
+  formOf,
   freshStep,
   MAX_STEPS,
   type Place,
   readyToSave,
+  restartsTest,
   startForm,
   stepKinds,
   TRIGGER_NAMES,
@@ -63,12 +65,13 @@ export function DescribeAutomation({ base, onMade }: { base: string; onMade: (ma
   );
 }
 
-/** Makes an automation from its trigger, its conditions and its steps. It is made in test mode. */
-export function MakeAutomation({ place, base, onMade }: { place: Place; base: string; onMade: (made: MadeAutomation) => void }) {
+/** Makes an automation from its trigger, its conditions and its steps, or changes one. A new one is made in test mode. */
+export function MakeAutomation({ place, base, onMade, current, onCancel }: { place: Place; base: string; onMade: (made: MadeAutomation) => void; current?: Automation; onCancel?: () => void }) {
   const { config, user, fail } = useSession();
   const id = useId();
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [form, setForm] = useState<Form>(() => startForm(place));
+  // A changed automation keeps the time zone it was made in, so that a title alone changes nothing.
+  const zone = current && "zone" in current.trigger ? current.trigger.zone : Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const [form, setForm] = useState<Form>(() => (current ? formOf(current, place) : startForm(place)));
   const [forms, setForms] = useState<TableForm[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -87,15 +90,17 @@ export function MakeAutomation({ place, base, onMade }: { place: Place; base: st
   const setKind = (kind: TriggerKind) => setForm((prev) => ({ ...prev, kind, steps: prev.steps.filter((step) => stepKinds(place, kind).includes(step.kind)) }));
   const scope: Scope | null = place.book && table && user ? { book: place.book, table, ctx: contextOf(place.book, zone), member: true, self: user.id } : null;
   const context: StepContext = { place, table, role: place.role, emailOff: config.automation_email === false, kinds };
+  const restarts = current !== undefined && restartsTest(form, place, current, zone);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const made = await api<MadeAutomation>("POST", base, { title: form.title.trim(), trigger: triggerOf(form, zone), conditions: conditionsOf(form, place), steps: form.steps });
+      const body = { title: form.title.trim(), trigger: triggerOf(form, zone), conditions: conditionsOf(form, place), steps: form.steps };
+      const made = await api<MadeAutomation>("POST", current ? `/api/automations/${current.id}` : base, body);
       onMade(made);
-      setForm(startForm(place));
+      if (!current) setForm(startForm(place));
     } catch (failure) {
       setError(fail(failure));
     }
@@ -105,7 +110,7 @@ export function MakeAutomation({ place, base, onMade }: { place: Place; base: st
   return (
     <form onSubmit={save} aria-labelledby={`${id}-heading`} className="flex flex-col gap-5">
       <h3 id={`${id}-heading`} className="font-medium">
-        Make an automation
+        {current ? "Change this automation" : "Make an automation"}
       </h3>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-title`}>Title</label>
@@ -241,12 +246,18 @@ export function MakeAutomation({ place, base, onMade }: { place: Place; base: st
         </button>
         {form.steps.length >= MAX_STEPS && <p className="text-muted">An automation has at most {MAX_STEPS} steps.</p>}
       </div>
+      {restarts && <p>After this change the automation goes back to test mode, and its waiting runs are dropped.</p>}
       {error && <p role="alert">{error}</p>}
       <div>
         <button type="submit" className="button" disabled={busy || !readyToSave(form)}>
-          Make the automation
+          {current ? "Save the change" : "Make the automation"}
         </button>
-        <p className="mt-2 text-sm text-muted">It is made in test mode: its runs say what they would do and change nothing.</p>
+        {onCancel && (
+          <button type="button" className="button-quiet ml-3" disabled={busy} onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        {!current && <p className="mt-2 text-sm text-muted">It is made in test mode: its runs say what they would do and change nothing.</p>}
       </div>
     </form>
   );

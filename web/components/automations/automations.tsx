@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
 import { api, type Automation, type AutomationRun, type MadeAutomation } from "@/lib/api";
-import { lastRunWords, mayTurnOn, type Place, RUN_WORDS, titlesOf, triggerWords, turnOnWords } from "@/lib/automations";
+import { automationsBase, isOwnerStep, lastRunWords, mayTurnOn, type Place, RUN_WORDS, titlesOf, triggerWords, turnOnWords } from "@/lib/automations";
 import { DescribeAutomation, MakeAutomation } from "./make";
 
 /** The automations of one book or board: the list, the way to make one, and the secret of a web step, shown once. */
@@ -14,7 +14,7 @@ export function Automations({ place }: { place: Place }) {
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
   const [secret, setSecret] = useState<{ title: string; value: string } | null>(null);
-  const base = place.kind === "book" ? `/api/books/${place.id}/automations` : `/api/boards/${place.id}/automations`;
+  const base = automationsBase(place);
   const titles = titlesOf(place);
   const member = place.role !== "viewer";
 
@@ -37,10 +37,18 @@ export function Automations({ place }: { place: Place }) {
   if (!config.automations) return null;
 
   // The web step's secret is shown here once. Its title says which automation it belongs to.
-  function made(automation: MadeAutomation) {
-    setNews(`Made ${automation.title}. It is in test mode.`);
+  function saved(automation: MadeAutomation, words: string) {
+    setNews(words);
     if (automation.secret) setSecret({ title: automation.title, value: automation.secret });
     void reload();
+  }
+
+  function made(automation: MadeAutomation) {
+    saved(automation, `Made ${automation.title}. It is in test mode.`);
+  }
+
+  function changed(automation: MadeAutomation) {
+    saved(automation, `Changed ${automation.title}.`);
   }
 
   return (
@@ -75,7 +83,7 @@ export function Automations({ place }: { place: Place }) {
       {list && list.length > 0 && (
         <ul className="mt-3 flex flex-col gap-4">
           {list.map((automation) => (
-            <AutomationRow key={automation.id} automation={automation} place={place} titles={titles} onChanged={reload} onNews={setNews} />
+            <AutomationRow key={automation.id} automation={automation} place={place} titles={titles} onChanged={reload} onSaved={changed} onNews={setNews} />
           ))}
         </ul>
       )}
@@ -118,21 +126,27 @@ function AutomationRow({
   place,
   titles,
   onChanged,
+  onSaved,
   onNews,
 }: {
   automation: Automation;
   place: Place;
   titles: Record<string, string>;
   onChanged: () => Promise<void>;
+  onSaved: (made: MadeAutomation) => void;
   onNews: (text: string) => void;
 }) {
   const { fail } = useSession();
   const [runs, setRuns] = useState<AutomationRun[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [changing, setChanging] = useState(false);
   const member = place.role !== "viewer";
   // A member may turn any automation off; turning one on, or into a real run, takes the rights the steps need.
   const mayStart = mayTurnOn(automation, place.role);
+  // Email and web steps are for an owner: a member may change only an automation that has none.
+  const ownerOnly = automation.steps.some((step) => isOwnerStep(step.kind));
+  const mayChange = member && (place.role === "owner" || !ownerOnly);
   const trigger = triggerWords(automation.trigger, titles);
 
   // The runs are read when the row shows and again when its state changes, so the last run is current.
@@ -168,8 +182,14 @@ function AutomationRow({
         {automation.steps.length} {automation.steps.length === 1 ? "step" : "steps"}. Last run: {lastRunWords(runs)}
       </p>
       {error && <p role="alert">{error}</p>}
+      {member && !mayChange && <p className="text-sm text-muted">Only an owner can change this automation. It sends an email or calls a web address.</p>}
       {member && (
         <div className="flex flex-wrap gap-3">
+          {mayChange && !changing && (
+            <button type="button" className="button-quiet self-start" disabled={busy} onClick={() => setChanging(true)}>
+              Change
+            </button>
+          )}
           {automation.turned_on && (
             <button type="button" className="button-quiet self-start" disabled={busy} onClick={() => switching(false, automation.test)}>
               Turn off
@@ -212,6 +232,18 @@ function AutomationRow({
             onYes={() => run(() => api("DELETE", `/api/automations/${automation.id}`), `Deleted ${automation.title}.`)}
           />
         </div>
+      )}
+      {changing && (
+        <MakeAutomation
+          place={place}
+          base={automationsBase(place)}
+          current={automation}
+          onMade={(made) => {
+            setChanging(false);
+            onSaved(made);
+          }}
+          onCancel={() => setChanging(false)}
+        />
       )}
       <details>
         <summary className="link cursor-pointer">Runs</summary>
