@@ -200,7 +200,7 @@ async def test_each_value_is_checked_by_the_kind_of_its_column(join: Join) -> No
     score = await add_column(ada, table, "Score", "rating")
     mail = await add_column(ada, table, "Mail", "email")
     site = await add_column(ada, table, "Site", "url")
-    note = await add_column(ada, table, "Short", "text")
+    note = await add_column(ada, table, "Short", "long_text")
     raw = text_of(
         {
             "Name": ["one", "two", "three"],
@@ -239,7 +239,7 @@ async def test_each_value_is_checked_by_the_kind_of_its_column(join: Join) -> No
     assert one[mail["id"]] == "a@b.example"
     assert one[site["id"]] == "https://a.example"
     assert one[note["id"]] == "ok"
-    # A text column keeps a line break: only a long text is split into lines.
+    # A long text keeps a line break; a text column takes one line only.
     assert two[note["id"]] == "line\nbreak"
 
 
