@@ -11,7 +11,7 @@ const tasks: BookTable = {
   title: "Tasks",
   rows: 1,
   columns: [{ id: "c1", title: "Name", kind: "text", options: {} }],
-  views: [{ id: "v1", title: "Grid", kind: "grid", options: {} }],
+  views: [{ id: "v1", title: "Grid", kind: "grid", options: {}, shared: null }],
 };
 const book = (role = "member"): Book => ({
   id: "i1",

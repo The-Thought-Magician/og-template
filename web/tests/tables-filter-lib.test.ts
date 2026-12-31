@@ -3,7 +3,7 @@ import type { TableColumn, TableView } from "@/lib/api";
 import { draftOf, EMPTY_DRAFT, freshCondition, groupOf, isGroup, isSortable, itemsOf, removeAt, replaceAt, sameDraft, shapeOf, withItems, withOp } from "@/lib/table-filter";
 
 const col = (id: string, kind: TableColumn["kind"], options: Record<string, unknown> = {}): TableColumn => ({ id, title: id, kind, options });
-const view = (options: Record<string, unknown>): TableView => ({ id: "v1", title: "Grid", kind: "grid", options });
+const view = (options: Record<string, unknown>): TableView => ({ id: "v1", title: "Grid", kind: "grid", options, shared: null });
 const cond = { column: "a", op: "is", value: "x" };
 
 describe("the groups of a filter", () => {

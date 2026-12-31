@@ -28,7 +28,7 @@ import {
 } from "@/lib/tables";
 
 const column = (id: string, kind: TableColumn["kind"], options: Record<string, unknown> = {}, title = id): TableColumn => ({ id, title, kind, options });
-const view = (options: Record<string, unknown> = {}): TableView => ({ id: "v1", title: "Grid", kind: "grid", options });
+const view = (options: Record<string, unknown> = {}): TableView => ({ id: "v1", title: "Grid", kind: "grid", options, shared: null });
 const people = [
   { user_id: "u1", name: "Ada", email: "ada@example.com", role: "owner" as const },
   { user_id: "u2", name: null, email: "nameless@example.com", role: "member" as const },

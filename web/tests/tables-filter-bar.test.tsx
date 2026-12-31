@@ -39,7 +39,7 @@ const book: Book = {
   ],
   tables: [table, projects],
 };
-const view: TableView = { id: "v1", title: "Grid", kind: "grid", options: {} };
+const view: TableView = { id: "v1", title: "Grid", kind: "grid", options: {}, shared: null };
 const ctx = contextOf(book, "UTC");
 const cond = (column: string, op: string, value?: unknown) => ({ column, op, value });
 const draft = (filter: Group, sort: Sort[] = []): Draft => ({ filter, sort });

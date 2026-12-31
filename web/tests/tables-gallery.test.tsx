@@ -15,7 +15,7 @@ const columns: BookTable["columns"] = [
 const table: BookTable = { id: "t1", title: "Photos", rows: 3, columns, views: [] };
 const book: Book = { id: "b1", title: "Plan", colour: "blue", archived: false, team_id: "t", role: "viewer", people: [], tables: [table] };
 const ctx = contextOf(book, "UTC");
-const view: TableView = { id: "v1", title: "Gallery", kind: "gallery", options: { cover: "f1" } };
+const view: TableView = { id: "v1", title: "Gallery", kind: "gallery", options: { cover: "f1" }, shared: null };
 
 const rows: TableRow[] = [
   { id: "r1", cells: { n1: "Sunset", f1: [{ id: "f9", name: "sun.png" }, { id: "f10", name: "notes.pdf" }], a1: 4 } },

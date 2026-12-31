@@ -15,8 +15,8 @@ const columns: BookTable["columns"] = [
 const table: BookTable = { id: "t1", title: "Plans", rows: 3, columns, views: [] };
 const book: Book = { id: "b1", title: "Plan", colour: "blue", archived: false, team_id: "t", role: "member", people: [], tables: [table] };
 const ctx = contextOf(book, "UTC");
-const plain: TableView = { id: "v1", title: "Calendar", kind: "calendar", options: { date: "d1" } };
-const spanning: TableView = { id: "v2", title: "Calendar", kind: "calendar", options: { date: "d1", end: "e1" } };
+const plain: TableView = { id: "v1", title: "Calendar", kind: "calendar", options: { date: "d1" }, shared: null };
+const spanning: TableView = { id: "v2", title: "Calendar", kind: "calendar", options: { date: "d1", end: "e1" }, shared: null };
 
 const rows: TableRow[] = [
   { id: "r1", cells: { n1: "Launch", d1: "2026-12-10", e1: null } },

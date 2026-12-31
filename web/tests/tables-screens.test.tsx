@@ -14,7 +14,7 @@ const table: BookTable = {
     { id: "n1", title: "Name", kind: "text", options: {} },
     { id: "a1", title: "Amount", kind: "number", options: {} },
   ],
-  views: [{ id: "v1", title: "Grid", kind: "grid", options: {} }],
+  views: [{ id: "v1", title: "Grid", kind: "grid", options: {}, shared: null }],
 };
 const book: Book = { id: "i1", title: "Plan", colour: "blue", archived: false, team_id: "t1", role: "member", people: [], tables: [table] };
 const routes = {

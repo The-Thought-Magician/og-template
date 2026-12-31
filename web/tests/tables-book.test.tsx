@@ -12,14 +12,14 @@ const tasks: BookTable = {
   title: "Tasks",
   rows: 2,
   columns: [{ id: "c1", title: "Name", kind: "text", options: {} }],
-  views: [{ id: "v1", title: "Grid", kind: "grid", options: {} }],
+  views: [{ id: "v1", title: "Grid", kind: "grid", options: {}, shared: null }],
 };
 const projects: BookTable = {
   id: "t2",
   title: "Projects",
   rows: 0,
   columns: [{ id: "c2", title: "Name", kind: "text", options: {} }],
-  views: [{ id: "v2", title: "Board", kind: "board", options: { by: "c2" } }],
+  views: [{ id: "v2", title: "Board", kind: "board", options: { by: "c2" }, shared: null }],
 };
 const book = (role = "member", tables: BookTable[] = [tasks, projects]): Book => ({
   id: "i1",
