@@ -21,6 +21,7 @@ from app.alerts import describe
 from app.cleanup import CLEAN
 from app.config import Settings
 from app.jobs import JOBS, Services, message
+from app.meetings.jobs import CLEAN_AUDIO
 from app.models import JobOutbox
 from app.platforms import PlatformError, connect
 from app.platforms.alerts import Alert
@@ -146,6 +147,8 @@ async def schedule(services: Services) -> None:
     wanted: list[tuple[str, str]] = []
     if settings.storage_provider:
         wanted.append((CLEAN, "17 * * * *"))
+    if settings.storage_provider and settings.meetings_enabled:
+        wanted.append((CLEAN_AUDIO, "23 3 * * *"))
     if settings.uptime_provider == "database":
         wanted.append((CHECK, "*/5 * * * *"))
     if not (settings.schedule_provider and wanted):

@@ -16,6 +16,9 @@ from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.insights import routes as insights
+from app.meetings import parts as meeting_parts
+from app.meetings import routes as meeting_routes
+from app.meetings import tasks as meeting_tasks
 from app.platforms import connect, payments
 from app.platforms.ai_text import Writer
 from app.platforms.alerts import Alert
@@ -70,6 +73,7 @@ class Config(BaseModel):
     ai: bool
     boards: bool
     tables: bool
+    meetings: bool
     teams: bool
     files: bool
     realtime: bool
@@ -261,6 +265,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.include_router(row_files.files_router)
     if settings.storage_provider:
         app.include_router(files.router)
+    if settings.meetings_enabled:
+        app.include_router(meeting_routes.router)
+        app.include_router(meeting_parts.router)
+        app.include_router(meeting_tasks.router)
     if settings.assistant_owner:
         app.include_router(assistant.router)
     if settings.realtime_provider:
@@ -279,6 +287,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ai=settings.ai_text_provider is not None,
             boards=settings.boards_enabled,
             tables=settings.tables_enabled,
+            meetings=settings.meetings_enabled,
             teams=settings.teams,
             files=settings.storage_provider is not None,
             realtime=settings.realtime_provider is not None,
