@@ -162,7 +162,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def claude_cli_needs_its_owner(self) -> Self:
-        if self.ai_text_provider == "claude_cli" and not self.claude_cli_owner_email:
+        if (
+            self.ai_text_provider == "claude_cli"
+            and not (self.claude_cli_owner_email or "").strip()
+        ):
             raise ValueError(
                 "Set CLAUDE_CLI_OWNER_EMAIL when AI_TEXT_PROVIDER is claude_cli: "
                 "it is the one email that may use it."

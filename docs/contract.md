@@ -813,7 +813,7 @@ Every AI route calls `ai_for`. AI is on only while `AI_TEXT_PROVIDER` names a pl
 type AiLeft = { limit: number; left: number }
 ```
 
-- `claude_cli` runs `claude -p` on this computer and is for the owner only. `CLAUDE_CLI_OWNER_EMAIL` is required with it, and any other user gets 403 "AI is set up for its owner only here." The check is in `ai_for`, so no route can skip it. Other platforms have no such check.
+- `claude_cli` runs `claude -p` on this computer and is for the owner only. `CLAUDE_CLI_OWNER_EMAIL` is required with it (a blank one stops the server from starting), it counts only as the account's present email, and any other user gets 403 "AI is set up for its owner only here." The check is in `ai_for`, so no route can skip it. Other platforms have no such check.
 - A request is counted per team, or per person outside any team: 10 a day free and 200 pro (`FREE_TEAM_AI_REQUESTS`, `PRO_TEAM_AI_REQUESTS`). A team is pro while one of its owners is. Days are UTC.
 - The count is taken before the call. A request the platform fails to answer is given back. A day used up gives 429 with the limit in the sentence.
 - `ask_json` reads an answer into the shape it is given. An answer that does not fit gets one more try with the reasons. If that fails too, the answer is 502 "The AI did not give an answer the app can use. Try again." That request stays counted, as the model answered.

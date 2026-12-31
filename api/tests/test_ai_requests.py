@@ -113,6 +113,25 @@ async def test_the_owner_email_is_matched_without_regard_to_case(
         assert (await ai.answer(PROMPT)).text == "Hi"
 
 
+async def test_the_owner_is_whoever_holds_the_owners_email_now(app: FastAPI, join: Join) -> None:
+    await join("owner")
+    await join("ada")
+    app.state.writer = Scripted("Hi")
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(User).where(User.email == "owner@example.com").values(email="moved@example.com")
+        )
+        await session.execute(
+            update(User).where(User.email == "ada@example.com").values(email="owner@example.com")
+        )
+    with pytest.raises(HTTPException) as refused:
+        async with ai_as(app, "moved"):
+            pass
+    assert (refused.value.status_code, refused.value.detail) == (403, OWNER_ONLY)
+    async with ai_as(app, "owner") as ai:
+        assert (await ai.answer(PROMPT)).text == "Hi"
+
+
 async def test_another_platform_has_no_owner_check(
     app: FastAPI, join: Join, settings: Settings
 ) -> None:

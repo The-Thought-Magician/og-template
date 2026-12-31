@@ -57,6 +57,8 @@ def test_claude_cli_needs_the_owner_email() -> None:
     values = {"_env_file": None, "database_url": url, "ai_text_provider": "claude_cli"}
     with pytest.raises(ValidationError, match="CLAUDE_CLI_OWNER_EMAIL"):
         Settings(**values)
+    with pytest.raises(ValidationError, match="CLAUDE_CLI_OWNER_EMAIL"):
+        Settings(**values, claude_cli_owner_email="   ")
     owned = Settings(**values, claude_cli_owner_email="owner@example.com")
     assert (owned.free_team_ai_requests, owned.pro_team_ai_requests) == (10, 200)
     other = Settings(_env_file=None, database_url=url, ai_text_provider="groq")
