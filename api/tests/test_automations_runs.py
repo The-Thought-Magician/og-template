@@ -1057,5 +1057,5 @@ async def test_a_give_to_someone_who_has_left_fails_the_run_with_the_sentence(
     row = await add_row(ada, table, {name: "Ana"})
     await run_queued(app)
     [found] = await runs_of(app, auto)
-    assert (found.state, found.what) == ("failed", NO_PERSON)
+    assert (found.state, found.what) == ("failed", f"Step 1 did not work: {NO_PERSON}")
     assert owner_column not in await cells_of(app, row)
