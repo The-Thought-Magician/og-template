@@ -279,4 +279,16 @@ describe("a new view", () => {
       options: { chart: "bar", measure: "sum", column: "a1", by: "d1", step: "month" },
     });
   });
+
+  test("a chart takes its shape, and a column to split it by", async () => {
+    const { user, calls } = await setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v9", title: "Split", kind: "chart", options: {}, shared: null }, 201) } });
+    await openMenu(user);
+    await user.type(screen.getByRole("textbox", { name: "Name of the new view" }), "Split");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "chart");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Chart" }), "pie");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Split by (optional)" }), "s1");
+    await user.click(screen.getByRole("button", { name: "Add the view" }));
+    await vi.waitFor(() => expect(calls.some((call) => call.route === "POST /api/tables/t1/views")).toBe(true));
+    expect(calls.find((call) => call.route === "POST /api/tables/t1/views")!.body).toEqual({ title: "Split", kind: "chart", options: { chart: "pie", measure: "count", split: "s1" } });
+  });
 });

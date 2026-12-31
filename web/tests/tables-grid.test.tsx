@@ -180,6 +180,19 @@ describe("keys", () => {
     expect(edit).not.toHaveBeenCalled();
   });
 
+  test("a double click starts the edit", async () => {
+    const { user } = await setup();
+    await user.dblClick(cell("Name: Ada"));
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada");
+  });
+
+  test("an empty cell of a new row that is left empty is not sent", async () => {
+    const { user, edit } = await setup({}, { rows: [first, row("r3", {})] });
+    await user.click(cell("Name: Empty"));
+    await user.keyboard("{Enter}{Enter}");
+    expect(edit).not.toHaveBeenCalled();
+  });
+
   test("a number that does not read says why and saves nothing", async () => {
     const { user, edit } = await setup();
     await user.click(cell("Amount: $12.50"));
@@ -422,6 +435,14 @@ describe("paste and copy", () => {
     expect((edit.mock.calls[0] as unknown[])[0]).toEqual([{ id: "r1", cells: expect.objectContaining({ n1: "Zed", a1: null, r1: null }) }]);
   });
 
+  test("one cell that cannot take a paste is left out, in the singular", async () => {
+    const { user, edit } = await setup();
+    await user.click(cell("Stars: 3"));
+    fireEvent.paste(cell("Stars: 3"), { clipboardData: { getData: () => "4\tProject" } });
+    expect(screen.getByRole("status")).toHaveTextContent("1 cell cannot take a paste and was left out.");
+    expect(edit).toHaveBeenCalledWith([{ id: "r1", cells: { r1: 4 } }], "Pasted 1 cell.");
+  });
+
   test("copy puts the cell, or the block, on the clipboard as text", async () => {
     const { user } = await setup();
     const setData = vi.fn();
@@ -519,6 +540,29 @@ describe("rows", () => {
     expect(move).toHaveBeenLastCalledWith("r1", null);
   });
 
+  test("the row above the last moves down to the bottom", async () => {
+    const { user, move } = await setup({}, { rows: many(3) });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Move row 2" }), "down");
+    expect(move).toHaveBeenLastCalledWith("x1", null);
+  });
+
+  test("a row is unselected by its checkbox again", async () => {
+    const { user } = await setup();
+    await user.click(screen.getByRole("checkbox", { name: "Select row 1" }));
+    expect(screen.getByRole("button", { name: "Remove 1 selected row" })).toBeEnabled();
+    await user.click(screen.getByRole("checkbox", { name: "Select row 1" }));
+    expect(screen.getByRole("button", { name: "Remove 0 selected rows" })).toBeDisabled();
+  });
+
+  test("a removal the server refuses keeps the rows selected", async () => {
+    const { user } = await setup({ remove: vi.fn(async () => false) });
+    await user.click(screen.getByRole("checkbox", { name: "Select row 1" }));
+    await user.click(screen.getByRole("button", { name: "Remove 1 selected row" }));
+    await user.click(screen.getByRole("button", { name: "Remove the rows" }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select row 1" })).toBeChecked());
+    expect(screen.getByRole("button", { name: "Remove 1 selected row" })).toBeEnabled();
+  });
+
   test("a row moves down past the next one", async () => {
     const { user, move } = await setup({}, { rows: many(3) });
     await user.selectOptions(screen.getByRole("combobox", { name: "Move row 1" }), "down");
@@ -542,6 +586,24 @@ describe("column widths", () => {
     screen.getByRole("separator", { name: "Width of Name" }).focus();
     await user.keyboard("{ArrowLeft}");
     expect(calls.find((call) => call.route === "POST /api/views/v1")?.body).toEqual({ options: { widths: { n1: 60 } } });
+  });
+
+  test("a width is dragged with the pointer and saved when the pointer is let go", async () => {
+    const { calls } = await setup({}, { routes: { "POST /api/views/v1": () => new Response(null, { status: 204 }) } });
+    const separator = screen.getByRole("separator", { name: "Width of Name" });
+    const capture = vi.fn();
+    separator.setPointerCapture = capture;
+    fireEvent.keyDown(separator, { key: "Home" });
+    fireEvent.pointerMove(separator, { clientX: 500 });
+    fireEvent.pointerUp(separator);
+    expect(calls.some((call) => call.route === "POST /api/views/v1")).toBe(false);
+    const before = Number(separator.getAttribute("aria-valuenow"));
+    fireEvent.pointerDown(separator, { clientX: 100, pointerId: 1 });
+    expect(capture).toHaveBeenCalledWith(1);
+    fireEvent.pointerMove(separator, { clientX: 130 });
+    expect(separator).toHaveAttribute("aria-valuenow", String(before + 30));
+    fireEvent.pointerUp(separator);
+    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/views/v1")?.body).toEqual({ options: { widths: { n1: before + 30 } } }));
   });
 
   test("a header menu opens with its options", async () => {
