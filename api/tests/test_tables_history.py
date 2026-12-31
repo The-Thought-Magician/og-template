@@ -221,3 +221,15 @@ async def test_a_worked_out_column_is_not_part_of_a_change(join: Join, app: Fast
     await change(ada, table, row, {ids["Name"]: "Milk"})
     [entry] = await history(ada, row)
     assert [cell["title"] for cell in entry["cells"]] == ["Name"]
+
+
+async def test_the_other_side_of_a_link_writes_no_history(join: Join, app: FastAPI) -> None:
+    ada, _, book, table, ids = await setup(join, app)
+    await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Projects"}))
+    other = (await shown(ada, book))["tables"][1]["id"]
+    target = await add_row(ada, other, {await column_named(app, other, "Name"): "Garden"})
+    projects = await column_named_or_new(ada, table, "Projects", "link", {"table": other})
+    row = await add_row(ada, table, {ids["Name"]: "Eggs"})
+    await change(ada, table, row, {projects: [target]})
+    assert len(await history(ada, row)) == 1
+    assert await history(ada, target) == []
