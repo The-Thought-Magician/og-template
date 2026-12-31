@@ -1,0 +1,70 @@
+"use client";
+
+import { notFound, useParams, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { BookSearch } from "@/components/tables/book-search";
+import { TableBody } from "@/components/tables/table-body";
+import { TableTabs } from "@/components/tables/table-tabs";
+import { useBook } from "@/components/tables/use-book";
+import { useSession, useSignedIn } from "@/components/session";
+import Link from "next/link";
+
+export default function BookPage() {
+  const user = useSignedIn();
+  if (!useSession().config.tables) notFound();
+  const { id } = useParams<{ id: string }>();
+  return (
+    user && (
+      <Suspense>
+        <Detail key={id} id={id} />
+      </Suspense>
+    )
+  );
+}
+
+function Detail({ id }: { id: string }) {
+  const { config } = useSession();
+  const params = useSearchParams();
+  const { book, missing, error, news, version, act } = useBook(id);
+  if (missing) notFound();
+  // The table and the view in the address; when they are not there, the first of each is shown.
+  const table = book?.tables.find((item) => item.id === params.get("table")) ?? book?.tables[0];
+  const view = table?.views.find((item) => item.id === params.get("view")) ?? table?.views[0];
+
+  return (
+    <div className="px-4 py-10">
+      <title>{`${book ? book.title : "Book"} · ${config.app_name}`}</title>
+      <div className="sticky top-0 z-10 bg-background">
+        <p role="status" className="mt-4 empty:hidden">
+          {news}
+        </p>
+        {error && (
+          <p role="alert" className="mt-4">
+            {error}
+          </p>
+        )}
+      </div>
+      <h1 tabIndex={-1}>{book ? book.title : "Book"}</h1>
+      {book?.archived && <p className="mt-2 text-muted">This book is archived.</p>}
+      {!book && !error && <p role="status">Loading</p>}
+      {book && (
+        <div className="mt-4 flex flex-col gap-6">
+          {!table && <p>This book has no tables.</p>}
+          {table && <TableTabs book={book} table={table} act={act} />}
+          {table && view && (
+            <nav aria-label="Views" className="flex flex-wrap gap-4">
+              {table.views.map((item) => (
+                <Link key={item.id} href={`/tables/${book.id}?table=${table.id}&view=${item.id}`} className="link aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:no-underline" aria-current={item.id === view.id ? "page" : undefined}>
+                  {item.title}
+                </Link>
+              ))}
+            </nav>
+          )}
+          {table && view && view.kind === "grid" && <TableBody book={book} table={table} view={view} act={act} version={version} />}
+          {table && view && view.kind !== "grid" && <p>This view is not shown yet.</p>}
+          <BookSearch book={book} />
+        </div>
+      )}
+    </div>
+  );
+}
