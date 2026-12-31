@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Archive } from "@/components/boards/archive";
 import { CalendarView } from "@/components/boards/calendar";
 import { CardDialog } from "@/components/boards/card-dialog";
@@ -13,8 +13,10 @@ import { Settings } from "@/components/boards/settings";
 import { Swatch } from "@/components/boards/swatch";
 import { TableView } from "@/components/boards/table";
 import { useBoard } from "@/components/boards/use-board";
+import { Here, PresenceProvider, usePresence } from "@/components/presence";
 import { useSession, useSignedIn } from "@/components/session";
 import type { Board } from "@/lib/api";
+import { boardWords } from "@/lib/presence";
 
 const views = ["lists", "table", "calendar", "rules", "archive", "settings"] as const;
 type View = (typeof views)[number];
@@ -32,7 +34,9 @@ export default function BoardPage() {
   return (
     user && (
       <Suspense>
-        <Detail key={id} id={id} />
+        <PresenceProvider scope={id}>
+          <Detail key={id} id={id} />
+        </PresenceProvider>
       </Suspense>
     )
   );
@@ -53,6 +57,12 @@ function Detail({ id }: { id: string }) {
   const shown = useMemo(() => board && keep(board, filter), [board, filter]);
   // The card that this page opened with a new history entry. Closing that card goes Back, so no entry is left behind.
   const pushed = useRef<string | null>(null);
+  const { place } = usePresence();
+  // Where this person is on the board: the card that is open, if one is.
+  useEffect(() => {
+    place({ kind: "board", id, card: cardId ?? undefined });
+    return () => place(null);
+  }, [place, id, cardId]);
 
   if (missing) notFound();
 
@@ -100,6 +110,7 @@ function Detail({ id }: { id: string }) {
       {board?.archived && <p className="mt-2 text-muted">This board is archived.</p>}
       {board?.template && <p className="mt-2 text-muted">This board is a template. New boards can start from it.</p>}
       <div className="mt-4 flex flex-col gap-4">
+        {board && <Here words={(person) => boardWords(person, Object.fromEntries(board.cards.map((card) => [card.id, card.title])))} />}
         <nav aria-label="Views" className="flex flex-wrap gap-4">
           {views.map((name) => (
             <Link key={name} href={name === "lists" ? `/boards/${id}` : `/boards/${id}?view=${name}`} className="link aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:no-underline" aria-current={view === name ? "page" : undefined}>

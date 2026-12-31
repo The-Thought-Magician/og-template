@@ -2,6 +2,7 @@
 
 import { notFound, useParams, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { PresenceProvider } from "@/components/presence";
 import { BookSearch } from "@/components/tables/book-search";
 import { AskBook } from "@/components/tables/ask-book";
 import { ChangeBook } from "@/components/tables/change-book";
@@ -23,7 +24,9 @@ export default function BookPage() {
   return (
     user && (
       <Suspense>
-        <Detail key={id} id={id} />
+        <PresenceProvider scope={id}>
+          <Detail key={id} id={id} />
+        </PresenceProvider>
       </Suspense>
     )
   );

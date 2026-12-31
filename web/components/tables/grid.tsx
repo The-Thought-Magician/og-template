@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { Ask } from "@/components/ask";
+import { Here, usePresence } from "@/components/presence";
 import { useSession } from "@/components/session";
 import { api, type Book, type BookTable, type TableColumn, type TableRow, type TableView } from "@/lib/api";
+import { editorOf, gridWords } from "@/lib/presence";
 import { cellText, counted, type Context, copyText, fromTsv, isEmpty, isWorkedOut, orderedColumns, parseText, rowHeightOf, shownColumns, toTsv, widthOf, WIDTH_LIMITS } from "@/lib/tables";
 import { ColumnMenu } from "./column-menu";
 import { Editor } from "./editors";
@@ -44,6 +46,7 @@ export type GridProps = {
 export function Grid(props: GridProps) {
   const { book, table, view, ctx, rows, total, hasMore, act, edit, remove, add, move, reload, more, open } = props;
   const { config } = useSession();
+  const { people, place } = usePresence();
   // A viewer reads the table and changes nothing: no edits, no rows, no column or view controls.
   const member = book.role !== "viewer";
   const columns = shownColumns(table, view);
@@ -245,6 +248,14 @@ export function Grid(props: GridProps) {
     void act(() => api("POST", `/api/views/${view.id}`, { options: { ...view.options, widths: { ...widths, [column.id]: next } } }));
   }
 
+  // Where this person is, for the others of the book. Cleared when the grid goes.
+  const rowId = rows.length ? rows[current.row].id : undefined;
+  const columnId = columns[current.column]?.id;
+  useEffect(() => {
+    place({ kind: "book", id: book.id, row: rowId, column: rowId ? columnId : undefined, editing: editing !== null });
+    return () => place(null);
+  }, [place, book.id, rowId, columnId, editing]);
+
   const sorts = (view.options.sort as { column: string; dir: string }[] | undefined) ?? [];
   const sortOf = (column: TableColumn) => sorts.find((item) => item.column === column.id)?.dir;
   const selectedRows = rows.filter((row) => picked.has(row.id));
@@ -252,6 +263,7 @@ export function Grid(props: GridProps) {
 
   return (
     <div className="flex flex-col gap-3">
+      <Here words={(person) => gridWords(person, rows.map((item) => item.id), Object.fromEntries(columns.map((column) => [column.id, column.title])))} />
       <div className="overflow-x-auto rounded-lg border border-border">
         <table role="grid" aria-rowcount={total + 1} aria-colcount={cols} className="w-max min-w-full border-collapse text-left" onKeyDown={onKeyDown} onCopy={onCopy} onPaste={(event) => void onPaste(event)}>
           <thead>
@@ -322,6 +334,7 @@ export function Grid(props: GridProps) {
                     const isActive = index === current.row && c === current.column;
                     const inBlock = index >= area.top && index <= area.bottom && c >= area.left && c <= area.right;
                     const width = widthOf(view, column.id);
+                    const editor = editorOf(people, row.id, column.id);
                     return (
                       <td
                         key={column.id}
@@ -355,6 +368,7 @@ export function Grid(props: GridProps) {
                         ) : (
                           <span className="block truncate">{column.kind === "link" ? <LinkNames book={book} column={column} value={value} /> : text}</span>
                         )}
+                        {editor && <span className="block truncate text-xs text-muted">{editor.name} is editing this</span>}
                         {isEmpty(value) && <span className="sr-only">Empty</span>}
                       </td>
                     );

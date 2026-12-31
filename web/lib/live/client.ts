@@ -1,4 +1,5 @@
-export type Change = { kind: string; id: string };
+/** A live change. Presence messages carry more fields: see lib/presence.ts. */
+export type Change = { kind: string; id: string; [field: string]: string };
 /** What the server says about one connection: see GET /api/realtime. */
 export type Grant = { client: string; url: string; channel: string; [name: string]: string };
 export type Retry = "now" | "later" | "never";

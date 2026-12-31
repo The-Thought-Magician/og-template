@@ -195,3 +195,5 @@ export type Automation = { id: string; title: string; book_id: string | null; bo
 export type MadeAutomation = Automation & { secret: string | null };
 export type AutomationRun = { id: string; state: "queued" | "running" | "done" | "tested" | "failed" | "skipped"; depth: number; target_id: string | null; what: string; created_at: string };
 export type Notice = { id: string; team_id: string | null; text: string; read_at: string | null; created_at: string };
+/** Where a person is, sent to `POST /api/presence`. Only ids: never a value of a cell or card. */
+export type PresencePlace = { kind: "book" | "board"; id: string; row?: string; column?: string; card?: string; editing?: boolean };
