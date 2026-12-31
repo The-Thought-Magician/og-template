@@ -61,15 +61,6 @@ function Detail({ id }: { id: string }) {
       {!book && !error && <p role="status">Loading</p>}
       {book && (
         <div className="mt-4 flex flex-col gap-6">
-          {book.role !== "viewer" && <SaveTemplate book={book} act={act} />}
-          {config.ai && book.role !== "viewer" && <ChangeBook book={book} act={act} />}
-          {config.ai && <AskBook book={book} />}
-          {config.ai && book.role !== "viewer" && (
-            <div className="flex flex-wrap gap-4">
-              <UndoLast book={book} act={act} />
-              <RemoveSamples book={book} act={act} />
-            </div>
-          )}
           {!table && <p>This book has no tables.</p>}
           {table && <TableTabs book={book} table={table} act={act} />}
           {table && view && (
@@ -82,11 +73,20 @@ function Detail({ id }: { id: string }) {
             </nav>
           )}
           {table && view && <PublicNote table={table} view={view} />}
-          {table && view && <ViewMenu key={view.id} book={book} table={table} view={view} act={act} />}
-          {table && view && <ViewShell key={view.id} book={book} table={table} view={view} act={act} version={version} />}
+          {table && view && <ViewMenu key={`menu-${view.id}`} book={book} table={table} view={view} act={act} />}
+          {table && view && <ViewShell key={`rows-${view.id}`} book={book} table={table} view={view} act={act} version={version} />}
+          {config.ai && <AskBook book={book} />}
+          {config.ai && book.role !== "viewer" && <ChangeBook book={book} act={act} />}
+          {config.ai && book.role !== "viewer" && (
+            <div className="flex flex-wrap gap-4">
+              <UndoLast book={book} act={act} />
+              <RemoveSamples book={book} act={act} />
+            </div>
+          )}
           {table && <FormsPanel key={table.id} book={book} table={table} />}
           <Automations place={bookPlace(book)} />
           <BookSearch book={book} />
+          {book.role !== "viewer" && <SaveTemplate book={book} act={act} />}
         </div>
       )}
     </div>

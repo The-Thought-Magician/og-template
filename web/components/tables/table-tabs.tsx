@@ -44,54 +44,57 @@ export function TableTabs({ book, table, act }: { book: Book; table: BookTable; 
       </nav>
       {problem && <p role="alert">{problem}</p>}
       {member && (
-        <div className="flex flex-wrap items-end gap-4">
-          <form
-            aria-label={`Rename ${table.title}`}
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void act(() => api("POST", `/api/tables/${table.id}`, { title: name.trim() }), `Renamed the table to ${name.trim()}.`);
-            }}
-          >
-            <label className="flex flex-col gap-1">
-              Table name
-              <input className="input" required maxLength={200} value={name} onChange={(event) => setTyped({ table: table.id, name: event.target.value })} />
-              <Talk />
-            </label>
-            <button className="button-quiet">Rename the table</button>
-          </form>
-          <button type="button" className="button-quiet" disabled={at === 0} onClick={() => act(() => api("POST", `/api/tables/${table.id}/move`, { before: book.tables[at - 1].id }), `Moved ${table.title}.`)}>
-            Move the table left
-          </button>
-          <button type="button" className="button-quiet" disabled={at >= book.tables.length - 1} onClick={() => act(() => api("POST", `/api/tables/${table.id}/move`, { before: book.tables[at + 2]?.id ?? null }), `Moved ${table.title}.`)}>
-            Move the table right
-          </button>
-          {book.tables.length > 1 && (
-            <Ask
-              label="Remove this table"
-              question={`Remove ${table.title}? Its rows are lost, and so are the links to it.`}
-              yes="Remove the table"
-              no="Keep it"
-              disabled={false}
-              onYes={() => act(() => api("DELETE", `/api/tables/${table.id}`), `Removed ${table.title}.`).then((worked) => worked && router.replace(`/tables/${book.id}`))}
-            />
-          )}
-        </div>
-      )}
-      {member && (
-        <form className="flex flex-wrap items-end gap-2" aria-labelledby={id} onSubmit={add}>
-          <h3 id={id} className="w-full text-base">
-            New table
-          </h3>
-          <label className="flex flex-col gap-1">
-            Table name
-            <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
-            <Talk />
-          </label>
-          <button className="button-quiet" disabled={title.trim() === ""}>
-            Add the table
-          </button>
-        </form>
+        <details>
+          <summary className="link cursor-pointer">Change the tables</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <div className="flex flex-wrap items-end gap-4">
+              <form
+                aria-label={`Rename ${table.title}`}
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void act(() => api("POST", `/api/tables/${table.id}`, { title: name.trim() }), `Renamed the table to ${name.trim()}.`);
+                }}
+              >
+                <label className="flex flex-col gap-1">
+                  Table name
+                  <input className="input" required maxLength={200} value={name} onChange={(event) => setTyped({ table: table.id, name: event.target.value })} />
+                  <Talk />
+                </label>
+                <button className="button-quiet">Rename the table</button>
+              </form>
+              <button type="button" className="button-quiet" disabled={at === 0} onClick={() => act(() => api("POST", `/api/tables/${table.id}/move`, { before: book.tables[at - 1].id }), `Moved ${table.title}.`)}>
+                Move the table left
+              </button>
+              <button type="button" className="button-quiet" disabled={at >= book.tables.length - 1} onClick={() => act(() => api("POST", `/api/tables/${table.id}/move`, { before: book.tables[at + 2]?.id ?? null }), `Moved ${table.title}.`)}>
+                Move the table right
+              </button>
+              {book.tables.length > 1 && (
+                <Ask
+                  label="Remove this table"
+                  question={`Remove ${table.title}? Its rows are lost, and so are the links to it.`}
+                  yes="Remove the table"
+                  no="Keep it"
+                  disabled={false}
+                  onYes={() => act(() => api("DELETE", `/api/tables/${table.id}`), `Removed ${table.title}.`).then((worked) => worked && router.replace(`/tables/${book.id}`))}
+                />
+              )}
+            </div>
+            <form className="flex flex-wrap items-end gap-2" aria-labelledby={id} onSubmit={add}>
+              <h3 id={id} className="w-full text-base">
+                New table
+              </h3>
+              <label className="flex flex-col gap-1">
+                Table name
+                <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+                <Talk />
+              </label>
+              <button className="button-quiet" disabled={title.trim() === ""}>
+                Add the table
+              </button>
+            </form>
+          </div>
+        </details>
       )}
     </div>
   );
