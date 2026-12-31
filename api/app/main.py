@@ -64,6 +64,7 @@ class SignIn(BaseModel):
 class Config(BaseModel):
     app_name: str
     insights: bool
+    ai: bool
     boards: bool
     tables: bool
     teams: bool
@@ -269,6 +270,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Config(
             app_name=settings.app_name,
             insights=settings.insights_enabled,
+            ai=settings.ai_text_provider is not None,
             boards=settings.boards_enabled,
             tables=settings.tables_enabled,
             teams=settings.teams,

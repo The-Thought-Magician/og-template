@@ -248,3 +248,7 @@ def test_the_usage_route_is_not_there_without_a_provider(settings: Settings) -> 
     settings.ai_text_provider = None
     app = create_app(settings)
     assert "/api/ai/usage" not in {getattr(route, "path", None) for route in app.routes}
+
+
+async def test_the_config_says_that_ai_is_on(client: AsyncClient) -> None:
+    assert (await client.get("/api/config")).json()["ai"] is True
