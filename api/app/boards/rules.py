@@ -331,6 +331,7 @@ async def mark_done(session: AsyncSession, board: Board, card: Card, rule: Board
 
 async def set_due(session: AsyncSession, board: Board, card: Card, rule: BoardRule) -> bool:
     card.due_at = datetime.now(UTC) + timedelta(days=rule.days or 0)
+    card.due_done = False
     card.updated_at = datetime.now(UTC)
     return True
 

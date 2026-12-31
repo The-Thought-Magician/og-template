@@ -417,6 +417,24 @@ async def test_a_due_in_rule_sets_the_due_date_that_many_days_from_now(join: Joi
     assert rule_lines(shown) == ["due_in"]
 
 
+async def test_a_due_in_rule_on_a_done_card_makes_the_new_date_open(join: Join) -> None:
+    ada = await join("ada")
+    board = await make_board(ada, await make_team(ada))
+    todo = (await lists_of(ada, board))[0]
+    bug = await add_label(ada, board, "Bug")
+    await make_rule(
+        ada, board, {"kind": "labelled", "label_id": bug}, {"kind": "due_in", "days": 3}
+    )
+    card = await add_card(ada, todo, "Finished")
+    await ok(
+        ada.post(f"/api/cards/{card}", json={"due_at": "2026-01-01T10:00:00Z", "due_done": True})
+    )
+    await ok(ada.post(f"/api/cards/{card}/labels/{bug}"))
+    shown = await card_of(ada, card)
+    assert shown["due_done"] is False
+    assert rule_lines(shown) == ["due_in"]
+
+
 async def test_an_archive_rule_archives_and_a_card_already_archived_is_left_alone(
     join: Join,
 ) -> None:
