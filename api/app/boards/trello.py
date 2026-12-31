@@ -489,10 +489,14 @@ async def import_trello(
     settings: AppSettings,
     tell: Teller,
 ) -> Imported:
-    await find_team(session, team_id, user.id, "member")
+    # Read before the rollback below, which expires the loaded user.
+    user_id = user.id
+    await find_team(session, team_id, user_id, "member")
+    # The file can take a while to arrive, so no transaction is held meanwhile.
+    await session.rollback()
     raw = await body_of(request)
     plan = await asyncio.to_thread(read, raw)
-    await find_team(session, team_id, user.id, "member", lock=True)
+    await find_team(session, team_id, user_id, "member", lock=True)
     await check_board_room(session, team_id, settings)
     board = await store(session, team_id, plan)
     await session.commit()
