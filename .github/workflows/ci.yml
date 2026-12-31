@@ -35,9 +35,8 @@ jobs:
       - run: uv run python -m scripts.list_platforms --check
       - run: uv run alembic upgrade head
       - run: uv run alembic check
-      - run: PGPASSWORD=postgres createdb -h 127.0.0.1 -U postgres test
-      - name: Tests, 100% line and branch coverage
-        run: uv run pytest --cov
+      - name: Tests in 3 parts, 100% line and branch coverage
+        run: scripts/test_parts.sh
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 10
