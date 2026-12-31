@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import MeetingsPage from "@/app/meetings/page";
 import MeetingPage from "@/app/meetings/[id]/page";
+import { Header } from "@/components/header";
 import type { Meeting, MeetingSummary } from "@/lib/api";
 import { router } from "./navigation";
 import { Boundary, config, json, notFoundDigest, open } from "./server";
@@ -50,6 +51,13 @@ const plan = {
 };
 
 const crew = [{ id: "t1", name: "Crew", role: "member", pro: false }];
+
+describe("the header", () => {
+  test("links to meetings while they are on", async () => {
+    open(<Header />, { "GET /api/config": () => json({ ...config, meetings: true }) });
+    expect(await screen.findByRole("link", { name: "Meetings" })).toHaveAttribute("href", "/meetings");
+  });
+});
 
 describe("the meetings list", () => {
   test("names what is missing and does not start a meeting", async () => {
