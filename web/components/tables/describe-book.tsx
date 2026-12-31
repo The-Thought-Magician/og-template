@@ -6,6 +6,7 @@ import { AiLeft } from "@/components/ai-left";
 import { useSession } from "@/components/session";
 import { request, type DescribeEvent, type TeamSummary } from "@/lib/api";
 import { readEvents } from "@/lib/stream";
+import { Talk } from "@/components/talk";
 
 export const EXAMPLES = [
   "Track my gym members, their plan and when they pay",
@@ -96,6 +97,7 @@ export function DescribeBook({ team, onMade }: { team: TeamSummary; onMade: () =
           disabled={busy}
           onChange={(event) => setText(event.target.value)}
         />
+        <Talk />
         <ul aria-label="Examples" className="flex flex-wrap gap-2">
           {EXAMPLES.map((example) => (
             <li key={example}>

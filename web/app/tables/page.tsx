@@ -11,6 +11,7 @@ import { Swatch } from "@/components/boards/swatch";
 import { Ask } from "@/components/ask";
 import { CsvImport } from "@/components/tables/csv-import";
 import { DescribeBook } from "@/components/tables/describe-book";
+import { Talk } from "@/components/talk";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
 
@@ -216,6 +217,7 @@ function TeamBooks({ team }: { team: TeamSummary }) {
               <label className="flex flex-col gap-1">
                 Book name
                 <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+                <Talk />
               </label>
               <label className="flex flex-col gap-1">
                 Colour

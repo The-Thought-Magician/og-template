@@ -5,6 +5,7 @@ import { Ask } from "@/components/ask";
 import { api, type Board, type BoardColour, type Label } from "@/lib/api";
 import { colourName, COLOURS } from "@/lib/boards";
 import { type Report, type Run, useUnsaved } from "./card-parts";
+import { Talk } from "@/components/talk";
 
 const COLOUR_NAMES = Object.keys(COLOURS) as BoardColour[];
 
@@ -45,6 +46,7 @@ export function LabelChanges({ board, busy, run, report, onGone }: { board: Boar
         <label className="flex flex-col gap-1">
           Name of the new label
           <input className="input" required maxLength={200} disabled={busy} value={name} onChange={(event) => setName(event.target.value)} />
+          <Talk />
         </label>
         <label className="flex flex-col gap-1">
           Colour of the new label
@@ -86,6 +88,7 @@ function LabelRow({ label, busy, run, report, onGone }: { label: Label; busy: bo
           value={shown.name}
           onChange={(event) => setDraft({ ...shown, name: event.target.value })}
         />
+        <Talk />
         <Colours label={`Colour of ${label.name}`} value={shown.colour} busy={busy} onChange={(colour) => setDraft({ ...shown, colour })} />
         <button className="button-quiet" aria-label={`Save the label ${label.name}`} disabled={busy || draft === null}>
           Save

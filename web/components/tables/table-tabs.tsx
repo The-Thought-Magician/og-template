@@ -7,6 +7,7 @@ import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
 import { api, type Book, type BookTable } from "@/lib/api";
 import type { BookAct } from "./use-book";
+import { Talk } from "@/components/talk";
 
 /** The tables of a book as tabs. Members add, rename, move and remove them; a viewer only sees the tabs. */
 export function TableTabs({ book, table, act }: { book: Book; table: BookTable; act: BookAct }) {
@@ -53,6 +54,7 @@ export function TableTabs({ book, table, act }: { book: Book; table: BookTable; 
             <label className="flex flex-col gap-1">
               Table name
               <input className="input" required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
+              <Talk />
             </label>
             <button className="button-quiet">Rename the table</button>
           </form>
@@ -82,6 +84,7 @@ export function TableTabs({ book, table, act }: { book: Book; table: BookTable; 
           <label className="flex flex-col gap-1">
             Table name
             <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+            <Talk />
           </label>
           <button className="button-quiet" disabled={title.trim() === ""}>
             Add the table

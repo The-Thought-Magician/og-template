@@ -7,6 +7,7 @@ import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { api, type ApiError, type MeetingListing } from "@/lib/api";
 import { missingWords, notesWords } from "@/lib/meetings";
+import { Talk } from "@/components/talk";
 
 export default function Meetings() {
   const user = useSignedIn();
@@ -76,6 +77,7 @@ function Overview() {
               onChange={(event) => setTitle(event.target.value)}
               required
             />
+            <Talk />
           </label>
           <button type="submit" className="button" disabled={busy || missing !== "" || title.trim() === ""}>
             Start a meeting

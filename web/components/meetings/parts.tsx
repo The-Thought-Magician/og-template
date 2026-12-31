@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useSession } from "@/components/session";
 import { api, type MeetingPart } from "@/lib/api";
 import { audioWords, partWords } from "@/lib/meetings";
+import { Talk } from "@/components/talk";
 
 /** The parts in order. The owner may try a failed part again and correct the text of a heard one. */
 export function Parts({
@@ -70,6 +71,7 @@ function PartRow({ meetingId, part, mine, reload }: { meetingId: string; part: M
             <label className="flex flex-col gap-1">
               <span>{`Text of part ${part.number}`}</span>
               <textarea className="input" rows={4} value={text} onChange={(event) => setText(event.target.value)} />
+              <Talk />
             </label>
             <div>
               <button type="submit" className="button-quiet" disabled={busy || text === part.text}>

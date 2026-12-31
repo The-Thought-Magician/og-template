@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Ask } from "@/components/ask";
 import { api, type Book, type ChangeOut } from "@/lib/api";
 import { type BookAct } from "@/components/tables/use-book";
+import { Talk } from "@/components/talk";
 
 /**
  * Change it: a sentence changes the book. Additions are made at once. Removals and changed kinds
@@ -32,6 +33,7 @@ export function ChangeBook({ book, act }: { book: Book; act: BookAct }) {
       >
         <label htmlFor="change-text">What should change?</label>
         <textarea id="change-text" className="input w-full" rows={2} maxLength={2000} value={text} disabled={busy} onChange={(event) => setText(event.target.value)} />
+        <Talk />
         <div>
           <button type="submit" className="button" disabled={busy || text.trim() === ""}>
             Change it

@@ -10,6 +10,7 @@ import { canChange, Part } from "./card-parts";
 import { SaveTemplate } from "./save-template";
 import { Share } from "./share";
 import type { Act } from "./use-board";
+import { Talk } from "@/components/talk";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
 
@@ -72,6 +73,7 @@ export function Settings({ board, act }: { board: Board; act: Act }) {
           <label className="flex flex-col gap-1">
             Board name
             <input className="input" required maxLength={200} value={title} onChange={(event) => setName(event.target.value)} />
+            <Talk />
           </label>
           <label className="flex flex-col gap-1">
             Colour

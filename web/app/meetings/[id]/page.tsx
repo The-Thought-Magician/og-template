@@ -11,6 +11,7 @@ import { Recorder } from "@/components/meetings/recorder";
 import { api, type ApiError, type Meeting, type TeamSummary } from "@/lib/api";
 import { network, Outbox, type OutboxState } from "@/lib/meeting-upload";
 import { lengthOf, lengthProblem, missingWords, soundProblem } from "@/lib/meetings";
+import { Talk } from "@/components/talk";
 
 export default function MeetingPage() {
   const user = useSignedIn();
@@ -143,6 +144,7 @@ function Detail({ id }: { id: string }) {
               <label className="flex flex-col gap-1">
                 <span>Title</span>
                 <input className="input" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} required />
+                <Talk />
               </label>
               <button type="submit" className="button-quiet" disabled={title.trim() === "" || title.trim() === meeting.title}>
                 Save the title

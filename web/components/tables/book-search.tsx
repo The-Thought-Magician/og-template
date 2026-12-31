@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useSession } from "@/components/session";
 import { api, type Book, type SearchHit } from "@/lib/api";
+import { Talk } from "@/components/talk";
 
 /** Finds the text in every table of the book. Each hit opens its row. */
 export function BookSearch({ book }: { book: Book }) {
@@ -28,6 +29,7 @@ export function BookSearch({ book }: { book: Book }) {
         <label className="flex flex-1 flex-col gap-1">
           Search in this book
           <input type="search" className="input" value={text} onChange={(event) => setText(event.target.value)} />
+          <Talk />
         </label>
         <button className="button-quiet">Search</button>
       </form>

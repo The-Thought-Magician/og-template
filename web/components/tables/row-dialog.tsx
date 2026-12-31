@@ -10,6 +10,7 @@ import { cellText, type Context, isEmpty, isWorkedOut } from "@/lib/tables";
 import { Editor } from "./editors";
 import { LinkNames } from "./link-names";
 import type { BookAct } from "./use-book";
+import { Talk } from "@/components/talk";
 
 type Shown = { row: ShownRow; comments: Comment[]; history: HistoryChange[] } | { missing: true } | { failure: string };
 
@@ -266,6 +267,7 @@ export function RowDialog({ book, table, ctx, rowId, ids, version, act, onRow }:
                           <label className="flex flex-col gap-1">
                             Edit the comment
                             <textarea className="input min-h-20 py-2" value={editingComment.text} onChange={(event) => setEditingComment({ id: comment.id, text: event.target.value })} />
+                            <Talk />
                           </label>
                           <div className="flex flex-wrap gap-3">
                             <button className="button">Save the comment</button>
@@ -302,6 +304,7 @@ export function RowDialog({ book, table, ctx, rowId, ids, version, act, onRow }:
                   <label className="flex flex-col gap-1">
                     Write a comment
                     <textarea className="input min-h-20 py-2" value={typedComment} onChange={(event) => setTypedComment(event.target.value)} />
+                    <Talk />
                   </label>
                   <button className="button self-start" disabled={typedComment.trim() === ""}>
                     Add the comment

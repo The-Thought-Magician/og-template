@@ -6,6 +6,7 @@ import { useSession } from "@/components/session";
 import { api, type Book, type BookTable, type FormField, type TableColumn, type TableForm, type TableKind } from "@/lib/api";
 import { KIND_NAMES } from "@/lib/tables";
 import { FormShare } from "./form-share";
+import { Talk } from "@/components/talk";
 
 /** The kinds a form can ask for. Link, person, file and worked-out columns cannot be asked. */
 export const FORM_KINDS: TableKind[] = ["text", "long_text", "url", "email", "phone", "number", "checkbox", "date", "choice", "choices", "rating"];
@@ -184,14 +185,17 @@ function FormEditor({ table, form, onDone, onCancel }: { table: BookTable; form:
       <label className="flex flex-col gap-1">
         Form name
         <input className="input" required maxLength={200} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+        <Talk />
       </label>
       <label className="flex flex-col gap-1">
         About this form
         <textarea className="input min-h-20" maxLength={20000} value={draft.about} onChange={(event) => setDraft({ ...draft, about: event.target.value })} />
+        <Talk />
       </label>
       <label className="flex flex-col gap-1">
         Thanks text, shown after an answer
         <textarea className="input min-h-20" maxLength={20000} value={draft.thanks} onChange={(event) => setDraft({ ...draft, thanks: event.target.value })} />
+        <Talk />
       </label>
       <label className="flex items-center gap-2">
         <input type="checkbox" className="size-5 accent-accent" checked={draft.open} onChange={(event) => setDraft({ ...draft, open: event.target.checked })} />
@@ -206,10 +210,12 @@ function FormEditor({ table, form, onDone, onCancel }: { table: BookTable; form:
             <label className="flex flex-col gap-1">
               Question
               <input className="input" required maxLength={200} value={field.label} onChange={(event) => patch(index, { label: event.target.value })} />
+              <Talk />
             </label>
             <label className="flex flex-col gap-1">
               Help under the question
               <input className="input" maxLength={20000} value={field.help} onChange={(event) => patch(index, { help: event.target.value })} />
+              <Talk />
             </label>
             <label className="flex items-center gap-2">
               <input type="checkbox" className="size-5 accent-accent" checked={field.required} onChange={(event) => patch(index, { required: event.target.checked })} />

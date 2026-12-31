@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Note } from "@/lib/api";
 import type { Act } from "./act";
 import { DeleteButton } from "./delete-button";
+import { Talk } from "@/components/talk";
 
 const KINDS = { memory: "Memory", note: "Note", draft: "Email draft" };
 
@@ -17,6 +18,7 @@ function Entry({ note, busy, act }: { note: Note; busy: boolean; act: Act }) {
           {note.from_others && ", written after reading text from others. Saving it marks it as yours."}
         </span>
         <textarea className="input py-2" rows={3} maxLength={10000} value={text} onChange={(e) => setText(e.target.value)} />
+        <Talk />
       </label>
       <div className="mt-2 flex flex-wrap gap-3">
         <button className="button-quiet" disabled={busy || !text.trim()} onClick={() => act(`notes/${note.id}`, { content: text })}>
@@ -60,6 +62,7 @@ export function Notes({ notes, busy, act }: { notes: Note[]; busy: boolean; act:
         <label className="flex flex-col gap-1">
           New entry
           <textarea className="input py-2" rows={2} maxLength={10000} required value={text} onChange={(e) => setText(e.target.value)} />
+          <Talk />
         </label>
         <button className="button self-start" disabled={busy}>
           Add

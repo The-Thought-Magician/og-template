@@ -9,6 +9,7 @@ import { contextOf, orderedColumns } from "@/lib/tables";
 import { NewView } from "./view-form";
 import { ViewShare } from "./view-share";
 import type { BookAct } from "./use-book";
+import { Talk } from "@/components/talk";
 
 const HEIGHTS = [
   ["short", "Short"],
@@ -63,6 +64,7 @@ export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTa
             <label className="flex flex-col gap-1">
               View name
               <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+              <Talk />
             </label>
             <button className="button-quiet" disabled={title.trim() === ""}>
               Rename the view

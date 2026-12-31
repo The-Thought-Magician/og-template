@@ -7,6 +7,7 @@ import { COLOURS, colourName } from "@/lib/boards";
 import { put } from "@/lib/files";
 import { cellText, type Context, fromZoned, parseText, zonedInput } from "@/lib/tables";
 import type { BookAct } from "./use-book";
+import { Talk } from "@/components/talk";
 
 export type EditProps = {
   book: Book;
@@ -122,6 +123,7 @@ function TextEditor({ column, value, ctx, commit, cancel, typed }: EditProps) {
           }}
         />
       )}
+      {(column.kind === "text" || column.kind === "long_text") && <Talk />}
       {problem && (
         <span id={problemId} role="alert" className="text-sm">
           {problem}
@@ -190,6 +192,7 @@ function MakeChoice({ column, act }: { column: TableColumn; act: BookAct }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <input aria-label={`New choice for ${column.title}`} className="input min-h-9 w-40 py-1" value={name} onChange={(event) => setName(event.target.value)} />
+      <Talk />
       <select aria-label="Colour of the new choice" className="input min-h-9 w-32 py-1" value={colour} onChange={(event) => setColour(event.target.value as BoardColour)}>
         {colours.map((item) => (
           <option key={item} value={item}>
@@ -353,6 +356,7 @@ function LinkEditor({ book, column, value, ctx, commit, cancel }: EditProps) {
         }}
       >
         <input aria-label={`Search ${linked.title}`} type="search" className="input min-h-9 py-1" value={text} onChange={(event) => setText(event.target.value)} />
+        <Talk />
         <button className="button-quiet">Search</button>
       </form>
       {problem && <p role="alert">{problem}</p>}

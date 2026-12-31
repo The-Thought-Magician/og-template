@@ -5,6 +5,7 @@ import { Ask } from "@/components/ask";
 import { api, type Book, type BookTable, type TableColumn, type TableView } from "@/lib/api";
 import type { BookAct } from "./use-book";
 import { ColumnForm } from "./column-form";
+import { Talk } from "@/components/talk";
 
 type Props = {
   book: Book;
@@ -59,6 +60,7 @@ export function ColumnMenu({ book, table, view, column, order, act, files }: Pro
             <label className="flex flex-col gap-1">
               Name
               <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+              <Talk />
             </label>
             <button className="button-quiet self-start" disabled={title.trim() === ""}>
               Rename

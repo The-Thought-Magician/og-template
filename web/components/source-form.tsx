@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, type Insight, type Source } from "@/lib/api";
 import { useSession } from "./session";
+import { Talk } from "@/components/talk";
 
 export function SourceForm({ source }: { source: Source }) {
   const { fail } = useSession();
@@ -45,6 +46,7 @@ export function SourceForm({ source }: { source: Source }) {
             value={params[field.name]}
             onChange={(e) => setParams({ ...params, [field.name]: e.target.value })}
           />
+          <Talk />
         </label>
       ))}
       {source.notice && <p className="text-sm text-muted">{source.notice}</p>}

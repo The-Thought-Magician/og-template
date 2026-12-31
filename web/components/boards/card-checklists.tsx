@@ -5,6 +5,7 @@ import { Ask } from "@/components/ask";
 import { api, type Board, type Card, type Checklist } from "@/lib/api";
 import { ItemRow } from "./card-checklist-item";
 import { canChange, Part, type Report, type Run, useUnsaved } from "./card-parts";
+import { Talk } from "@/components/talk";
 
 /** The checklists of the card, with their items. */
 export function Checklists({ board, card, run, busy, report }: { board: Board; card: Card; run: Run; busy: boolean; report: Report }) {
@@ -32,6 +33,7 @@ export function Checklists({ board, card, run, busy, report }: { board: Board; c
           <label className="flex flex-col gap-1">
             Title of the new checklist
             <input className="input" required maxLength={200} disabled={busy} value={title} onChange={(event) => setTitle(event.target.value)} />
+            <Talk />
           </label>
           <button className="button-quiet" disabled={busy}>
             Add the checklist
@@ -100,6 +102,7 @@ function ChecklistPart({
           <label className="flex flex-col gap-1">
             Title of {list.title}
             <input className="input" required maxLength={200} autoFocus disabled={busy} value={draft} onChange={(event) => setDraft(event.target.value)} />
+            <Talk />
           </label>
           <button className="button-quiet" disabled={busy || draft === list.title}>
             Save the checklist title
@@ -135,6 +138,7 @@ function ChecklistPart({
             <label className="flex flex-col gap-1">
               New item in {list.title}
               <input className="input" required maxLength={200} disabled={busy} value={text} onChange={(event) => setText(event.target.value)} />
+              <Talk />
             </label>
             <button className="button-quiet" disabled={busy}>
               Add the item to {list.title}

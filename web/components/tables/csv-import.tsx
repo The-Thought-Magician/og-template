@@ -6,6 +6,7 @@ import { useSession } from "@/components/session";
 import { api, type Book, type BookSummary, type BoardColour, type CsvImported, type CsvInto, type CsvLook, request, type TableColumn, type TableKind, type TeamSummary } from "@/lib/api";
 import { COLOURS, colourName } from "@/lib/boards";
 import { isWorkedOut, KIND_NAMES } from "@/lib/tables";
+import { Talk } from "@/components/talk";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
 const NOT_TARGETS: TableKind[] = ["link", "person", "file"];
@@ -150,6 +151,7 @@ export function CsvImport({ team, books, onMade }: { team: TeamSummary; books: B
                 <label className="flex flex-col gap-1">
                   Book name
                   <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+                  <Talk />
                 </label>
                 <label className="flex flex-col gap-1">
                   Colour
@@ -180,6 +182,7 @@ export function CsvImport({ team, books, onMade }: { team: TeamSummary; books: B
               <label className="flex flex-col gap-1">
                 Table name
                 <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+                <Talk />
               </label>
             )}
             {where === "existing" && book && (

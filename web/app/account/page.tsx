@@ -9,6 +9,7 @@ import { useSession, useSignedIn } from "@/components/session";
 import { Time } from "@/components/time";
 import { api, request, type ApiError, type Invoice, type User } from "@/lib/api";
 import { forgetVisitor } from "@/lib/platforms";
+import { Talk } from "@/components/talk";
 
 const STATES = { open: "Not paid", paid: "Paid", void: "Cancelled" };
 
@@ -37,6 +38,7 @@ function NameForm({ user, busy, press }: { user: User; busy: boolean; press: (ac
       <label className="flex flex-col gap-1">
         Your name
         <input className="input" autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        <Talk />
       </label>
       <button className="button-quiet self-start" disabled={busy}>
         Save the name

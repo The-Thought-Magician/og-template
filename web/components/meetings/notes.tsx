@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { api, type ApiError, type Board, type BoardSummary, type Meeting, type MeetingTask, type TeamSummary } from "@/lib/api";
 import { notesWords } from "@/lib/meetings";
+import { Talk } from "@/components/talk";
 
 /** The summary, decisions and tasks. A task becomes a card only when its person picks a board and list. */
 export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Promise<void> }) {
@@ -220,15 +221,18 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
           <label className="flex flex-col gap-1">
             <span>Summary</span>
             <textarea className="input" rows={3} maxLength={2000} value={summaryDraft} onChange={(event) => setSummaryDraft(event.target.value)} />
+            <Talk />
           </label>
           <label className="flex flex-col gap-1">
             <span>Decisions, one on each line</span>
             <textarea className="input" rows={3} value={decisionsDraft} onChange={(event) => setDecisionsDraft(event.target.value)} />
+            <Talk />
           </label>
           {meeting.tasks.map((task, index) => (
             <label key={task.id} className="flex flex-col gap-1">
               <span>{`Task ${index + 1}`}</span>
               <input className="input" maxLength={300} value={taskDrafts[task.id] ?? ""} onChange={(event) => setTaskDrafts({ ...taskDrafts, [task.id]: event.target.value })} />
+              <Talk />
             </label>
           ))}
           <div className="flex flex-wrap gap-3">

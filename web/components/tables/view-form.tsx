@@ -6,6 +6,7 @@ import { api, type Book, type BookTable, type TableColumn, type TableView, type 
 import { BLANK_VIEW, groupable, measureFits, optionsOf, type ViewSpec } from "@/lib/table-views";
 import { type Context, columnsById } from "@/lib/tables";
 import type { BookAct } from "./use-book";
+import { Talk } from "@/components/talk";
 
 const KINDS: [ViewKind, string][] = [
   ["grid", "Grid"],
@@ -86,6 +87,7 @@ export function NewView({ book, table, ctx, act }: { book: Book; table: BookTabl
       <label className="flex flex-col gap-1">
         Name of the new view
         <input className="input" required maxLength={200} value={spec.title} onChange={(event) => set({ title: event.target.value })} />
+        <Talk />
       </label>
       <label className="flex flex-col gap-1">
         Kind

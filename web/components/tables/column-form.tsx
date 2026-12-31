@@ -6,6 +6,7 @@ import { api, type Book, type BoardColour, type BookTable, type TableColumn, typ
 import { COLOURS, colourName } from "@/lib/boards";
 import { KIND_NAMES, NAME_KINDS } from "@/lib/tables";
 import type { BookAct } from "./use-book";
+import { Talk } from "@/components/talk";
 
 type Choice = { id?: string; name: string; colour: BoardColour };
 const colours = Object.keys(COLOURS) as BoardColour[];
@@ -124,6 +125,7 @@ export function ColumnForm({ book, table, column, act, files, onDone }: { book: 
       <label className="flex flex-col gap-1">
         Name
         <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+        <Talk />
       </label>
       <label className="flex flex-col gap-1">
         Kind
@@ -171,6 +173,7 @@ export function ColumnForm({ book, table, column, act, files, onDone }: { book: 
           {choices.map((choice, index) => (
             <div key={choice.id ?? index} className="flex flex-wrap items-center gap-2">
               <input aria-label={`Choice ${index + 1} name`} className="input w-40" value={choice.name} onChange={(event) => setChoices(choices.map((item, at) => (at === index ? { ...item, name: event.target.value } : item)))} />
+              <Talk />
               <select aria-label={`Choice ${index + 1} colour`} className="input w-32" value={choice.colour} onChange={(event) => setChoices(choices.map((item, at) => (at === index ? { ...item, colour: event.target.value as BoardColour } : item)))}>
                 {colours.map((item) => (
                   <option key={item} value={item}>
@@ -205,6 +208,7 @@ export function ColumnForm({ book, table, column, act, files, onDone }: { book: 
           <label className="flex flex-col gap-1">
             Formula
             <textarea aria-describedby={`${id}-help`} aria-invalid={problem ? true : undefined} className="input min-h-20 py-2 font-mono text-sm" value={formula} onChange={(event) => setFormula(event.target.value)} />
+            <Talk />
           </label>
           <span id={`${id}-help`} className="text-sm text-muted">
             Columns: {table.columns.map((item) => `{${item.title}}`).join(", ")}. Functions: {FUNCTIONS}.

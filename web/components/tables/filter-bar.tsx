@@ -25,6 +25,7 @@ import {
   withOp,
 } from "@/lib/table-filter";
 import { cellText, type Context, type Family, OPERATORS } from "@/lib/tables";
+import { Talk } from "@/components/talk";
 
 /** What every part of the bar reads: the book, the table, what a cell reads as, and who is looking. */
 type Scope = { book: Book; table: BookTable; ctx: Context; member: boolean; self: string };
@@ -58,6 +59,7 @@ export function FilterBar({ book, table, view, ctx, member, draft, onDraft, sear
         <label className="flex min-w-48 flex-1 flex-col gap-1">
           Search this table
           <input type="search" className="input" value={search} onChange={(event) => onSearch(event.target.value)} />
+          <Talk />
         </label>
         <button type="button" className="button-quiet" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
           Filter and sort
@@ -222,6 +224,7 @@ function ValueInput({ scope, column, family, condition, onChange }: { scope: Sco
         value={String(condition.value)}
         onChange={(event) => onChange(event.target.value)}
       />
+      {shape === "text" && <Talk />}
     </label>
   );
 }
@@ -272,6 +275,7 @@ function LinkPicker({ linked, ctx, value, onChange }: { linked: BookTable; ctx: 
     <div className="flex min-w-64 flex-col gap-2">
       <form className="flex gap-2" onSubmit={search}>
         <input aria-label={`Search ${linked.title}`} type="search" className="input min-h-9 py-1" value={text} onChange={(event) => setText(event.target.value)} />
+        <Talk />
         <button className="button-quiet">Search</button>
       </form>
       {problem && <p role="alert">{problem}</p>}

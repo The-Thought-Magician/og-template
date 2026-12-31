@@ -9,6 +9,7 @@ import { useSession, useSignedIn } from "@/components/session";
 import { Time } from "@/components/time";
 import { api, type ApiError, type Invite, type Person, type Role, type Team } from "@/lib/api";
 import { roleName, ROLES } from "@/lib/roles";
+import { Talk } from "@/components/talk";
 
 /** Runs one change, says what happened and reads the team again. False when it failed. */
 type Act = (change: () => Promise<unknown>, done?: string) => Promise<boolean>;
@@ -122,6 +123,7 @@ function Rename({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
       <label className="flex flex-col gap-1">
         Team name
         <input className="input" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        <Talk />
       </label>
       <button className="button-quiet self-start" disabled={busy}>
         Save the name
@@ -341,6 +343,7 @@ function Delete({ team, busy, onDelete }: { team: Team; busy: boolean; onDelete:
       <label className="flex flex-col gap-1">
         Type {team.name} to delete the team
         <input className="input" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <Talk />
       </label>
       <p className="text-sm text-muted">This cannot be undone.</p>
       <button className="button self-start" disabled={busy || typed !== team.name}>

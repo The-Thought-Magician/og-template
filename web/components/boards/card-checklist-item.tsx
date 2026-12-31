@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Ask } from "@/components/ask";
 import { api, type Checklist } from "@/lib/api";
 import { type Report, type Run, useUnsaved } from "./card-parts";
+import { Talk } from "@/components/talk";
 
 /** One item of a checklist: its checkbox and text, and an Edit button that opens its text, moves and delete. */
 export function ItemRow({
@@ -86,6 +87,7 @@ export function ItemRow({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
         />
+        <Talk />
         <div className="flex flex-wrap gap-2">
           <button className="button-quiet" aria-label={`Save the text of ${item.text}`} disabled={busy || draft === item.text}>
             Save
