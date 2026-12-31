@@ -96,6 +96,7 @@ class Invite(BaseModel):
 
 class Shown(TeamSummary):
     limits: Limits | None
+    ai_reads_rows: bool
     people: list[Person]
     invites: list[Invite]
 
@@ -240,6 +241,7 @@ async def show_team(
         limits=None
         if pro
         else Limits(people=settings.free_team_people, boards=settings.free_team_boards),
+        ai_reads_rows=team.ai_reads_rows,
         people=[
             Person(user_id=id, name=name, email=email, role=theirs)
             for id, name, email, theirs in people

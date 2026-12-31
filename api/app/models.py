@@ -46,6 +46,8 @@ class Team(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str]
+    # Only when an owner turns it on may the AI read up to 200 matching rows of a book to answer.
+    ai_reads_rows: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -351,6 +353,22 @@ class BookAction(Base):
     # "done", "waiting" (a removal to confirm) or "undone".
     state: Mapped[str]
     made: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    plan: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BookAsk(Base):
+    """A question asked of a book, and the sentence it was answered with. Kept for the person who
+    asked only, and only the last five of them. `plan` is the query the model gave: {} when the
+    book could not answer."""
+
+    __tablename__ = "book_asks"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str]
+    sentence: Mapped[str]
     plan: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
