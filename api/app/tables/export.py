@@ -35,7 +35,7 @@ from app.tables.kinds import CHOICE_KINDS, zone_of
 from app.tables.query import MAX_SORTS, PAGE, Cursor, QueryBody, QueryOut, SortBy, guarded, run
 from app.tables.reads import Context, family
 from app.tables.shape import RowOut, columns_of, context_for
-from app.tables.view_options import NAME_HIDDEN
+from app.tables.view_options import NAME_HIDDEN, in_view
 
 router = APIRouter(prefix="/api")
 
@@ -172,19 +172,15 @@ def shown_of(
     columns: list[TableColumn], options: dict[str, Any], body: ExportBody
 ) -> list[TableColumn]:
     """The columns a file has: in the view's order (then table order), without the hidden ones."""
-    hidden = {
+    hidden = [
         str(item)
         for item in (
             body.hidden if "hidden" in body.model_fields_set else options.get("hidden", [])
         )
-    }
+    ]
     if str(columns[0].id) in hidden:
         raise HTTPException(422, NAME_HIDDEN)
-    order = {str(item): place for place, item in enumerate(options.get("order", []))}
-    ordered = sorted(
-        columns, key=lambda c: (order.get(str(c.id), len(order)), c.position, str(c.id))
-    )
-    return [column for column in ordered if str(column.id) not in hidden]
+    return in_view(columns, hidden, options.get("order", []))
 
 
 def header_of(export: Export) -> bytes:
