@@ -224,10 +224,10 @@ describe("the editors of each kind", () => {
   };
   const refuse = async () => false;
 
-  function kind(column: TableColumn, value: unknown, act: (change: () => Promise<unknown>) => Promise<boolean> = accept) {
+  function kind(column: TableColumn, value: unknown, act: (change: () => Promise<unknown>) => Promise<boolean> = accept, owner: Book = book) {
     const commit = vi.fn();
     const cancel = vi.fn();
-    const calls = open(<Editor book={book} rowId="r1" column={column} value={value} ctx={ctx} act={act} commit={commit} cancel={cancel} changed={vi.fn()} />, {
+    const calls = open(<Editor book={owner} rowId="r1" column={column} value={value} ctx={ctx} act={act} commit={commit} cancel={cancel} changed={vi.fn()} />, {
       ...on,
       "POST /api/columns/s1": () => json({}),
     });
@@ -342,6 +342,21 @@ describe("the editors of each kind", () => {
     await user.click(screen.getByRole("checkbox", { name: "Doing" }));
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(commit).toHaveBeenCalledWith(["x2"]);
+  });
+
+  test("a person without a name is listed as Team member", () => {
+    const who: TableColumn = { id: "p1", title: "Owner", kind: "person", options: {} };
+    kind(who, null, accept, { ...book, people: [{ user_id: "u9", name: null, email: "bob@example.com", role: "member" }] });
+    expect(screen.getByRole("option", { name: "Team member" })).toBeInTheDocument();
+  });
+
+  test("a choices cell with no value starts with nothing ticked, and Done saves nothing", async () => {
+    const user = userEvent.setup();
+    const tags: TableColumn = { id: "g2", title: "Tags", kind: "choices", options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }] } };
+    const { commit } = kind(tags, null);
+    expect(screen.getByRole("checkbox", { name: "Doing" })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(commit).toHaveBeenCalledWith(null);
   });
 
   test("a person is picked, and Escape cancels the person", async () => {
