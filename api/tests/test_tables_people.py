@@ -1,5 +1,6 @@
 """Someone who leaves a team is taken out of the person cells of its books, and only those."""
 
+import asyncio
 from uuid import UUID
 
 import pytest
@@ -9,7 +10,7 @@ from live_fake import Silent, use
 from sqlalchemy import select
 from test_tables_books import first_table, make_book, ok
 from test_tables_rows import add_rows, new_column, row_order
-from test_teams import Join, add, make_team, user_id
+from test_teams import Join, add, holding, make_team, user_id, waiting
 
 from app.config import Settings
 from app.models import TableRow
@@ -104,3 +105,25 @@ async def test_leaving_tells_the_books_of_the_team(app: FastAPI, join: Join) -> 
     await ok(ada.delete(f"/api/teams/{team}/people/{await user_id(app, 'bob')}"))
     channel = f"private-user-{await user_id(app, 'ada')}"
     assert (channel, "changed", {"kind": "book", "id": book}) in platform.sent
+
+
+async def test_a_change_made_while_someone_leaves_is_kept(app: FastAPI, join: Join) -> None:
+    # The row is held by a lock, so the removal and the change both read it before either writes.
+    ada, bob = await join("ada"), await join("bob")
+    team = await make_team(ada)
+    await add(app, team, "bob", "member")
+    table = await first_table(app, await make_book(ada, team))
+    owner = (await new_column(ada, table, "Owner", "person"))["id"]
+    notes = (await new_column(ada, table, "Remark", "text"))["id"]
+    bob_id = str(await user_id(app, "bob"))
+    row = (await add_rows(ada, table, [{"cells": {owner: bob_id}}])).json()[0]["id"]
+    leave = bob.delete(f"/api/teams/{team}/people/{bob_id}")
+    change = ada.post(
+        f"/api/tables/{table}/rows/change", json={"rows": [{"id": row, "cells": {notes: "Hi"}}]}
+    )
+    async with holding(app, f"SELECT id FROM table_rows WHERE id = '{row}' FOR UPDATE"):
+        requests = [asyncio.ensure_future(leave), asyncio.ensure_future(change)]
+        await waiting(app, requests)
+    answers = [await request for request in requests]
+    assert [answer.status_code for answer in answers] == [204, 200]
+    assert await cells(app, row) == {notes: "Hi"}

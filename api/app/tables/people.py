@@ -9,7 +9,14 @@ from app.models import Book, BookTable, TableColumn, TableRow
 
 
 async def drop_person(session: AsyncSession, team_id: UUID, user_id: UUID) -> list[UUID]:
-    """Empties the person cells that hold this person. Returns the books whose rows changed."""
+    """Empties the person cells that hold this person. Returns the books whose rows changed.
+
+    Call with the team locked. The books are locked here, in id order, before any row is read,
+    so a row that another request is changing is read only after that change is stored.
+    """
+    await session.scalars(
+        select(Book.id).where(Book.team_id == team_id).order_by(Book.id).with_for_update()
+    )
     columns = await session.execute(
         select(TableColumn.id)
         .join(BookTable, BookTable.id == TableColumn.table_id)
