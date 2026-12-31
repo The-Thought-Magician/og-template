@@ -15,6 +15,7 @@ from test_tables_books import first_table, make_book, ok
 from test_teams import Join, add, make_team, user_id
 
 from app.config import Settings
+from app.live import Live
 from app.main import create_app
 from app.models import TableColumn, TableRow, User
 from app.platforms import PlatformError
@@ -233,6 +234,25 @@ async def test_a_person_without_a_name_is_shown_as_someone(
 
 
 @pytest.mark.parametrize("fault", [PlatformError("Fake", 500), RuntimeError("boom")])
+async def test_a_message_reads_the_team_once_and_passes_it_on_once(
+    join: Join, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada, team, book, _ = await setup(join, app)
+    await join("bob")
+    await add(app, team, "bob", "member")
+    use(app, Silent())
+    passed: list[list[UUID]] = []
+    original = Live.present
+
+    async def spy(self: Live, user_ids: list[UUID], data: dict[str, str]) -> None:
+        passed.append(user_ids)
+        await original(self, user_ids, data)
+
+    monkeypatch.setattr(Live, "present", spy)
+    assert (await say(ada, {"kind": "book", "id": book})).status_code == 204
+    assert len(passed) == 1 and len(passed[0]) == 2
+
+
 async def test_a_second_message_within_the_limit_is_dropped_without_an_error(
     join: Join, app: FastAPI
 ) -> None:
