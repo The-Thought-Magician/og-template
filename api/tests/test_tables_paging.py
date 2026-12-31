@@ -17,6 +17,7 @@ from test_teams import Join, add, user_id
 
 from app.config import Settings
 from app.tables import query
+from app.tables.kinds import BAD_ZONE
 
 
 @pytest.fixture
@@ -430,12 +431,22 @@ async def test_a_zone_that_python_knows_and_postgres_does_not_is_refused(
 ) -> None:
     # No zone here is known to Python and not to Postgres, so a real zone file gets a new name.
     monkeypatch.setattr(query, "zone_of", lambda name: unknown_zone())
-    ada, _, _, table, _ = await made_table(app, join)
+    ada, _, _, table, name = await made_table(app, join)
+    made = (await new_column(ada, table, "Made", "created_at"))["id"]
+    await add_rows(ada, table, [{"cells": {name: "x"}}])
+    body = {"filter": {"column": made, "op": "within", "value": "today"}, "zone": "Mars/Olympus"}
+    response = await ada.post(f"/api/tables/{table}/query", json=body)
+    assert (response.status_code, response.json()) == (422, {"detail": BAD_ZONE})
+
+
+async def test_a_zone_that_python_knows_and_postgres_does_not_is_fine_without_a_date_filter(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(query, "zone_of", lambda name: unknown_zone())
+    ada, _, _, table, name = await made_table(app, join)
+    await add_rows(ada, table, [{"cells": {name: "x"}}])
     response = await ada.post(f"/api/tables/{table}/query", json={"zone": "Mars/Olympus"})
-    assert (response.status_code, response.json()) == (
-        422,
-        {"detail": "That page link is not valid."},
-    )
+    assert (response.status_code, len(response.json()["rows"])) == (200, 1)
 
 
 async def test_an_error_of_the_database_that_is_not_a_timeout_is_not_called_slow(

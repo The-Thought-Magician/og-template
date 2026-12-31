@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, literal, or_, select, text
+from sqlalchemy import and_, func, literal, or_, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -34,7 +34,7 @@ from app.tables.filters import (
     search_condition,
     sort_expression,
 )
-from app.tables.kinds import Scope, number_text, zone_of
+from app.tables.kinds import BAD_ZONE, Scope, number_text, zone_of
 from app.tables.shape import RowOut, columns_of, shape
 
 router = APIRouter(prefix="/api")
@@ -44,11 +44,11 @@ MAX_SORTS = 3
 INT_RANGE = range(-(2**31), 2**31)
 STATEMENT_TIMEOUT = "10s"
 QUERY_CANCELED = "57014"
+INVALID_PARAMETER = "22023"
 SLOW = "That query took too long. Narrow the filter or the sort."
 BAD_PAGE = "That page link is not valid."
 NO_SORT_COLUMN = "Pick a column of this table to sort by."
 SORTED_TWICE = "Sort by each column once."
-KNOWN_ZONE = text("SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = :zone)")
 
 
 class SortBy(BaseModel):
@@ -226,10 +226,11 @@ async def query_rows(
     columns = await columns_of(session, table_id)
     await session.execute(select(func.set_config("statement_timeout", STATEMENT_TIMEOUT, True)))
     try:
-        if not await session.scalar(KNOWN_ZONE, {"zone": zone.key}):
-            raise HTTPException(422, BAD_PAGE)
         return await run(session, book.team_id, table_id, columns, body, zone)
     except DBAPIError as error:
-        if getattr(error.orig, "sqlstate", None) != QUERY_CANCELED:
+        code = getattr(error.orig, "sqlstate", None)
+        if code == INVALID_PARAMETER:
+            raise HTTPException(422, BAD_ZONE) from None
+        if code != QUERY_CANCELED:
             raise
         raise HTTPException(422, SLOW) from None
