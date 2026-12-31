@@ -62,6 +62,7 @@ test("the panel says when there are no notices", async () => {
 
 test("a list that cannot be read says why", async () => {
   open(<Bell />, { "GET /api/notices": () => json({ detail: "Gone wrong." }, 500) });
+  await userEvent.click(await screen.findByRole("button", { name: "Notices" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Gone wrong.");
 });
 

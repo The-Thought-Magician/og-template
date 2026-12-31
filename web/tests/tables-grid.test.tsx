@@ -32,7 +32,7 @@ const book: Book = {
   people: [{ user_id: "u1", name: "Ada", email: "ada@example.com", role: "owner" }],
   tables: [table, projects],
 };
-const view: TableView = { id: "v1", title: "Grid", kind: "grid", options: {} };
+const view: TableView = { id: "v1", title: "Grid", kind: "grid", options: {}, shared: null };
 const ctx = contextOf(book, "UTC");
 const row = (id: string, cells: Record<string, unknown>): TableRow => ({ id, cells });
 const first = row("r1", { n1: "Ada", a1: "12.50", s1: "x1", tg: ["x1"], ck: true, dt: "2026-12-31", p1: "u1", r1: 3, l1: { rows: [], total: 0 }, f1: [], fo: "14" });

@@ -10,7 +10,7 @@ import { config, json, open } from "./server";
 vi.mock("@/lib/live", () => ({ listen: vi.fn(() => () => {}) }));
 
 const table: BookTable = { id: "t1", title: "Tasks", rows: 2, columns: [{ id: "c1", title: "Name", kind: "text", options: {} }], views: [] };
-const view: TableView = { id: "v1", title: "Grid", kind: "grid", options: {} };
+const view: TableView = { id: "v1", title: "Grid", kind: "grid", options: {}, shared: null };
 const book: Book = { id: "b1", title: "Plan", colour: "blue", archived: false, team_id: "t1", role: "member", people: [], tables: [table] };
 const rows: TableRow[] = [
   { id: "r1", cells: { c1: "Plan" } },

@@ -32,28 +32,28 @@ function setup(view: TableView) {
 
 describe("the view that is not a grid", () => {
   test("a board is drawn as the board", async () => {
-    setup({ id: "v1", title: "Board", kind: "board", options: { by: "s1" } });
+    setup({ id: "v1", title: "Board", kind: "board", options: { by: "s1" }, shared: null });
     expect(await screen.findByRole("region", { name: "Board" })).toBeInTheDocument();
   });
 
   test("a calendar is drawn as the calendar", async () => {
-    setup({ id: "v2", title: "Calendar", kind: "calendar", options: { date: "d1" } });
+    setup({ id: "v2", title: "Calendar", kind: "calendar", options: { date: "d1" }, shared: null });
     expect(await screen.findByRole("region", { name: "Calendar" })).toBeInTheDocument();
   });
 
   test("a gallery is drawn as the gallery", async () => {
-    setup({ id: "v3", title: "Gallery", kind: "gallery", options: { cover: "d1" } });
+    setup({ id: "v3", title: "Gallery", kind: "gallery", options: { cover: "d1" }, shared: null });
     expect(await screen.findByRole("region", { name: "Gallery" })).toBeInTheDocument();
   });
 
   test("a chart is drawn as the chart", async () => {
-    setup({ id: "v4", title: "Chart", kind: "chart", options: { chart: "number", measure: "count" } });
+    setup({ id: "v4", title: "Chart", kind: "chart", options: { chart: "number", measure: "count" }, shared: null });
     expect(await screen.findByRole("region", { name: "Chart" })).toBeInTheDocument();
   });
 
   test("a row in the address opens over the view", async () => {
     url.search = "row=r1";
-    setup({ id: "v1", title: "Board", kind: "board", options: { by: "s1" } });
+    setup({ id: "v1", title: "Board", kind: "board", options: { by: "s1" }, shared: null });
     expect(await screen.findByRole("heading", { name: "Launch" })).toBeInTheDocument();
   });
 });

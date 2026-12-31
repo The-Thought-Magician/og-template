@@ -18,7 +18,7 @@ const table: BookTable = { id: "t1", title: "Tasks", rows: 8, columns, views: []
 const book: Book = { id: "b1", title: "Plan", colour: "blue", archived: false, team_id: "t", role: "member", people: [], tables: [table] };
 const ctx = contextOf(book, "UTC");
 
-const chart = (options: Record<string, unknown>): TableView => ({ id: "v1", title: "Progress", kind: "chart", options: { chart: "bar", measure: "count", ...options } });
+const chart = (options: Record<string, unknown>): TableView => ({ id: "v1", title: "Progress", kind: "chart", options: { chart: "bar", measure: "count", ...options }, shared: null });
 const group = (key: unknown, values: unknown[], split: unknown = null) => ({ key, split, values, count: 1 });
 const summary = (groups: unknown[], more = 0) => json({ groups, more, total: groups.length });
 
@@ -121,9 +121,9 @@ describe("a pie chart", () => {
   });
 
   test("a pie of one group is a whole circle", async () => {
-    const { container } = setup(chart({ chart: "pie", by: "s1" }), () => summary([group("x1", [4])]));
+    setup(chart({ chart: "pie", by: "s1" }), () => summary([group("x1", [4])]));
     expect(await screen.findByText("Doing: 4 (100%)")).toBeInTheDocument();
-    expect(container.querySelector("circle")).not.toBeNull();
+    expect((await drawn()).querySelector("circle")).not.toBeNull();
   });
 
   test("with no positive values there is nothing to draw", async () => {

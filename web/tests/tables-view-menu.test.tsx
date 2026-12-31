@@ -1,9 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ViewMenu } from "@/components/tables/view-menu";
 import type { Book, BookTable, Role, TableColumn, TableView } from "@/lib/api";
-import { json, serve } from "./server";
+import { json, open } from "./server";
 import { router } from "./navigation";
 
 const col = (id: string, title: string, kind: TableColumn["kind"], options: Record<string, unknown> = {}): TableColumn => ({ id, title, kind, options });
@@ -15,8 +15,8 @@ const columns = [
   col("f1", "Files", "file"),
   col("l1", "Notes", "long_text"),
 ];
-const grid: TableView = { id: "v1", title: "Grid", kind: "grid", options: {} };
-const board: TableView = { id: "v2", title: "Board", kind: "board", options: { by: "s1" } };
+const grid: TableView = { id: "v1", title: "Grid", kind: "grid", options: {}, shared: null };
+const board: TableView = { id: "v2", title: "Board", kind: "board", options: { by: "s1" }, shared: null };
 const table = (views: TableView[]): BookTable => ({ id: "t1", title: "Tasks", rows: 0, columns, views });
 const book = (role: Role, views: TableView[]): Book => ({
   id: "b1",
@@ -38,9 +38,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(options: { role?: Role; views?: TableView[]; view?: TableView; routes?: Record<string, () => Response> } = {}) {
+async function setup(options: { role?: Role; views?: TableView[]; view?: TableView; routes?: Record<string, () => Response> } = {}) {
   const views = options.views ?? [grid, board];
-  const calls = serve({ ...options.routes });
   const act = vi.fn(async (change: () => Promise<unknown>) => {
     try {
       await change();
@@ -49,12 +48,13 @@ function setup(options: { role?: Role; views?: TableView[]; view?: TableView; ro
       return false;
     }
   });
-  render(<ViewMenu book={book(options.role ?? "member", views)} table={table(views)} view={options.view ?? grid} act={act} />);
+  const calls = open(<ViewMenu book={book(options.role ?? "member", views)} table={table(views)} view={options.view ?? grid} act={act} />, options.routes);
+  await waitFor(() => expect(screen.queryByText("Loading")).toBeNull());
   return { act, calls, user: userEvent.setup() };
 }
 
 async function openMenu(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Change this view" }));
+  await user.click(await screen.findByRole("button", { name: "Change this view" }));
 }
 
 describe("who sees the menu", () => {
@@ -66,7 +66,7 @@ describe("who sees the menu", () => {
 
 describe("the view itself", () => {
   test("a view is renamed", async () => {
-    const { act, calls, user } = setup();
+    const { act, calls, user } = await setup();
     await openMenu(user);
     const name = screen.getByRole("textbox", { name: "View name" });
     await user.clear(name);
@@ -77,14 +77,14 @@ describe("the view itself", () => {
   });
 
   test("a view is copied, and the copy is opened", async () => {
-    const { user } = setup({ routes: { "POST /api/views/v1/copy": () => json({ id: "v9", title: "Grid copy", kind: "grid", options: {} }, 201) } });
+    const { user } = await setup({ routes: { "POST /api/views/v1/copy": () => json({ id: "v9", title: "Grid copy", kind: "grid", options: {}, shared: null }, 201) } });
     await openMenu(user);
     await user.click(screen.getByRole("button", { name: "Copy this view" }));
     await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith("/tables/b1?table=t1&view=v9"));
   });
 
   test("a view moves left or right among the views, and the first cannot move left", async () => {
-    const first = setup({ routes: { "POST /api/views/v1/move": () => new Response(null, { status: 204 }) } });
+    const first = await setup({ routes: { "POST /api/views/v1/move": () => new Response(null, { status: 204 }) } });
     await openMenu(first.user);
     expect(screen.getByRole("button", { name: "Move the view left" })).toBeDisabled();
     await first.user.click(screen.getByRole("button", { name: "Move the view right" }));
@@ -92,15 +92,15 @@ describe("the view itself", () => {
   });
 
   test("a view with another view after the next one moves right before that view", async () => {
-    const third: TableView = { id: "v3", title: "Third", kind: "grid", options: {} };
-    const { user, calls } = setup({ views: [grid, board, third], routes: { "POST /api/views/v1/move": () => new Response(null, { status: 204 }) } });
+    const third: TableView = { id: "v3", title: "Third", kind: "grid", options: {}, shared: null };
+    const { user, calls } = await setup({ views: [grid, board, third], routes: { "POST /api/views/v1/move": () => new Response(null, { status: 204 }) } });
     await openMenu(user);
     await user.click(screen.getByRole("button", { name: "Move the view right" }));
     expect(calls.find((call) => call.route === "POST /api/views/v1/move")!.body).toEqual({ before: "v3" });
   });
 
   test("the last view moves left before the one before it", async () => {
-    const last = setup({ view: board, routes: { "POST /api/views/v2/move": () => new Response(null, { status: 204 }) } });
+    const last = await setup({ view: board, routes: { "POST /api/views/v2/move": () => new Response(null, { status: 204 }) } });
     await openMenu(last.user);
     expect(screen.getByRole("button", { name: "Move the view right" })).toBeDisabled();
     await last.user.click(screen.getByRole("button", { name: "Move the view left" }));
@@ -108,7 +108,7 @@ describe("the view itself", () => {
   });
 
   test("a view is removed after a question, and the table opens its first view", async () => {
-    const { user, calls } = setup({ routes: { "DELETE /api/views/v2": () => new Response(null, { status: 204 }) }, view: board });
+    const { user, calls } = await setup({ routes: { "DELETE /api/views/v2": () => new Response(null, { status: 204 }) }, view: board });
     await openMenu(user);
     await user.click(screen.getByRole("button", { name: "Remove this view" }));
     await user.click(screen.getByRole("button", { name: "Remove the view" }));
@@ -117,13 +117,13 @@ describe("the view itself", () => {
   });
 
   test("the only view cannot be removed", async () => {
-    const { user } = setup({ views: [grid] });
+    const { user } = await setup({ views: [grid] });
     await openMenu(user);
     expect(screen.getByRole("button", { name: "Remove this view" })).toBeDisabled();
   });
 
   test("a removal the server refuses does not move the page", async () => {
-    const { user, calls } = setup({ view: board, routes: { "DELETE /api/views/v2": () => json({ detail: "No." }, 409) } });
+    const { user, calls } = await setup({ view: board, routes: { "DELETE /api/views/v2": () => json({ detail: "No." }, 409) } });
     await openMenu(user);
     await user.click(screen.getByRole("button", { name: "Remove this view" }));
     await user.click(screen.getByRole("button", { name: "Remove the view" }));
@@ -135,7 +135,7 @@ describe("the view itself", () => {
 
 describe("the columns of the view", () => {
   test("a column is hidden and shown again, and the name column cannot be hidden", async () => {
-    const hiding = setup({ view: { ...grid, options: { hidden: ["a1"] } } });
+    const hiding = await setup({ view: { ...grid, options: { hidden: ["a1"] } } });
     await openMenu(hiding.user);
     expect(screen.getByRole("checkbox", { name: "Name" })).toBeDisabled();
     await hiding.user.click(screen.getByRole("checkbox", { name: "Amount" }));
@@ -144,7 +144,7 @@ describe("the columns of the view", () => {
   });
 
   test("a column is hidden, keeping the other options", async () => {
-    const { user, calls, act } = setup({ view: { ...grid, options: { widths: { d1: 200 } } } });
+    const { user, calls, act } = await setup({ view: { ...grid, options: { widths: { d1: 200 } } } });
     await openMenu(user);
     await user.click(screen.getByRole("checkbox", { name: "Due" }));
     expect(act).toHaveBeenCalledWith(expect.any(Function), "Hid Due.");
@@ -152,7 +152,7 @@ describe("the columns of the view", () => {
   });
 
   test("a column moves down, and the name and the last column cannot move past their places", async () => {
-    const { user, calls } = setup();
+    const { user, calls } = await setup();
     await openMenu(user);
     expect(screen.getByRole("button", { name: "Move Amount up" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move Notes down" })).toBeDisabled();
@@ -163,7 +163,7 @@ describe("the columns of the view", () => {
   });
 
   test("a column moves up, past the one above it", async () => {
-    const { user, calls } = setup();
+    const { user, calls } = await setup();
     await openMenu(user);
     await user.click(screen.getByRole("button", { name: "Move Status up" }));
     expect(calls.find((call) => call.route === "POST /api/views/v1")!.body).toEqual({ options: { order: ["n1", "a1", "s1", "d1", "f1", "l1"] } });
@@ -172,7 +172,7 @@ describe("the columns of the view", () => {
 
 describe("a grid's grouping and height", () => {
   test("rows are grouped by a column, and grouping stops with the empty choice", async () => {
-    const { user, calls, act } = setup({ view: { ...grid, options: { group: "s1" } } });
+    const { user, calls, act } = await setup({ view: { ...grid, options: { group: "s1" } } });
     await openMenu(user);
     expect(screen.getByRole("combobox", { name: "Group rows by" })).toHaveValue("s1");
     await user.selectOptions(screen.getByRole("combobox", { name: "Group rows by" }), "d1");
@@ -184,7 +184,7 @@ describe("a grid's grouping and height", () => {
   });
 
   test("the row height is changed, and medium is the default", async () => {
-    const { user, calls, act } = setup();
+    const { user, calls, act } = await setup();
     await openMenu(user);
     expect(screen.getByRole("combobox", { name: "Row height" })).toHaveValue("medium");
     await user.selectOptions(screen.getByRole("combobox", { name: "Row height" }), "tall");
@@ -193,7 +193,7 @@ describe("a grid's grouping and height", () => {
   });
 
   test("a board has no grouping or height of its own", async () => {
-    const { user } = setup({ view: board });
+    const { user } = await setup({ view: board });
     await openMenu(user);
     expect(screen.queryByRole("combobox", { name: "Group rows by" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Row height" })).not.toBeInTheDocument();
@@ -202,7 +202,7 @@ describe("a grid's grouping and height", () => {
 
 describe("a new view", () => {
   test("a grid needs nothing more than its name", async () => {
-    const { user, calls } = setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v4", title: "Plain", kind: "grid", options: {} }, 201) } });
+    const { user, calls } = await setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v4", title: "Plain", kind: "grid", options: {}, shared: null }, 201) } });
     await openMenu(user);
     await user.type(screen.getByRole("textbox", { name: "Name of the new view" }), "Plain");
     await user.click(screen.getByRole("button", { name: "Add the view" }));
@@ -211,7 +211,7 @@ describe("a new view", () => {
   });
 
   test("a board is made with its choice column, and the page opens it", async () => {
-    const { user, calls } = setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v7", title: "Late", kind: "board", options: { by: "s1" } }, 201) } });
+    const { user, calls } = await setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v7", title: "Late", kind: "board", options: { by: "s1" }, shared: null }, 201) } });
     await openMenu(user);
     const submit = screen.getByRole("button", { name: "Add the view" });
     expect(submit).toBeDisabled();
@@ -224,7 +224,7 @@ describe("a new view", () => {
   });
 
   test("a calendar takes a date and an optional end", async () => {
-    const { user, calls } = setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v8", title: "Days", kind: "calendar", options: {} }, 201) } });
+    const { user, calls } = await setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v8", title: "Days", kind: "calendar", options: {}, shared: null }, 201) } });
     await openMenu(user);
     await user.type(screen.getByRole("textbox", { name: "Name of the new view" }), "Days");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "calendar");
@@ -236,7 +236,7 @@ describe("a new view", () => {
   });
 
   test("a gallery takes its picture column", async () => {
-    const { user, calls } = setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v5", title: "Pics", kind: "gallery", options: {} }, 201) } });
+    const { user, calls } = await setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v5", title: "Pics", kind: "gallery", options: {}, shared: null }, 201) } });
     await openMenu(user);
     await user.type(screen.getByRole("textbox", { name: "Name of the new view" }), "Pics");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "gallery");
@@ -247,7 +247,7 @@ describe("a new view", () => {
   });
 
   test("a chart of a sum takes a number column, and a date grouping waits for its step", async () => {
-    const { user, calls } = setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v6", title: "Totals", kind: "chart", options: {} }, 201) } });
+    const { user, calls } = await setup({ routes: { "POST /api/tables/t1/views": () => json({ id: "v6", title: "Totals", kind: "chart", options: {}, shared: null }, 201) } });
     await openMenu(user);
     await user.type(screen.getByRole("textbox", { name: "Name of the new view" }), "Totals");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "chart");

@@ -14,7 +14,7 @@ const columns: BookTable["columns"] = [
   { id: "s1", title: "Status", kind: "choice", options: { choices: [choice("x1", "Doing"), choice("x2", "Done")] } },
 ];
 const table: BookTable = { id: "t1", title: "Tasks", rows: 3, columns, views: [] };
-const view: TableView = { id: "v1", title: "Board", kind: "board", options: { by: "s1" } };
+const view: TableView = { id: "v1", title: "Board", kind: "board", options: { by: "s1" }, shared: null };
 const book = (role: Book["role"] = "member"): Book => ({ id: "b1", title: "Plan", colour: "blue", archived: false, team_id: "t", role, people: [], tables: [table] });
 const ctx = contextOf(book(), "UTC");
 

@@ -8,7 +8,7 @@ import { config, json, open, stream } from "./server";
 
 const team = (role: string) => ({ id: "t1", name: "Crew", role, pro: false });
 const on = (ai: boolean) => ({ "GET /api/config": () => json({ ...config, tables: true, ai }) });
-const books = { "GET /api/teams/t1/books": () => json([]), "GET /api/ai/usage?team=t1": () => json({ limit: 10, left: 7 }) };
+const books = { "GET /api/teams/t1/books": () => json([]), "GET /api/teams/t1/book-templates": () => json({ ours: [], team: [] }), "GET /api/ai/usage?team=t1": () => json({ limit: 10, left: 7 }) };
 const made = (...chunks: string[]) => () => stream(...chunks);
 
 const pieces = [

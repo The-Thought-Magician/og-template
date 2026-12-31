@@ -16,7 +16,7 @@ const columns: BookTable["columns"] = [
 const table: BookTable = { id: "t1", title: "Tasks", rows: 3, columns, views: [] };
 const book: Book = { id: "b1", title: "Plan", colour: "blue", archived: false, team_id: "t", role: "member", people: [], tables: [table] };
 const ctx = contextOf(book, "UTC");
-const grid = (group: string): TableView => ({ id: "v1", title: "Grid", kind: "grid", options: { group } });
+const grid = (group: string): TableView => ({ id: "v1", title: "Grid", kind: "grid", options: { group }, shared: null });
 
 const write: TableRow = { id: "r1", cells: { n1: "Write", s1: "x1", d1: null, a1: null } };
 const sum = (groups: unknown[], more = 0) => json({ groups, total: 3, more });

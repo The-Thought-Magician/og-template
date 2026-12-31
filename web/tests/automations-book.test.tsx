@@ -73,9 +73,10 @@ test("the automations show whether they are on, in test mode, failing and when t
     "GET /api/automations/a3/runs": () => json([]),
   });
   expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
+  // The runs are read after the list shows, so the last run is waited for before it is counted.
+  expect(await screen.findByText(/2 steps\. Last run: Ran/)).toBeInTheDocument();
   expect(screen.getAllByText(/Test mode/)).toHaveLength(2);
   expect(screen.getAllByText(/Last run: Never run/)).toHaveLength(2);
-  expect(screen.getByText(/2 steps\. Last run: Ran/)).toBeInTheDocument();
   expect(screen.getByText("Ran. Changed 1 cell.")).toBeInTheDocument();
   expect(screen.getByText(/Turned off after failed runs/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Turn on Welcome" })).toBeNull();

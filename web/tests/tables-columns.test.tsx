@@ -16,7 +16,7 @@ const table: BookTable = {
 };
 const projects: BookTable = { id: "t2", title: "Projects", rows: 0, columns: [col("n2", "Title", "text")], views: [] };
 const book: Book = { id: "b1", title: "Plan", colour: "blue", archived: false, team_id: "t", role: "member", people: [], tables: [table, projects] };
-const view = (options: Record<string, unknown> = {}): TableView => ({ id: "v1", title: "Grid", kind: "grid", options });
+const view = (options: Record<string, unknown> = {}): TableView => ({ id: "v1", title: "Grid", kind: "grid", options, shared: null });
 const ok = () => new Response(null, { status: 204 });
 
 function act() {
@@ -26,11 +26,16 @@ function act() {
   });
 }
 
-function menu(column: TableColumn, options: Record<string, unknown> = {}, routes: Record<string, () => Response> = {}) {
+async function menu(column: TableColumn, options: Record<string, unknown> = {}, routes: Record<string, () => Response> = {}) {
   const spy = act();
   const order = [table.columns[0], table.columns[1], table.columns[2], table.columns[3]];
   const calls = open(<ColumnMenu book={book} table={table} view={view(options)} column={column} order={order} act={spy} files={false} />, routes);
+  await ready();
   return { spy, calls, user: userEvent.setup() };
+}
+
+function ready() {
+  return waitFor(() => expect(screen.queryByText("Loading")).toBeNull());
 }
 
 async function openMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
@@ -40,14 +45,14 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, name: string) 
 
 describe("the column menu", () => {
   test("opens with the options of the column", async () => {
-    const { user } = menu(table.columns[1]);
+    const { user } = await menu(table.columns[1]);
     const group = await openMenu(user, "Amount");
     expect(within(group).getByRole("button", { name: "Hide" })).toBeEnabled();
     expect(within(group).getByRole("button", { name: "Remove this column" })).toBeInTheDocument();
   });
 
   test("renames the column", async () => {
-    const { user, calls, spy } = menu(table.columns[1], {}, { "POST /api/columns/a1": ok });
+    const { user, calls, spy } = await menu(table.columns[1], {}, { "POST /api/columns/a1": ok });
     const group = await openMenu(user, "Amount");
     const name = within(group).getByRole("textbox", { name: "Name" });
     await user.clear(name);
@@ -58,13 +63,13 @@ describe("the column menu", () => {
   });
 
   test("hides the column in the view and keeps the other options", async () => {
-    const { user, calls } = menu(table.columns[1], { sort: [] }, { "POST /api/views/v1": ok });
+    const { user, calls } = await menu(table.columns[1], { sort: [] }, { "POST /api/views/v1": ok });
     await user.click(within(await openMenu(user, "Amount")).getByRole("button", { name: "Hide" }));
     expect(calls.find((call) => call.route === "POST /api/views/v1")?.body).toEqual({ options: { sort: [], hidden: ["a1"] } });
   });
 
   test("sorts the view by the column, and stops sorting", async () => {
-    const { user, calls } = menu(table.columns[1], { sort: [{ column: "a1", dir: "asc" }] }, { "POST /api/views/v1": ok });
+    const { user, calls } = await menu(table.columns[1], { sort: [{ column: "a1", dir: "asc" }] }, { "POST /api/views/v1": ok });
     const group = await openMenu(user, "Amount");
     expect(within(group).getByRole("button", { name: "Sort A to Z" })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(group).getByRole("button", { name: "Stop sorting" }));
@@ -72,13 +77,13 @@ describe("the column menu", () => {
   });
 
   test("sorts from Z to A", async () => {
-    const { user, calls } = menu(table.columns[1], {}, { "POST /api/views/v1": ok });
+    const { user, calls } = await menu(table.columns[1], {}, { "POST /api/views/v1": ok });
     await user.click(within(await openMenu(user, "Amount")).getByRole("button", { name: "Sort Z to A" }));
     expect(calls.find((call) => call.route === "POST /api/views/v1")?.body).toEqual({ options: { sort: [{ column: "a1", dir: "desc" }] } });
   });
 
   test("moves the column left and right in the view", async () => {
-    const { user, calls } = menu(table.columns[2], {}, { "POST /api/views/v1": ok });
+    const { user, calls } = await menu(table.columns[2], {}, { "POST /api/views/v1": ok });
     const group = await openMenu(user, "Status");
     await user.click(within(group).getByRole("button", { name: "Move left" }));
     expect(calls.find((call) => call.route === "POST /api/views/v1")?.body).toEqual({ options: { order: ["n1", "s1", "a1", "l1"] } });
@@ -87,7 +92,7 @@ describe("the column menu", () => {
   });
 
   test("the name column cannot be hidden, moved or removed", async () => {
-    const { user } = menu(table.columns[0]);
+    const { user } = await menu(table.columns[0]);
     const group = await openMenu(user, "Name");
     expect(within(group).getByRole("button", { name: "Hide" })).toBeDisabled();
     expect(within(group).getByRole("button", { name: "Move left" })).toBeDisabled();
@@ -96,12 +101,12 @@ describe("the column menu", () => {
   });
 
   test("the second column cannot move in front of the name", async () => {
-    const { user } = menu(table.columns[1]);
+    const { user } = await menu(table.columns[1]);
     expect(within(await openMenu(user, "Amount")).getByRole("button", { name: "Move left" })).toBeDisabled();
   });
 
   test("removes the column after asking", async () => {
-    const { user, calls } = menu(table.columns[1], {}, { "DELETE /api/columns/a1": ok });
+    const { user, calls } = await menu(table.columns[1], {}, { "DELETE /api/columns/a1": ok });
     const group = await openMenu(user, "Amount");
     await user.click(within(group).getByRole("button", { name: "Remove this column" }));
     await user.click(within(group).getByRole("button", { name: "Remove the column" }));
@@ -109,22 +114,23 @@ describe("the column menu", () => {
   });
 
   test("changing the kind or options opens the form for the column", async () => {
-    const { user } = menu(table.columns[1]);
+    const { user } = await menu(table.columns[1]);
     const group = await openMenu(user, "Amount");
     await user.click(within(group).getByRole("button", { name: "Change the kind or options" }));
     expect(within(group).getByRole("heading", { name: "Change Amount" })).toBeInTheDocument();
   });
 });
 
-function form(column?: TableColumn, files = false, routes: Record<string, () => Response> = {}, onDone?: () => void) {
+async function form(column?: TableColumn, files = false, routes: Record<string, () => Response> = {}, onDone?: () => void) {
   const spy = act();
   const calls = open(<ColumnForm book={book} table={table} column={column} act={spy} files={files} onDone={onDone} />, routes);
+  await ready();
   return { spy, calls, user: userEvent.setup() };
 }
 
 describe("the column form", () => {
   test("adds a text column with its name", async () => {
-    const { user, calls, spy } = form(undefined, false, { "POST /api/tables/t1/columns": () => json({ id: "c9", title: "Score", kind: "text", options: {} }, 201) });
+    const { user, calls, spy } = await form(undefined, false, { "POST /api/tables/t1/columns": () => json({ id: "c9", title: "Score", kind: "text", options: {} }, 201) });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Score");
     await user.click(screen.getByRole("button", { name: "Add the column" }));
     expect(calls.find((call) => call.route === "POST /api/tables/t1/columns")?.body).toMatchObject({ title: "Score", kind: "text", options: {} });
@@ -132,7 +138,7 @@ describe("the column form", () => {
   });
 
   test("a number takes its decimal places and sign", async () => {
-    const { user, calls } = form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
+    const { user, calls } = await form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Cost");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Number");
     await user.selectOptions(screen.getByRole("combobox", { name: "Decimal places" }), "2");
@@ -142,7 +148,7 @@ describe("the column form", () => {
   });
 
   test("a date can take a time", async () => {
-    const { user, calls } = form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
+    const { user, calls } = await form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Due");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Date");
     await user.click(screen.getByRole("checkbox", { name: "Include a time" }));
@@ -151,7 +157,7 @@ describe("the column form", () => {
   });
 
   test("choices are made with their colours, and one can be removed", async () => {
-    const { user, calls } = form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
+    const { user, calls } = await form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Tags");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Choices");
     await user.click(screen.getByRole("button", { name: "Add a choice" }));
@@ -164,7 +170,7 @@ describe("the column form", () => {
   });
 
   test("a link goes to another table of the book", async () => {
-    const { user, calls } = form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
+    const { user, calls } = await form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Jobs");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Link to another table");
     await user.click(screen.getByRole("button", { name: "Add the column" }));
@@ -172,7 +178,7 @@ describe("the column form", () => {
   });
 
   test("a formula is sent, and its refusal is shown under it", async () => {
-    const { user } = form(undefined, false, { "POST /api/tables/t1/columns": () => json({ detail: "Position 5: a ) is missing." }, 422) });
+    const { user } = await form(undefined, false, { "POST /api/tables/t1/columns": () => json({ detail: "Position 5: a ) is missing." }, 422) });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Double");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Formula");
     await user.type(screen.getByRole("textbox", { name: "Formula" }), "({Amount} * 2");
@@ -181,7 +187,7 @@ describe("the column form", () => {
   });
 
   test("a lookup reads a column of the table a link leads to", async () => {
-    const { user, calls } = form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
+    const { user, calls } = await form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Title");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Lookup");
     await user.selectOptions(screen.getByRole("combobox", { name: "Link column" }), "l1");
@@ -191,7 +197,7 @@ describe("the column form", () => {
   });
 
   test("a rollup counts rows without a column, and takes a column for a sum", async () => {
-    const { user, calls } = form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
+    const { user, calls } = await form(undefined, false, { "POST /api/tables/t1/columns": () => json({}, 201) });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Count");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Rollup");
     expect(screen.queryByRole("combobox", { name: "Column of the linked table" })).not.toBeInTheDocument();
@@ -215,7 +221,7 @@ describe("the column form", () => {
   });
 
   test("a change of kind asks first when values would be lost, and changes on yes", async () => {
-    const { user, calls } = form(table.columns[1], false, {
+    const { user, calls } = await form(table.columns[1], false, {
       "POST /api/columns/a1?dry=true": () => json({ lost: 3 }),
       "POST /api/columns/a1": ok,
     });
@@ -228,7 +234,7 @@ describe("the column form", () => {
   });
 
   test("keeping the kind sends nothing", async () => {
-    const { user, calls } = form(table.columns[1], false, { "POST /api/columns/a1?dry=true": () => json({ lost: 1 }) });
+    const { user, calls } = await form(table.columns[1], false, { "POST /api/columns/a1?dry=true": () => json({ lost: 1 }) });
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Text");
     await user.click(screen.getByRole("button", { name: "Save the changes" }));
     await user.click(await screen.findByRole("button", { name: "Keep it" }));
@@ -238,7 +244,7 @@ describe("the column form", () => {
 
   test("a change of kind that loses nothing is saved straight away", async () => {
     const onDone = vi.fn();
-    const { user, calls } = form(table.columns[1], false, { "POST /api/columns/a1?dry=true": () => json({ lost: 0 }), "POST /api/columns/a1": ok }, onDone);
+    const { user, calls } = await form(table.columns[1], false, { "POST /api/columns/a1?dry=true": () => json({ lost: 0 }), "POST /api/columns/a1": ok }, onDone);
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Text");
     await user.click(screen.getByRole("button", { name: "Save the changes" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -246,7 +252,7 @@ describe("the column form", () => {
   });
 
   test("a change that the server refuses shows its sentence", async () => {
-    const { user } = form(table.columns[1], false, {
+    const { user } = await form(table.columns[1], false, {
       "POST /api/columns/a1?dry=true": () => json({ lost: 0 }),
       "POST /api/columns/a1": () => json({ detail: "There is already a column called Name." }, 409),
     });
@@ -256,7 +262,7 @@ describe("the column form", () => {
   });
 
   test("a counting that fails shows its sentence", async () => {
-    const { user } = form(table.columns[1], false, { "POST /api/columns/a1?dry=true": () => json({ detail: "Too many." }, 422) });
+    const { user } = await form(table.columns[1], false, { "POST /api/columns/a1?dry=true": () => json({ detail: "Too many." }, 422) });
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "Text");
     await user.click(screen.getByRole("button", { name: "Save the changes" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many.");
@@ -271,7 +277,7 @@ describe("the column form", () => {
   test("a saved change of options keeps the choices and their ids", async () => {
     const choices = { choices: [{ id: "x1", name: "Doing", colour: "blue" }] };
     const choiceColumn = col("s1", "Status", "choice", choices);
-    const { user, calls } = form(choiceColumn, false, { "POST /api/columns/s1?dry=true": () => json({ lost: 0 }), "POST /api/columns/s1": ok });
+    const { user, calls } = await form(choiceColumn, false, { "POST /api/columns/s1?dry=true": () => json({ lost: 0 }), "POST /api/columns/s1": ok });
     await user.click(screen.getByRole("button", { name: "Save the changes" }));
     await waitFor(() => expect(calls.some((call) => call.route === "POST /api/columns/s1")).toBe(true));
     expect(calls.find((call) => call.route === "POST /api/columns/s1")?.body).toMatchObject({ options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }] } });
@@ -282,7 +288,7 @@ describe("the column form", () => {
       { id: "x1", name: "Doing", colour: "blue" },
       { id: "x2", name: "Done", colour: "green" },
     ];
-    const { user, calls } = form(col("s1", "Status", "choice", { choices }), false, {
+    const { user, calls } = await form(col("s1", "Status", "choice", { choices }), false, {
       "POST /api/columns/s1?dry=true": () => json({ lost: 2 }),
       "POST /api/columns/s1": ok,
     });
@@ -296,7 +302,7 @@ describe("the column form", () => {
 
   test("a formula that is refused shows its sentence under the formula, not at the foot of the form", async () => {
     const formula = col("f1", "Double", "formula", { formula: "{Amount} *" });
-    const { user } = form(formula, false, {
+    const { user } = await form(formula, false, {
       "POST /api/columns/f1?dry=true": () => json({ lost: 0 }),
       "POST /api/columns/f1": () => json({ detail: "Position 12: a number is missing." }, 422),
     });
