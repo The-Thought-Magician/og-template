@@ -12,13 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.boards.cards import CardSummary, summaries
-from app.boards.fields import TITLE_LENGTH, Colour, Title, storable
-from app.boards.order import check_not_archived, end_of, place
 from app.boards.templates import OURS, copy_board, make_ours
-from app.boards.updates import Teller
 from app.config import AppSettings, Settings
 from app.db import Session
+from app.inputs import TITLE_LENGTH, Colour, Title, storable
+from app.live_changes import Teller
 from app.models import Board, BoardLabel, BoardList, Card, Team, TeamMember, User
+from app.order import check_not_archived, end_of, place
 from app.teams import Person, find_team, is_pro
 
 router = APIRouter(prefix="/api")

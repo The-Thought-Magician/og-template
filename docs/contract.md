@@ -31,7 +31,7 @@ Ids are UUID strings.
 | `POST /api/billing/webhook` | Razorpay event | 204 | as above; Razorpay's first address |
 
 ```ts
-type Config = { app_name: string; insights: boolean; boards: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[]; platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] }
+type Config = { app_name: string; insights: boolean; boards: boolean; tables: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[]; platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] }
 type User = { id: string; email: string; name: string | null; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean }
 type Invoice = { id: string; amount: number; currency: string; status: "open" | "paid" | "void"; created_at: string; url: string | null }
 ```
@@ -246,6 +246,99 @@ type TrelloImport = { board: BoardSummary; counts: { lists: number; cards: numbe
 - Trello's export holds only the latest 1,000 actions, so older comments may be missing.
 - Over 100 lists, 50 labels or 5,000 cards answers 422, and nothing is made.
 - The file is refused with 413 once it passes 20 MB, before anything is read. Reading runs off the event loop, and the whole import is one transaction in batches.
+
+## Tables
+
+Only when `TABLES_ENABLED=true`; `config.tables` is then true.
+This part has books, tables, columns and rows.
+The views come in a later part.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/books` | viewer | | `BookSummary[]`, oldest first, archived ones too | 401, 404 |
+| `POST /api/teams/{id}/books` | member | `{title, colour}` | 201 `BookSummary`, with one table "Table 1": Name (text), Notes (long text), Status (choice: To do, Doing, Done) and three empty rows, or fewer when the free rows run out | 401, 403, 404, 409 100 books, 422 |
+| `GET /api/books/{id}` | viewer | | `Book` | 401, 404 |
+| `POST /api/books/{id}` | member | `{title?, colour?, archived?}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/books/{id}` | owner | | 204 | 401, 403, 404 |
+| `POST /api/books/{id}/tables` | member | `{title}` | 201 `{id, title}`, with one column: Name (text) | 401, 403, 404, 409 50 tables, 422 |
+| `POST /api/tables/{id}` | member | `{title?}` | 204 | 401, 403, 404, 422 |
+| `POST /api/tables/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/tables/{id}` | member | | 204 | 401, 403, 404 |
+| `POST /api/tables/{id}/columns` | member | `{title, kind, options?}` | 201 `Column` | 401, 403, 404, 409 100 columns or title taken, 422 |
+| `POST /api/columns/{id}` | member | `{title?, kind?, options?, zone?}` | 204; with `?dry=true` 200 `{lost}` and nothing changed | 401, 403, 404, 409 title taken, 422 |
+| `POST /api/columns/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/columns/{id}` | member | | 204 | 401, 403, 404, 422 |
+
+```ts
+type BookSummary = { id: string; title: string; colour: string; archived: boolean }
+type Book = BookSummary & { team_id: string; role: Role; people: Person[]; tables: { id: string; title: string; rows: number; columns: Column[] }[] }
+type Column = { id: string; title: string; kind: Kind; options: Record<string, unknown> }
+```
+
+- A book of a team that the caller is not in answers 404, the same as one that does not exist. A role that is too low answers 403.
+- `Book.people` is the team's people, as on a board. `rows` is the number of rows of each table.
+- Titles of books, tables and columns are 1 to 200 readable characters after trimming. Colours are the board colours.
+- Kinds: `text`, `long_text`, `number`, `checkbox`, `date`, `choice`, `choices`, `person`, `url`, `email`, `phone`, `rating`, `file`, `link`, `created_at`, `updated_at` and `created_by`. `file` answers 422 when files are off. `created_at`, `updated_at` and `created_by` are worked out and cannot be set.
+- Options are strict for their kind: a field the kind does not name answers 422.
+  - `number`: `decimals` from 0 to 6, and `sign` one of "", `%`, `$`, `€`, `£`, `₹`. These only say how a number is shown; the stored value keeps every digit it was given. A number with more than 15 digits before the point or 6 after it answers 422.
+  - `date`: `time`, true for a date with a time, which is stored in UTC.
+  - `choice` and `choices`: `choices` of `{id?, name, colour}`, at most 200. An `id` that the column already has is kept; any other gets a new one. Two choices cannot have the same name, whatever the case (422).
+  - `link`: `table`, a table of the same book. The column gets a partner column in that table, titled with this table's title, or with the next number after it when that title is taken ("Projects", "Projects 2"). The partner takes one of the 100 columns of its table; a link to this table needs two places.
+- The first column is the name of its table: `text`, `number` or `date`. It cannot be removed. A move or a kind change that would leave another kind first answers 422.
+- A `link` or `file` column keeps its kind, and a `link` keeps its table.
+- Titles of columns are unique in a table whatever their case (409).
+- Removing a choice clears it from the cells that held it.
+- A change of kind converts each value that its new kind can hold. A value is lost when it cannot, or when a choice it held was removed. `?dry=true` answers the number lost and changes nothing.
+- A choice or choices column changed without `options` keeps its choices and their ids. Any other kind changed to a choice or choices without `options` gets the choices made from its values: the 200 most used texts, most used first, one of each name whatever the case, with colours in turn. The other values are lost.
+- A date changes its time with `zone` (an IANA name, default `UTC`; an unknown one answers 422). A time becomes its day in that zone; a day becomes midnight in it. A value is lost only when this takes it outside the years 1970 to 9000.
+- A change of kind writes only the changed cells, in batches of 1,000 rows.
+- Deleting a link column deletes its partner. Deleting a table deletes the link columns in it and those that lead to it, with their partners.
+- A `before` or a table or column from another book, or another team, answers 422 or 404.
+- A row is written under its book's lock, and so is a person's removal: no change to a row is lost when someone leaves the team.
+- The book page takes the same number of queries for any number of rows.
+- Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
+- `GET /api/config` says `tables`.
+
+### Rows and queries
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/tables/{id}/query` | viewer | `{filter?, sort?, search?, after?, limit?, zone?}` | `Page` | 401, 404, 422 |
+| `POST /api/tables/{id}/rows` | member | `{rows: [{cells}], before?}` | 201 `Row[]` | 401, 403, 404, 409 table or free team full, 422 |
+| `POST /api/tables/{id}/rows/change` | member | `{rows: [{id, cells}]}` | 200 `Row[]` | 401, 403, 404, 422 |
+| `POST /api/tables/{id}/rows/delete` | member | `{ids}` | 204 | 401, 403, 404, 422 |
+| `POST /api/rows/{id}/move` | member | `{before}` | 204 | 401, 403, 404, 422 |
+| `GET /api/rows/{id}` | viewer | | `Row` | 401, 404 |
+| `POST /api/rows/{id}/files/{column_id}` | member | `{file_id}` | 204, only when files are on | 401, 403, 404, 409 20 files, 422 |
+| `GET /api/rows/{id}/files/{column_id}/{file_id}/download` | viewer | | `{url}`, valid for 5 minutes | 401, 404, 502 |
+| `DELETE /api/rows/{id}/files/{column_id}/{file_id}` | member | | 204 | 401, 403, 404 |
+
+Attaching or detaching a file sets the row's `updated_at`.
+
+```ts
+type Row = { id: string; cells: Record<string, unknown> }
+type Cursor = { sort: (string | null)[]; position: number; id: string }
+type Page = { rows: Row[]; total: number; next: Cursor | null }
+```
+
+- A row's `cells` has a key for every column of its table, `null` when empty. A file cell is a list of `{id, name}`, with the name of the file. A link cell is `{rows, total}`: `rows` is the first 100 linked rows by place then id, each `{id, name}` with the name of the row (its first column), and `total` counts all of them, however many there are. `created_at` and `updated_at` are ISO times, `created_by` a person's id or `null`.
+- A filter is `{all: [...]}` or `{any: [...]}`, or a condition `{column, op, value?}`. At most 50 conditions and 5 groups deep. An empty group matches every row.
+- Operators by kind. Text (`text`, `long_text`, `url`, `email`, `phone`): is, is_not, contains, not_contains, starts, ends, empty, not_empty. Number and rating: =, !=, <, <=, >, >=, empty, not_empty. Date (`date`, `created_at`, `updated_at`): is, before, after, on_or_before, on_or_after, within, empty, not_empty. Checkbox: is. Choice and person (`person`, `created_by`): any_of, none_of, empty, not_empty. Choices and link: any_of, none_of, all_of, empty, not_empty. An id list (of choices, people or rows) holds at most 200 UUIDs. Its ids are not looked up: one that is gone, or unknown, matches nothing and the filter still runs. File: empty, not_empty.
+- Negative operators (is_not, not_contains, !=, none_of) also match empty cells. An operator that does not fit the kind answers 422 with the column's title.
+- Text is compared without regard to case, and `%` and `_` mean themselves. `search` finds rows where a text column contains the text, a number holds it as written, or a choice's name contains it.
+- Dates are compared by the day in `zone`, an IANA name (default `UTC`). `within` takes `today`, `yesterday`, `tomorrow`, `last_7_days`, `next_7_days`, `last_30_days`, `next_30_days`, `this_week` (from Monday), `this_month` or `this_year`; the last days are the days before today and the next ones after it.
+- `sort` is a list of up to 3 `{column, dir}`, each column once (422 otherwise). A choice sorts by the order of its choices. Choices, link and file columns cannot be sorted. Empty values come last in each sort, in both directions; ties go by position, then id.
+- `limit` is 1 to 200, 50 by default. `next` is the cursor of the last row: send it back as `after` for the next page. Paging never uses an offset. The page goes on from the row's present place when the row is still there, and from the place in the cursor when it is gone.
+- A page link that does not read answers 422 "That page link is not valid.": a sort value its column cannot hold (a number with too many digits, NaN, a NUL), a time without a zone, a place outside the 32-bit range, or a sort list of another length.
+- A zone that Python does not know answers 422 "Use a time zone name like Europe/London."
+- A zone that Python knows but the database does not answers the same 422 only when a date filter reads it.
+- A query that runs for more than 10 seconds answers 422 "That query took too long". Other database errors are not reported that way.
+- Adding answers the rows as stored. A batch holds 1 to 500 rows; if one row is refused, nothing is stored and the sentence names it: `Row 2, Amount: ...`.
+- A change keeps a cell that is left out, and `null` empties one. A `link` cell takes either a list of ids of rows of the linked table, which replaces all its rows (at most 100; 409 when the cell holds more than 100 now, because the rest would be lost), or `{add, remove}` lists of ids, at most 100 together, where adding a row that is held changes nothing. Both sides stay in step. A cell may hold any number of rows, and a row that is added beyond 100 is counted in `total`.
+- Ids in a body or path that belong to another table, book or team answer 422, or 404 for a row or file the caller cannot see.
+- A table holds 50,000 rows (409). A free team holds `FREE_TEAM_ROWS` (10,000) rows in all its books (409), counted under the team lock; falling back to free deletes nothing.
+- A person cell holds team members only. When someone leaves the team, they leave every person cell of its books.
+- Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
 
 ## Files
 

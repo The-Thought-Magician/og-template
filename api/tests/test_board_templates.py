@@ -25,9 +25,9 @@ from test_boards import (
 from test_files import FakeStorage, use_rustfs
 from test_teams import Join, add, holding, make_team, user_id, waiting
 
-from app.boards.fields import Colour
 from app.boards.templates import OURS
 from app.config import Settings
+from app.inputs import Colour
 from app.models import Board, BoardRule, Card
 
 NO_TEMPLATE = "That template does not exist."

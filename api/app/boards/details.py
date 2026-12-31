@@ -10,14 +10,14 @@ from sqlalchemy.dialects.postgresql import insert
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.boards.activity import record
-from app.boards.cards import ATTACHED, Item, Said, Steps
-from app.boards.fields import Comment, Title
-from app.boards.order import end_of, place
+from app.boards.cards import Item, Said, Steps
 from app.boards.rules import checklists_finished, lock_team
-from app.boards.updates import Teller
 from app.db import Session
-from app.files import DOWNLOAD_LIFETIME, NOT_FOUND, Download, ask, own_file, storage_of
+from app.files import ATTACHED, DOWNLOAD_LIFETIME, NOT_FOUND, Download, ask, own_file, storage_of
+from app.inputs import Comment, Title
+from app.live_changes import Teller
 from app.models import Card, CardComment, CardFile, CardLink, Checklist, ChecklistItem, File
+from app.order import end_of, place
 from app.teams import NOT_ALLOWED
 
 router = APIRouter(prefix="/api")

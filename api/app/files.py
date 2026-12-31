@@ -21,10 +21,10 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.auth import CurrentUser, lock_user, readable
-from app.boards.updates import Teller
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.models import Board, Card, CardFile, File, User
+from app.live_changes import BookTeller, Teller
+from app.models import Board, Book, BookTable, Card, CardFile, File, RowFile, TableColumn, User
 from app.platforms import PlatformError, connect
 from app.platforms.storage import Storage
 
@@ -38,6 +38,8 @@ DOWNLOAD_LIFETIME = timedelta(minutes=5)
 KEPT = timedelta(days=1)
 
 NOT_FOUND = "That file does not exist."
+# A file that was deleted, or whose account was, is on no card or cell.
+ATTACHED = (File.state == "ready") & File.user_id.is_not(None)
 PLAIN_TYPE = re.compile(r"[a-z0-9.+_-]+/[a-z0-9.+_-]+", re.ASCII)
 
 
@@ -240,7 +242,12 @@ async def download(
 
 @router.delete("/{file_id}", status_code=204)
 async def delete_file(
-    file_id: UUID, request: Request, user: CurrentUser, session: Session, tell: Teller
+    file_id: UUID,
+    request: Request,
+    user: CurrentUser,
+    session: Session,
+    tell: Teller,
+    book_tell: BookTeller,
 ) -> None:
     row = await own_file(session, user, file_id, "pending", "ready")
     row.state = "deleted"
@@ -253,10 +260,19 @@ async def delete_file(
         .distinct()
     )
     boards = list(on)
+    # Rows of books leave too; the books' pages are told below.
+    rows = select(Book.team_id, Book.id).distinct()
+    rows = rows.join(BookTable, BookTable.book_id == Book.id)
+    rows = rows.join(TableColumn, TableColumn.table_id == BookTable.id)
+    rows = rows.join(RowFile, RowFile.column_id == TableColumn.id).where(RowFile.file_id == file_id)
+    books = list(await session.execute(rows))
     await session.execute(delete(CardFile).where(CardFile.file_id == file_id))
+    await session.execute(delete(RowFile).where(RowFile.file_id == file_id))
     await session.commit()
     for team_id, board_id in boards:
         tell(team_id, board_id)
+    for team_id, book_id in books:
+        book_tell(team_id, book_id)
     await request.app.state.live.changed(user.id, "files", row.id)
     # If this fails, the command removes the object later.
     await try_delete(storage_of(request), row.key)

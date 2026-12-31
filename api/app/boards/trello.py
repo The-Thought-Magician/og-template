@@ -30,10 +30,10 @@ from app.boards.boards import (
     summary,
 )
 from app.boards.cards import CARDS_PER_BOARD
-from app.boards.fields import TEXT_LENGTH, TITLE_LENGTH, sensible
-from app.boards.updates import Teller
 from app.config import AppSettings
 from app.db import Session
+from app.inputs import TEXT_LENGTH, TITLE_LENGTH, sensible
+from app.live_changes import Teller
 from app.models import (
     Board,
     BoardLabel,
