@@ -7,6 +7,7 @@ import { api, type Book, type BookTable, type TableColumn, type TableRow, type T
 import { cellText, type Context, copyText, fromTsv, isEmpty, isWorkedOut, orderedColumns, parseText, rowHeightOf, shownColumns, toTsv, widthOf, WIDTH_LIMITS } from "@/lib/tables";
 import { ColumnMenu } from "./column-menu";
 import { Editor } from "./editors";
+import { LinkNames } from "./link-names";
 import type { BookAct } from "./use-book";
 
 /** Rows drawn above and below the screen, so that scrolling does not show gaps. */
@@ -348,7 +349,7 @@ export function Grid(props: GridProps) {
                             changed={reload}
                           />
                         ) : (
-                          <span className="block truncate">{text}</span>
+                          <span className="block truncate">{column.kind === "link" ? <LinkNames book={book} column={column} value={value} /> : text}</span>
                         )}
                         {isEmpty(value) && <span className="sr-only">Empty</span>}
                       </td>

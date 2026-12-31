@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useSession } from "@/components/session";
-import { api, type Book, type BoardColour, type Files, type TableColumn, type TablePage, type TableRow } from "@/lib/api";
+import { api, type Book, type BoardColour, type Files, request, type Started, type TableColumn, type TablePage, type TableRow } from "@/lib/api";
 import { COLOURS, colourName } from "@/lib/boards";
+import { put } from "@/lib/files";
 import { cellText, type Context, fromZoned, parseText, zonedInput } from "@/lib/tables";
 import type { BookAct } from "./use-book";
 
@@ -393,6 +394,12 @@ function FileEditor({ column, value, rowId, changed, cancel }: EditProps) {
   const [chosen, setChosen] = useState("");
   const [problem, setProblem] = useState("");
   const attached = (value as { id: string; name: string }[] | null) ?? [];
+  const [picked, setPicked] = useState<File>();
+  // The id of a file that is uploaded but not attached yet. Pressing again only attaches it. Choosing another file forgets it.
+  const [kept, setKept] = useState<string>();
+  const [percent, setPercent] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [inputKey, setInputKey] = useState(0);
 
   useEffect(() => {
     if (!config.files) return;
@@ -433,6 +440,38 @@ function FileEditor({ column, value, rowId, changed, cancel }: EditProps) {
     }
   }
 
+  // The file is uploaded, then attached, as the card files are. If the attaching fails, the file is still in the person's files.
+  async function upload(file: File) {
+    setBusy(true);
+    setProblem("");
+    let stored = kept ?? "";
+    let uploaded = stored !== "";
+    try {
+      if (!uploaded) {
+        const started = await api<Started>("POST", "/api/files", { name: file.name, size: file.size, type: file.type });
+        stored = started.file.id;
+        await put(started.upload, file, setPercent, new AbortController().signal).catch(async (error) => {
+          // Frees the space now. If this fails too, the server removes it within a day.
+          await request("DELETE", `/api/files/${stored}`).catch(() => {});
+          throw error;
+        });
+        await api("POST", `/api/files/${stored}/finish`);
+        uploaded = true;
+      }
+      await api("POST", `/api/rows/${rowId}/files/${column.id}`, { file_id: stored });
+      setKept(undefined);
+      setPicked(undefined);
+      setInputKey((count) => count + 1);
+      changed();
+    } catch (failure) {
+      if (uploaded) setKept(stored);
+      setProblem(uploaded ? `${fail(failure)} It is still in your files.` : fail(failure));
+    } finally {
+      setPercent(null);
+      setBusy(false);
+    }
+  }
+
   const choices = files.filter((file) => !attached.some((item) => item.id === file.id));
   return (
     <div className="flex min-w-64 flex-col gap-2">
@@ -449,6 +488,27 @@ function FileEditor({ column, value, rowId, changed, cancel }: EditProps) {
           </li>
         ))}
       </ul>
+      <div className="flex flex-col gap-2">
+        <label className="flex flex-col gap-1">
+          Upload a new file
+          <input
+            key={inputKey}
+            type="file"
+            className="input py-1"
+            disabled={busy}
+            onChange={(event) => {
+              setPicked(event.target.files?.[0]);
+              setKept(undefined);
+            }}
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="button-quiet" disabled={!picked || busy} onClick={() => picked && void upload(picked)}>
+            Upload and attach the file
+          </button>
+          {percent !== null && <progress aria-label="Upload progress" className="h-2 min-w-0 flex-1 accent-accent" max={100} value={percent} />}
+        </div>
+      </div>
       <div className="flex flex-wrap gap-2">
         <select aria-label="Choose a file to attach" className="input min-h-9 min-w-0 flex-1 py-1" value={chosen} onChange={(event) => setChosen(event.target.value)}>
           <option value="">Choose a file</option>

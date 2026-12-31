@@ -8,6 +8,7 @@ import { Time } from "@/components/time";
 import { api, type ApiError, type Book, type BookTable, type Comment, type HistoryCell, type HistoryChange, type ShownRow, type TableColumn, type TableKind } from "@/lib/api";
 import { cellText, type Context, isEmpty, isWorkedOut } from "@/lib/tables";
 import { Editor } from "./editors";
+import { LinkNames } from "./link-names";
 import type { BookAct } from "./use-book";
 
 type Shown = { row: ShownRow; comments: Comment[]; history: HistoryChange[] } | { missing: true } | { failure: string };
@@ -232,7 +233,7 @@ export function RowDialog({ book, table, ctx, rowId, ids, version, act, onRow }:
                       />
                     ) : (
                       <div className="flex flex-wrap items-center gap-3">
-                        <span>{cellText(column, value, ctx) || "Empty"}</span>
+                        <span>{column.kind === "link" ? <LinkNames book={book} column={column} value={value} /> : cellText(column, value, ctx) || "Empty"}</span>
                         {isWorkedOut(column.kind) && <span className="text-sm text-muted">This value is worked out and cannot be changed.</span>}
                         {member && !isWorkedOut(column.kind) && (
                           <button type="button" className="button-quiet" aria-label={`Change ${column.title}`} onClick={() => setEditing(column.id)}>
