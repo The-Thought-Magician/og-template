@@ -132,7 +132,7 @@ test("Remove the samples asks first and removes only the samples", async () => {
   const calls = open(<BookPage />, {
     ...on(true),
     ...rows,
-    "GET /api/books/i1": () => json(book()),
+    "GET /api/books/i1": () => json({ ...book(), samples: 2 }),
     "DELETE /api/books/i1/samples": () => new Response(null, { status: 204 }),
   });
   await userEvent.click(await screen.findByRole("button", { name: "Remove the sample rows" }));

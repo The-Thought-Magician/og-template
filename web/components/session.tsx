@@ -22,7 +22,7 @@ const currentUser = () =>
   });
 
 // The forms and shared pages open from a link, and they never ask who the person is.
-const PUBLIC_PAGE = /^\/(form|shared)(\/|$)/;
+const PUBLIC_PAGE = /^\/(form|shared|stop)(\/|$)/;
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<Config | null>(null);

@@ -92,7 +92,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
           {owner && <Rename team={team} busy={busy} act={act} />}
           <People team={team} userId={userId} busy={busy} act={act} />
           {config.ai && <AiLeft team={id} />}
-          {owner && config.ai && config.tables && <AiRows team={team} busy={busy} act={act} />}
+          {config.ai && config.tables && <AiRows team={team} owner={owner} busy={busy} act={act} />}
           {owner && <Invites team={team} busy={busy} act={act} />}
           <div className="mt-10 flex flex-col gap-6 border-t border-border pt-6">
             <Ask
@@ -133,22 +133,26 @@ function Rename({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
   );
 }
 
-/** Whether the AI may read up to 200 matching rows of the team's books. Off by default; the sentence says what it sends. */
-function AiRows({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
+/** Whether the AI may read up to 200 matching rows of the team's books. Off by default; the sentence says what it sends. Members read it; only an owner changes it. */
+function AiRows({ team, owner, busy, act }: { team: Team; owner: boolean; busy: boolean; act: Act }) {
   return (
     <section aria-labelledby="ai-rows-heading" className="mt-10">
       <h2 id="ai-rows-heading" className="text-lg font-medium">
         AI and rows
       </h2>
-      <label className="mt-2 flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={team.ai_reads_rows}
-          disabled={busy}
-          onChange={(event) => act(() => api("POST", `/api/teams/${team.id}/ai-reads-rows`, { on: event.target.checked }), "Saved the AI setting.")}
-        />
-        Let the AI read rows to answer questions
-      </label>
+      {owner ? (
+        <label className="mt-2 flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={team.ai_reads_rows}
+            disabled={busy}
+            onChange={(event) => act(() => api("POST", `/api/teams/${team.id}/ai-reads-rows`, { on: event.target.checked }), "Saved the AI setting.")}
+          />
+          Let the AI read rows to answer questions
+        </label>
+      ) : (
+        <p className="mt-2">{team.ai_reads_rows ? "Rows go to the AI." : "Rows do not go to the AI."}</p>
+      )}
       <p className="mt-2 text-sm text-muted">
         {team.ai_reads_rows
           ? "On. The AI reads up to 200 matching rows of a question, without people's email addresses, to write the answer."

@@ -1,7 +1,9 @@
 export type Config = {
   app_name: string; insights: boolean; ai: boolean; boards: boolean; tables: boolean; meetings: boolean; talk: boolean; automations: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
   /** The chosen browser platform of each feature, their public settings, and where uploads and live updates go. */
-  platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] };
+  platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[];
+  /** Whether automations may send email here. Absent or false: the page says email is off. */
+  automation_email?: boolean };
 /** What is left of a day's AI requests, for a team or for the person. */
 export type AiLeft = { limit: number; left: number };
 /** What Talk heard: the words said, and the tidy words (the same as the words when tidying did not run). */
@@ -138,7 +140,7 @@ export type BookSummary = { id: string; title: string; colour: BoardColour; arch
 export type TableKind = "text" | "long_text" | "number" | "checkbox" | "date" | "choice" | "choices" | "person" | "url" | "email" | "phone" | "rating" | "file" | "link" | "created_at" | "updated_at" | "created_by" | "formula" | "lookup" | "rollup";
 export type TableColumn = { id: string; title: string; kind: TableKind; options: Record<string, unknown> };
 export type BookTable = { id: string; title: string; rows: number; columns: TableColumn[]; views: TableView[] };
-export type Book = BookSummary & { team_id: string; role: Role; people: Person[]; tables: BookTable[] };
+export type Book = BookSummary & { team_id: string; role: Role; people: Person[]; tables: BookTable[]; /** The example rows the AI made, for "Remove the samples". Absent: none are known. */ samples?: number };
 export type OurBookTemplate = { key: string; title: string; about: string };
 export type BookTemplates = { ours: OurBookTemplate[]; team: BookSummary[] };
 export type TableRow = { id: string; cells: Record<string, unknown>; sample?: boolean };
@@ -194,6 +196,6 @@ export type Automation = { id: string; title: string; book_id: string | null; bo
 /** The secret is in this answer only, once: it signs the web address steps. */
 export type MadeAutomation = Automation & { secret: string | null };
 export type AutomationRun = { id: string; state: "queued" | "running" | "done" | "tested" | "failed" | "skipped"; depth: number; target_id: string | null; what: string; created_at: string };
-export type Notice = { id: string; team_id: string | null; text: string; read_at: string | null; created_at: string };
+export type AutomationNotice = { id: string; team_id: string | null; text: string; read_at: string | null; created_at: string };
 /** Where a person is, sent to `POST /api/presence`. Only ids: never a value of a cell or card. */
 export type PresencePlace = { kind: "book" | "board"; id: string; row?: string; column?: string; card?: string; editing?: boolean };

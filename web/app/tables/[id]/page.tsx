@@ -7,6 +7,7 @@ import { BookSearch } from "@/components/tables/book-search";
 import { AskBook } from "@/components/tables/ask-book";
 import { ChangeBook } from "@/components/tables/change-book";
 import { RemoveSamples, UndoLast } from "@/components/tables/book-ai";
+import { Automations } from "@/components/automations/automations";
 import { SaveTemplate } from "@/components/tables/book-template";
 import { FormsPanel } from "@/components/tables/forms";
 import { PublicNote } from "@/components/tables/view-share";
@@ -15,6 +16,7 @@ import { useBook } from "@/components/tables/use-book";
 import { ViewMenu } from "@/components/tables/view-menu";
 import { ViewShell } from "@/components/tables/view-shell";
 import { useSession, useSignedIn } from "@/components/session";
+import { bookPlace } from "@/lib/automations";
 import Link from "next/link";
 
 export default function BookPage() {
@@ -83,6 +85,7 @@ function Detail({ id }: { id: string }) {
           {table && view && <ViewMenu key={view.id} book={book} table={table} view={view} act={act} />}
           {table && view && <ViewShell key={view.id} book={book} table={table} view={view} act={act} version={version} />}
           {table && <FormsPanel key={table.id} book={book} table={table} />}
+          <Automations place={bookPlace(book)} />
           <BookSearch book={book} />
         </div>
       )}

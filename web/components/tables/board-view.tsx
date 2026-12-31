@@ -15,7 +15,7 @@ type Lane = { id: string; name: string; cond: Condition };
 type Reading = RefObject<Map<string, TableRow[]>>;
 /** Starts a drag of a card. The title is kept for the panel that follows the pointer. */
 type Start = (event: ReactPointerEvent<HTMLElement>, cardId: string, title: string) => void;
-type Props = { book: Book; table: BookTable; view: TableView; ctx: Context; version: number; act: BookAct; open: (id: string) => void; draft: Draft; search: string };
+type Props = { book: Book; table: BookTable; view: TableView; ctx: Context; version: number; act: BookAct; open: (id: string, ids: string[]) => void; draft: Draft; search: string };
 
 /** The title of a row: its name column as the grid reads it. */
 const titleOf = (table: BookTable, row: TableRow, ctx: Context) => cellText(table.columns[0], row.cells[table.columns[0].id], ctx) || "Untitled row";
@@ -105,7 +105,7 @@ type LaneProps = {
   reading: Reading;
   start: Start;
   onMove: (id: string, spot: Spot) => Promise<void>;
-  open: (id: string) => void;
+  open: (id: string, ids: string[]) => void;
   by: TableColumn;
 };
 
@@ -167,7 +167,7 @@ type CardProps = {
   reading: Reading;
   start: Start;
   onMove: (id: string, spot: Spot) => Promise<void>;
-  open: (id: string) => void;
+  open: (id: string, ids: string[]) => void;
 };
 
 /** A card: its title opens the row, and its shown cells follow. A press on the card starts a drag; Move opens the form. */
@@ -178,7 +178,7 @@ function Card({ row, table, ctx, shown, lanes, listId, member, dragging, reading
 
   return (
     <li data-card-id={row.id} onPointerDown={(event) => start(event, row.id, title)} className={`select-none rounded-md border border-border bg-background p-3 ${dragging ? "opacity-50" : ""}`}>
-      <button type="button" className="break-words text-left font-medium" onClick={() => open(row.id)}>
+      <button type="button" className="break-words text-left font-medium" onClick={() => open(row.id, lanes.flatMap((item) => reading.current.get(item.id)?.map((other) => other.id) ?? []))}>
         {title}
       </button>
       <dl className="mt-2 flex flex-col gap-1 text-sm">
