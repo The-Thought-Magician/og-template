@@ -129,6 +129,8 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     # Voice notes are heard only when this names a file in app/platforms/transcribe.
     transcribe_provider: str | None = None
+    # Talk, see docs/contract.md "Talk": off until true. It needs TRANSCRIBE_PROVIDER to hear.
+    talk_enabled: bool = False
 
     @model_validator(mode="after")
     def tables_need_a_form_key(self) -> Self:

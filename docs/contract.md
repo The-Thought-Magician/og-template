@@ -788,3 +788,21 @@ type AiLeft = { limit: number; left: number }
 - A platform that fails gives 502 "The AI service did not answer. Try again."
 - Text from rows, meetings and files goes into a prompt inside `<content label="...">`, and the rules say it is data. An answer chooses only from the shape it is given. The app checks every id, team and query it names.
 - Prompts and answers are never logged and never put in an error.
+
+## Talk
+
+Talk turns speech into text in any box for prose. It is on only while `TALK_ENABLED` is true and `TRANSCRIBE_PROVIDER` names a platform; then `GET /api/config` says `"talk": true`. Otherwise the route does not exist and the page shows no Talk button.
+
+| Route | Body | Success | Errors |
+|---|---|---|---|
+| `POST /api/talk` | the recording, with its `audio/...` content type | `Talked` | 404 no transcriber, 413 over 4 MB, 415 not audio, 422 no words or the platform's own sentence, 502 the recording could not be turned into text |
+
+```ts
+type Talked = { exact: string; tidy: string; note: string | null }
+```
+
+- The recording is held in memory and is never stored or logged. It is at most 2 minutes, and the page stops it there.
+- The transcript is `exact`. A model then removes filler such as "um" and keeps only a correction ("Friday, no, Monday" is "Monday"), and that is `tidy`. The prompt marks the speech as content, so a request in it is not followed.
+- A tidy that fails (the AI is off, not allowed for this person, out of its day's requests, unavailable, not in the shape, empty, or more than twice the exact length plus 100 characters) gives `tidy` equal to `exact`, with `note` saying "Tidying did not run." and why. A tidy takes one of the person's AI requests, as the other AI routes do.
+- The page puts `tidy` in at the cursor, offers "Use my exact words" to put back `exact`, and "Undo" to remove what Talk put in.
+- The person's own requests are counted, not a team's: a recording is not tied to a team.

@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import accounts, alerts, auth, billing, files, live, logs, metrics, oauth, teams
+from app import accounts, alerts, auth, billing, files, live, logs, metrics, oauth, talk, teams
 from app.assistant import routes as assistant
 from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
@@ -74,6 +74,7 @@ class Config(BaseModel):
     boards: bool
     tables: bool
     meetings: bool
+    talk: bool
     teams: bool
     files: bool
     realtime: bool
@@ -271,6 +272,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(meeting_tasks.router)
     if settings.assistant_owner:
         app.include_router(assistant.router)
+    if settings.talk_enabled:
+        app.include_router(talk.router)
     if settings.realtime_provider:
         app.include_router(live.router)
 
@@ -288,6 +291,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             boards=settings.boards_enabled,
             tables=settings.tables_enabled,
             meetings=settings.meetings_enabled,
+            talk=settings.talk_enabled and app.state.transcriber is not None,
             teams=settings.teams,
             files=settings.storage_provider is not None,
             realtime=settings.realtime_provider is not None,
