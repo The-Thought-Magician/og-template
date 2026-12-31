@@ -1149,7 +1149,7 @@ class Automation(Base):
     test: Mapped[bool] = mapped_column(default=True, server_default=true())
     trigger: Mapped[dict[str, Any]]
     conditions: Mapped[dict[str, Any] | None]
-    steps: Mapped[list[dict[str, Any]]]
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     secret: Mapped[str | None]
     # Runs that failed one after another. At 10 the automation is turned off.
     failures: Mapped[int] = mapped_column(default=0, server_default=text("0"))
