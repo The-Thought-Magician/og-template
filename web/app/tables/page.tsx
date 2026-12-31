@@ -10,6 +10,7 @@ import { colourName, COLOURS } from "@/lib/boards";
 import { Swatch } from "@/components/boards/swatch";
 import { Ask } from "@/components/ask";
 import { CsvImport } from "@/components/tables/csv-import";
+import { DescribeBook } from "@/components/tables/describe-book";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
 
@@ -52,7 +53,7 @@ function Overview() {
 
 /** One team's books, its archived ones and a form for a new book. A failure stays in this team. */
 function TeamBooks({ team }: { team: TeamSummary }) {
-  const { fail } = useSession();
+  const { config, fail } = useSession();
   const router = useRouter();
   const [books, setBooks] = useState<BookSummary[] | null>(null);
   const [archivedShown, setArchivedShown] = useState(false);
@@ -254,6 +255,7 @@ function TeamBooks({ team }: { team: TeamSummary }) {
               </button>
             </form>
           )}
+          {member && config.ai && <DescribeBook team={team} onMade={load} />}
           {member && <CsvImport team={team} books={all} onMade={load} />}
         </>
       )}

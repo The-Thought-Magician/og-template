@@ -288,6 +288,7 @@ export function Grid(props: GridProps) {
               return (
                 <tr key={row.id} role="row" aria-rowindex={index + 2} aria-selected={picked.has(row.id)} style={{ height }}>
                   <td role="gridcell" className="sticky left-0 bg-background px-2">
+                    {row.sample && <span className="mr-2 text-xs text-muted">Sample</span>}
                     {member && (
                       <span className="flex items-center gap-2">
                         <input type="checkbox" aria-label={`Select row ${index + 1}`} className="size-5 accent-accent" checked={picked.has(row.id)} onChange={(event) => {
