@@ -35,7 +35,7 @@ def upgrade() -> None:
         sa.Column("thanks", sa.String(), nullable=False),
         sa.Column("token_hash", sa.String(), nullable=True, unique=True),
         sa.Column("open", sa.Boolean(), nullable=False),
-        sa.Column("daily_limit", sa.Integer(), nullable=False),
+        sa.Column("daily_limit", sa.Integer(), server_default=sa.text("200"), nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),

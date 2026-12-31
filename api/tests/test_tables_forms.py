@@ -2,7 +2,7 @@
 the 20 a table, and what a change of a column must leave alone."""
 
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -171,6 +171,17 @@ async def test_a_form_refuses_the_kinds_a_person_cannot_fill(
     )
     assert response.status_code == 422
     assert response.json()["detail"] == KIND_NOT_ASKED
+
+
+async def test_a_form_without_a_limit_takes_200_answers_a_day(join: Join, app: FastAPI) -> None:
+    _, _, _, table = await setup(join, app)
+    async with app.state.sessions.begin() as session:
+        form = TableForm(
+            table_id=UUID(table), title="Join", about="", fields=[], thanks="", open=True
+        )
+        session.add(form)
+        await session.flush()
+        assert form.daily_limit == 200
 
 
 async def test_a_file_column_cannot_be_asked_once_files_are_on(

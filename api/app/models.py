@@ -412,7 +412,8 @@ class TableForm(Base):
     thanks: Mapped[str]
     token_hash: Mapped[str | None] = mapped_column(unique=True)
     open: Mapped[bool]
-    daily_limit: Mapped[int]
+    # Answers a day to the whole form, unless an owner changes it.
+    daily_limit: Mapped[int] = mapped_column(default=200, server_default=text("200"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
