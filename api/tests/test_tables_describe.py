@@ -258,6 +258,21 @@ async def test_remove_samples_keeps_the_rows_that_are_not_samples(
     assert [row.sample for row in rows] == [False]
 
 
+async def test_the_book_counts_its_sample_rows_and_the_count_falls_when_they_go(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    owner = await join("owner")
+    team = await make_team(owner)
+    book = await made_book(app, owner, team)
+    counted = sum(row.sample for row in await rows_of(app, book))
+    assert counted > 0
+    shown = await owner.get(f"/api/books/{book}")
+    assert shown.json()["samples"] == counted
+    await owner.delete(f"/api/books/{book}/samples")
+    again = await owner.get(f"/api/books/{book}")
+    assert again.json()["samples"] == 0
+
+
 async def test_remove_samples_is_404_for_a_stranger(
     app: FastAPI, join: Join, settings: Settings
 ) -> None:

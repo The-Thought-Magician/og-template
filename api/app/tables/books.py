@@ -98,6 +98,8 @@ class Shown(BookSummary):
     team_id: UUID
     role: str
     people: list[Person]
+    # The example rows the AI made, that "Remove the samples" removes.
+    samples: int
     tables: list[TableOut]
 
 
@@ -257,6 +259,9 @@ async def show_book(book_id: UUID, user: CurrentUser, session: Session) -> Shown
     )
     counts = {table_id: count for table_id, count in rows}
     views = await views_in_book(session, book_id)
+    samples = await session.scalar(
+        select(func.count()).where(TableRow.table_id.in_(in_book), TableRow.sample.is_(True))
+    )
     by_table: dict[UUID, list[ColumnOut]] = {table.id: [] for table in tables}
     loaded = list(columns)
     context = context_of(loaded)
@@ -270,6 +275,7 @@ async def show_book(book_id: UUID, user: CurrentUser, session: Session) -> Shown
             Person(user_id=id, name=name, email=email, role=theirs)
             for id, name, email, theirs in people
         ],
+        samples=samples or 0,
         tables=[
             TableOut(
                 id=table.id,

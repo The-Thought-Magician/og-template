@@ -23,6 +23,7 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "meetings": False,
         "talk": False,
         "automations": False,
+        "automation_email": False,
         "files": False,
         "payments": False,
         "invoices": False,
@@ -36,6 +37,13 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "settings": {},
         "connect_sites": [],
     }
+
+
+async def test_config_shows_whether_automation_email_is_on(
+    settings: Settings, client: AsyncClient
+) -> None:
+    settings.automation_email = True
+    assert (await client.get("/api/config")).json()["automation_email"] is True
 
 
 async def test_config_shows_pro_price(settings: Settings, client: AsyncClient) -> None:
