@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from test_tables_books import column_named, ok
 from test_tables_filters import made_table
 from test_tables_rows import add_rows, new_column, new_table
-from test_teams import Join, add
+from test_teams import Join, add, user_id
 
 from app.config import Settings
 from app.tables import query
@@ -457,3 +457,61 @@ async def test_an_error_of_the_database_that_is_not_a_timeout_is_not_called_slow
     assert failed.value.orig is not None
     assert getattr(failed.value.orig, "sqlstate", None) != "57014"
     assert name
+
+
+@pytest.mark.parametrize(
+    ("kind", "options", "values"),
+    [
+        ("text", {}, ["b", "a", None]),
+        ("number", {}, ["10", "2", None]),
+        ("date", {}, ["2026-01-02", "2026-01-01", None]),
+        ("date", {"time": True}, ["2026-01-01T10:00:00+05:30", "2026-01-01T04:00:00+00:00", None]),
+        ("checkbox", {}, [True, None]),
+        ("rating", {}, ["1", "5", "3", None]),
+        ("url", {}, ["https://b.example", "https://a.example", None]),
+    ],
+)
+async def test_paging_by_each_kind_matches_the_whole_order(
+    app: FastAPI, join: Join, kind: str, options: dict[str, Any], values: list[object]
+) -> None:
+    ada, _, _, table, name = await made_table(app, join)
+    column = (await new_column(ada, table, "Value", kind, options))["id"]
+    cells = []
+    for number in range(30):
+        item: dict[str, object] = {name: f"n{number}"}
+        if (value := values[number % len(values)]) is not None:
+            item[column] = value
+        cells.append({"cells": item})
+    await add_rows(ada, table, cells)
+    for direction in ("asc", "desc"):
+        sort = [{"column": column, "dir": direction}]
+        whole = await whole_order(ada, table, sort=sort)
+        assert len(whole) == 30
+        for limit in (4, 9):
+            assert await whole_order(ada, table, sort=sort, limit=limit) == whole
+
+
+async def test_paging_by_a_choice_and_by_a_person_matches_the_whole_order(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, _, table, name = await made_table(app, join)
+    colours = [{"name": n, "colour": "red"} for n in ("Red", "Blue", "Green")]
+    pick = await new_column(ada, table, "Pick", "choice", {"choices": colours})
+    owner = (await new_column(ada, table, "Owner", "person"))["id"]
+    choices = [choice["id"] for choice in pick["options"]["choices"]]
+    people = [str(await user_id(app, "ada")), str(await user_id(app, "bob"))]
+    cells = []
+    for number in range(30):
+        item: dict[str, object] = {name: f"n{number}"}
+        if number % 4 != 3:
+            item[pick["id"]] = choices[number % 3]
+        if number % 5 != 4:
+            item[owner] = people[number % 2]
+        cells.append({"cells": item})
+    await add_rows(ada, table, cells)
+    for column in (pick["id"], owner):
+        for direction in ("asc", "desc"):
+            sort = [{"column": column, "dir": direction}]
+            whole = await whole_order(ada, table, sort=sort)
+            assert len(whole) == 30
+            assert await whole_order(ada, table, sort=sort, limit=4) == whole
