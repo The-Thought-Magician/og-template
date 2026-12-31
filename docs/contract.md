@@ -507,6 +507,34 @@ Import (`into` is one of three, as JSON in the query, so `into={"into":"book",..
 - The limits are checked under the team's lock before anything is made, and a refusal makes nothing: 100 books a team, 50 tables a book, the free team's rows and a table's 50,000 rows (409). A file of more than 100 columns is 422.
 - Rows are written in one transaction, in batches of 1,000, with the team and the book locked. The answer is sent after the commit, and the team's open pages are told with live kind `book`.
 
+### Public view link
+
+A view can be shared with anyone who has its link. Off by default.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/views/{id}/share` | owner | | 201 `ViewLink`, shown once; a new link replaces the old one | 401, 403, 404 |
+| `DELETE /api/views/{id}/share` | owner | | 204 | 401, 403, 404 |
+| `POST /api/views/{id}/share/columns` | owner | `{columns}` | 204 | 401, 403, 404, 409 the view is not shared, 422 |
+| `POST /api/shared/view` | nobody (no account) | `{token, search?, after?}` | `SharedView`, `Cache-Control: no-store` | 404, 422 |
+
+```ts
+type ViewLink = { link: string }
+type SharedView = { title: string; kind: ViewKind; options: Record<string, unknown>; columns: SharedColumn[]; rows: TableRow[]; next: TableCursor | null; summary: TableSummary | null }
+```
+
+- The link is `{web origin}/shared/view#token={token}`. The token is random; only its SHA-256 hash is stored. The book page's views say `shared`: the ids of the columns of the link, or `null` when the view is not shared.
+- A new link keeps the columns the view shows at that moment (not hidden, in the view's order). A column added later is not public until `share/columns` names it. `columns` must be columns of this table, each once (422); an empty list is allowed.
+- A column is public when the link keeps it, it still exists and the view does not hide it. Columns are answered in the order the link keeps them.
+- The view's options are answered without the filter, and without any column that is not public (its `sort`, `hidden`, `order`, `widths`, `group`, `cover`, `end`, `by`, `date`, `split` and `column` lose it). A formula, lookup or rollup column has `options: {}`, so neither its text nor the columns it reads are shown.
+- A cell shows a person's name (`Team member` when they have none), `created_by` likewise, a link `{names, total}`, a file its count, and a formula, lookup or rollup its value. Never a user id, an email address, a comment, a history entry or a file download.
+- `search` looks in the public columns only. The view's sort uses the public columns only. The view's filter applies even when it names a column that is not public, and the answer does not show it.
+- A page is 50 rows, paged by `next` as the query route pages. Nothing else is counted.
+- A chart answers `rows: []` and its `summary`, which is the summary route's shape, when its `by`, `split` and `column` are public; otherwise `summary` is `null`.
+- An unknown link, a stopped one, one whose view was removed, and one in an archived book answer the same 404 `That view does not exist.`
+- Every change to a link tells the team's open pages with live kind `book` and the book's id, after the commit.
+
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).
