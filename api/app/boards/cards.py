@@ -14,11 +14,10 @@ from sqlalchemy.orm import aliased
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.boards.activity import record, trim
-from app.boards.fields import Description, Due, Title
-from app.boards.order import check_not_archived, end_of, ids_in_order, place, renumber
 from app.boards.rules import Happened, apply, lock_team
-from app.boards.updates import Teller
 from app.db import Session
+from app.inputs import Description, Due, Title
+from app.live_changes import Teller
 from app.models import (
     Board,
     BoardActivity,
@@ -37,6 +36,7 @@ from app.models import (
     TeamMember,
     User,
 )
+from app.order import check_not_archived, end_of, ids_in_order, place, renumber
 from app.teams import NO_PERSON, role_of
 
 router = APIRouter(prefix="/api")

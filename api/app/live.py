@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # A request waits for its own publish, so this is short.
 TIMEOUT = 2.0
 EVENT = "changed"
-Kind = Literal["files", "account", "assistant", "board"]
+Kind = Literal["files", "account", "assistant", "board", "book"]
 
 
 @dataclass(frozen=True)

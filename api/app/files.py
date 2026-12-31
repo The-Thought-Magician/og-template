@@ -21,9 +21,9 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.auth import CurrentUser, lock_user, readable
-from app.boards.updates import Teller
 from app.config import AppSettings, Settings
 from app.db import Session
+from app.live_changes import Teller
 from app.models import Board, Card, CardFile, File, User
 from app.platforms import PlatformError, connect
 from app.platforms.storage import Storage

@@ -16,9 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.accounts import deliver
 from app.auth import CurrentUser, Email, Name, digest, lock_user, readable
-from app.boards.updates import Teller
 from app.config import AppSettings, Settings
 from app.db import Session
+from app.live_changes import Teller
 from app.models import (
     Board,
     BoardRule,
