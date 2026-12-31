@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, func, literal, or_, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -155,9 +155,11 @@ def after_clause(
         if value is None:
             same.append(sort.is_(None))
             continue
-        beyond = sort < value if desc else sort > value
+        # Bound with the column's type: SQLAlchemy refuses to order a boolean against True or False.
+        bound = literal(value, type_=sort.type)
+        beyond = sort < bound if desc else sort > bound
         clauses.append(and_(*same, or_(beyond, sort.is_(None))))
-        same.append(sort == value)
+        same.append(sort == bound)
     ahead = or_(TableRow.position > position, and_(TableRow.position == position, TableRow.id > id))
     clauses.append(and_(*same, ahead))
     return or_(*clauses)
