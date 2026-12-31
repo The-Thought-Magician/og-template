@@ -84,7 +84,7 @@ export function ChartView({ table, view, ctx, version, draft, search }: Props) {
 }
 
 /** The chart of a summary, with how many groups are left out and its data as a table under a button. The public view draws with it too. */
-export function ChartDraw({ table, view, ctx, summary }: { table: BookTable; view: TableView; ctx: Context; summary: TableSummary }) {
+export function ChartDraw({ table, view, ctx, summary, words }: { table: BookTable; view: TableView; ctx: Context; summary: TableSummary; words?: string }) {
   const tableId = useId();
   const [showTable, setShowTable] = useState(false);
   const kind = String(view.options.chart);
@@ -93,7 +93,8 @@ export function ChartDraw({ table, view, ctx, summary }: { table: BookTable; vie
   const split = table.columns.find((column) => column.id === view.options.split);
   const column = table.columns.find((item) => item.id === view.options.column);
   const plot = plotOf(summary, by, split, ctx);
-  const measured = column ? `${MEASURE[measure]} of ${column.title}` : MEASURE[measure];
+  // An answer of the AI names its measure in words; a view names its measure by its options.
+  const measured = words ?? (column ? `${MEASURE[measure]} of ${column.title}` : MEASURE[measure]);
 
   return (
     <>

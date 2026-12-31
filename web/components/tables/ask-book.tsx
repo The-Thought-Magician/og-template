@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
 import { Talk } from "@/components/talk";
-import { api, type AskAnswer, type AskTurn, type Book, type BookTable } from "@/lib/api";
+import { ChartDraw } from "@/components/tables/chart-view";
+import { api, type AskAnswer, type AskTurn, type Book, type BookTable, type TableSummary, type TableView } from "@/lib/api";
 import { cellText, contextOf, keyText } from "@/lib/tables";
 
 /** Ask your data: a question about the book, answered by the book's own rows, with how the answer was got. */
@@ -30,6 +31,19 @@ export function AskBook({ book }: { book: Book }) {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       setAnswer(await api<AskAnswer>("POST", `/api/books/${book.id}/ask`, { text, zone }));
       setText("");
+      await reload();
+    } catch (failure) {
+      setError(fail(failure));
+    }
+    setBusy(false);
+  }
+
+  // One question is removed; the others stay.
+  async function removeTurn(turn: AskTurn) {
+    setBusy(true);
+    setError("");
+    try {
+      await api("DELETE", `/api/books/${book.id}/asks/${turn.id}`);
       await reload();
     } catch (failure) {
       setError(fail(failure));
@@ -82,6 +96,17 @@ export function AskBook({ book }: { book: Book }) {
               <li key={turn.id}>
                 <p>{turn.question}</p>
                 <p className="text-muted">{turn.sentence}</p>
+                <div className="mt-1">
+                  <Ask
+                    label="Delete"
+                    name={`Delete the question: ${turn.question}`}
+                    question="Delete this question?"
+                    yes="Delete it"
+                    no="Keep it"
+                    disabled={busy}
+                    onYes={() => removeTurn(turn)}
+                  />
+                </div>
               </li>
             ))}
           </ol>
@@ -112,6 +137,7 @@ function Answered({ book, answer }: { book: Book; answer: AskAnswer }) {
       {table && (
         <>
           <p className="text-2xl font-medium">{String(answer.number)}</p>
+          {answer.groups && (answer.by || answer.split) && <AnswerChart book={book} table={table} answer={answer} summary={answer.groups} />}
           <Result book={book} table={table} answer={answer} />
           <details>
             <summary className="link cursor-pointer">How I got this</summary>
@@ -128,6 +154,18 @@ function Answered({ book, answer }: { book: Book; answer: AskAnswer }) {
       )}
     </div>
   );
+}
+
+/** The groups of an answer as a bar chart, by the chart parts of the tables. The measure is named as the answer names it. */
+function AnswerChart({ book, table, answer, summary }: { book: Book; table: BookTable; answer: AskAnswer; summary: TableSummary }) {
+  const view: TableView = {
+    id: "answer",
+    title: answer.sentence,
+    kind: "chart",
+    options: { chart: "bar", measure: "count", by: answer.by ?? undefined, split: answer.split ?? undefined },
+    shared: null,
+  };
+  return <ChartDraw table={table} view={view} ctx={contextOf(book, Intl.DateTimeFormat().resolvedOptions().timeZone)} summary={summary} words={answer.labels[0] ?? "Count"} />;
 }
 
 /** The rows of the answer, or its groups with their measures, as a table. */
