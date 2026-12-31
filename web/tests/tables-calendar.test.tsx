@@ -40,22 +40,23 @@ function setup(view: TableView = spanning, answers: (() => Response)[] = [() => 
   return { calls, opened, user: userEvent.setup() };
 }
 
-const month = () => screen.getByRole("table", { name: "December 2026" });
+// The page draws nothing until the session has loaded, so the month is waited for.
+const month = () => screen.findByRole("table", { name: "December 2026" });
 const queries = (calls: ReturnType<typeof setup>["calls"]) => calls.filter((call) => call.route === "POST /api/tables/t1/query");
 
 describe("the calendar", () => {
   test("shows the month's rows on their start day and on their end day", async () => {
     setup();
-    expect(await within(month()).findByRole("button", { name: "Launch" })).toBeInTheDocument();
-    expect(within(month()).getByRole("button", { name: "Trip" })).toBeInTheDocument();
-    expect(within(month()).getAllByRole("button", { name: "Fair" })).toHaveLength(2);
-    expect(within(month()).getAllByText("Ends")).toHaveLength(2);
-    expect(within(month()).getAllByText("Starts")).toHaveLength(2);
+    expect(await within(await month()).findByRole("button", { name: "Launch" })).toBeInTheDocument();
+    expect(within(await month()).getByRole("button", { name: "Trip" })).toBeInTheDocument();
+    expect(within(await month()).getAllByRole("button", { name: "Fair" })).toHaveLength(2);
+    expect(within(await month()).getAllByText("Ends")).toHaveLength(2);
+    expect(within(await month()).getAllByText("Starts")).toHaveLength(2);
   });
 
   test("reads only the shown month, by the start or the end column", async () => {
     const { calls } = setup();
-    await within(month()).findByRole("button", { name: "Launch" });
+    await within(await month()).findByRole("button", { name: "Launch" });
     const body = queries(calls)[0].body as { filter: { all: unknown[] } };
     expect(body.filter.all[1]).toEqual({
       any: [
@@ -67,14 +68,14 @@ describe("the calendar", () => {
 
   test("without an end column, reads the start column only", async () => {
     const { calls } = setup(plain);
-    await within(month()).findByRole("button", { name: "Launch" });
+    await within(await month()).findByRole("button", { name: "Launch" });
     const body = queries(calls)[0].body as { filter: { all: unknown[] } };
     expect(body.filter.all[1]).toEqual({ all: [{ column: "d1", op: "on_or_after", value: "2026-12-01" }, { column: "d1", op: "on_or_before", value: "2026-12-31" }] });
   });
 
   test("Next and Previous change the month and read it, and Today returns", async () => {
     const { calls, user } = setup(plain);
-    await within(month()).findByRole("button", { name: "Launch" });
+    await within(await month()).findByRole("button", { name: "Launch" });
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { level: 2, name: "January 2027" })).toBeInTheDocument();
     await waitFor(() => expect(queries(calls)).toHaveLength(2));
@@ -88,7 +89,7 @@ describe("the calendar", () => {
 
   test("a row opens from its name", async () => {
     const { opened, user } = setup();
-    await user.click(await within(month()).findByRole("button", { name: "Launch" }));
+    await user.click(await within(await month()).findByRole("button", { name: "Launch" }));
     expect(opened).toHaveBeenCalledWith("r1");
   });
 
@@ -102,7 +103,7 @@ describe("the calendar", () => {
     const more = [() => json({ rows: [rows[0]], total: 2, next: { sort: [], position: 1, id: "r1" } }), () => json({ rows: [rows[2]], total: 2, next: null })];
     const { calls, user } = setup(plain, more);
     await user.click(await screen.findByRole("button", { name: "More" }));
-    expect(await within(month()).findByRole("button", { name: "Fair" })).toBeInTheDocument();
+    expect(await within(await month()).findByRole("button", { name: "Fair" })).toBeInTheDocument();
     expect((queries(calls)[1].body as { after: unknown }).after).toEqual({ sort: [], position: 1, id: "r1" });
   });
 
