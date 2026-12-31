@@ -241,7 +241,7 @@ describe("the editors of each kind", () => {
     const user = userEvent.setup();
     const name: TableColumn = { id: "n1", title: "Name", kind: "text", options: {} };
     const { commit } = kind(name, null);
-    const input = screen.getByRole("textbox", { name: "Name" });
+    const input = await screen.findByRole("textbox", { name: "Name" });
     expect(input).toHaveValue("");
     await user.type(input, "Ada{Enter}");
     fireEvent.blur(input);
@@ -254,19 +254,19 @@ describe("the editors of each kind", () => {
     ["email", "email"],
     ["url", "url"],
     ["phone", "tel"],
-  ])("a %s cell is typed as %s", (kindName, type) => {
+  ])("a %s cell is typed as %s", async (kindName, type) => {
     kind({ id: "x1", title: "Field", kind: kindName as TableColumn["kind"], options: {} }, "1");
-    expect(screen.getByRole("textbox", { name: "Field" })).toHaveAttribute("type", type);
+    expect(await screen.findByRole("textbox", { name: "Field" })).toHaveAttribute("type", type);
   });
 
-  test("a number cell is read with a decimal keyboard", () => {
+  test("a number cell is read with a decimal keyboard", async () => {
     kind({ id: "a1", title: "Amount", kind: "number", options: {} }, "12.5");
-    expect(screen.getByRole("textbox", { name: "Amount" })).toHaveAttribute("inputmode", "decimal");
+    expect(await screen.findByRole("textbox", { name: "Amount" })).toHaveAttribute("inputmode", "decimal");
   });
 
-  test("an empty date opens empty, and leaving it saves it", () => {
+  test("an empty date opens empty, and leaving it saves it", async () => {
     const empty = kind(due, null);
-    expect(screen.getByLabelText("Due")).toHaveValue("");
+    expect(await screen.findByLabelText("Due")).toHaveValue("");
     fireEvent.blur(screen.getByLabelText("Due"));
     expect(empty.commit).toHaveBeenCalledWith(null, undefined);
   });
@@ -274,7 +274,7 @@ describe("the editors of each kind", () => {
   test("leaving a date saves it, and a date ended by Enter is not saved again", async () => {
     const user = userEvent.setup();
     const { commit } = kind(due, "2026-12-31");
-    const input = screen.getByLabelText("Due");
+    const input = await screen.findByLabelText("Due");
     await user.keyboard("{Enter}");
     fireEvent.blur(input);
     expect(commit).toHaveBeenCalledTimes(1);
@@ -294,7 +294,7 @@ describe("the editors of each kind", () => {
     const user = userEvent.setup();
     const box: TableColumn = { id: "k1", title: "Ticked", kind: "checkbox", options: {} };
     const { commit, cancel } = kind(box, false);
-    await user.click(screen.getByRole("checkbox", { name: "Ticked" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Ticked" }));
     expect(commit).toHaveBeenCalledWith(true);
     await user.keyboard("a");
     expect(cancel).not.toHaveBeenCalled();
@@ -316,7 +316,7 @@ describe("the editors of each kind", () => {
   test("a new choice is made in the colour chosen, and keeps its name when the server refuses", async () => {
     const user = userEvent.setup();
     const made = kind(pick, null);
-    await user.type(screen.getByRole("textbox", { name: "New choice for Status" }), "Later");
+    await user.type(await screen.findByRole("textbox", { name: "New choice for Status" }), "Later");
     await user.selectOptions(screen.getByRole("combobox", { name: "Colour of the new choice" }), "green");
     await user.click(screen.getByRole("button", { name: "Make the choice" }));
     await vi.waitFor(() => expect(made.calls.some((call) => call.route === "POST /api/columns/s1")).toBe(true));
@@ -324,7 +324,7 @@ describe("the editors of each kind", () => {
 
     cleanup();
     kind(pick, null, refuse);
-    await user.type(screen.getByRole("textbox", { name: "New choice for Status" }), "Later");
+    await user.type(await screen.findByRole("textbox", { name: "New choice for Status" }), "Later");
     await user.click(screen.getByRole("button", { name: "Make the choice" }));
     expect(screen.getByRole("textbox", { name: "New choice for Status" })).toHaveValue("Later");
   });
@@ -338,23 +338,23 @@ describe("the editors of each kind", () => {
       options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }, { id: "x2", name: "Done", colour: "green" }] },
     };
     const { commit } = kind(tags, ["x1"]);
-    await user.click(screen.getByRole("checkbox", { name: "Done" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Done" }));
     await user.click(screen.getByRole("checkbox", { name: "Doing" }));
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(commit).toHaveBeenCalledWith(["x2"]);
   });
 
-  test("a person without a name is listed as Team member", () => {
+  test("a person without a name is listed as Team member", async () => {
     const who: TableColumn = { id: "p1", title: "Owner", kind: "person", options: {} };
     kind(who, null, accept, { ...book, people: [{ user_id: "u9", name: null, email: "bob@example.com", role: "member" }] });
-    expect(screen.getByRole("option", { name: "Team member" })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "Team member" })).toBeInTheDocument();
   });
 
   test("a choices cell with no value starts with nothing ticked, and Done saves nothing", async () => {
     const user = userEvent.setup();
     const tags: TableColumn = { id: "g2", title: "Tags", kind: "choices", options: { choices: [{ id: "x1", name: "Doing", colour: "blue" }] } };
     const { commit } = kind(tags, null);
-    expect(screen.getByRole("checkbox", { name: "Doing" })).not.toBeChecked();
+    expect(await screen.findByRole("checkbox", { name: "Doing" })).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(commit).toHaveBeenCalledWith(null);
   });
@@ -379,5 +379,89 @@ describe("the editors of each kind", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
     await user.selectOptions(screen.getByRole("combobox", { name: "Stars" }), "3");
     expect(commit).toHaveBeenCalledWith(3);
+  });
+
+  test("a ticked box is unticked and saved as empty", async () => {
+    const user = userEvent.setup();
+    const { commit } = kind({ id: "k1", title: "Ticked", kind: "checkbox", options: {} }, true);
+    await user.click(await screen.findByRole("checkbox", { name: "Ticked" }));
+    expect(commit).toHaveBeenCalledWith(null);
+  });
+
+  test("a choice is cleared with No choice", async () => {
+    const user = userEvent.setup();
+    const { commit } = kind(pick, "x1");
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Status" }), "No choice");
+    expect(commit).toHaveBeenCalledWith(null);
+  });
+
+  test("a link cell with no rows saves nothing when Done is pressed", async () => {
+    const user = userEvent.setup();
+    const link: TableColumn = { id: "c9", title: "Projects", kind: "link", options: { table: "t2" } };
+    const { commit, cancel } = kind(link, null);
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+    expect(commit).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the file editor's failures and progress", () => {
+  const listed = () => json({ files: [{ id: "f2", name: "notes.pdf", size: 3, type: "application/pdf", created_at: "2026-12-31T00:00:00Z" }], used_bytes: 3, max_total_bytes: 1, max_file_bytes: 1 });
+  const none = () => json({ files: [], used_bytes: 0, max_total_bytes: 1, max_file_bytes: 1 });
+
+  test("a cell with no value lists no files", async () => {
+    open(editor(attachment, null), { ...on, "GET /api/files": none });
+    expect(await screen.findByLabelText("Upload a new file")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
+  });
+
+  test("a file that cannot be attached says why", async () => {
+    const user = userEvent.setup();
+    open(editor(attachment, []), { ...on, "GET /api/files": listed, "POST /api/rows/r1/files/c1": () => json({ detail: "The row has no room." }, 422) });
+    await user.selectOptions(await screen.findByLabelText("Choose a file to attach"), "f2");
+    await user.click(screen.getByRole("button", { name: "Attach the file" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The row has no room.");
+  });
+
+  test("a file that cannot be removed says why", async () => {
+    const user = userEvent.setup();
+    open(editor(attachment, [{ id: "f9", name: "old.pdf" }]), { ...on, "GET /api/files": none, "DELETE /api/rows/r1/files/c1/f9": () => json({ detail: "The row is locked." }, 423) });
+    await user.click(await screen.findByRole("button", { name: "Remove old.pdf from this row" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The row is locked.");
+  });
+
+  test("a file that cannot be downloaded says why", async () => {
+    const user = userEvent.setup();
+    open(editor(attachment, [{ id: "f9", name: "old.pdf" }]), { ...on, "GET /api/files": none, "GET /api/rows/r1/files/c1/f9/download": () => json({ detail: "The file is gone." }, 404) });
+    await user.click(await screen.findByRole("button", { name: "Download old.pdf" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The file is gone.");
+  });
+
+  test("a refused upload says why, even when its space cannot be freed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(files.put).mockRejectedValue(new Error("The storage refused the upload. Try again."));
+    open(editor(attachment, []), { ...on, "GET /api/files": none, "POST /api/files": started, "DELETE /api/files/f1": () => json({ detail: "Busy." }, 500) });
+    await user.upload(await screen.findByLabelText("Upload a new file"), pdf());
+    await user.click(screen.getByRole("button", { name: "Upload and attach the file" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The storage refused the upload. Try again.");
+  });
+
+  test("the upload shows its progress until it is done", async () => {
+    const user = userEvent.setup();
+    let finish = () => {};
+    const changed = vi.fn();
+    vi.mocked(files.put).mockImplementation((_upload, _file, progress) => {
+      progress(40);
+      return new Promise<void>((done) => {
+        finish = done;
+      });
+    });
+    open(editor(attachment, [], changed), { ...on, "GET /api/files": none, "POST /api/files": started, "POST /api/files/f1/finish": noContent, "POST /api/rows/r1/files/c1": noContent });
+    await user.upload(await screen.findByLabelText("Upload a new file"), pdf());
+    await user.click(screen.getByRole("button", { name: "Upload and attach the file" }));
+    expect(await screen.findByRole("progressbar", { name: "Upload progress" })).toHaveAttribute("value", "40");
+    finish();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });

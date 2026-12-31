@@ -1,10 +1,11 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { BoardView } from "@/components/tables/board-view";
 import type { Book, BookTable, TableRow, TableView } from "@/lib/api";
 import { contextOf } from "@/lib/tables";
-import { json, open } from "./server";
+import { SessionProvider } from "@/components/session";
+import { config, json, open, serve, user as me } from "./server";
 import { draftOf } from "@/lib/table-filter";
 
 const choice = (id: string, name: string) => ({ id, name, colour: "blue" });
@@ -129,6 +130,31 @@ describe("the board", () => {
     await titleOf("Write the report");
     expect(screen.queryByRole("button", { name: "Move Write the report" })).toBeNull();
     expect(screen.queryByText(/Drag a card/)).toBeNull();
+  });
+
+  test("a card deleted while it is dragged is not moved", async () => {
+    const page = (version: number) => (
+      <SessionProvider>
+        <BoardView book={book()} table={table} view={view} ctx={ctx} version={version} act={vi.fn(async () => true)} open={vi.fn()} draft={draftOf(view)} search="" />
+      </SessionProvider>
+    );
+    const calls = serve({
+      "GET /api/config": () => json(config),
+      "GET /api/auth/me": () => json(me),
+      // The first three reads draw the lanes. After the version changes, the lanes are read again and the card is gone.
+      "POST /api/tables/t1/query": [answers[0], answers[1], answers[2], answers[0], () => json({ rows: [], total: 0, next: null }), answers[2]],
+      "POST /api/rows/r1/move": () => new Response(null, { status: 204 }),
+    });
+    const { rerender } = render(page(0));
+    press(await titleOf("Write the report"), 240, 60);
+    rerender(page(1));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Write the report" })).toBeNull());
+    drag(500, 60);
+    release(500, 60);
+    // The click after a drop is swallowed for 100 ms, so the next test does not click into it.
+    await new Promise((done) => setTimeout(done, 120));
+    expect(sent(calls, "POST /api/rows/r1/move")).toBeUndefined();
+    expect(sent(calls, "POST /api/tables/t1/rows/change")).toBeUndefined();
   });
 
   test("the Move form sends the new choice and then the place in the table", async () => {

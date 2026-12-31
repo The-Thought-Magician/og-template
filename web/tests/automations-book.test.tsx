@@ -13,6 +13,7 @@ const members: BookTable = {
   columns: [
     { id: "c1", title: "Name", kind: "text", options: {} },
     { id: "c2", title: "Start", kind: "date", options: {} },
+    { id: "c3", title: "Owner", kind: "person", options: {} },
   ],
   views: [{ id: "v1", title: "Grid", kind: "grid", options: {}, shared: null }],
 };
