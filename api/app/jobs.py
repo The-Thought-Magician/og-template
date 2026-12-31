@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.alerts import Alerts
 from app.config import Settings
+from app.live import Live
 from app.metrics import Metrics
 from app.models import JobOutbox
 
@@ -26,6 +27,8 @@ class Services:
     settings: Settings
     alerts: Alerts | None = None
     metrics: Metrics | None = None
+    # Tells the open pages of a change a job made. Off until REALTIME_PROVIDER is set.
+    live: Live = Live()
 
 
 Job = Callable[[Services, dict[str, object]], Awaitable[None]]

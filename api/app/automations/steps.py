@@ -5,6 +5,8 @@ A step acts as the person who made its automation, so it may do only what they m
 """
 
 import json
+from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
 
 import httpx
@@ -38,8 +40,15 @@ NOT_OWNER = "Its maker is no longer an owner, so email and web address steps do 
 NOT_MEMBER = "Its maker may no longer change things, so the step did not run."
 UNREACHABLE = "The web address could not be reached."
 
-
 TABLE_OR_LOCAL = ChangeCells | MakeRow | MakeCard | Give | Notify
+
+
+@dataclass(frozen=True)
+class Done:
+    """What a step did, and the book or board whose open pages must hear of the change."""
+
+    sentence: str
+    tell: tuple[Literal["book", "board"], UUID] | None = None
 
 
 def plan(step: Step) -> str:
@@ -85,7 +94,7 @@ async def maker_check(session: AsyncSession, ctx: Ctx, *, owner: bool) -> None:
 
 async def run_step(
     session: AsyncSession, services: Services, ctx: Ctx, step: TABLE_OR_LOCAL
-) -> str:
+) -> Done:
     """Does one step inside the run's transaction and says what it did. Raises StepFailed with
     the sentence when it cannot, and then the transaction changes nothing."""
     try:
@@ -116,16 +125,18 @@ async def sending(services: Services, ctx: Ctx, step: Email | Web) -> str:
             return await post(services, ctx, url, columns)
 
 
-async def change(session: AsyncSession, services: Services, ctx: Ctx, cells: dict[str, str]) -> str:
+async def change(
+    session: AsyncSession, services: Services, ctx: Ctx, cells: dict[str, str]
+) -> Done:
     maker = maker_of(ctx)
     assert ctx.target is not None and ctx.table_id is not None
     texts = await texts_of(session, ctx)
     filled = {key: fill(text, texts) for key, text in cells.items()}
     change_set = RowChange(id=ctx.target, cells=filled)
-    await write_changes(
+    book, _ = await write_changes(
         session, services.settings, maker, ctx.table_id, [change_set], chain_of(ctx)
     )
-    return f"Changed {len(cells)} cells."
+    return Done(f"Changed {len(cells)} cells.", ("book", book.id))
 
 
 async def make_row(
@@ -134,26 +145,30 @@ async def make_row(
     ctx: Ctx,
     table_id: UUID,
     cells: dict[str, str],
-) -> str:
+) -> Done:
     maker = maker_of(ctx)
     texts = await texts_of(session, ctx)
     row = NewRow(cells={key: fill(text, texts) for key, text in cells.items()})
-    await write_new_rows(session, services.settings, maker, table_id, [row], None, chain_of(ctx))
-    return "Made a row."
+    book, _ = await write_new_rows(
+        session, services.settings, maker, table_id, [row], None, chain_of(ctx)
+    )
+    return Done("Made a row.", ("book", book.id))
 
 
 async def make_card(
     session: AsyncSession, services: Services, ctx: Ctx, list_id: UUID, title: str
-) -> str:
+) -> Done:
     maker = maker_of(ctx)
     texts = await texts_of(session, ctx)
-    await write_card(session, services.settings, maker, list_id, fill(title, texts), chain_of(ctx))
-    return "Made a card."
+    board, _ = await write_card(
+        session, services.settings, maker, list_id, fill(title, texts), chain_of(ctx)
+    )
+    return Done("Made a card.", ("board", board.id))
 
 
 async def give(
     session: AsyncSession, services: Services, ctx: Ctx, user_id: UUID, column: UUID | None
-) -> str:
+) -> Done:
     """A person column of the row gets the person, or the card gets the person as one of its."""
     maker = maker_of(ctx)
     assert ctx.target is not None
@@ -162,29 +177,30 @@ async def give(
     if ctx.table_id is not None:
         assert column is not None
         change_set = RowChange(id=ctx.target, cells={str(column): str(user_id)})
-        await write_changes(
+        book, _ = await write_changes(
             session, services.settings, maker, ctx.table_id, [change_set], chain_of(ctx)
         )
-        return "Gave the row to a person."
+        return Done("Gave the row to a person.", ("book", book.id))
     added = await session.scalar(
         insert(CardPerson)
         .values(card_id=ctx.target, user_id=user_id)
         .on_conflict_do_nothing()
         .returning(CardPerson.card_id)
     )
-    if added is not None:
-        card = await session.get(Card, ctx.target)
-        assert card is not None
-        await record(session, card, maker, "person_added", person_id=user_id)
-    return "Gave the card to a person."
+    if added is None:
+        return Done("Gave the card to a person.")
+    card = await session.get(Card, ctx.target)
+    assert card is not None
+    await record(session, card, maker, "person_added", person_id=user_id)
+    return Done("Gave the card to a person.", ("board", card.board_id))
 
 
-async def notify(session: AsyncSession, ctx: Ctx, user_id: UUID, text: str) -> str:
+async def notify(session: AsyncSession, ctx: Ctx, user_id: UUID, text: str) -> Done:
     if await role_of(session, ctx.team_id, user_id) is None:
         raise StepFailed(NO_PERSON)
     texts = await texts_of(session, ctx)
     session.add(Notice(user_id=user_id, team_id=ctx.team_id, text=fill(text, texts)))
-    return "Told a person in the app."
+    return Done("Told a person in the app.")
 
 
 async def post(services: Services, ctx: Ctx, url: str, columns: list[UUID]) -> str:

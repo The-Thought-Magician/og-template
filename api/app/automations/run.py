@@ -18,9 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.automations.hooks import ROOT, RUN_JOB, matched_rows, queue
 from app.automations.shapes import Email, Step, Web
-from app.automations.steps import plan, run_step, sending
+from app.automations.steps import Done, plan, run_step, sending
 from app.automations.values import Ctx, StepFailed
 from app.jobs import Services, enqueue, job
+from app.live_changes import announce
 from app.models import Automation, AutomationDay, AutomationRun, Notice, TableRow
 
 TICK = "automation-tick"
@@ -132,9 +133,17 @@ async def progress(session: AsyncSession, run_id: UUID, number: int, sentences: 
     )
 
 
+async def tell_pages(services: Services, team_id: UUID, done: Done) -> None:
+    """Tells the open pages of the book or board a step changed, after its change is saved."""
+    if done.tell is None or services.live.platform is None:
+        return
+    kind, id = done.tell
+    await announce(services.live, services.sessions, team_id, kind, (id,))
+
+
 async def do_step(
     services: Services, run_id: UUID, ctx: Ctx, step: Step, number: int, sentences: list[str]
-) -> str:
+) -> Done:
     """Does one step and saves its progress. A step that writes does both in one transaction; a
     step that sends is marked first, so a crash after the send does not send it again."""
     if isinstance(step, Email | Web):
@@ -144,11 +153,12 @@ async def do_step(
         sentence = await sending(services, ctx, step)
         async with services.sessions.begin() as session:
             await progress(session, run_id, number, [*sentences, sentence])
-        return sentence
+        return Done(sentence)
     async with services.sessions.begin() as session:
-        sentence = await run_step(session, services, ctx, step)
-        await progress(session, run_id, number, [*sentences, sentence])
-    return sentence
+        done = await run_step(session, services, ctx, step)
+        await progress(session, run_id, number, [*sentences, done.sentence])
+    await tell_pages(services, ctx.team_id, done)
+    return done
 
 
 async def execute(services: Services, run_id: UUID, started: Started) -> Outcome:
@@ -159,13 +169,13 @@ async def execute(services: Services, run_id: UUID, started: Started) -> Outcome
         if number <= started.done:
             continue
         try:
-            sentence = await do_step(services, run_id, started.ctx, step, number, sentences)
+            done = await do_step(services, run_id, started.ctx, step, number, sentences)
         except StepFailed as error:
             failed = STEP_FAILED.format(number=number, sentence=error)
             return Outcome("failed", (*sentences, failed))
         except Exception:  # The error's text may hold data, so only the fact is kept.
             return Outcome("failed", (*sentences, UNEXPECTED))
-        sentences.append(sentence)
+        sentences.append(done.sentence)
     return Outcome("done", tuple(sentences))
 
 
@@ -265,6 +275,7 @@ async def tick(services: Services, data: dict[str, object]) -> None:
     async with services.sessions.begin() as session:
         await session.execute(delete(AutomationRun).where(AutomationRun.created_at < now - KEEP))
         await session.execute(delete(AutomationDay).where(AutomationDay.day < (now - KEEP).date()))
+        await session.execute(delete(Notice).where(Notice.created_at < now - KEEP))
         if not services.settings.automations_enabled:
             return
         scheduled = list(
