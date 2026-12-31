@@ -172,10 +172,11 @@ describe("the meeting page rules", () => {
       "POST /api/meetings/i1/share": empty,
       "DELETE /api/meetings/i1/share": empty,
     });
-    const team = await screen.findByLabelText("Team");
-    await screen.findByRole("option", { name: "Crew" });
+    const sharing = within(await screen.findByRole("region", { name: "Sharing" }));
+    const team = await sharing.findByLabelText("Team");
+    await within(team).findByRole("option", { name: "Crew" });
     await userEvent.selectOptions(team, "t1");
-    await userEvent.click(screen.getByRole("button", { name: "Share with the team" }));
+    await userEvent.click(sharing.getByRole("button", { name: "Share with the team" }));
     expect(await screen.findByRole("status")).toHaveTextContent("The meeting is shared with the team.");
     expect(calls.find((call) => call.route === "POST /api/meetings/i1/share")?.body).toEqual({ team_id: "t1" });
     await userEvent.click(await screen.findByRole("button", { name: "Make it private" }));
