@@ -94,7 +94,7 @@ async def test_the_data_goes_to_the_checked_address_with_the_name_and_a_signatur
     status = await web.send("https://example.com/hook?x=1", "the secret", b'{"a": 1}')
     assert status == 204
     [request] = seen
-    assert str(request.url) == "https://8.8.8.8:443/hook?x=1"
+    assert str(request.url) == "https://8.8.8.8/hook?x=1"
     assert request.headers["host"] == "example.com"
     stamp = request.headers["x-timestamp"]
     expected = hmac.new(b"the secret", stamp.encode() + b'.{"a": 1}', hashlib.sha256).hexdigest()
@@ -106,7 +106,7 @@ async def test_an_ipv6_address_is_written_in_brackets(monkeypatch: pytest.Monkey
     seen: list[httpx.Request] = []
     transport(monkeypatch, lambda request: httpx.Response(200), seen)
     assert await web.send("https://example.com/", "s", b"{}") == 200
-    assert str(seen[0].url) == "https://[2606:4700::1111]:443/"
+    assert str(seen[0].url) == "https://[2606:4700::1111]/"
 
 
 class Body(httpx.AsyncByteStream):
