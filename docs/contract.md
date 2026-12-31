@@ -696,8 +696,11 @@ Only when `REALTIME_PROVIDER` is set; `config.realtime` is then true. See [live-
 |---|---|---|---|
 | `GET /api/realtime` | | `{client, url, channel, token?}`, for the user's own channel | 401 |
 | `POST /api/realtime/auth` | `{socket_id, channel_name}` | `{auth}` | 401, 403 not your channel, 404 the platform does not sign, 422 |
+| `POST /api/presence` | `{kind: "book" or "board", id, row?, column?, card?, editing?}` | 204 | 401, 404 not on your team, or a row, column or card not on that book or board, 422 a place that does not fit its kind |
 
 - An event holds only `{kind, id}`, with kind `files`, `account`, `assistant` or `board`. The page then reads the data from the API.
+- Presence is the one event with more than `{kind, id}`. A viewer or member sends where they are about every 2 seconds, and it goes to each member of the team on their own channel: `kind` `presence`, `id` the person, `name` (`Someone` when unnamed), `place`, `box` the book or board id, `row`, `column`, `card` (empty when not given), `editing` (`1` or `0`) and `time`. A cell is `row` with `column`; `editing` needs both. No cell or card value is sent, and nothing is stored: a place not sent for 15 seconds is gone. Outsiders and public pages get nothing.
+- A `book` place holds a row, and a column only with its row. A `board` place holds a card only. A book has no card, a board no row or column.
 - After a change to a board, every member of its team gets `board` with the board's id.
 - A failed publish never fails the request that caused it.
 

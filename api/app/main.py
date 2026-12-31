@@ -10,7 +10,20 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import accounts, alerts, auth, billing, files, live, logs, metrics, oauth, talk, teams
+from app import (
+    accounts,
+    alerts,
+    auth,
+    billing,
+    files,
+    live,
+    logs,
+    metrics,
+    oauth,
+    presence,
+    talk,
+    teams,
+)
 from app.assistant import routes as assistant
 from app.automations import routes as automation_routes
 from app.automations import run as automation_run
@@ -286,6 +299,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(automation_routes.router)
     if settings.realtime_provider:
         app.include_router(live.router)
+        app.include_router(presence.router)
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:
