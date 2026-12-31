@@ -21,3 +21,9 @@ test.each(["/tables", "/account", "/formal", "/sharedx"])("%s still asks who the
   expect(await screen.findByText("Private page")).toBeInTheDocument();
   expect(calls.map((call) => call.route)).toContain("GET /api/auth/me");
 });
+
+test("a form is left out of search engines and sends no referrer", async () => {
+  const { metadata } = await import("@/app/form/layout");
+  expect(metadata.robots).toEqual({ index: false, follow: false });
+  expect(metadata.referrer).toBe("no-referrer");
+});
