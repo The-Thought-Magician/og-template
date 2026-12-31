@@ -1,9 +1,11 @@
 export type Config = {
-  app_name: string; insights: boolean; ai: boolean; boards: boolean; tables: boolean; meetings: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
+  app_name: string; insights: boolean; ai: boolean; boards: boolean; tables: boolean; meetings: boolean; talk: boolean; teams: boolean; files: boolean; realtime: boolean; payments: boolean; invoices: boolean; portal: boolean; free_daily_limit: number; pro_daily_limit: number; pro_price: string | null; sign_in: { id: string; name: string }[];
   /** The chosen browser platform of each feature, their public settings, and where uploads and live updates go. */
   platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[] };
 /** What is left of a day's AI requests, for a team or for the person. */
 export type AiLeft = { limit: number; left: number };
+/** What Talk heard: the words said, and the tidy words (the same as the words when tidying did not run). */
+export type Talked = { exact: string; tidy: string; note: string | null };
 export type User = { id: string; email: string; name: string | null; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean };
 export type Role = "owner" | "member" | "viewer";
 export type TeamSummary = { id: string; name: string; role: Role; pro: boolean };
