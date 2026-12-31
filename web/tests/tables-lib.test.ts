@@ -141,6 +141,17 @@ describe("cells as text", () => {
     expect(cellText(column("t", "rating"), 4, ctx)).toBe("4");
   });
 
+  test("shows the public cells of a shared view: a name, a count of files and the names of a link", () => {
+    const shared = { ...ctx, shared: true };
+    expect(cellText(column("p", "person"), "Ada Lovelace", shared)).toBe("Ada Lovelace");
+    expect(cellText(column("p", "person"), "Team member", shared)).toBe("Team member");
+    expect(cellText(column("b", "created_by"), "Ben", shared)).toBe("Ben");
+    expect(cellText(column("f", "file"), 1, shared)).toBe("1 file");
+    expect(cellText(column("f", "file"), 2, shared)).toBe("2 files");
+    expect(cellText(column("l", "link"), { names: ["Home", "Work"], total: 2 }, shared)).toBe("Home, Work");
+    expect(isEmpty({ names: [], total: 0 })).toBe(true);
+  });
+
   test("shows the times that are worked out", () => {
     expect(cellText(column("c", "created_at"), "2026-12-31T10:00:00Z", ctx)).toContain("2026");
     expect(cellText(column("u", "updated_at"), "2026-12-31T10:00:00Z", ctx)).toContain("2026");
