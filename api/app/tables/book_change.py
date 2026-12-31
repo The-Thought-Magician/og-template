@@ -120,8 +120,8 @@ async def column_titled(session: AsyncSession, table_id: UUID, title: str) -> Ta
 async def removal_items(
     session: AsyncSession, team_id: UUID, book_id: UUID, plan: ChangePlan
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """What the plan changes that the book holds, in the order it runs: rows, kinds, columns,
-    then tables. Each item has its id, the sentence to ask with, and the sentence it is done as.
+    """What the plan changes that the book holds, in the order it runs: rows, kinds, tables, then
+    columns. Each item has its id, the sentence to ask with, and the sentence it is done as.
     Returns also the sentences of what was left out, since it is not in the book or cannot go."""
     rows_items: list[dict[str, Any]] = []
     kind_items: list[dict[str, Any]] = []
@@ -130,6 +130,49 @@ async def removal_items(
     left: list[str] = []
     removing_tables = set(plan.remove_tables)
     removing_columns = {(gone.table, gone.column) for gone in plan.remove_columns}
+    for title in plan.remove_tables:
+        table = await table_titled(session, book_id, title)
+        if table is None:
+            left.append(f"Table {title}: is not in this book.")
+            continue
+        held = await session.scalar(
+            select(func.count()).select_from(TableRow).where(TableRow.table_id == table.id)
+        )
+        count = phrase(held or 0, "row")
+        table_items.append(
+            {
+                "kind": "table",
+                "id": str(table.id),
+                "sentence": f"Remove table {title} with {count}.",
+                "done": f"Removed table {title}.",
+            }
+        )
+    for gone in plan.remove_columns:
+        if gone.table in removing_tables:
+            continue
+        table = await table_titled(session, book_id, gone.table)
+        column = None if table is None else await column_titled(session, table.id, gone.column)
+        if table is None or column is None:
+            left.append(f"Column {gone.column}: is not in {gone.table}.")
+            continue
+        head = await first_column(session, table.id)
+        if head is not None and head.id == column.id:
+            left.append(f"Column {gone.column}: it is the name of its table.")
+            continue
+        held = await session.scalar(
+            select(func.count())
+            .select_from(TableRow)
+            .where(TableRow.table_id == table.id, TableRow.cells.has_key(str(column.id)))
+        )
+        count = phrase(held or 0, "row")
+        column_items.append(
+            {
+                "kind": "column",
+                "id": str(column.id),
+                "sentence": f"Remove column {gone.column} with {count}.",
+                "done": f"Removed column {gone.column}.",
+            }
+        )
     for gone_rows in plan.remove_rows:
         if gone_rows.table in removing_tables:
             continue
@@ -191,50 +234,7 @@ async def removal_items(
                 "done": f"Changed column {changed.column} to {changed.kind}.",
             }
         )
-    for gone in plan.remove_columns:
-        if gone.table in removing_tables:
-            continue
-        table = await table_titled(session, book_id, gone.table)
-        column = None if table is None else await column_titled(session, table.id, gone.column)
-        if table is None or column is None:
-            left.append(f"Column {gone.column}: is not in {gone.table}.")
-            continue
-        head = await first_column(session, table.id)
-        if head is not None and head.id == column.id:
-            left.append(f"Column {gone.column}: it is the name of its table.")
-            continue
-        held = await session.scalar(
-            select(func.count())
-            .select_from(TableRow)
-            .where(TableRow.table_id == table.id, TableRow.cells.has_key(str(column.id)))
-        )
-        count = phrase(held or 0, "row")
-        column_items.append(
-            {
-                "kind": "column",
-                "id": str(column.id),
-                "sentence": f"Remove column {gone.column} with {count}.",
-                "done": f"Removed column {gone.column}.",
-            }
-        )
-    for title in plan.remove_tables:
-        table = await table_titled(session, book_id, title)
-        if table is None:
-            left.append(f"Table {title}: is not in this book.")
-            continue
-        held = await session.scalar(
-            select(func.count()).select_from(TableRow).where(TableRow.table_id == table.id)
-        )
-        count = phrase(held or 0, "row")
-        table_items.append(
-            {
-                "kind": "table",
-                "id": str(table.id),
-                "sentence": f"Remove table {title} with {count}.",
-                "done": f"Removed table {title}.",
-            }
-        )
-    return rows_items + kind_items + column_items + table_items, left
+    return rows_items + kind_items + table_items + column_items, left
 
 
 async def apply_item(session: AsyncSession, team_id: UUID, item: dict[str, Any]) -> None:

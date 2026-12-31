@@ -139,7 +139,7 @@ async def test_change_names_the_rows_it_cannot_make(
     app.state.writer = Scripted(json.dumps(bad), json.dumps(bad))
     body = (await change(owner, book, {"text": "Goals"})).json()
     assert body["done"] == "Made 1 table, 1 column."
-    assert body["left_out"] == ["Rows: Nope is missing here."]
+    assert body["left_out"] == ["Row 1 of Goals is left out: a value does not fit."]
 
 
 async def test_change_names_a_column_that_clashes(
@@ -447,8 +447,8 @@ async def test_rows_and_kinds_that_cannot_be_planned_are_left_out_and_said(
     app.state.writer = Scripted(json.dumps(plan))
     body = (await change(owner, book, {"text": "Clean up"})).json()
     assert body["remove"] == [
-        "Remove column Fee with 1 row.",
         "Remove table Plans with 0 rows.",
+        "Remove column Fee with 1 row.",
     ]
     assert len(body["left_out"]) == 6
     assert body["left_out"][0] == "Rows of Nowhere: that table is not in this book."
