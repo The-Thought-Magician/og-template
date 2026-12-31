@@ -19,8 +19,15 @@ function listName(board: Board, id: string): string {
   return board.lists.find((list) => list.id === id)?.title ?? "an archived list";
 }
 
+// A label that was deleted after the rule was made is no longer in the board's labels.
 function labelName(board: Board, id: string): string {
-  return board.labels.find((label) => label.id === id)!.name;
+  return board.labels.find((label) => label.id === id)?.name ?? "a deleted label";
+}
+
+// A person who left the board after the rule was made is no longer in the board's people.
+function personText(board: Board, id: string): string {
+  const person = board.people.find((item) => item.user_id === id);
+  return person ? personName(person) : "someone who left";
 }
 
 function whenWords(trigger: RuleTrigger, board: Board): string {
@@ -45,7 +52,7 @@ function thenWords(action: RuleAction, board: Board): string {
     case "unlabel":
       return `remove the label ${labelName(board, action.with_label_id)}`;
     case "assign":
-      return `assign ${personName(board.people.find((person) => person.user_id === action.user_id)!)}`;
+      return `assign ${personText(board, action.user_id)}`;
     case "tick":
       return "tick all its items";
     case "done":
@@ -186,6 +193,7 @@ export function Rules({ board, version, act }: { board: Board; version: number; 
 function RuleForm({ board, act }: { board: Board; act: Act }) {
   const [form, setForm] = useState<Form>(blank);
   const daysId = useId();
+  const [sending, setSending] = useState(false);
   const body = ruleBody(form);
   const lists = board.lists.map((list) => [list.id, list.title] as const);
   const labels = board.labels.map((label) => [label.id, label.name] as const);
@@ -198,7 +206,11 @@ function RuleForm({ board, act }: { board: Board; act: Act }) {
   async function make(event: FormEvent) {
     event.preventDefault();
     // The button is off while the body is null, so it is never null here.
-    await act(() => api("POST", `/api/boards/${board.id}/rules`, body!), "Made the rule.");
+    setSending(true);
+    const worked = await act(() => api("POST", `/api/boards/${board.id}/rules`, body!), "Made the rule.");
+    setSending(false);
+    // The form is emptied only when the rule was made, so a failure keeps the choices.
+    if (worked) setForm(blank);
   }
 
   return (
@@ -219,13 +231,13 @@ function RuleForm({ board, act }: { board: Board; act: Act }) {
         {form.then === "assign" && <Pick label="Person" value={form.person} blank="Choose a person" options={people} onChange={(person) => set({ person })} />}
         {form.then === "due_in" && (
           <div className="flex flex-col gap-1 text-sm">
-            <label htmlFor={daysId}>Days</label>
+            <label htmlFor={daysId}>Days from now</label>
             <input id={daysId} type="number" min={0} max={MAX_DAYS} step={1} className="input w-24" value={form.days} onChange={(event) => set({ days: event.target.value })} />
           </div>
         )}
       </div>
-      <button type="submit" className="button self-start" disabled={!body}>
-        Make a rule
+      <button type="submit" className="button self-start" disabled={!body || sending}>
+        Make the rule
       </button>
     </form>
   );
@@ -245,7 +257,7 @@ const thens: [string, string][] = [
   ["assign", "assign"],
   ["tick", "tick all its items"],
   ["done", "mark the due date done"],
-  ["due_in", "set the due date in days"],
+  ["due_in", "set the due date"],
   ["archive", "archive it"],
 ];
 

@@ -87,7 +87,7 @@ test("a viewer reads the rules and sees no delete button and no form", async () 
   page({}, { viewer: true });
   expect(await screen.findByText("When a card is moved to Done, tick all its items.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Delete/ })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Make a rule" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Make the rule" })).toBeNull();
 });
 
 test("Delete removes the rule, says so, reads the rules again and keeps the focus on the heading", async () => {
@@ -111,7 +111,7 @@ test("says why a rule could not be deleted, and the focus stays where it was", a
 
 test("the make button stays off until the choices that the rule needs are made", async () => {
   page();
-  const make = await screen.findByRole("button", { name: "Make a rule" });
+  const make = await screen.findByRole("button", { name: "Make the rule" });
   expect(make).toBeDisabled();
   await fill([
     ["When", "a card is moved to"],
@@ -193,8 +193,8 @@ const makes: [string, [string, string][], unknown, unknown][] = [
     [
       ["When", "a card is moved to"],
       ["List", "Done"],
-      ["Then", "set the due date in days"],
-      ["Days", "3"],
+      ["Then", "set the due date"],
+      ["Days from now", "3"],
     ],
     { kind: "moved", list_id: "l2" },
     { kind: "due_in", days: 3 },
@@ -203,11 +203,60 @@ const makes: [string, [string, string][], unknown, unknown][] = [
 
 test.each(makes)("a member makes a rule that %s", async (_, fields, trigger, action) => {
   const calls = page({ "POST /api/boards/b1/rules": () => json({ id: "r3" }, 201) });
-  await screen.findByRole("button", { name: "Make a rule" });
+  await screen.findByRole("button", { name: "Make the rule" });
   await fill(fields);
-  await userEvent.click(screen.getByRole("button", { name: "Make a rule" }));
+  await userEvent.click(screen.getByRole("button", { name: "Make the rule" }));
   expect(await screen.findByText("Made the rule.")).toBeInTheDocument();
   expect(calls.filter((call) => call.route === "POST /api/boards/b1/rules")[0].body).toEqual({ trigger, action });
+});
+
+test("the form is emptied once a rule is made", async () => {
+  page({ "POST /api/boards/b1/rules": () => json({ id: "r3" }, 201) });
+  await screen.findByRole("button", { name: "Make the rule" });
+  await fill([
+    ["When", "a card is moved to"],
+    ["List", "Done"],
+    ["Then", "tick all its items"],
+  ]);
+  await userEvent.click(screen.getByRole("button", { name: "Make the rule" }));
+  expect(await screen.findByText("Made the rule.")).toBeInTheDocument();
+  expect(screen.getByLabelText("When")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Make the rule" })).toBeDisabled();
+});
+
+test("the form keeps its choices when a rule could not be made", async () => {
+  page({ "POST /api/boards/b1/rules": refused(409, "A board has at most 50 rules.") });
+  await screen.findByRole("button", { name: "Make the rule" });
+  await fill([
+    ["When", "a card is moved to"],
+    ["List", "Done"],
+    ["Then", "tick all its items"],
+  ]);
+  await userEvent.click(screen.getByRole("button", { name: "Make the rule" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("A board has at most 50 rules.");
+  expect(screen.getByLabelText("When")).toHaveValue("moved");
+  expect(screen.getByRole("button", { name: "Make the rule" })).toBeEnabled();
+});
+
+test("the make button is off while the rule is sent, so one click makes one rule", async () => {
+  let send!: (response: Response) => void;
+  const held = new Promise<Response>((resolve) => {
+    send = resolve;
+  });
+  const calls = page({ "POST /api/boards/b1/rules": () => held });
+  await screen.findByRole("button", { name: "Make the rule" });
+  await fill([
+    ["When", "a card is moved to"],
+    ["List", "Done"],
+    ["Then", "tick all its items"],
+  ]);
+  const make = screen.getByRole("button", { name: "Make the rule" });
+  await userEvent.click(make);
+  expect(make).toBeDisabled();
+  await userEvent.click(make);
+  await act(async () => send(json({ id: "r3" }, 201)));
+  expect(await screen.findByText("Made the rule.")).toBeInTheDocument();
+  expect(calls.filter((call) => call.route === "POST /api/boards/b1/rules")).toHaveLength(1);
 });
 
 // The first reading is held back, a change makes the board read again, and then the old answer arrives.
@@ -220,13 +269,13 @@ async function lateAnswer(answer: (send: (response: Response) => void) => void) 
     "POST /api/boards/b1/rules": () => json({ id: "r3" }, 201),
     "GET /api/boards/b1/rules": [() => held, () => json([labelled])],
   });
-  await screen.findByRole("button", { name: "Make a rule" });
+  await screen.findByRole("button", { name: "Make the rule" });
   await fill([
     ["When", "a card gets the label"],
     ["Label", "Bug"],
     ["Then", "tick all its items"],
   ]);
-  await userEvent.click(screen.getByRole("button", { name: "Make a rule" }));
+  await userEvent.click(screen.getByRole("button", { name: "Make the rule" }));
   await waitFor(() => expect(calls.filter((call) => call.route === "GET /api/boards/b1/rules")).toHaveLength(2));
   await screen.findByText("When a card gets the label Bug, set the due date in 3 days.");
   await act(async () => answer(send));
@@ -246,50 +295,50 @@ test("a rules error that comes late does not show over the newer rules", async (
 
 test("says why a rule could not be made, such as a board with 50 rules", async () => {
   page({ "POST /api/boards/b1/rules": refused(409, "A board has at most 50 rules.") });
-  await screen.findByRole("button", { name: "Make a rule" });
+  await screen.findByRole("button", { name: "Make the rule" });
   await fill([
     ["When", "a card is moved to"],
     ["List", "Done"],
     ["Then", "tick all its items"],
   ]);
-  await userEvent.click(screen.getByRole("button", { name: "Make a rule" }));
+  await userEvent.click(screen.getByRole("button", { name: "Make the rule" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("A board has at most 50 rules.");
 });
 
 test.each(["", "-1", "1.5", "366"])("the days are off for %s", async (days) => {
   page();
-  await screen.findByRole("button", { name: "Make a rule" });
+  await screen.findByRole("button", { name: "Make the rule" });
   await fill([
     ["When", "a card is moved to"],
     ["List", "Done"],
-    ["Then", "set the due date in days"],
-    ["Days", days],
+    ["Then", "set the due date"],
+    ["Days from now", days],
   ]);
-  expect(screen.getByRole("button", { name: "Make a rule" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Make the rule" })).toBeDisabled();
 });
 
 test("a day from 0 to 365 is allowed", async () => {
   page();
-  await screen.findByRole("button", { name: "Make a rule" });
+  await screen.findByRole("button", { name: "Make the rule" });
   await fill([
     ["When", "a card is moved to"],
     ["List", "Done"],
-    ["Then", "set the due date in days"],
-    ["Days", "365"],
+    ["Then", "set the due date"],
+    ["Days from now", "365"],
   ]);
-  expect(screen.getByRole("button", { name: "Make a rule" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Make the rule" })).toBeEnabled();
 });
 
 test("a checklist rule shows its list as optional, and a due date rule shows days only", async () => {
   page();
-  await screen.findByRole("button", { name: "Make a rule" });
+  await screen.findByRole("button", { name: "Make the rule" });
   await fill([["When", "a card's checklists are all done"]]);
   expect(screen.getByRole("option", { name: "Any list" })).toBeInTheDocument();
-  await fill([["Then", "set the due date in days"]]);
-  expect(screen.getByLabelText("Days")).toHaveValue(1);
+  await fill([["Then", "set the due date"]]);
+  expect(screen.getByLabelText("Days from now")).toHaveValue(1);
   expect(screen.queryByLabelText("Person")).toBeNull();
   await fill([["Then", "assign"]]);
-  expect(screen.queryByLabelText("Days")).toBeNull();
+  expect(screen.queryByLabelText("Days from now")).toBeNull();
   expect(screen.getByLabelText("Person")).toBeInTheDocument();
 });
 
@@ -311,6 +360,10 @@ test.each([
   [{ kind: "checklists_done", list_id: null }, { kind: "assign", user_id: "u2" }, "When a card's checklists are all done, assign bo@example.com."],
   [{ kind: "checklists_done", list_id: null }, { kind: "done" }, "When a card's checklists are all done, mark the due date done."],
   [{ kind: "checklists_done", list_id: null }, { kind: "archive" }, "When a card's checklists are all done, archive it."],
+  [{ kind: "labelled", label_id: "gone" }, { kind: "tick" }, "When a card gets the label a deleted label, tick all its items."],
+  [{ kind: "checklists_done", list_id: null }, { kind: "label", with_label_id: "gone" }, "When a card's checklists are all done, add the label a deleted label."],
+  [{ kind: "checklists_done", list_id: null }, { kind: "unlabel", with_label_id: "gone" }, "When a card's checklists are all done, remove the label a deleted label."],
+  [{ kind: "checklists_done", list_id: null }, { kind: "assign", user_id: "gone" }, "When a card's checklists are all done, assign someone who left."],
 ] as [Rule["trigger"], Rule["action"], string][])("a rule reads as a sentence: %j %j", (trigger, action, words) => {
   expect(ruleSentence({ id: "x", trigger, action }, plan)).toBe(words);
 });
