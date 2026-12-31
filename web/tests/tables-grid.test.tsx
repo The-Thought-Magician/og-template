@@ -399,6 +399,36 @@ describe("paste and copy", () => {
   });
 });
 
+describe("a viewer", () => {
+  const viewer = { ...book, role: "viewer" as const };
+
+  test("reads the cells and changes nothing", async () => {
+    const { user, edit, add, remove, move } = setup({ book: viewer });
+    expect(cell("Name: Ada")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Select row 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Move row 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add a row" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("separator", { name: "Width of Name" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Name" })).not.toBeInTheDocument();
+    await user.click(cell("Name: Ada"));
+    await user.keyboard("{Enter}Z{Delete}");
+    fireEvent.paste(cell("Name: Ada"), { clipboardData: { getData: () => "x" } });
+    expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
+    expect(edit).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  test("can still copy a block", async () => {
+    const { user } = setup({ book: viewer });
+    const setData = vi.fn();
+    await user.click(cell("Name: Ada"));
+    fireEvent.copy(cell("Name: Ada"), { clipboardData: { setData } });
+    expect(setData).toHaveBeenCalledWith("text/plain", "Ada");
+  });
+});
+
 describe("rows", () => {
   test("rows are selected and removed after asking", async () => {
     const { user, remove } = setup();

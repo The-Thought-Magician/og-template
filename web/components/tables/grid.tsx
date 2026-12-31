@@ -41,6 +41,8 @@ export type GridProps = {
 export function Grid(props: GridProps) {
   const { book, table, view, ctx, rows, total, hasMore, act, edit, remove, add, move, reload, more } = props;
   const { config } = useSession();
+  // A viewer reads the table and changes nothing: no edits, no rows, no column or view controls.
+  const member = book.role !== "viewer";
   const columns = shownColumns(table, view);
   const ordered = orderedColumns(table, view);
   const height = rowHeightOf(view);
@@ -114,6 +116,7 @@ export function Grid(props: GridProps) {
   }
 
   function startEdit(cell: Cell, typed?: string) {
+    if (!member) return;
     const column = columns[cell.column];
     if (isWorkedOut(column.kind)) {
       setNote("This value is worked out and cannot be edited.");
@@ -143,6 +146,7 @@ export function Grid(props: GridProps) {
 
   // Clears every editable cell of the block. Links and files change in their own editors.
   function clear() {
+    if (!member) return;
     const { top, bottom, left, right } = block();
     const edits: Edits = [];
     for (let row = top; row <= Math.min(bottom, top + CHANGE_ROWS - 1); row++) {
@@ -195,7 +199,7 @@ export function Grid(props: GridProps) {
 
   // A paste fills the block from the active cell. A text that does not read in its column changes nothing.
   async function onPaste(event: ClipboardEvent<HTMLTableElement>) {
-    if ((event.target as HTMLElement).tagName !== "TD") return;
+    if (!member || (event.target as HTMLElement).tagName !== "TD") return;
     event.preventDefault();
     const lines = fromTsv(event.clipboardData.getData("text/plain"));
     const fit = Math.min(lines.length, CHANGE_ROWS, rows.length - current.row);
@@ -257,16 +261,14 @@ export function Grid(props: GridProps) {
                   style={{ width: widthOf(view, column.id), minWidth: widthOf(view, column.id), maxWidth: widthOf(view, column.id) }}
                   aria-sort={sortOf(column) === undefined ? undefined : sortOf(column) === "desc" ? "descending" : "ascending"}
                 >
-                  <ColumnMenu
-                    book={book}
-                    table={table}
-                    view={view}
-                    column={column}
-                    order={ordered}
-                    act={act}
-                    files={config.files}
-                  />
-                  <Resizer column={column} width={widthOf(view, column.id)} onResize={(width) => resize(column, width)} />
+                  {member ? (
+                    <>
+                      <ColumnMenu book={book} table={table} view={view} column={column} order={ordered} act={act} files={config.files} />
+                      <Resizer column={column} width={widthOf(view, column.id)} onResize={(width) => resize(column, width)} />
+                    </>
+                  ) : (
+                    <span className="px-2">{column.title}</span>
+                  )}
                 </th>
               ))}
             </tr>
@@ -280,27 +282,29 @@ export function Grid(props: GridProps) {
               return (
                 <tr key={row.id} role="row" aria-rowindex={index + 2} aria-selected={picked.has(row.id)} style={{ height }}>
                   <td role="gridcell" className="sticky left-0 bg-background px-2">
-                    <span className="flex items-center gap-2">
-                      <input type="checkbox" aria-label={`Select row ${index + 1}`} className="size-5 accent-accent" checked={picked.has(row.id)} onChange={(event) => {
-                        const next = new Set(picked);
-                        if (event.target.checked) next.add(row.id);
-                        else next.delete(row.id);
-                        setPicked(next);
-                      }} />
-                      <select aria-label={`Move row ${index + 1}`} className="w-20 rounded border border-control bg-surface text-sm" value="" onChange={(event) => {
-                        const target = event.target.value;
-                        if (target === "top") void move(row.id, rows[0].id);
-                        else if (target === "up") void move(row.id, rows[index - 1].id);
-                        else if (target === "down") void move(row.id, rows[index + 2]?.id ?? null);
-                        else void move(row.id, null);
-                      }}>
-                        <option value="">Move</option>
-                        {index > 0 && <option value="top">To the top</option>}
-                        {index > 0 && <option value="up">Up</option>}
-                        {index < rows.length - 1 && <option value="down">Down</option>}
-                        {index < rows.length - 1 && <option value="bottom">To the bottom</option>}
-                      </select>
-                    </span>
+                    {member && (
+                      <span className="flex items-center gap-2">
+                        <input type="checkbox" aria-label={`Select row ${index + 1}`} className="size-5 accent-accent" checked={picked.has(row.id)} onChange={(event) => {
+                          const next = new Set(picked);
+                          if (event.target.checked) next.add(row.id);
+                          else next.delete(row.id);
+                          setPicked(next);
+                        }} />
+                        <select aria-label={`Move row ${index + 1}`} className="w-20 rounded border border-control bg-surface text-sm" value="" onChange={(event) => {
+                          const target = event.target.value;
+                          if (target === "top") void move(row.id, rows[0].id);
+                          else if (target === "up") void move(row.id, rows[index - 1].id);
+                          else if (target === "down") void move(row.id, rows[index + 2]?.id ?? null);
+                          else void move(row.id, null);
+                        }}>
+                          <option value="">Move</option>
+                          {index > 0 && <option value="top">To the top</option>}
+                          {index > 0 && <option value="up">Up</option>}
+                          {index < rows.length - 1 && <option value="down">Down</option>}
+                          {index < rows.length - 1 && <option value="bottom">To the bottom</option>}
+                        </select>
+                      </span>
+                    )}
                   </td>
                   {columns.map((column, c) => {
                     const value = row.cells[column.id];
@@ -364,6 +368,7 @@ export function Grid(props: GridProps) {
           Show more rows
         </button>
       )}
+      {member && (
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="button-quiet" onClick={() => void add(1)}>
           Add a row
@@ -380,6 +385,7 @@ export function Grid(props: GridProps) {
           }}
         />
       </div>
+      )}
     </div>
   );
 }
