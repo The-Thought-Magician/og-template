@@ -43,7 +43,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(props: Partial<GridProps> = {}, options: { rows?: TableRow[]; files?: boolean; routes?: Record<string, () => Response> } = {}) {
+async function setup(props: Partial<GridProps> = {}, options: { rows?: TableRow[]; files?: boolean; routes?: Record<string, () => Response> } = {}) {
   const rows = options.rows ?? [first, second];
   const spies = {
     act: vi.fn(async (change: () => Promise<unknown>) => {
@@ -62,14 +62,16 @@ function setup(props: Partial<GridProps> = {}, options: { rows?: TableRow[]; fil
     <Grid book={book} table={table} view={view} ctx={ctx} rows={rows} total={rows.length} hasMore={false} {...spies} {...props} />,
     { "GET /api/config": () => json({ ...config, files: options.files ?? false }), ...options.routes },
   );
+  // The session draws nothing until its settings load, so the grid is waited for.
+  await screen.findByRole("grid");
   return { ...spies, calls, user: userEvent.setup() };
 }
 
 const cell = (name: string) => screen.getByRole("gridcell", { name });
 
 describe("drawing the grid", () => {
-  test("shows each cell as text with its name, and an empty cell as empty", () => {
-    setup();
+  test("shows each cell as text with its name, and an empty cell as empty", async () => {
+    await setup();
     expect(cell("Name: Ada")).toBeInTheDocument();
     expect(cell("Amount: $12.50")).toBeInTheDocument();
     expect(cell("Status: Doing")).toBeInTheDocument();
@@ -81,29 +83,29 @@ describe("drawing the grid", () => {
     expect(screen.getByText(/^2 rows/)).toBeInTheDocument();
   });
 
-  test("draws only the rows near the screen", () => {
-    setup({}, { rows: many(100) });
+  test("draws only the rows near the screen", async () => {
+    await setup({}, { rows: many(100) });
     expect(screen.getByRole("checkbox", { name: "Select row 1" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select row 36" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Select row 37" })).not.toBeInTheDocument();
   });
 
   test("offers more rows when the view has more", async () => {
-    const { more, user } = setup({ hasMore: true });
+    const { more, user } = await setup({ hasMore: true });
     expect(screen.getByText(/and more below/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show more rows" }));
     expect(more).toHaveBeenCalled();
   });
 
   test("opens a row by its Open button, for a viewer too", async () => {
-    const { open, user } = setup({ book: { ...book, role: "viewer" } });
+    const { open, user } = await setup({ book: { ...book, role: "viewer" } });
     expect(screen.queryByRole("checkbox", { name: "Select row 1" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Open row 2" }));
     expect(open).toHaveBeenCalledWith("r2");
   });
 
   test("says a worked out value cannot be edited", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Total: 14"));
     await user.keyboard("{Enter}");
     expect(screen.getByRole("status")).toHaveTextContent("This value is worked out and cannot be edited.");
@@ -113,7 +115,7 @@ describe("drawing the grid", () => {
 
 describe("keys", () => {
   test("Enter edits a text cell, and the new text is saved", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{Enter}");
     const input = screen.getByRole("textbox", { name: "Name" });
@@ -124,14 +126,14 @@ describe("keys", () => {
   });
 
   test("typing a key starts the edit with that key", async () => {
-    const { user } = setup();
+    const { user } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("Z");
     expect(screen.getByRole("textbox", { name: "Name" })).toBeInTheDocument();
   });
 
   test("Escape cancels the edit and saves nothing", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{Enter}");
     await user.type(screen.getByRole("textbox", { name: "Name" }), "x{Escape}");
@@ -140,7 +142,7 @@ describe("keys", () => {
   });
 
   test("Tab saves and moves to the next cell", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{Enter}");
     const input = screen.getByRole("textbox", { name: "Name" });
@@ -151,7 +153,7 @@ describe("keys", () => {
   });
 
   test("arrow keys move from cell to cell", async () => {
-    const { user } = setup();
+    const { user } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{ArrowDown}");
     expect(cell("Name: Bob")).toHaveFocus();
@@ -162,21 +164,21 @@ describe("keys", () => {
   });
 
   test("Delete clears the cell", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{Delete}");
     expect(edit).toHaveBeenCalledWith([{ id: "r1", cells: { n1: null } }], "Cleared 1 row.");
   });
 
   test("a value that is the same as before is not sent", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{Enter}{Enter}");
     expect(edit).not.toHaveBeenCalled();
   });
 
   test("a number that does not read says why and saves nothing", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Amount: $12.50"));
     await user.keyboard("{Enter}");
     const input = screen.getByRole("textbox", { name: "Amount" });
@@ -187,7 +189,7 @@ describe("keys", () => {
   });
 
   test("Shift and an arrow select a block, which Delete clears", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
     await user.keyboard("{Delete}");
@@ -201,7 +203,7 @@ describe("keys", () => {
   });
 
   test("a block with nothing to clear says so", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Files: old.pdf"));
     await user.keyboard("{Delete}");
     expect(screen.getByRole("status")).toHaveTextContent("Nothing in this block can be cleared here.");
@@ -209,7 +211,7 @@ describe("keys", () => {
   });
 
   test("F2 starts an edit, and Escape ends a block so that Delete clears only the active row", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{F2}");
     expect(screen.getByRole("textbox", { name: "Name" })).toBeInTheDocument();
@@ -221,7 +223,7 @@ describe("keys", () => {
   });
 
   test("Backspace clears the cell, and Control with a letter does not start an edit", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Name: Ada"));
     await user.keyboard("{Control>}z{/Control}");
     expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
@@ -232,7 +234,7 @@ describe("keys", () => {
 
 describe("the editors", () => {
   test("a checkbox is ticked with a click", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Done?: Yes"));
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("checkbox", { name: "Done?" }));
@@ -240,7 +242,7 @@ describe("the editors", () => {
   });
 
   test("a choice is picked from its list", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Status: Doing"));
     await user.keyboard("{Enter}");
     await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "Done");
@@ -248,7 +250,7 @@ describe("the editors", () => {
   });
 
   test("a new choice is made from the editor", async () => {
-    const { user, act, calls } = setup({}, { routes: { "POST /api/columns/s1": () => new Response(null, { status: 204 }) } });
+    const { user, act, calls } = await setup({}, { routes: { "POST /api/columns/s1": () => new Response(null, { status: 204 }) } });
     await user.click(cell("Status: Doing"));
     await user.keyboard("{Enter}");
     await user.type(screen.getByRole("textbox", { name: "New choice for Status" }), "Later");
@@ -259,7 +261,7 @@ describe("the editors", () => {
   });
 
   test("choices are ticked and saved with Done", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Tags: Doing"));
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("checkbox", { name: "Done" }));
@@ -268,7 +270,7 @@ describe("the editors", () => {
   });
 
   test("an editor of choices can be cancelled", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Tags: Doing"));
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -276,7 +278,7 @@ describe("the editors", () => {
   });
 
   test("a person is picked, or nobody", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Owner: Ada"));
     await user.keyboard("{Enter}");
     await user.selectOptions(screen.getByRole("combobox", { name: "Owner" }), "Nobody");
@@ -284,7 +286,7 @@ describe("the editors", () => {
   });
 
   test("a rating is picked from 1 to 5", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Stars: 3"));
     await user.keyboard("{Enter}");
     await user.selectOptions(screen.getByRole("combobox", { name: "Stars" }), "4 of 5");
@@ -292,7 +294,7 @@ describe("the editors", () => {
   });
 
   test("a date is picked in its field", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Due: Dec 31, 2026"));
     await user.keyboard("{Enter}");
     fireEvent.change(screen.getByLabelText("Due"), { target: { value: "2027-01-05" } });
@@ -301,7 +303,7 @@ describe("the editors", () => {
   });
 
   test("links are searched in the linked table and added", async () => {
-    const { user, edit, calls } = setup({}, { routes: { "POST /api/tables/t2/query": () => json({ rows: [row("p1", { n2: "Plan" })], total: 1, next: null }) } });
+    const { user, edit, calls } = await setup({}, { routes: { "POST /api/tables/t2/query": () => json({ rows: [row("p1", { n2: "Plan" })], total: 1, next: null }) } });
     await user.click(cell("Projects: Empty"));
     await user.keyboard("{Enter}");
     await user.type(screen.getByRole("searchbox", { name: "Search Projects" }), "Pl");
@@ -313,7 +315,7 @@ describe("the editors", () => {
   });
 
   test("a link search that fails says so", async () => {
-    const { user } = setup({}, { routes: { "POST /api/tables/t2/query": () => json({ detail: "No." }, 500) } });
+    const { user } = await setup({}, { routes: { "POST /api/tables/t2/query": () => json({ detail: "No." }, 500) } });
     await user.click(cell("Projects: Empty"));
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("button", { name: "Search" }));
@@ -321,7 +323,7 @@ describe("the editors", () => {
   });
 
   test("a link that is left unchanged is cancelled", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Projects: Empty"));
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("button", { name: "Done" }));
@@ -329,7 +331,7 @@ describe("the editors", () => {
   });
 
   test("files say they are off when they are", async () => {
-    const { user } = setup({}, { files: false });
+    const { user } = await setup({}, { files: false });
     await user.click(cell("Files: old.pdf"));
     await user.keyboard("{Enter}");
     expect(screen.getByRole("alert")).toHaveTextContent("Files are turned off.");
@@ -337,7 +339,7 @@ describe("the editors", () => {
 
   test("a file is attached from the person's files, downloaded and removed", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-    const { user, reload, calls } = setup(
+    const { user, reload, calls } = await setup(
       {},
       {
         files: true,
@@ -364,7 +366,7 @@ describe("the editors", () => {
 
 describe("paste and copy", () => {
   test("a pasted block fills the rows from the active cell", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Amount: $12.50"));
     fireEvent.paste(cell("Amount: $12.50"), { clipboardData: { getData: () => "5\n6" } });
     expect(edit).toHaveBeenCalledWith(
@@ -377,7 +379,7 @@ describe("paste and copy", () => {
   });
 
   test("a pasted text that does not read changes nothing and says where", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Amount: $12.50"));
     fireEvent.paste(cell("Amount: $12.50"), { clipboardData: { getData: () => "abc" } });
     expect(screen.getByRole("status")).toHaveTextContent("Row 1, Amount: Use a number like 12.5.");
@@ -385,7 +387,7 @@ describe("paste and copy", () => {
   });
 
   test("a paste into worked out cells says nothing could be pasted", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Total: 14"));
     fireEvent.paste(cell("Total: 14"), { clipboardData: { getData: () => "3" } });
     expect(screen.getByRole("status")).toHaveTextContent("Nothing could be pasted here.");
@@ -393,7 +395,7 @@ describe("paste and copy", () => {
   });
 
   test("a paste that goes past the rows says what was left out", async () => {
-    const { user, edit } = setup({}, { rows: [first] });
+    const { user, edit } = await setup({}, { rows: [first] });
     await user.click(cell("Amount: $12.50"));
     fireEvent.paste(cell("Amount: $12.50"), { clipboardData: { getData: () => "5\n6" } });
     expect(screen.getByRole("status")).toHaveTextContent("1 row did not fit and was left out.");
@@ -401,7 +403,7 @@ describe("paste and copy", () => {
   });
 
   test("a paste that goes past the rows says how many rows were left out, in the plural", async () => {
-    const { user, edit } = setup({}, { rows: [first] });
+    const { user, edit } = await setup({}, { rows: [first] });
     await user.click(cell("Amount: $12.50"));
     fireEvent.paste(cell("Amount: $12.50"), { clipboardData: { getData: () => "5\n6\n7" } });
     expect(screen.getByRole("status")).toHaveTextContent("2 rows did not fit and were left out.");
@@ -409,7 +411,7 @@ describe("paste and copy", () => {
   });
 
   test("a paste into a file or a link cell says those cells were left out", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Name: Ada"));
     fireEvent.paste(cell("Name: Ada"), { clipboardData: { getData: () => "Zed" + "\t".repeat(10) } });
     expect(screen.getByRole("status")).toHaveTextContent("3 cells cannot take a paste and were left out.");
@@ -418,7 +420,7 @@ describe("paste and copy", () => {
   });
 
   test("copy puts the cell, or the block, on the clipboard as text", async () => {
-    const { user } = setup();
+    const { user } = await setup();
     const setData = vi.fn();
     await user.click(cell("Name: Ada"));
     fireEvent.copy(cell("Name: Ada"), { clipboardData: { setData } });
@@ -429,20 +431,20 @@ describe("paste and copy", () => {
   });
 
   test("copy from a header control is left alone", async () => {
-    setup();
+    await setup();
     const setData = vi.fn();
     fireEvent.copy(screen.getByRole("button", { name: "Name" }), { clipboardData: { setData } });
     expect(setData).not.toHaveBeenCalled();
   });
 
-  test("a paste into a header control is left alone", () => {
-    const { edit } = setup();
+  test("a paste into a header control is left alone", async () => {
+    const { edit } = await setup();
     fireEvent.paste(screen.getByRole("button", { name: "Name" }), { clipboardData: { getData: () => "x" } });
     expect(edit).not.toHaveBeenCalled();
   });
 
   test("a paste wider than the columns keeps only the columns there are", async () => {
-    const { user, edit } = setup();
+    const { user, edit } = await setup();
     await user.click(cell("Stars: 3"));
     fireEvent.paste(cell("Stars: 3"), { clipboardData: { getData: () => "5\t1\t2\t3\t4\t5" } });
     expect(screen.getByRole("status")).toHaveTextContent("3 cells cannot take a paste and were left out.");
@@ -450,7 +452,7 @@ describe("paste and copy", () => {
   });
 
   test("a paste holds at most 500 rows, and says the rest did not fit", async () => {
-    const { user, edit } = setup({}, { rows: many(600) });
+    const { user, edit } = await setup({}, { rows: many(600) });
     await user.click(cell("Name: Row 0"));
     fireEvent.paste(cell("Name: Row 0"), { clipboardData: { getData: () => Array.from({ length: 501 }, () => "A").join("\n") } });
     expect(screen.getByRole("status")).toHaveTextContent("1 row did not fit and was left out.");
@@ -464,7 +466,7 @@ describe("a viewer", () => {
   const viewer = { ...book, role: "viewer" as const };
 
   test("reads the cells and changes nothing", async () => {
-    const { user, edit, add, remove, move } = setup({ book: viewer });
+    const { user, edit, add, remove, move } = await setup({ book: viewer });
     expect(cell("Name: Ada")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Select row 1" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Move row 1" })).not.toBeInTheDocument();
@@ -482,7 +484,7 @@ describe("a viewer", () => {
   });
 
   test("can still copy a block", async () => {
-    const { user } = setup({ book: viewer });
+    const { user } = await setup({ book: viewer });
     const setData = vi.fn();
     await user.click(cell("Name: Ada"));
     fireEvent.copy(cell("Name: Ada"), { clipboardData: { setData } });
@@ -492,7 +494,7 @@ describe("a viewer", () => {
 
 describe("rows", () => {
   test("rows are selected and removed after asking", async () => {
-    const { user, remove } = setup();
+    const { user, remove } = await setup();
     await user.click(screen.getByRole("checkbox", { name: "Select row 1" }));
     await user.click(screen.getByRole("button", { name: "Remove 1 selected row" }));
     await user.click(screen.getByRole("button", { name: "Remove the rows" }));
@@ -501,13 +503,13 @@ describe("rows", () => {
   });
 
   test("a row is added", async () => {
-    const { user, add } = setup();
+    const { user, add } = await setup();
     await user.click(screen.getByRole("button", { name: "Add a row" }));
     expect(add).toHaveBeenCalledWith(1);
   });
 
   test("a row moves to the top, up, down or to the bottom from its menu", async () => {
-    const { user, move } = setup();
+    const { user, move } = await setup();
     await user.selectOptions(screen.getByRole("combobox", { name: "Move row 2" }), "top");
     expect(move).toHaveBeenLastCalledWith("r2", "r1");
     await user.selectOptions(screen.getByRole("combobox", { name: "Move row 1" }), "bottom");
@@ -515,7 +517,7 @@ describe("rows", () => {
   });
 
   test("a row moves down past the next one", async () => {
-    const { user, move } = setup({}, { rows: many(3) });
+    const { user, move } = await setup({}, { rows: many(3) });
     await user.selectOptions(screen.getByRole("combobox", { name: "Move row 1" }), "down");
     expect(move).toHaveBeenLastCalledWith("x0", "x2");
     await user.selectOptions(screen.getByRole("combobox", { name: "Move row 2" }), "up");
@@ -525,7 +527,7 @@ describe("rows", () => {
 
 describe("column widths", () => {
   test("a width is set with the arrow keys and saved in the view", async () => {
-    const { user, calls } = setup({}, { routes: { "POST /api/views/v1": () => new Response(null, { status: 204 }) } });
+    const { user, calls } = await setup({}, { routes: { "POST /api/views/v1": () => new Response(null, { status: 204 }) } });
     const separator = screen.getByRole("separator", { name: "Width of Name" });
     separator.focus();
     await user.keyboard("{ArrowRight}");
@@ -533,27 +535,27 @@ describe("column widths", () => {
   });
 
   test("a width is kept within its limits", async () => {
-    const { user, calls } = setup({ view: { ...view, options: { widths: { n1: 60 } } } }, { routes: { "POST /api/views/v1": () => new Response(null, { status: 204 }) } });
+    const { user, calls } = await setup({ view: { ...view, options: { widths: { n1: 60 } } } }, { routes: { "POST /api/views/v1": () => new Response(null, { status: 204 }) } });
     screen.getByRole("separator", { name: "Width of Name" }).focus();
     await user.keyboard("{ArrowLeft}");
     expect(calls.find((call) => call.route === "POST /api/views/v1")?.body).toEqual({ options: { widths: { n1: 60 } } });
   });
 
   test("a header menu opens with its options", async () => {
-    const { user } = setup();
+    const { user } = await setup();
     await user.click(within(screen.getByRole("columnheader", { name: /Amount/ })).getByRole("button", { name: "Amount" }));
     expect(screen.getByRole("group", { name: "Options for Amount" })).toBeInTheDocument();
   });
 
-  test("a sorted column says its order to a screen reader, and an unsorted one says nothing", () => {
-    setup({ view: { ...view, options: { sort: [{ column: "n1", dir: "desc" }, { column: "a1", dir: "asc" }] } } });
+  test("a sorted column says its order to a screen reader, and an unsorted one says nothing", async () => {
+    await setup({ view: { ...view, options: { sort: [{ column: "n1", dir: "desc" }, { column: "a1", dir: "asc" }] } } });
     expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute("aria-sort", "descending");
     expect(screen.getByRole("columnheader", { name: /Amount/ })).toHaveAttribute("aria-sort", "ascending");
     expect(screen.getByRole("columnheader", { name: /Status/ })).not.toHaveAttribute("aria-sort");
   });
 
-  test("a scroll draws the rows near the screen again", () => {
-    setup({}, { rows: many(100) });
+  test("a scroll draws the rows near the screen again", async () => {
+    await setup({}, { rows: many(100) });
     fireEvent.scroll(window);
     expect(screen.getByRole("checkbox", { name: "Select row 1" })).toBeInTheDocument();
   });

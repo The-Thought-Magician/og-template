@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Editor } from "@/components/tables/editors";
@@ -22,7 +22,7 @@ const projects: BookTable = { id: "t2", title: "Projects", rows: 1, columns: [{ 
 const book: Book = { id: "b1", title: "Plan", colour: "blue", archived: false, team_id: "t1", role: "member", people: [], tables: [tasks, projects] };
 const ctx = { zone: "UTC", people: [], family: () => "text" as const };
 
-function editor(column: TableColumn, value: unknown, changed = vi.fn()) {
+function editor(column: TableColumn, value: unknown, changed = vi.fn(), commit = vi.fn(), cancel = vi.fn()) {
   return (
     <Editor
       book={book}
@@ -34,8 +34,8 @@ function editor(column: TableColumn, value: unknown, changed = vi.fn()) {
         await change();
         return true;
       }}
-      commit={vi.fn()}
-      cancel={vi.fn()}
+      commit={commit}
+      cancel={cancel}
       changed={changed}
     />
   );
@@ -110,21 +110,97 @@ describe("a file cell", () => {
     open(editor(attachment, []), { "GET /api/config": () => json({ ...config, files: false }) });
     expect(await screen.findByRole("alert")).toHaveTextContent("Files are turned off.");
   });
+
+  test("a file list that cannot be read says why", async () => {
+    open(editor(attachment, []), { ...on, "GET /api/files": () => json({ detail: "Files are busy." }, 500) });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Files are busy.");
+  });
+});
+
+describe("the other editors", () => {
+  test("a long text is saved with Control and Enter, and a Tab saves with a step back", async () => {
+    const commit = vi.fn();
+    const notes: TableColumn = { id: "c2", title: "Notes", kind: "long_text", options: {} };
+    open(editor(notes, "old", vi.fn(), commit), on);
+    const box = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(box, { target: { value: "new" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(commit).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    expect(commit.mock.calls[0][0]).toBe("new");
+  });
+
+  test("a Tab with Shift saves and steps back", async () => {
+    const commit = vi.fn();
+    open(editor({ id: "c2", title: "Notes", kind: "text", options: {} }, "old", vi.fn(), commit), on);
+    const field = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(field, { target: { value: "new" } });
+    fireEvent.keyDown(field, { key: "Tab", shiftKey: true });
+    expect(commit).toHaveBeenCalledWith("new", [0, -1]);
+  });
+
+  test("a date with a time is typed in the zone and saved as a moment", async () => {
+    const commit = vi.fn();
+    open(editor({ id: "c3", title: "Due", kind: "date", options: { time: true } }, "2026-07-01T09:00:00.000Z", vi.fn(), commit), on);
+    const field = await screen.findByLabelText("Due");
+    expect(field).toHaveAttribute("type", "datetime-local");
+    expect(field).toHaveValue("2026-07-01T09:00");
+    fireEvent.change(field, { target: { value: "2026-07-02T10:00" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(commit).toHaveBeenCalledWith("2026-07-02T10:00:00.000Z", undefined);
+  });
+
+  test("a date is a day field, and Escape cancels it", async () => {
+    const commit = vi.fn();
+    const cancel = vi.fn();
+    open(editor({ id: "c3", title: "Due", kind: "date", options: {} }, "2026-07-01", vi.fn(), commit, cancel), on);
+    const field = await screen.findByLabelText("Due");
+    expect(field).toHaveAttribute("type", "date");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(cancel).toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  test("a date that is left empty and Tabbed past is saved as empty, with a step", async () => {
+    const commit = vi.fn();
+    open(editor({ id: "c3", title: "Due", kind: "date", options: {} }, "2026-07-01", vi.fn(), commit), on);
+    const field = await screen.findByLabelText("Due");
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.keyDown(field, { key: "Tab" });
+    expect(commit).toHaveBeenCalledWith(null, [0, 1]);
+  });
+
+  test("a rating can be cleared", async () => {
+    const commit = vi.fn();
+    open(editor({ id: "c4", title: "Stars", kind: "rating", options: {} }, 3, vi.fn(), commit), on);
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Stars" }), "No rating");
+    expect(commit).toHaveBeenCalledWith(null);
+  });
+
+  test("a linked row that is unticked is taken away when Done is pressed", async () => {
+    const commit = vi.fn();
+    const link: TableColumn = { id: "c9", title: "Projects", kind: "link", options: { table: "t2" } };
+    open(editor(link, { rows: [{ id: "p7", name: "Site" }], total: 1 }, vi.fn(), commit), on);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Site" }));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(commit).toHaveBeenCalledWith({ add: [], remove: ["p7"] });
+  });
 });
 
 describe("a link cell", () => {
-  test("each linked row is a link to that row in its table, with ?row=", () => {
+  test("each linked row is a link to that row in its table, with ?row=", async () => {
     const link: TableColumn = { id: "c9", title: "Projects", kind: "link", options: { table: "t2" } };
     open(<LinkNames book={book} column={link} value={{ rows: [{ id: "p7", name: "Site" }, { id: "p8", name: "" }], total: 2 }} />);
-    const site = screen.getByRole("link", { name: "Site" });
+    const site = await screen.findByRole("link", { name: "Site" });
     expect(site).toHaveAttribute("href", "/tables/b1?table=t2&row=p7");
     expect(screen.getByRole("link", { name: "Untitled row" })).toHaveAttribute("href", "/tables/b1?table=t2&row=p8");
     expect(screen.getByText(", ")).toBeInTheDocument();
   });
 
-  test("a link cell with no rows shows no link", () => {
+  test("a link cell with no rows shows no link", async () => {
     const link: TableColumn = { id: "c9", title: "Projects", kind: "link", options: { table: "t2" } };
-    open(<LinkNames book={book} column={link} value={{ rows: [], total: 0 }} />);
+    open(<><LinkNames book={book} column={link} value={{ rows: [], total: 0 }} /><p>Ready</p></>);
+    await screen.findByText("Ready");
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 });
