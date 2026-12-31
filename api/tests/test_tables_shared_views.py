@@ -114,8 +114,9 @@ async def test_a_column_not_shared_stays_private(
 ) -> None:
     ada, _, table, view = await start(join, app)
     name = await column_named(app, table, "Name")
-    secret = await column_named_or_new(ada, table, "Secret", "text")
     token = await share(ada, view)
+    # A column added after the link is made is not public: the link keeps the columns it had.
+    secret = await column_named_or_new(ada, table, "Secret", "text")
     await put_rows(app, table, [{name: "Ada", secret: "vault-value"}])
     response = await read(client, token)
     assert secret not in response.text
