@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from test_files import FakeStorage, use_rustfs
 from test_tables_books import (
     column_named,
@@ -18,10 +18,10 @@ from test_tables_books import (
 )
 from test_tables_view_share import choose, share
 from test_tables_views import add_view
-from test_teams import Join, make_team, user_id
+from test_teams import Join, add, make_team, user_id
 
 from app.config import Settings
-from app.models import TableRow
+from app.models import TableRow, User
 
 NO_VIEW = "That view does not exist."
 
@@ -59,6 +59,13 @@ async def put_rows(app: FastAPI, table: str, cells: list[dict[str, Any]]) -> Non
         )
         for place, held in enumerate(cells, (last or 0) + 1):
             session.add(TableRow(table_id=table, position=place, cells=held))
+
+
+async def set_name(app: FastAPI, person: str, shown_name: str) -> None:
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(User).where(User.email == f"{person}@example.com").values(name=shown_name)
+        )
 
 
 async def read(
@@ -251,6 +258,101 @@ async def test_a_link_shows_the_names_of_its_rows(
     rows = (await read(client, token)).json()["rows"]
     assert rows[0]["cells"][link] == {"names": ["Jo"], "total": 1}
     assert rows[1]["cells"][link] == {"names": [], "total": 0}
+
+
+async def test_a_chart_by_a_person_names_them_and_keeps_two_of_one_name_apart(
+    app: FastAPI, client: AsyncClient, join: Join
+) -> None:
+    ada, book, table, _ = await start(join, app)
+    team = str((await shown(ada, book))["team_id"])
+    await join("bea")
+    await add(app, team, "bea", "member")
+    await set_name(app, "ada", "Sam")
+    await set_name(app, "bea", "Sam")
+    owner = await column_named_or_new(ada, table, "Owner", "person")
+    chart = str(
+        (
+            await add_view(ada, table, "chart", {"chart": "bar", "measure": "count", "by": owner})
+        ).json()["id"]
+    )
+    ada_id = str(await user_id(app, "ada"))
+    bea_id = str(await user_id(app, "bea"))
+    await put_rows(app, table, [{owner: ada_id}, {owner: bea_id}])
+    token = await share(ada, chart)
+    await choose(ada, chart, [owner])
+    response = await read(client, token)
+    assert response.status_code == 200, response.text
+    groups = response.json()["summary"]["groups"]
+    keys = [group["key"] for group in groups]
+    assert keys.count({"name": "Sam"}) == 2
+    assert None in keys
+    assert sorted(group["count"] for group in groups) == [1, 1, 3]
+    assert ada_id not in response.text
+    assert bea_id not in response.text
+
+
+async def test_a_chart_by_a_link_shows_the_row_name_and_no_id(
+    app: FastAPI, client: AsyncClient, join: Join
+) -> None:
+    ada, book, table, _ = await start(join, app)
+    contacts = str(
+        (await ok(ada.post(f"/api/books/{book}/tables", json={"title": "Contacts"}))).json()["id"]
+    )
+    contact = await column_named(app, contacts, "Name")
+    await put_rows(app, contacts, [{contact: "Jo"}])
+    link = await column_named_or_new(ada, table, "Contact", "link", {"table": contacts})
+    first = (await row_ids(ada, table))[0]
+    jo = (await row_ids(ada, contacts))[0]
+    await ok(
+        ada.post(
+            f"/api/tables/{table}/rows/change",
+            json={"rows": [{"id": first, "cells": {link: [jo]}}]},
+        )
+    )
+    chart = str(
+        (
+            await add_view(ada, table, "chart", {"chart": "bar", "measure": "count", "by": link})
+        ).json()["id"]
+    )
+    token = await share(ada, chart)
+    await choose(ada, chart, [link])
+    response = await read(client, token)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert {"name": "Jo"} in [group["key"] for group in body["summary"]["groups"]]
+    assert body["columns"] == [{"id": link, "title": "Contact", "kind": "link", "options": {}}]
+    assert jo not in response.text
+    assert contacts not in response.text
+
+
+async def test_a_sort_by_a_person_is_left_out_of_the_public_page(
+    app: FastAPI, client: AsyncClient, join: Join
+) -> None:
+    ada, _, table, view = await start(join, app)
+    name = await column_named(app, table, "Name")
+    owner = await column_named_or_new(ada, table, "Owner", "person")
+    token = await share(ada, view)
+    await choose(ada, view, [name, owner])
+    await ok(
+        ada.post(
+            f"/api/views/{view}",
+            json={"options": {"sort": [{"column": owner, "dir": "asc"}]}},
+        )
+    )
+    ada_id = str(await user_id(app, "ada"))
+    await put_rows(
+        app,
+        table,
+        [{name: f"Row {number:02}", owner: ada_id} for number in range(60)],
+    )
+    body = (await read(client, token)).json()
+    assert body["options"] == {"sort": []}
+    assert body["next"] is not None
+    assert body["next"]["sort"] == []
+    assert ada_id not in str(body)
+    second = await read(client, token, after=body["next"])
+    assert second.status_code == 200, second.text
+    assert len(second.json()["rows"]) == 13
 
 
 async def test_a_chart_shows_its_summary_only(

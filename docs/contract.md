@@ -531,6 +531,9 @@ type SharedView = { title: string; kind: ViewKind; options: Record<string, unkno
 - `search` looks in the public columns only. The view's sort uses the public columns only. The view's filter applies even when it names a column that is not public, and the answer does not show it.
 - A page is 50 rows, paged by `next` as the query route pages. Nothing else is counted.
 - A chart answers `rows: []` and its `summary`, which is the summary route's shape, when its `by`, `split` and `column` are public; otherwise `summary` is `null`.
+- A link column's `options` are `{}`: they name a table by its id. A formula, lookup or rollup has `{}` too.
+- In a chart's `summary`, a group's `key` or `split` of a person, `created_by` or link column is `{name}`, never an id: a person's name, or a linked row's name. Two people with one name are two groups.
+- The view's sort on a person or `created_by` column is not used on the public page, since a page link would carry the person's id. `options.sort` leaves it out too.
 - An unknown link, a stopped one, one whose view was removed, and one in an archived book answer the same 404 `That view does not exist.`
 - Every change to a link tells the team's open pages with live kind `book` and the book's id, after the commit.
 

@@ -24,13 +24,14 @@ from app.tables.filters import TEXT_LIMIT
 from app.tables.history import name_of, people_of
 from app.tables.query import Cursor, QueryBody, guarded, run
 from app.tables.shape import RowOut, columns_of
-from app.tables.summary import SummaryBody, SummaryOut, run_summary
+from app.tables.summary import GroupOut, SummaryBody, SummaryOut, run_summary
 from app.tables.view_options import without
 
 router = APIRouter(prefix="/api")
 
 NO_VIEW = "That view does not exist."
 ZONE = ZoneInfo("UTC")
+PEOPLE = ("person", "created_by")
 
 
 class SharedBody(BaseModel):
@@ -58,8 +59,10 @@ class SharedView(BaseModel):
 
 def public_column(column: TableColumn) -> SharedColumn:
     """A column as the public sees it. A formula, lookup or rollup keeps no options, so neither
-    its text nor the columns it reads are shown."""
-    options: dict[str, Any] = {} if column.kind in COMPUTED else dict(column.options)
+    its text nor the columns it reads are shown. A link keeps none either: its options name a
+    table of this book by its id."""
+    hidden_options = column.kind in COMPUTED or column.kind == "link"
+    options: dict[str, Any] = {} if hidden_options else dict(column.options)
     return SharedColumn(id=column.id, title=column.title, kind=column.kind, options=options)
 
 
@@ -67,7 +70,7 @@ def public_cell(column: TableColumn, value: object, names: dict[UUID, str | None
     """A cell as the public sees it: names for people and links, a count for files."""
     if value is None:
         return None
-    if column.kind in ("person", "created_by"):
+    if column.kind in PEOPLE:
         return name_of(names, UUID(str(value)))
     if column.kind == "file":
         return len(cast(list[object], value))
@@ -76,6 +79,27 @@ def public_cell(column: TableColumn, value: object, names: dict[UUID, str | None
         rows = cast(list[dict[str, str]], link["rows"])
         return {"names": [item["name"] for item in rows], "total": link["total"]}
     return value
+
+
+def public_sort(options: dict[str, Any], public: dict[str, TableColumn]) -> list[dict[str, Any]]:
+    """The view's sort on public columns, without people: a page link would carry their ids."""
+    return [
+        item
+        for item in options.get("sort", [])
+        if item["column"] in public and public[item["column"]].kind not in PEOPLE
+    ]
+
+
+def public_key(column: TableColumn | None, key: object, people: dict[UUID, str | None]) -> object:
+    """A group's key as the public sees it: a name for a person or a linked row, never an id.
+    Two people with one name stay two groups, because the groups were made by id."""
+    if column is None or key is None:
+        return key
+    if column.kind == "link":
+        return {"name": cast(dict[str, str], key)["name"]}
+    if column.kind in PEOPLE:
+        return {"name": name_of(people, UUID(str(key)))}
+    return key
 
 
 def answer_options(options: dict[str, Any], public: set[str], every: set[str]) -> dict[str, Any]:
@@ -114,10 +138,21 @@ async def chart_summary(
             "measures": [{"measure": chart["measure"], "column": chart.get("column")}],
         }
     )
-    return await guarded(
+    summary = await guarded(
         session,
         lambda: run_summary(session, team_id, table_id, columns, body, ZONE, public),
     )
+    people = await people_of(session, team_id)
+    groups = [
+        GroupOut(
+            key=public_key(public.get(chart.get("by")), group.key, people),
+            split=public_key(public.get(chart.get("split")), group.split, people),
+            values=group.values,
+            count=group.count,
+        )
+        for group in summary.groups
+    ]
+    return summary.model_copy(update={"groups": groups})
 
 
 @router.post("/shared/view")
@@ -142,6 +177,8 @@ async def show_shared_view(body: SharedBody, response: Response, session: Sessio
     visible = [by_id[item] for item in shared if item in by_id and item not in hidden]
     public = {str(column.id): column for column in visible}
     options = answer_options(view.options, set(public), set(by_id))
+    if "sort" in options:
+        options["sort"] = public_sort(view.options, public)
     if view.kind == "chart":
         summary = await chart_summary(
             session, table_id, team_id, columns, public, view, body.search
@@ -158,7 +195,7 @@ async def show_shared_view(body: SharedBody, response: Response, session: Sessio
     query = QueryBody.model_validate(
         {
             "filter": view.options.get("filter"),
-            "sort": [item for item in view.options.get("sort", []) if item["column"] in public],
+            "sort": public_sort(view.options, public),
             "search": body.search,
             "after": body.after,
         }
