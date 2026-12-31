@@ -153,7 +153,7 @@ class Ai:
         for _ in range(TRIES):
             reply = await self.answer(Prompt(system, messages, MAX_TOKENS))
             try:
-                return adapter.validate_json(reply.text)
+                return adapter.validate_json(reply.text, strict=True)
             except ValidationError as error:
                 messages = [
                     *messages,

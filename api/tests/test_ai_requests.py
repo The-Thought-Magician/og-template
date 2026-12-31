@@ -191,16 +191,16 @@ async def test_ask_json_reads_the_answer_into_the_shape(app: FastAPI, join: Join
 
 async def test_ask_json_tries_once_more_with_the_reasons(app: FastAPI, join: Join) -> None:
     await join("owner")
-    writer = Scripted('{"count": "many"}', '{"count": 3, "label": "Gym"}')
+    writer = Scripted('{"count": "2"}', '{"count": 3, "label": "Gym"}')
     app.state.writer = writer
     async with ai_as(app, "owner") as ai:
         assert await ai.ask_json(Shape, "Count") == Shape(count=3, label="Gym")
     [_, retry] = writer.prompts
     assert [item.role for item in retry.messages] == ["user", "assistant", "user"]
-    assert retry.messages[1].content == '{"count": "many"}'
+    assert retry.messages[1].content == '{"count": "2"}'
     reasons = retry.messages[2].content
     assert "count:" in reasons and "label:" in reasons
-    assert "many" not in reasons
+    assert '"2"' not in reasons
 
 
 async def test_ask_json_gives_a_sentence_when_both_tries_fail(app: FastAPI, join: Join) -> None:
