@@ -535,6 +535,47 @@ type SharedView = { title: string; kind: ViewKind; options: Record<string, unkno
 - Every change to a link tells the team's open pages with live kind `book` and the book's id, after the commit.
 
 
+### Forms
+
+A form adds rows to its table. Set `FORM_KEY` when `TABLES_ENABLED` is true; the server does not start without it.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/tables/{id}/forms` | viewer | | `TableForm[]`, oldest first | 401, 404 |
+| `POST /api/tables/{id}/forms` | member | `{title, about?, thanks?, open?, fields}` | 201 `TableForm` | 401, 403, 404, 409 20 forms, 422 |
+| `POST /api/forms/{id}` | member | `{title?, about?, thanks?, open?, fields?}` | 204 | 401, 403, 404, 409 the form uses a column, 422 |
+| `POST /api/forms/{id}/copy` | member | | 201 `TableForm` | 401, 403, 404, 409 20 forms |
+| `DELETE /api/forms/{id}` | member | | 204 | 401, 403, 404 |
+| `POST /api/forms/{id}/limit` | owner | `{daily_limit}` | 204 | 401, 403, 404, 422 |
+| `POST /api/forms/{id}/share` | owner | | 201 `FormLink`, shown once; a new link replaces the old one | 401, 403, 404 |
+| `DELETE /api/forms/{id}/share` | owner | | 204 | 401, 403, 404 |
+| `POST /api/forms/show` | nobody (no account) | `{token}` | `PublicForm`, `Cache-Control: no-store` | 404 |
+| `POST /api/forms/send` | nobody (no account) | `{token, cells, trap?}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 and 429 "This form takes no more answers today.", 422 |
+
+```ts
+type FormField = { column: string; label: string; help: string; required: boolean }
+type TableForm = { id: string; title: string; about: string; thanks: string; open: boolean; daily_limit: number; shared: boolean; fields: FormField[] }
+type FormLink = { link: string }
+type PublicForm = { title: string; about: string; fields: { id: string; kind: TableKind; label: string; help: string; required: boolean; choices: { id: string; name: string }[] }[] }
+```
+
+- A field's `column` is a column of this table of kind `text`, `long_text`, `url`, `email`, `phone`, `number`, `checkbox`, `date`, `choice`, `choices` or `rating`; any other kind answers 422. Each column is asked once (422). `label` is 1 to 200 readable characters; `help`, `about` and `thanks` are up to 20,000 characters; `fields` holds 1 to 100 fields.
+- Removing a column that a form asks for, or changing its kind to one a form cannot take, answers 409 `The form "{title}" uses this column.`. A dry run answers the same, and nothing changes.
+- A new form has `daily_limit` 200 and no public link. A copy has the same fields, title "{title} copy" (cut to 200 characters), and no public link.
+- Members make, change, copy, delete and close forms. Only an owner makes or removes the public link, or changes `daily_limit` (0 to 100,000).
+- The public link is `{web origin}/form#token={token}`. Only the hash of its token is stored.
+- `show` answers the title, the about text and the fields, and nothing else of the table. A field's `id` is its column id, the key its answer uses. Only a choice field has choices, their ids and names.
+- `send` checks each value as a member's cell is checked. A `cells` key that is not a field of the form answers 422 `Pick a field of this form.`. An empty required field answers 422 `{label} is required.`. A value that does not fit answers 422 `{label}: {reason}`.
+- An answer adds one row with no `created_by`, and the team's open pages get the live change with kind `book`.
+- Each answer is counted per form per UTC day. `daily_limit` caps all answers of the day. `FORM_ANSWERS_A_DAY` (10) caps the answers of one email: the email is the first email field given in the answer. An answer with no email counts toward `daily_limit` only.
+- Over any limit, or with no row left in the table or the free team, the answer is refused with 429 (one email) or 409 (anything else), both with `This form takes no more answers today.`. No answer says why.
+- The email is kept only as an HMAC-SHA256, keyed with `FORM_KEY`, of the day and the lowercased email. Counts for days before yesterday are deleted on each answer to the form.
+- A filled `trap` answers 201 `{thanks}` as a real answer would, and keeps nothing and counts nothing.
+- An unknown link, a closed form (`open` false), a removed form and a form in an archived book answer the same 404 `That form does not exist.`.
+- The two public routes pass the Origin check as the shared board does.
+- Answers are written under the team's and the book's lock, so two answers for the last free row give one row.
+
+
 ## Files
 
 Only when `STORAGE_PROVIDER` is set; `config.files` is then true. Setup and limits are in [storage.md](storage.md).
