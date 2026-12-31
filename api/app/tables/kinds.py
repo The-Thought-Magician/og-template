@@ -42,6 +42,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 from app.inputs import TEXT_LENGTH as LONG_TEXT_LENGTH
 from app.inputs import Colour, Title, sensible, storable
 from app.models import RowLink, TableColumn, TableRow, TeamMember
+from app.tables.computed_kinds import COMPUTED
 
 BAD_ZONE = "Use a time zone name like Europe/London."
 TEXT_LENGTH = 1000
@@ -91,6 +92,23 @@ class ChoiceOptions(Strict):
 
 class LinkOptions(Strict):
     table: UUID
+
+
+class FormulaOptions(Strict):
+    """The text of a formula, with titles as typed. The stored text has ids; see computed.py."""
+
+    formula: str = Field(min_length=1, max_length=5000)
+
+
+class LookupOptions(Strict):
+    link: UUID
+    column: UUID
+
+
+class RollupOptions(Strict):
+    link: UUID
+    column: UUID | None = None
+    count: Literal["count", "filled", "sum", "average", "min", "max"]
 
 
 class Scope:
@@ -361,6 +379,9 @@ KINDS: dict[str, Kind] = {
     "created_at": Kind(Nothing, _worked_out),
     "updated_at": Kind(Nothing, _worked_out),
     "created_by": Kind(Nothing, _worked_out),
+    "formula": Kind(FormulaOptions, _worked_out),
+    "lookup": Kind(LookupOptions, _worked_out),
+    "rollup": Kind(RollupOptions, _worked_out),
 }
 
 
@@ -471,6 +492,11 @@ def as_text(column: TableColumn, value: object) -> str | None:
         return "true"
     if column.kind in {"text", "long_text", "url", "email", "phone", "number", "date", "rating"}:
         return str(value) if isinstance(value, str | int) else None
+    if column.kind in COMPUTED:
+        # A worked-out value arrives as text (numbers and days) or as a checkbox's truth.
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        return value if isinstance(value, str) else None
     return None
 
 

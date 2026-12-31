@@ -16,6 +16,7 @@ from sqlalchemy.orm.util import AliasedClass
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import RowFile, RowLink, TableColumn, TableRow
+from app.tables.computed_kinds import COMPUTED
 
 Row = type[TableRow] | AliasedClass[TableRow]
 
@@ -53,14 +54,31 @@ FAMILIES: dict[str, str] = {
 
 
 def family(column: TableColumn, ctx: Context) -> str:
-    """The family of a column's values: the operators, sorts and searches that apply to them."""
+    """The family of a column's values: the operators, sorts and searches that apply to them.
+
+    A formula is the family of its result, a lookup is text, and a rollup is a number, or the
+    family of the column it takes the least or greatest of.
+    """
     if column.kind == "date" and column.options.get("time"):
         return "moment"
+    if column.kind == "formula":
+        return column.options["result"]
+    if column.kind == "lookup":
+        return "lookup"
+    if column.kind == "rollup":
+        if column.options["count"] in ("min", "max"):
+            return family(ctx.columns[str(column.options["column"])], ctx)
+        return "number"
     return FAMILIES[column.kind]
 
 
 def read(column: TableColumn, row: Row, ctx: Context) -> ColumnElement[Any]:
     """The typed SQL value of a column for a row, null when empty."""
+    if column.kind in COMPUTED:
+        # Imported here: computed reads its values with this module.
+        from app.tables.computed import read_computed
+
+        return read_computed(column, row, ctx)
     return READS[column.kind](column, row)
 
 
