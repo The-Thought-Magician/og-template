@@ -255,7 +255,7 @@ Views, row history, row comments and search in a book are described after the ro
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
-| `GET /api/teams/{id}/books` | viewer | | `BookSummary[]`, oldest first, archived ones too | 401, 404 |
+| `GET /api/teams/{id}/books` | viewer | | `BookSummary[]`, oldest first, archived ones too, templates left out | 401, 404 |
 | `POST /api/teams/{id}/books` | member | `{title, colour}` | 201 `BookSummary`, with one table "Table 1": Name (text), Notes (long text), Status (choice: To do, Doing, Done) and three empty rows, or fewer when the free rows run out | 401, 403, 404, 409 100 books, 422 |
 | `GET /api/books/{id}` | viewer | | `Book` | 401, 404 |
 | `POST /api/books/{id}` | member | `{title?, colour?, archived?}` | 204 | 401, 403, 404, 422 |
@@ -574,6 +574,30 @@ type PublicForm = { title: string; about: string; fields: { id: string; kind: Ta
 - An unknown link, a closed form (`open` false), a removed form and a form in an archived book answer the same 404 `That form does not exist.`.
 - The two public routes pass the Origin check as the shared board does.
 - Answers are written under the team's and the book's lock, so two answers for the last free row give one row.
+
+
+### Templates
+
+Six templates are ours, in code. A team can keep one of its books as a template.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/book-templates` | viewer | | `BookTemplates` | 401, 404 |
+| `POST /api/books/{id}/template` | member | `{rows?}`, optional | 201 `BookSummary`, a template of the team | 401, 403, 404, 409 50 templates |
+
+`POST /api/teams/{id}/books` also takes `template`: one of our keys, or the id of a template of the same team. Otherwise it answers 422 `That template does not exist.`
+
+```ts
+type OurBookTemplate = { key: string; title: string; about: string }
+type BookTemplates = { ours: OurBookTemplate[]; team: BookSummary[] }
+```
+
+- `ours` are Stock list, Clients, Spending, Content plan, Habits and Events. Each has tables with their columns, views and three to six example rows. Events also has a sign-up form, which is not public.
+- Dates in the examples are days from the day the book is made.
+- A book made from one of ours runs the same checks and writes as the routes, so a template cannot hold what a route would refuse. Its example rows are checked against the free row limit, and a team without room for them gets 409 with the usual sentence.
+- A book made from a template of the team copies its tables, columns, views, forms and rows, and its rows are checked against the free limit.
+- `POST /api/books/{id}/template` copies the tables, columns, views and forms. The rows are copied only when the body says `rows: true`. A copy takes no people (a person column keeps its kind, not its cells), no files, comments, history or public links, and no record of who made a row. Every id in a copy is new, and each choice, link, view option and formula refers to the new ids.
+- Templates are left out of the book list, the book limit (100 books) and the free row limit. A team holds 50 templates.
 
 
 ## Files
