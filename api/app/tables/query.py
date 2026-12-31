@@ -1,39 +1,30 @@
 """Querying the rows of a table: a filter, a search and a sort, and pages from the last row.
 
-A page is found by the sort value of its last row, not by an offset, so rows that come in between
-two pages neither repeat nor vanish. Rows with an empty sort value come last in both directions.
+A page is found by the sort values and the place of its last row, not by an offset, so rows that
+come in between two pages neither repeat nor vanish. The place is read again by the row's id when
+a page is asked for, so a row that moved is found where it is now. A row that is gone is found by
+the place in the page link. Rows with an empty sort value come last in each sort.
 """
 
+from collections.abc import Callable
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import (
-    Boolean,
-    Date,
-    DateTime,
-    Integer,
-    Numeric,
-    String,
-    Uuid,
-    and_,
-    func,
-    null,
-    or_,
-    select,
-)
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.types import TypeEngine
+from sqlalchemy.types import Boolean, Date, DateTime, Integer, Numeric, String, TypeEngine, Uuid
 
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.db import Session
+from app.inputs import storable
 from app.models import BookTable, TableColumn, TableRow
 from app.tables.filters import (
     TEXT_LIMIT,
@@ -43,16 +34,21 @@ from app.tables.filters import (
     search_condition,
     sort_expression,
 )
-from app.tables.kinds import Scope, zone_of
+from app.tables.kinds import Scope, number_text, zone_of
 from app.tables.shape import RowOut, columns_of, shape
 
 router = APIRouter(prefix="/api")
 
 PAGE = 200
+MAX_SORTS = 3
+INT_RANGE = range(-(2**31), 2**31)
 STATEMENT_TIMEOUT = "10s"
+QUERY_CANCELED = "57014"
 SLOW = "That query took too long. Narrow the filter or the sort."
 BAD_PAGE = "That page link is not valid."
 NO_SORT_COLUMN = "Pick a column of this table to sort by."
+SORTED_TWICE = "Sort by each column once."
+KNOWN_ZONE = text("SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = :zone)")
 
 
 class SortBy(BaseModel):
@@ -61,16 +57,16 @@ class SortBy(BaseModel):
 
 
 class Cursor(BaseModel):
-    """Where a page ends: the sort value of its last row (as text), its place and its id."""
+    """Where a page ends: the sort values of its last row (as text), its place and its id."""
 
-    sort: str | None = None
+    sort: list[str | None] = Field(default_factory=list, max_length=MAX_SORTS)
     position: int
     id: UUID
 
 
 class QueryBody(BaseModel):
     filter: object | None = None
-    sort: SortBy | None = None
+    sort: list[SortBy] = Field(default_factory=list, max_length=MAX_SORTS)
     search: str | None = Field(default=None, max_length=TEXT_LIMIT)
     after: Cursor | None = None
     limit: int = Field(default=50, ge=1, le=PAGE)
@@ -83,15 +79,33 @@ class QueryOut(BaseModel):
     next: Cursor | None
 
 
-# How each type of the sort expression reads its text back, when a page link carries it.
-READ_BACK: dict[type[TypeEngine[Any]], Any] = {
-    Numeric: Decimal,
+def read_moment(text: str) -> datetime:
+    moment = datetime.fromisoformat(text)
+    if moment.tzinfo is None:
+        raise ValueError("A time needs its zone.")
+    return moment
+
+
+def read_flag(text: str) -> bool:
+    return {"True": True, "False": False}[text]
+
+
+def read_position(text: str) -> int:
+    number = int(text)
+    if number not in INT_RANGE:
+        raise ValueError("Out of range.")
+    return number
+
+
+# How each type of a sort value reads its text back, when a page link carries it.
+READ_BACK: dict[type[TypeEngine[Any]], Callable[[str], object]] = {
+    Numeric: lambda text: Decimal(number_text(text)),
     Date: date.fromisoformat,
-    DateTime: datetime.fromisoformat,
-    Integer: int,
+    DateTime: read_moment,
+    Integer: read_position,
     Uuid: UUID,
-    Boolean: lambda text: {"True": True, "False": False}[text],
-    String: str,
+    Boolean: read_flag,
+    String: storable,
 }
 
 
@@ -99,29 +113,54 @@ def encode(value: object) -> str | None:
     return None if value is None else str(value)
 
 
-def cursor_value(sort: ColumnElement[Any] | None, cursor: Cursor) -> object:
-    if sort is None or cursor.sort is None:
+def key_value(sort: ColumnElement[Any], text: str | None) -> object:
+    if text is None:
         return None
+    reader = next(read for kind, read in READ_BACK.items() if isinstance(sort.type, kind))
     try:
-        return READ_BACK[type(sort.type)](cursor.sort)
-    except (ValueError, KeyError, TypeError, InvalidOperation):
+        return reader(text)
+    except (ValueError, KeyError):
         raise HTTPException(422, BAD_PAGE) from None
 
 
-def after_clause(
-    sort: ColumnElement[Any] | None, desc: bool, cursor: Cursor, value: object
-) -> ColumnElement[bool]:
-    """The rows that come after the page's last row, in the order of the query."""
-    ahead = or_(
-        TableRow.position > cursor.position,
-        and_(TableRow.position == cursor.position, TableRow.id > cursor.id),
+def cursor_values(sorts: list[ColumnElement[Any]], cursor: Cursor) -> list[object]:
+    """The sort values of a page link, read back by the type of each sort. A bad one is refused."""
+    if len(cursor.sort) != len(sorts) or cursor.position not in INT_RANGE:
+        raise HTTPException(422, BAD_PAGE)
+    return [key_value(sort, text) for sort, text in zip(sorts, cursor.sort, strict=True)]
+
+
+async def place_of(session: AsyncSession, table_id: UUID, cursor: Cursor) -> int:
+    """Where a page ends: the row's present place if it is still in the table, else the link's."""
+    present = await session.scalar(
+        select(TableRow.position).where(TableRow.id == cursor.id, TableRow.table_id == table_id)
     )
-    if sort is None:
-        return ahead
-    if value is None:
-        return and_(sort.is_(None), ahead)
-    beyond = sort < value if desc else sort > value
-    return or_(beyond, and_(sort == value, ahead), sort.is_(None))
+    return cursor.position if present is None else present
+
+
+def after_clause(
+    sorts: list[tuple[ColumnElement[Any], bool]],
+    values: list[object],
+    position: int,
+    id: UUID,
+) -> ColumnElement[bool]:
+    """The rows that come after a page's last row in the order of the query.
+
+    The sort values are compared one after another. An empty value comes after every other one,
+    so nothing comes after an empty value in its own sort, and every value comes before it.
+    """
+    clauses: list[ColumnElement[bool]] = []
+    same: list[ColumnElement[bool]] = []
+    for (sort, desc), value in zip(sorts, values, strict=True):
+        if value is None:
+            same.append(sort.is_(None))
+            continue
+        beyond = sort < value if desc else sort > value
+        clauses.append(and_(*same, or_(beyond, sort.is_(None))))
+        same.append(sort == value)
+    ahead = or_(TableRow.position > position, and_(TableRow.position == position, TableRow.id > id))
+    clauses.append(and_(*same, ahead))
+    return or_(*clauses)
 
 
 async def run(
@@ -142,33 +181,37 @@ async def run(
     conditions: list[ColumnElement[bool]] = [TableRow.table_id == table_id]
     if body.filter is not None:
         conditions.append(await compile_tree(ctx, body.filter, 1, seen))
-    text = (body.search or "").strip()
-    if text:
-        conditions.append(search_condition(columns, needed_text(text)))
-    sort: ColumnElement[Any] | None = None
-    desc = False
-    if body.sort is not None:
-        column = ctx.columns.get(str(body.sort.column))
+    search = (body.search or "").strip()
+    if search:
+        conditions.append(search_condition(columns, needed_text(search)))
+    if len({item.column for item in body.sort}) != len(body.sort):
+        raise HTTPException(422, SORTED_TWICE)
+    sorts: list[tuple[ColumnElement[Any], bool]] = []
+    for item in body.sort:
+        column = ctx.columns.get(str(item.column))
         if column is None:
             raise HTTPException(422, NO_SORT_COLUMN)
-        sort, desc = sort_expression(column), body.sort.dir == "desc"
+        sorts.append((sort_expression(column), item.dir == "desc"))
     base = and_(*conditions)
     total = await session.scalar(select(func.count()).where(base))
-    query = select(TableRow, (sort if sort is not None else null()).label("key")).where(base)
+    query = select(TableRow, *(sort for sort, _ in sorts)).where(base)
     if body.after is not None:
-        value = cursor_value(sort, body.after)
-        query = query.where(after_clause(sort, desc, body.after, value))
-    if sort is not None:
+        values = cursor_values([sort for sort, _ in sorts], body.after)
+        position = await place_of(session, table_id, body.after)
+        query = query.where(after_clause(sorts, values, position, body.after.id))
+    for sort, desc in sorts:
         query = query.order_by(sort.is_(None), sort.desc() if desc else sort.asc())
     found = (
         await session.execute(query.order_by(TableRow.position, TableRow.id).limit(body.limit + 1))
     ).all()
     page = found[: body.limit]
-    shown = await shape(session, columns, [row for row, _ in page])
+    shown = await shape(session, columns, [row[0] for row in page])
     next_ = None
     if len(found) > body.limit:
-        last, key = page[-1]
-        next_ = Cursor(sort=encode(key), position=last.position, id=last.id)
+        last = page[-1]
+        next_ = Cursor(
+            sort=[encode(value) for value in last[1:]], position=last[0].position, id=last[0].id
+        )
     return QueryOut(rows=shown, total=total or 0, next=next_)
 
 
@@ -181,6 +224,10 @@ async def query_rows(
     columns = await columns_of(session, table_id)
     await session.execute(select(func.set_config("statement_timeout", STATEMENT_TIMEOUT, True)))
     try:
+        if not await session.scalar(KNOWN_ZONE, {"zone": zone.key}):
+            raise HTTPException(422, BAD_PAGE)
         return await run(session, book.team_id, table_id, columns, body, zone)
-    except OperationalError:
+    except DBAPIError as error:
+        if getattr(error.orig, "sqlstate", None) != QUERY_CANCELED:
+            raise
         raise HTTPException(422, SLOW) from None
