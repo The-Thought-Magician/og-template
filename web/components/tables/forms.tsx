@@ -242,8 +242,10 @@ function FormEditor({ table, form, onDone, onCancel }: { table: BookTable; form:
               className="input w-auto"
               value=""
               onChange={(event) => {
-                const column = table.columns.find((item) => item.id === event.target.value);
-                if (column) setDraft({ ...draft, fields: [...draft.fields, { column: column.id, label: column.title, help: "", required: false }] });
+                const added = table.columns
+                  .filter((item) => item.id === event.target.value)
+                  .map((column) => ({ column: column.id, label: column.title, help: "", required: false }));
+                setDraft({ ...draft, fields: [...draft.fields, ...added] });
               }}
             >
               <option value="">Choose a column</option>

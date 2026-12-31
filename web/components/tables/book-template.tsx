@@ -13,7 +13,6 @@ export function SaveTemplate({ book, act }: { book: Book; act: BookAct }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (book.role === "viewer") return null;
 
   async function save(event: FormEvent) {
     event.preventDefault();
