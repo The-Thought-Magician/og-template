@@ -32,6 +32,17 @@ export function draftOf(view: TableView): Draft {
   return { filter: groupOf(view.options.filter as Node | undefined), sort: (view.options.sort as Sort[] | undefined) ?? [] };
 }
 
+/** The draft an address opens with: the filter and sort that an answer gave in its link. Anything that does not read as one is not used. */
+export function draftFromAddress(text: string | null): Draft | null {
+  if (text === null) return null;
+  try {
+    const draft = JSON.parse(text) as Partial<Draft>;
+    return draft.filter && draft.sort ? { filter: groupOf(draft.filter), sort: draft.sort } : null;
+  } catch {
+    return null;
+  }
+}
+
 export const sameDraft = (left: Draft, right: Draft) => JSON.stringify(left) === JSON.stringify(right);
 
 export const isSortable = (column: TableColumn) => !UNSORTABLE.includes(column.kind);

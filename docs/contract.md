@@ -77,6 +77,7 @@ Only when a feature that uses teams is on, which today means `BOARDS_ENABLED=tru
 | `POST /api/teams/invites/accept` | signed in | `{token}` | `TeamSummary` | 400 used or expired, 401, 403 another address, 409 team full |
 | `POST /api/teams/{id}/people/{user_id}` | owner | `{role}` | 204 | 401, 403, 404, 409 last owner, 422 |
 | `DELETE /api/teams/{id}/people/{user_id}` | owner, or the person | | 204 | 401, 403, 404, 409 last owner |
+| `POST /api/teams/{id}/ai-reads-rows` | owner | `{on}` | 204, whether the AI may read the rows of the team's books to answer | 401, 403, 404 |
 
 ```ts
 type Role = "owner" | "member" | "viewer"
@@ -601,6 +602,31 @@ type BookTemplates = { ours: OurBookTemplate[]; team: BookSummary[] }
 - A book made from a template of the team copies its tables, columns, views, forms and rows, and its rows are checked against the free limit.
 - `POST /api/books/{id}/template` copies the tables, columns, views and forms. The rows are copied only when the body says `rows: true`. A copy takes no people (a person column keeps its kind, not its cells), no files, comments, history or public links, and no record of who made a row. Every id in a copy is new, and each choice, link, view option and formula refers to the new ids.
 - Templates are left out of the book list, the book limit (100 books) and the free row limit. A team holds 50 templates.
+
+### Ask your data
+
+A question about a book, in words. The model answers one query in the shapes of the query and summary routes, and only ids that the book lists. Our code runs it and does all the counting. Every route here needs AI to be on (`config.ai`); without it, 404.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/books/{id}/ask` | viewer | `{text, zone?}` | 200 `AskAnswer` | 401, 403 AI is for its owner only here, 404, 422, 429, 502 |
+| `GET /api/books/{id}/asks` | viewer | | `AskTurn[]`, the person's last five, oldest first | 401, 404 |
+| `DELETE /api/books/{id}/asks` | viewer | | 204, the person's questions in the book are removed | 401, 404 |
+| `POST /api/teams/{id}/ai-reads-rows` | owner | `{on}` | 204 | 401, 403, 404 |
+
+```ts
+type AskAnswer = { id: string; sentence: string; table: string | null; number: unknown; rows: TableRow[]; groups: TableSummary | null; by: string | null; split: string | null; labels: string[]; how: string[]; draft: { filter: unknown; sort: { column: string; dir: "asc" | "desc" }[] } }
+type AskTurn = { id: string; question: string; sentence: string; created_at: string }
+```
+
+- The model answers `answerable`, a table, a filter, a sort, measures, `by`, `split` and `step`. A query with no measures, `by` or `split` gives rows: the number is the count, and `rows` holds up to 200 of them in the order of the sort. Otherwise it gives groups in `groups`, or one value as the number when there is no `by` or `split`.
+- When the book cannot answer, or names a table that is not in it, the answer is the sentence `This book cannot answer that.` with no table. When a check refuses the query, the same sentence comes with the check's reason after it.
+- Without the owner's switch, the model sees only the titles, kinds and choices of the book, and our code writes the sentence, such as `Found 3 rows in Clients.`
+- With `ai_reads_rows` on, the model gets up to 200 matching rows, in the shown cells, without person or file cells, to write the sentence. If the model cannot write it, our sentence stands.
+- `how` is the query in plain lines. `draft` is the filter and sort as a view keeps them, every row when the book could not answer: the web opens the table with them as a view that is not saved.
+- The turns are kept for the person who asked, only the last five per book, and the last five are sent with the next question.
+- A viewer may ask. Only the owner of the AI account may ask at all (`CLAUDE_CLI_OWNER_EMAIL`), as for every AI route.
+- The owner's switch is off by default. The team page says what it sends.
 
 
 ## Meetings

@@ -11,7 +11,7 @@ export type Role = "owner" | "member" | "viewer";
 export type TeamSummary = { id: string; name: string; role: Role; pro: boolean };
 export type Person = { user_id: string; name: string | null; email: string; role: Role };
 export type Invite = { id: string; email: string; role: Role; expires_at: string };
-export type Team = TeamSummary & { limits: { people: number; boards: number } | null; people: Person[]; invites: Invite[] };
+export type Team = TeamSummary & { limits: { people: number; boards: number } | null; people: Person[]; invites: Invite[]; ai_reads_rows: boolean };
 export type BoardColour = "blue" | "green" | "yellow" | "orange" | "red" | "purple" | "pink" | "grey";
 export type BoardSummary = { id: string; title: string; colour: BoardColour; archived: boolean };
 export type CardSummary = { id: string; list_id: string; title: string; due_at: string | null; due_done: boolean; label_ids: string[]; people_ids: string[]; checklist: { done: number; total: number }; comment_count: number; file_count: number; has_description: boolean };
@@ -143,6 +143,9 @@ export type OurBookTemplate = { key: string; title: string; about: string };
 export type BookTemplates = { ours: OurBookTemplate[]; team: BookSummary[] };
 export type TableRow = { id: string; cells: Record<string, unknown>; sample?: boolean };
 export type ChangeOut = { done: string | null; left_out: string[]; plan: string | null; remove: string[] };
+/** An answer to a question about a book. `table` is null when the book could not answer; `draft` is the filter and sort to open as a view. */
+export type AskAnswer = { id: string; sentence: string; table: string | null; number: unknown; rows: TableRow[]; groups: TableSummary | null; by: string | null; split: string | null; labels: string[]; how: string[]; draft: { filter: unknown; sort: { column: string; dir: "asc" | "desc" }[] } };
+export type AskTurn = { id: string; question: string; sentence: string; created_at: string };
 export type DescribeEvent =
   | { event: 'title' | 'table' | 'form'; data: { id: string; title: string } }
   | { event: 'view'; data: { id: string; table: string; title: string; kind: string } }

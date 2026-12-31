@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { api, type Book, type BookTable, type TableView } from "@/lib/api";
-import { type Draft, draftOf } from "@/lib/table-filter";
+import { type Draft, draftFromAddress, draftOf } from "@/lib/table-filter";
 import { contextOf } from "@/lib/tables";
 import { ExportCsv } from "./csv-export";
 import { FilterBar } from "./filter-bar";
@@ -16,7 +17,9 @@ import { ViewBody } from "./view-body";
  */
 export function ViewShell({ book, table, view, act, version }: { book: Book; table: BookTable; view: TableView; act: BookAct; version: number }) {
   const member = book.role !== "viewer";
-  const [draft, setDraft] = useState<Draft>(() => draftOf(view));
+  const params = useSearchParams();
+  // An answer's link opens the table with its filter and sort, not saved.
+  const [draft, setDraft] = useState<Draft>(() => draftFromAddress(params.get("draft")) ?? draftOf(view));
   const [search, setSearch] = useState("");
   const ctx = contextOf(book, Intl.DateTimeFormat().resolvedOptions().timeZone);
 
