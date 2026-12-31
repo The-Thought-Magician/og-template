@@ -269,7 +269,7 @@ export function Grid(props: GridProps) {
         <table role="grid" aria-rowcount={total + 1} aria-colcount={cols} className="w-max min-w-full border-collapse text-left" onKeyDown={onKeyDown} onCopy={onCopy} onPaste={(event) => void onPaste(event)}>
           <thead>
             <tr role="row" aria-rowindex={1}>
-              <th role="columnheader" className="sticky left-0 bg-surface px-2 py-2 font-medium">
+              <th role="columnheader" className="sm:sticky sm:left-0 bg-surface px-2 py-2 font-medium">
                 <span className="sr-only">Select rows</span>
               </th>
               {columns.map((column) => (
@@ -300,7 +300,7 @@ export function Grid(props: GridProps) {
               const index = first + offset;
               return (
                 <tr key={row.id} role="row" aria-rowindex={index + 2} aria-selected={picked.has(row.id)} style={{ height }} className="border-t border-border">
-                  <td role="gridcell" className="sticky left-0 bg-background px-2">
+                  <td role="gridcell" className="sm:sticky sm:left-0 bg-background px-2">
                     <span className="flex items-center gap-2 whitespace-nowrap">
                       {row.sample && <span className="text-xs text-muted">Sample</span>}
                       {member && (
