@@ -2,6 +2,7 @@
 
 import { notFound } from "next/navigation";
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { Visit } from "@/components/forms-app/visit";
 import { useSession } from "@/components/session";
 import { api, ApiError, type FormThanks, type PublicForm, type PublicFormField } from "@/lib/api";
 import { useFragmentToken, useIsClient } from "@/lib/fragment-token";
@@ -100,6 +101,8 @@ function Answer() {
       </>
     );
   }
+  // A form is only loaded with its token, so the token is there by now.
+  if (form.design) return <Visit token={token as string} title={form.title} design={form.design} closed={form.closed} />;
   return (
     <>
       <h1 tabIndex={-1}>{form.title}</h1>
