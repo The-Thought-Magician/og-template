@@ -439,3 +439,18 @@ async def test_a_list_with_more_pages_says_so(
         {"after": "2027-01-01T00:00:00", "before": "2027-01-03T00:00:00"},
     )
     assert json.loads(result)["more_pages"] is True
+
+
+async def test_deleting_one_day_of_a_repeating_event_says_only_that_day_goes(
+    app: FastAPI, owner: UUID, desk: Gate, calendar: Calendar
+) -> None:
+    calendar.events["abcde_20270101T090000Z"] = {
+        "id": "abcde_20270101T090000Z",
+        "summary": "Standup",
+        "start": {"dateTime": "2027-01-01T14:30:00+05:30"},
+        "end": {"dateTime": "2027-01-01T14:45:00+05:30"},
+    }
+    chat = await new_conversation(app, owner)
+    await desk.call(owner, chat, "delete_google_event", {"id": "abcde_20270101T090000Z"})
+    preview = (await actions(app))[-1].preview
+    assert "Only this one day of a repeating event is deleted." in preview

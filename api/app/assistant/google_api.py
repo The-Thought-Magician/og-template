@@ -182,28 +182,36 @@ class Google:
     ) -> dict[str, Any] | None:
         """One request to the service. A 4xx answer means nothing was done, and is a `Failed`."""
         token = await self.access(session, owner, service)
-        attempts = 2 if method == "GET" else 1
-        for attempt in range(attempts):
-            last = attempt + 1 == attempts
-            try:
-                response = await self.http.request(
-                    method,
-                    BASES[service] + path,
-                    headers={"Authorization": f"Bearer {token}"},
-                    json=json,
-                    params=params,
-                    timeout=TIMEOUT,
-                )
-            except httpx.TransportError:
-                if last:
-                    raise
-                continue
-            if 400 <= response.status_code < 500:
-                raise Failed(f"Google refused it, status {response.status_code}.")
-            if response.status_code >= 500 and not last:
-                continue
-            response.raise_for_status()
-            return response.json() if response.content else None
+        try:
+            response = await self._request(method, service, path, token, json, params)
+        except httpx.TransportError:
+            if method != "GET":
+                raise
+            response = await self._request(method, service, path, token, json, params)
+        if method == "GET" and response.status_code >= 500:
+            response = await self._request(method, service, path, token, json, params)
+        if 400 <= response.status_code < 500:
+            raise Failed(f"Google refused it, status {response.status_code}.")
+        response.raise_for_status()
+        return response.json() if response.content else None
+
+    async def _request(
+        self,
+        method: str,
+        service: Service,
+        path: str,
+        token: str,
+        json: dict[str, Any] | None,
+        params: dict[str, str] | None,
+    ) -> httpx.Response:
+        return await self.http.request(
+            method,
+            BASES[service] + path,
+            headers={"Authorization": f"Bearer {token}"},
+            json=json,
+            params=params,
+            timeout=TIMEOUT,
+        )
 
 
 def _body(response: httpx.Response) -> dict[str, Any]:

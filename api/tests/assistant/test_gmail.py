@@ -625,3 +625,47 @@ async def test_a_draft_part_that_is_not_text_or_a_file_is_not_sent(
     chat = await new_conversation(app, owner)
     result = await mailbox.call(owner, chat, "send_gmail_draft", {"id": "d10"})
     assert result.startswith("Refused. The draft has a part that cannot be shown")
+
+
+async def test_a_thread_without_a_message_id_gets_a_draft_without_reply_headers(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.threads["t3"] = {"messages": [message("Hi", "No id here")]}
+    chat = await new_conversation(app, owner)
+    await mailbox.call(
+        owner,
+        chat,
+        "make_gmail_draft",
+        {"to": "ada@example.com", "subject": "Re: Hi", "body": "Yes", "thread": "t3"},
+    )
+    (body,) = gmail.sent("POST", "drafts")
+    assert "In-Reply-To" not in decode(body["message"]["raw"])
+    assert body["message"]["threadId"] == "t3"
+
+
+async def test_an_html_part_that_reads_the_same_as_the_plain_part_is_not_shown_twice(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    draft = full_draft()
+    draft["payload"]["parts"][0]["parts"][1]["body"] = {"data": b64("<p>Plain text</p>")}
+    gmail.drafts["d11"] = draft
+    chat = await new_conversation(app, owner)
+    await mailbox.call(owner, chat, "send_gmail_draft", {"id": "d11"})
+    preview = (await actions(app))[-1].preview
+    assert "This draft also has an HTML part." in preview
+    assert "which differs" not in preview
+
+
+async def test_a_draft_that_gains_a_part_that_cannot_be_shown_is_not_sent(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.drafts["d12"] = full_draft()
+    chat = await new_conversation(app, owner)
+    await mailbox.call(owner, chat, "send_gmail_draft", {"id": "d12"})
+    draft = full_draft()
+    draft["payload"]["parts"].append({"mimeType": "image/png", "body": {"size": 9}})
+    gmail.drafts["d12"] = draft
+    action_id = await last_action(app)
+    assert await mailbox.decide(owner, action_id, True) == "failed"
+    assert gmail.sent("POST", "drafts/send") == []
+    assert "cannot be shown" in (await actions(app))[-1].result
