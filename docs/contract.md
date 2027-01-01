@@ -936,8 +936,9 @@ type Category = { id: string; title: string; colour: BoardColour; kind: "spendin
 |---|---|---|---|---|
 | `POST /api/ledgers/{id}/entries` | member | `EntryIn` | 201 `Entry` | 401, 403, 404, 409 archived or 100,000 entries, 422 |
 | `GET /api/ledgers/{id}/entries` | viewer | query: `month`, `category`, `person`, `text`, `kind`, `offset`, `limit` | `EntryPage` | 401, 404, 422 |
-| `POST /api/entries/{id}` | member | `EntryChange` (any of the fields) | 200 `Entry` | 401, 403, 404, 409 archived, 422 |
+| `POST /api/entries/{id}` | member | `EntryChange` (any of the fields) | 200 `Entry` | 401, 403, 404, 409 archived, paid back or claim, 422 |
 | `DELETE /api/entries/{id}` | member | | 204 | 401, 403, 404, 409 archived |
+| `GET /api/entries/{id}/receipt/download` | viewer | | `{url}`, a download address for the receipt, good for 5 minutes | 401, 404 no receipt, not ready, or not the ledger's reader |
 
 ```ts
 type EntryIn = { kind: "spending" | "income"; amount: number; day: string; category: string; what: string; note?: string | null; paid_by?: string | null; receipt?: string | null };
@@ -951,6 +952,9 @@ type EntryPage = { entries: Entry[]; count: number; totals: { income: number; sp
 - The list is newest day first, then newest made first. `limit` is 1 to 200, 50 by default. `month` is `YYYY-MM` (422 otherwise). `person` is the person who paid. `text` is a case-insensitive part of `what`; `%` and `_` are plain characters. `count` and `totals` are counted by the server over the whole filter, not the page.
 - An entry that is `approved` or `paid` (see claims) is changed or deleted by owners only (403). An owner's change to an approved entry sets it back to `waiting`; a paid entry stays `paid`.
 - A change sends only the fields it changes. `note`, `paid_by` and `receipt` may be sent as `null` to clear them; the other fields cannot be `null`.
+- A paid back entry keeps its `kind`, `amount`, `day` and `paid_by`, even for an owner (409 when one of them changes; a value sent as it is, is no change). `category`, `note` and `receipt` can change.
+- The `paid_by` of a waiting or approved claim cannot change (409).
+- `GET .../receipt/download` is for anyone who reads the ledger. It gives the receipt of the entry as a download address through the storage platform, as files of tables do; the receipt must still be a ready file of its maker's account.
 
 ### Budgets
 
@@ -984,22 +988,27 @@ An entry may carry `split: {mode, people: [{user, value?}]}` (add and change; `n
 
 - Changing the `amount` of an entry that has shares needs its split sent again in the same change (422 otherwise). A change that sends only other fields keeps the shares.
 - A person who left the team keeps their shares: `user_id` is `null` there.
+- Only a spending can be split (422 "Only a spending can be split."), and a split needs `paid_by` (422 "Say who paid."). Clearing `paid_by` of a split entry, or changing its kind to income, is refused the same way. Without the payer the credit would go to "Someone who left".
+- A split cannot be added or changed while the entry is `waiting`, `approved` or `paid` (409): it would be paid twice. A split entry cannot be claimed (409).
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
 | `GET /api/ledgers/{id}/balances` | viewer | | `Balances` | 401, 404 |
 | `POST /api/ledgers/{id}/settle` | member | `{from_user, to_user, amount, day}` | 201 `Settlement` | 401, 403, 404, 409 archived, 422 |
+| `GET /api/ledgers/{id}/settlements` | viewer | | `Settlement[]`, newest day first, then newest made first | 401, 404 |
+| `DELETE /api/settlements/{id}` | the person who recorded it, or an owner | | 204 | 401, 403, 404, 409 archived |
 
 ```ts
 type Share = { user_id: string | null; amount: number };
 type Balances = { people: { user_id: string | null; name: string; net: number }[]; payments: { from_user: string | null; from_name: string; to_user: string | null; to_name: string; amount: number }[] };
-type Settlement = { id: string; from_user: string; to_user: string; amount: number; day: string };
+type Settlement = { id: string; from_user: string | null; from_name: string; to_user: string | null; to_name: string; amount: number; day: string; made_by: string | null };
 ```
 
 - `net` is what a person is owed (above zero) or owes (below zero), from the shared entries (what they paid, less their shares) and the settlements. The nets add up to nothing.
 - `payments` settle everything. They are the fewest that can do it: up to 12 people with a balance are split into the largest groups that each add up to nothing, and a group is settled by matching largest debts with largest credits. With more people, the whole balance is settled that way, which may take one payment more than the fewest.
 - A name is the person's name, or `Team member` when they have none. Everyone who is not in the team any more, and a payer who left, is `Someone who left` with `user_id` `null`.
 - A settlement is a payment between two different members (422). It is not spending and not an entry; it changes the balances only.
+- A settlement's names follow the same rule as balances: `Someone who left` for a person no longer in the team. Its maker, or an owner, may remove it, for one recorded by mistake.
 
 ### Repeating entries
 
@@ -1015,7 +1024,8 @@ type Repeat = { id: string; every: "week" | "month" | "year"; from: string; unti
 ```
 
 - `every` is `week`, `month` or `year`. `from` is the first day and `until`, when set, the last day, both included (422 when `until` is before `from`). The other fields are checked as an entry's are, and `split` as an entry's split (its shares are checked when the rule is made; an exact split must add up to `amount`).
-- A rule makes its entry (`source` `repeat`) on its day, by the daily job at 00:07 UTC. Opening a month makes the days of it that have come (up to today, UTC) and `made` is how many were made now; opening again makes none. Reading a month (the entries or the budgets) changes nothing.
+- A rule makes its entry (`source` `repeat`) on its day. The daily job at 00:07 UTC makes the entries of the last 31 days, today included, that are not made yet, so a missed run is caught up. Opening a month makes the days of it that have come (up to today, UTC) and `made` is how many were made now; opening again makes none. Reading a month (the entries or the budgets) changes nothing.
+- Each day a rule has made is kept, so an entry that is deleted or moved to another day is not made again. A rule's split needs a spending and `paid_by`, as an entry's does.
 - A monthly rule from the 31st falls on the last day of a short month; a yearly rule from 29 February falls on 28 February in other years.
 - A rule makes nothing in an archived ledger. Deleting a rule keeps the entries it made; it makes no more.
 - A ledger holds 100,000 entries. Past that, a rule's days are not made, even when there is room later.
@@ -1024,7 +1034,7 @@ type Repeat = { id: string; every: "week" | "month" | "year"; from: string; unti
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
-| `POST /api/entries/{id}/claim` | the person who paid (or made the entry when nobody paid) | | 200 `Entry` | 401, 403, 404, 409 already waiting, approved or paid, or archived, 422 not a spending |
+| `POST /api/entries/{id}/claim` | the person who paid (or made the entry when nobody paid) | | 200 `Entry` | 401, 403, 404, 409 already waiting, approved or paid, split, or archived, 422 not a spending |
 | `POST /api/entries/{id}/decide` | owner | `{decision, reason?}` | 200 `Entry` | 401, 403, 404, 409 wrong state, archived, 422 no reason for a refusal |
 
 - `decision` is `approve`, `refuse` or `paid`. Only a `waiting` claim is approved or refused; only an `approved` one is marked `paid`; anything else is 409.
@@ -1037,23 +1047,25 @@ type Repeat = { id: string; every: "week" | "month" | "year"; from: string; unti
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
-| `POST /api/ledgers/{id}/csv/look?plan=` | member | the file, as the raw body; `plan` optional, as JSON in the query | `BankLook` | 401, 403, 404, 413, 422 |
-| `POST /api/ledgers/{id}/csv/import?plan=` | member | the file, as the raw body; `plan` required, as JSON in the query | 201 `BankImported` | 401, 403, 404, 409 archived or a ledger's 100,000 entries, 413, 422 |
+| `POST /api/ledgers/{id}/csv/look` | member | the plan and the file in one body (see below); the plan is optional | `BankLook` | 401, 403, 404, 413, 422 |
+| `POST /api/ledgers/{id}/csv/import` | member | the plan and the file in one body (see below); the plan is required | 201 `BankImported` | 401, 403, 404, 409 archived or a ledger's 100,000 entries, 413, 422 |
 
 ```ts
-type Plan = { day: number; text: number; amount?: number | null; in?: number | null; out?: number | null; order?: "dmy" | "mdy" | null; also?: number[]; categories?: Record<string, string> };
+type Plan = { day: number; text: number; amount?: number | null; in?: number | null; out?: number | null; order?: "dmy" | "mdy" | null; also?: number[]; categories?: Record<string, string>; spending_category?: string | null; income_category?: string | null };
 type BankLook = { columns: { title: string; samples: string[] }[]; rows: number; plan: Plan | null; needs_order: boolean; counts: { new: number; already_here: number; invalid: number }; lines: { row: number; day: string | null; what: string; kind: "spending" | "income" | null; amount: string | null; category: string | null; status: "new" | "already_here" | "invalid"; problem: string | null }[] };
 type BankImported = { imported: number; left_out: { already_here: number; invalid: number } };
 ```
 
+- The body is the plan, then the file: four bytes give the plan's length (unsigned, big-endian), then the plan as JSON (no bytes when there is no plan, so `look` guesses it), then the file. A body too short for its length, or a plan that is not UTF-8 or not a plan, is 422 "The plan is not readable.".
 - The file is read as the CSV import of tables is (separator, text encoding, titles, blank lines), and refused above 20 MB. Columns are counted from 0. A row is counted from 0 after the titles; a blank line is not a row.
 - The amount is one column, where a minus sign (or brackets) is spending and a plain amount is income; or an `in` and an `out` column, each a positive amount with one of the two filled. A plan that names a missing column, or mixes the two ways, is 422.
 - A day is `YYYY-MM-DD`, or `dd/mm/yyyy`, `mm/dd/yyyy`, with `/`, `.` or `-` as the separator. When a first or second part is above 12 the order is clear; otherwise `needs_order` is true and the import is 422 until `order` is sent.
 - An amount has at most the ledger's places (for JPY 0, for INR 2) (invalid otherwise).
 - A line with no day, no text or no amount is `invalid`, with the reason in `problem`.
 - A line is `already_here` when an entry of the ledger has the same day, kind, amount and text. Each entry matches one line, so two equal lines stay two. Already-here lines are left out, unless their row is in `also`.
-- A category is proposed from how the same text (in any case) was filed before, for the same kind, in an open category. Otherwise the row needs one in `categories` (row to category id); without it the import is 422 for that row. A category must be of the line's kind and open.
-- `look` writes nothing and shows the first 200 lines, with the counts over all of them. With no `plan`, the plan is guessed: the first column of days, the first text column after it, the in and out columns by their titles (`in`, `credit`, `deposit`; `out`, `debit`, `withdrawal`) or else the first number column. No guess is `plan: null`.
+- A category is proposed from how the same text (in any case) was filed before, for the same kind, in an open category. Otherwise the row takes the plan's `spending_category` (for a spending) or `income_category` (for an income). A row's own choice in `categories` (row to category id) comes first. Without any of these the import is 422 for that row. A category must be of the line's kind and open.
+- `look` and `import` both fill `spending_category` and `income_category` with the ledger's open `Other` and `Income` when the plan does not name them, and `look` returns them in `plan`.
+- `look` writes nothing and shows the first 200 lines, with the counts over all of them. With no plan, the plan is guessed: the first column of days, the first text column after it, the in and out columns by their titles (`in`, `credit`, `deposit`; `out`, `debit`, `withdrawal`) or else the first number column. No guess is `plan: null`.
 - `import` makes one entry per line taken, with source `csv`, in one transaction, and the person as its maker. It is refused (409) when it would pass 100,000 entries in the ledger, or when the ledger is archived.
 
 ### Summary and export
