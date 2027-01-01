@@ -56,6 +56,12 @@ describe("the results of a form", () => {
     expect(screen.getByText("2 answers")).toBeInTheDocument();
   });
 
+  test("Save the form is not offered on the results, where nothing can be saved", async () => {
+    page({ "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "owner", title: "Contact", open: true, closed_by: null, shared: false, answers: 2, last_answer: null, design }) });
+    expect(await screen.findByText("Started: 5")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
+  });
+
   test("empty results say so in words", async () => {
     page({
       "GET /api/form-apps/f1/results": () =>

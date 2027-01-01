@@ -26,6 +26,7 @@ describe("sharing a form", () => {
   test("a form with no link offers to make one", async () => {
     share();
     expect(await screen.findByText("The form has no public link yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Make the link" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Take the link away" })).not.toBeInTheDocument();
   });

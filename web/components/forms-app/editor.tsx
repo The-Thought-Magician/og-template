@@ -104,7 +104,7 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
         <Link href="/forms" className="link">
           Back to forms
         </Link>
-        {editable && (
+        {editable && (show === "questions" || show === "settings") && (
           <button type="button" className="button" disabled={busy || !dirty || problem !== null} onClick={() => void save()}>
             Save the form
           </button>
