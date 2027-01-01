@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app.assistant import budget, voice
 from app.assistant.access import Owner
 from app.assistant.arguments import Body
+from app.assistant.browser.driver import driver_for
 from app.assistant.gate import Gate, Refused
 from app.assistant.google_api import Google
 from app.assistant.loop import UPDATED, Assistant, Unavailable
@@ -125,7 +126,8 @@ class Overview(BaseModel):
 def _assistant(request: Request) -> Assistant:
     state = request.app.state
     google = Google(state.http, state.sessions, state.settings)
-    gate = Gate(state.sessions, state.settings, toolbox(), state.email, state.live, google)
+    browser = driver_for(state.settings)
+    gate = Gate(state.sessions, state.settings, toolbox(browser), state.email, state.live, google)
     return Assistant(gate, state.ai)
 
 

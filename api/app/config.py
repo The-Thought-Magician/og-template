@@ -1,5 +1,7 @@
+import ipaddress
 from decimal import Decimal
 from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
@@ -10,6 +12,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 def _zone(name: str) -> str:
     ZoneInfo(name)
     return name
+
+
+def _browser(url: str) -> str:
+    """Empty is off. Otherwise the address must be a loopback IP with a port, so that the
+    assistant's Chrome is always one on this computer."""
+    if not url:
+        return url
+    parts = urlsplit(url)
+    try:
+        loopback = ipaddress.ip_address(parts.hostname or "").is_loopback
+        port = parts.port
+    except ValueError:
+        loopback, port = False, None
+    if parts.scheme != "http" or not loopback or port is None:
+        raise ValueError("ASSISTANT_BROWSER_URL must be http on a loopback IP with a port.")
+    return url
 
 
 class Settings(BaseSettings):
@@ -140,6 +158,8 @@ class Settings(BaseSettings):
     assistant_google_client_secret: SecretStr | None = None
     assistant_key: SecretStr = SecretStr("")
     assistant_timezone: Annotated[str, AfterValidator(_zone)] = "Asia/Kolkata"
+    # The assistant's own Chrome, see docs/assistant.md "The browser". Empty means off.
+    assistant_browser_url: Annotated[str, AfterValidator(_browser)] = ""
     telegram_bot_token: SecretStr | None = None
     # Voice notes are heard only when this names a file in app/platforms/transcribe.
     transcribe_provider: str | None = None

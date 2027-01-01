@@ -6,6 +6,7 @@ import type { Act } from "@/components/assistant/act";
 import { Approvals } from "@/components/assistant/approvals";
 import { Google } from "@/components/assistant/google";
 import { AssistantChat } from "@/components/assistant/chat";
+import { Browser } from "@/components/assistant/browser";
 import { History } from "@/components/assistant/history";
 import { Notes } from "@/components/assistant/notes";
 import { Schedule } from "@/components/assistant/schedule";
@@ -29,6 +30,7 @@ const SECTIONS = [
   { key: "schedule", title: "Schedule" },
   { key: "memory", title: "Memory" },
   { key: "google", title: "Google" },
+  { key: "browser", title: "Browser" },
   { key: "activity", title: "Activity" },
   { key: "telegram", title: "Telegram" },
 ] as const;
@@ -140,6 +142,7 @@ function Desk() {
                 <Google />
               </Suspense>
             )}
+            {show === "browser" && <Browser />}
             {show === "memory" && <Notes notes={data.notes} busy={busy} act={act} />}
             {show === "activity" && <History notices={data.notices} activity={data.activity} busy={busy} act={act} />}
             {show === "telegram" && <Telegram telegram={data.telegram} busy={busy} act={act} />}

@@ -5,6 +5,8 @@ from typing import Any
 
 from app.assistant import events, gcal, gmail, inbox, notes, reactions, reminders
 from app.assistant.arguments import Arguments
+from app.assistant.browser import tools as browser
+from app.assistant.browser.driver import Driver
 from app.assistant.gate import Context, Done, Level, Registry, Tool
 from app.assistant.when import local
 
@@ -23,7 +25,8 @@ CLOCK = Tool(
 )
 
 
-def toolbox() -> Registry:
+def toolbox(driver: Driver | None = None) -> Registry:
+    """The tools. The browser's are there only when a driver is given, that is when it is on."""
     registry = Registry()
     for tool in [
         CLOCK,
@@ -34,6 +37,7 @@ def toolbox() -> Registry:
         *reminders.TOOLS,
         *notes.TOOLS,
         *reactions.TOOLS,
+        *(browser.tools(driver) if driver else []),
     ]:
         registry.add(tool)
     return registry

@@ -147,6 +147,13 @@ export const disconnectGoogle = (service: AssistantGrant["service"]) =>
 /** A link, not a call: the start route answers with a redirect to Google. */
 export const connectGoogleUrl = (service: AssistantGrant["service"]) =>
   `/api/assistant/google/start?service=${service}`;
+/** A site the assistant may open in its browser. `host` is lower case, without "www.". */
+export type BrowserSite = { host: string; created_at: string };
+/** Whether the browser is set up here (`on`), whether Chrome answers (`running`), and the sites. */
+export type AssistantBrowser = { on: boolean; running: boolean; sites: BrowserSite[] };
+export const assistantBrowser = () => api<AssistantBrowser>("GET", "/api/assistant/browser");
+export const addBrowserSite = (address: string) => api<BrowserSite>("POST", "/api/assistant/browser/sites", { address });
+export const removeBrowserSite = (host: string) => api<void>("DELETE", `/api/assistant/browser/sites/${encodeURIComponent(host)}`);
 export type Said = { id: string; role: "user" | "assistant"; text: string };
 export type Approval = { id: string; preview: string; expires_at: string };
 export type Activity = { id: string; tool: string; status: string; preview: string; result: string; created_at: string; can_undo: boolean };

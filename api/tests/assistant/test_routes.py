@@ -38,6 +38,9 @@ ROUTES = [
     ("POST", "/voice"),
     ("POST", "/telegram/code"),
     ("POST", "/telegram/unlink"),
+    ("GET", "/browser"),
+    ("POST", "/browser/sites"),
+    ("DELETE", "/browser/sites/example.com"),
 ]
 
 

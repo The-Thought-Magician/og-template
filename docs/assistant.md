@@ -3,7 +3,7 @@
 A chat assistant for one person, on the web and in Telegram.
 It reads the mail this app has received, writes and sends email, keeps a calendar, reminders and notes.
 It uses Claude Haiku 5.5 through Anthropic's official SDK.
-It has no shell and no browser.
+It has no shell. Its browser is optional, see [The browser](#the-browser).
 
 ## Set it up
 
@@ -35,6 +35,7 @@ It answers 404 to everyone except the owner's account with a confirmed email.
 | `ASSISTANT_TIMEZONE` | `Asia/Kolkata` | Where your day starts, and how times without a zone are read |
 | `ASSISTANT_MODEL` | `claude-haiku-5-5` | Only models with a price in `app/assistant/budget.py` are called |
 | `TELEGRAM_BOT_TOKEN` | none | Turns Telegram on |
+| `ASSISTANT_BROWSER_URL` | none | Turns the browser on, with the address of its Chrome; see [The browser](#the-browser) |
 
 It reads the mail that `app.mail` collects, see [mail.md](mail.md).
 
@@ -192,6 +193,54 @@ What a hostile email can still do:
 
 Words you paste into the chat yourself are taken as your words.
 
+## The browser
+
+The assistant can use a web site you have an account on, such as a parcel page or a bill.
+It uses a Chrome with its own empty profile on this computer, and you sign in to your sites there by hand.
+The app never starts that Chrome and never sees a password.
+
+Start that Chrome with this command, and leave it open while you use the assistant:
+
+```
+google-chrome --user-data-dir=$HOME/.og-assistant-chrome --remote-debugging-port=9224 --remote-debugging-address=127.0.0.1
+```
+
+Set `ASSISTANT_BROWSER_URL=http://127.0.0.1:9224` in `api/.env` and restart the API and `python -m app.assistant`.
+The address must be an IP address on this computer, with a port; the settings refuse any other.
+Empty means off, and then the assistant has no browser tools.
+
+Then sign in to each site in that Chrome window, by hand.
+On the Assistant page, under Browser, add each site.
+Only you can add or remove one.
+The assistant uses only the sites on that list, and the names under them, over https on port 443.
+A name must resolve to a public address.
+
+The assistant can:
+
+- open a page of one of your sites, read its text, its buttons and its fields, and follow a plain link;
+- type into a box or choose in a list, without pressing Enter;
+- click a button or a link, but only after you press Approve.
+  The approval shows the page address and title, the control, where a link goes, the text near the control (such as an amount to pay), and each box on the page, ticked or not.
+
+It never reads or types a password, a one-time code, a card number, a security code or a PIN.
+A link or an address with a word such as delete, remove, cancel, unsubscribe, refund, checkout, purchase, log out or sign out is not followed, and neither is one with pay, buy, order, confirm, accept, approve, submit, send or transfer as a word of its own in its path or query, such as `/pay` or `Pay now`; the assistant asks you to approve a click instead.
+Words in the address's host name are not read, and `/orders/42` or `/payments` is followed.
+The check ignores spaces, dashes and escapes.
+A letter that is not plain English does not count by itself.
+While the assistant is on a site, the page may load only public addresses, and it may go only to your sites; anything else is stopped.
+Text of a web page is written by others, like an email, so the assistant treats it as information only.
+
+The limits:
+
+- Any program on this computer can use that Chrome while it runs.
+- Some sites refuse to sign in there.
+- A page that saves while you type is saved without a question.
+- Pictures are not read.
+- Frames and parts drawn outside the page's normal tree are not read.
+- A payment that goes to a bank's site stops, unless that site is on your list.
+- The address check looks up a name before the assistant goes there, and Chrome looks it up again, so the two can differ.
+- Connections a page opens with WebSocket are not stopped.
+
 ## Reactions
 
 In Telegram the assistant puts one emoji on each message you send, and a later one replaces the earlier.
@@ -284,7 +333,7 @@ Held reminders are sent late after you turn it on again.
 
 ## Not built yet
 
-A browser, spoken replies, SMS, phone calls and payments.
+Spoken replies, SMS, phone calls and payments.
 Calendar sync and invitations sent without the owner's approval.
 
 ## For developers

@@ -733,6 +733,9 @@ Every route answers 404 to anyone but that account with a confirmed email; `user
 | `POST /api/assistant/notes/{id}/delete`, also `events` and `reminders` | | 204 | 404 |
 | `POST /api/assistant/telegram/code` | | `{code}`, valid for 10 minutes | |
 | `POST /api/assistant/telegram/unlink` | | 204 | |
+| `GET /api/assistant/browser` | | `{on, running, sites: [{host, created_at}]}`; `on` when `ASSISTANT_BROWSER_URL` is set, `running` when Chrome answers at that address | 404 |
+| `POST /api/assistant/browser/sites` | `{address}`, a web address or a bare name | 201 `{host, created_at}`, the host in lower case without `www.` | 404, 409 already on the list or 50 sites, 422 not a public name |
+| `DELETE /api/assistant/browser/sites/{host}` | | 204 | 404 |
 | `GET /api/assistant/google` | | `AssistantGoogle`: `{ready, grants: [{service, connected, gone}]}`, for `mail` and `calendar`; `ready` when the client and `ASSISTANT_KEY` are set | 404 |
 | `GET /api/assistant/google/start?service=mail` or `calendar` | | 303 to Google, with a cookie of 10 minutes that holds the state and the PKCE verifier | 404 no client set, 409 no `ASSISTANT_KEY`, 422 service |
 | `GET /api/assistant/google/callback` | Google's `code` and `state` | 303 to `/assistant?google=mail-connected`, `calendar-connected`, `mail-not-ticked`, `calendar-not-ticked`, `cancelled` or `failed` | |
