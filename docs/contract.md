@@ -999,7 +999,7 @@ type Duplicates = { groups: { why: string; rows: Row[] }[]; more: number }
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
-| `POST /api/crm/{id}/emails` | member | `{text}`, a pasted email | 201 `{people}` | 401, 403, 404, 413, 422 |
+| `POST /api/crm/{id}/emails` | member | `{text, rows?}`, a pasted email | 201 `{people}` | 401, 403, 404, 413, 422 |
 | `POST /api/crm/{id}/emails/eml` | member | the .eml file, as the raw body | 201 `{people}` | 401, 403, 404, 413, 422 |
 
 ```ts
@@ -1008,7 +1008,10 @@ type Logged = { people: Named[] }
 
 - The email goes on the timeline of each person whose address is in its From, To or Cc (`kind` `email`), in any letter case. Nothing else is kept: no attachment, and no address of anyone else.
 - The text is the subject, a blank line, then the plain text of the email, or else its HTML read as text without scripts and styles. It is kept up to 20,000 characters. An email with neither is kept as "Email with no text".
-- An email of more than 5 MB answers 413. An email with no address of a person in this CRM answers 422 "No person in this CRM has an address in this email.". A file that cannot be read answers 422 "That email cannot be read.".
+- An email of more than 5 MB answers 413, and the file is refused while it is read. An email with no address of a person in this CRM answers 422 "No person in this CRM has an address in this email.". A file that cannot be read answers 422 "That email cannot be read.". Any other broken email is read as far as it can be; it never answers 500.
+- `rows` (at most 100 people of this CRM) names the people for a pasted text with no headers; then no address is needed. Each row must be a person of this CRM (422 otherwise).
+- The entry is dated by the email's Date header, and by now when that is missing, unreadable or in the future.
+- The text of an HTML email is read as the assistant reads mail (`app/html_text.py`): hidden parts and scripts are left out.
 - Nothing is read from a mailbox. The date of the email is not used: the entry is dated when it is logged.
 
 ### AI

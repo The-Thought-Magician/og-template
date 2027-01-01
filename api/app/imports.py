@@ -48,13 +48,13 @@ def web_link(value: object) -> str | None:
     return address if parts.scheme in ("http", "https") and parts.netloc else None
 
 
-async def body_of(request: Request) -> bytes:
+async def body_of(request: Request, limit: int = MAX_FILE_BYTES, refusal: str = TOO_LARGE) -> bytes:
     """The whole file, refused as soon as it is larger than the limit: nothing is parsed first."""
     size = 0
     chunks: list[bytes] = []
     async for chunk in request.stream():
         size += len(chunk)
-        if size > MAX_FILE_BYTES:
-            raise HTTPException(413, TOO_LARGE)
+        if size > limit:
+            raise HTTPException(413, refusal)
         chunks.append(chunk)
     return b"".join(chunks)

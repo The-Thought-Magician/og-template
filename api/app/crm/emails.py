@@ -6,8 +6,8 @@ import email
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email import policy
-from email.utils import getaddresses
-from html.parser import HTMLParser
+from email.message import Message
+from email.utils import getaddresses, parsedate_to_datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -17,9 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
 from app.boards.access import find
-from app.crm.scope import NO_NAME, names_of, table_of
+from app.crm.scope import NO_NAME, crm_row, names_of, table_of
 from app.crm.timeline import Named
 from app.db import Session
+from app.html_text import html_text
+from app.imports import body_of
 from app.live_changes import BookTeller
 from app.models import CrmBook, CrmEntry, TableRow
 
@@ -31,11 +33,12 @@ TOO_BIG = "An email is at most 5 MB."
 UNREADABLE = "That email cannot be read."
 NOT_A_PERSON = "No person in this CRM has an address in this email."
 NO_TEXT = "Email with no text"
-SKIPPED = ("script", "style")
 
 
 class Pasted(BaseModel):
     text: str = Field(min_length=1)
+    # The people the text goes to, for a text with no headers. Without them, its addresses decide.
+    rows: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
 
 
 class Logged(BaseModel):
@@ -46,34 +49,20 @@ class Logged(BaseModel):
 class Mail:
     addresses: set[str]
     text: str
+    sent: datetime | None
 
 
-class Words(HTMLParser):
-    """The text of an HTML page, without its scripts and styles."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.parts: list[str] = []
-        self.skipping = 0
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in SKIPPED:
-            self.skipping += 1
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in SKIPPED and self.skipping:
-            self.skipping -= 1
-
-    def handle_data(self, data: str) -> None:
-        if not self.skipping:
-            self.parts.append(data)
-
-
-def html_text(page: str) -> str:
-    words = Words()
-    words.feed(page)
-    words.close()
-    return " ".join("".join(words.parts).split())
+def sent_at(message: Message) -> datetime | None:
+    """The date of the Date header in UTC, or None when it is missing or cannot be read."""
+    if "Date" not in message:
+        return None
+    try:
+        sent = parsedate_to_datetime(str(message["Date"]))
+    except (TypeError, ValueError, IndexError):
+        return None
+    if sent.tzinfo is None:
+        sent = sent.replace(tzinfo=UTC)
+    return sent.astimezone(UTC)
 
 
 def parsed(raw: bytes) -> Mail:
@@ -91,14 +80,28 @@ def parsed(raw: bytes) -> Mail:
     except (LookupError, ValueError, KeyError, TypeError):
         raise HTTPException(422, UNREADABLE) from None
     text = f"{message.get('Subject', '')}\n\n{content}".strip()
-    return Mail(addresses=addresses, text=text[:TEXT_LIMIT] or NO_TEXT)
+    return Mail(addresses=addresses, text=text[:TEXT_LIMIT] or NO_TEXT, sent=sent_at(message))
 
 
-async def log(session: AsyncSession, crm: CrmBook, user_id: UUID, raw: bytes) -> list[TableRow]:
-    """Puts the email on the timeline of each person it is from or to. Returns those people."""
+async def log(
+    session: AsyncSession,
+    crm: CrmBook,
+    user_id: UUID,
+    raw: bytes,
+    rows: list[UUID] | None = None,
+) -> list[TableRow]:
+    """Puts the email on the timeline of each person it is from or to, or of the people given.
+    Returns those people. The entry is dated by the email's own Date, and by now when that is
+    missing or in the future."""
     mail = parsed(raw)
     people: list[TableRow] = []
-    if mail.addresses:
+    if rows is not None:
+        for row_id in dict.fromkeys(rows):
+            person = await crm_row(session, crm, row_id)
+            if person.table_id != table_of(crm, "people"):
+                raise HTTPException(422, NOT_A_PERSON)
+            people.append(person)
+    elif mail.addresses:
         found = select(TableRow).where(
             TableRow.table_id == table_of(crm, "people"),
             func.lower(TableRow.cells[crm.roles["people.email"]].astext).in_(list(mail.addresses)),
@@ -107,6 +110,7 @@ async def log(session: AsyncSession, crm: CrmBook, user_id: UUID, raw: bytes) ->
     if not people:
         raise HTTPException(422, NOT_A_PERSON)
     now = datetime.now(UTC)
+    at = mail.sent if mail.sent is not None and mail.sent <= now else now
     for person in people:
         session.add(
             CrmEntry(
@@ -115,7 +119,7 @@ async def log(session: AsyncSession, crm: CrmBook, user_id: UUID, raw: bytes) ->
                 kind="email",
                 text=mail.text,
                 user_id=user_id,
-                at=now,
+                at=at,
             )
         )
     return people
@@ -131,10 +135,10 @@ async def paste_email(
     crm_id: UUID, body: Pasted, user: CurrentUser, session: Session, tell: BookTeller
 ) -> Logged:
     crm, book, _ = await find(session, CrmBook, crm_id, user.id, "member")
-    raw = body.text.encode()
+    raw = body.text.encode("utf-8", "replace")
     if len(raw) > MAX_BYTES:
         raise HTTPException(413, TOO_BIG)
-    people = await log(session, crm, user.id, raw)
+    people = await log(session, crm, user.id, raw, body.rows)
     shown = await answer(session, people)
     await session.commit()
     tell(book.team_id, book.id)
@@ -146,9 +150,7 @@ async def upload_email(
     crm_id: UUID, request: Request, user: CurrentUser, session: Session, tell: BookTeller
 ) -> Logged:
     crm, book, _ = await find(session, CrmBook, crm_id, user.id, "member")
-    raw = await request.body()
-    if len(raw) > MAX_BYTES:
-        raise HTTPException(413, TOO_BIG)
+    raw = await body_of(request, MAX_BYTES, TOO_BIG)
     people = await log(session, crm, user.id, raw)
     shown = await answer(session, people)
     await session.commit()
