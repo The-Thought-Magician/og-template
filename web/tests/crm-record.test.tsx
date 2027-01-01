@@ -330,6 +330,13 @@ describe("tasks and links", () => {
     expect(calls.find((call) => call.route === "POST /api/crm-tasks/t1")?.body).toEqual({ done: true });
   });
 
+  test("the words of a task take a line of their own, with its tick beside them", async () => {
+    open(<RecordPage />, routes());
+    const words = await screen.findByText("Call back");
+    expect(words.parentElement).toHaveClass("basis-full");
+    expect(words.parentElement).toContainElement(screen.getByRole("checkbox", { name: "Done: Call back" }));
+  });
+
   test("a task is removed, and focus goes to the Tasks heading", async () => {
     const user = userEvent.setup();
     open(<RecordPage />, routes({ "DELETE /api/crm-tasks/t1": () => new Response(null, { status: 204 }) }));
