@@ -330,6 +330,7 @@ async def test_trashing_a_thread_shows_it_and_moves_it_after_approval(
     assert result.startswith(WAITING)
     action = (await actions(app))[-1]
     assert "Promo" in action.preview and "Move this mail thread" in action.preview
+    assert "Messages: 1" in action.preview
     assert await mailbox.decide(owner, action.id, True) == "done"
     assert gmail.sent("POST", "threads/t8/trash") == [None]
 
@@ -344,6 +345,19 @@ async def test_a_thread_that_changed_before_the_bin_is_left_alone(
     action_id = await last_action(app)
     assert await mailbox.decide(owner, action_id, True) == "failed"
     assert gmail.sent("POST", "threads/t9/trash") == []
+
+
+async def test_a_thread_that_gained_a_message_before_the_bin_is_left_alone(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    first = message("Promo", "Buy now")
+    gmail.threads["t12"] = {"messages": [first]}
+    chat = await new_conversation(app, owner)
+    await mailbox.call(owner, chat, "trash_gmail_thread", {"thread": "t12"})
+    gmail.threads["t12"] = {"messages": [first, message("Promo", "Buy now")]}
+    action_id = await last_action(app)
+    assert await mailbox.decide(owner, action_id, True) == "failed"
+    assert gmail.sent("POST", "threads/t12/trash") == []
 
 
 async def test_a_write_that_fails_on_google_s_side_is_unknown(

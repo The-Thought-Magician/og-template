@@ -275,7 +275,8 @@ async def _head(context: Context, thread: str) -> str:
     )
     messages = (reply or {}).get("messages", [])
     headers = _headers(messages[0].get("payload", {})) if messages else {}
-    return f"From: {headers.get('from', '')}\nSubject: {headers.get('subject', '')}"
+    shown = f"From: {headers.get('from', '')}\nSubject: {headers.get('subject', '')}"
+    return f"{shown}\nMessages: {len(messages)}"
 
 
 async def prepare_trash(context: Context, params: ThreadId) -> dict[str, Any]:
