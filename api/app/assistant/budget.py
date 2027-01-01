@@ -18,6 +18,7 @@ from app.config import Settings
 from app.models import AiLimits, AssistantSpend
 
 Sessions = async_sessionmaker[AsyncSession]
+BILLIONTHS = 1_000_000_000
 
 
 @dataclass(frozen=True)
@@ -38,8 +39,16 @@ PRICES = {
 LONG_PROMPT = 100_000
 
 
+DOLLARS_USED_UP = (
+    "The assistant's dollar limit for today is used up. You can change it on the account page."
+)
+
+
 class Spent(Exception):
-    """Today's limit does not allow this call."""
+    """Today's dollar limit does not allow this call. Its text is the sentence the person reads."""
+
+    def __init__(self) -> None:
+        super().__init__(DOLLARS_USED_UP)
 
 
 class Refused(Exception):
@@ -81,7 +90,7 @@ def today(settings: Settings, now: datetime) -> date:
 
 
 def _billionths(dollars: Decimal) -> int:
-    return int(dollars * 1_000_000_000)
+    return int(dollars * BILLIONTHS)
 
 
 async def allowance(session: AsyncSession, settings: Settings, user_id: UUID) -> int:

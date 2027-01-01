@@ -153,7 +153,7 @@ export type Overview = {
   stopped: boolean;
   voice_seconds: number | null;
   telegram: { configured: boolean; linked: boolean };
-  budget: { spent_usd: number; limit_usd: number; timezone: string };
+  budget: { spent_usd: string; limit_usd: string; timezone: string };
   messages: Said[];
   approvals: Approval[];
   activity: Activity[];

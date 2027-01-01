@@ -13,7 +13,7 @@ const empty = {
   stopped: false,
   voice_seconds: null,
   telegram: { configured: false, linked: false },
-  budget: { spent_usd: 0, limit_usd: 1, timezone: "Asia/Kolkata" },
+  budget: { spent_usd: "0", limit_usd: "1", timezone: "Asia/Kolkata" },
   messages: [],
   approvals: [],
   activity: [],
@@ -25,7 +25,7 @@ const empty = {
 const full = {
   ...empty,
   telegram: { configured: true, linked: true },
-  budget: { spent_usd: 0.01234, limit_usd: 1, timezone: "Asia/Kolkata" },
+  budget: { spent_usd: "0.01234", limit_usd: "1", timezone: "Asia/Kolkata" },
   messages: [
     { id: "m1", role: "user", text: "Hi" },
     { id: "m2", role: "assistant", text: "[click](http://evil.example) <img src=x>" },
@@ -62,7 +62,7 @@ const posted = (calls: ReturnType<typeof serve>) => calls.filter((call) => call.
 
 test("shows everything the assistant holds, as plain text", async () => {
   show();
-  expect(await screen.findByText(/AI spending today: \$0.0123 of \$1.00/)).toBeInTheDocument();
+  expect(await screen.findByText(/AI spending today: \$0.01234 of \$1/)).toBeInTheDocument();
   expect(document.title).toBe("Assistant · Acme");
   const log = within(screen.getByRole("log"));
   expect(log.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["You: Hi", "Assistant: [click](http://evil.example) <img src=x>"]);

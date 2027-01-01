@@ -720,7 +720,7 @@ Every route answers 404 to anyone but that account with a confirmed email; `user
 
 | Route | Body | Answer | Errors |
 |---|---|---|---|
-| `GET /api/assistant` | | everything on the page; `voice_seconds` is the longest recording, or null when voice is off | |
+| `GET /api/assistant` | | everything on the page; `voice_seconds` is the longest recording, or null when voice is off; `budget.spent_usd` and `budget.limit_usd` are decimal text in dollars, made from the billionths without floats | |
 | `POST /api/assistant/voice` | the recording, with its `audio/...` content type | `{text}`, which the page then sends to `messages` | 404 voice off, 409 stopped, 413 too big, 415 not audio, 422 no usable words |
 | `POST /api/assistant/messages` | `{content}` | event stream, as for insights | 409 stopped, 422, 503 AI not set up |
 | `POST /api/assistant/new` | | 204, a new chat | |
@@ -735,7 +735,7 @@ Every route answers 404 to anyone but that account with a confirmed email; `user
 | `GET /api/assistant/google` | | `AssistantGoogle`: `{ready, grants: [{service, connected, gone}]}`, for `mail` and `calendar`; `ready` when the client and `ASSISTANT_KEY` are set | 404 |
 | `GET /api/assistant/google/start?service=mail` or `calendar` | | 303 to Google, with a cookie of 10 minutes that holds the state and the PKCE verifier | 404 no client set, 409 no `ASSISTANT_KEY`, 422 service |
 | `GET /api/assistant/google/callback` | Google's `code` and `state` | 303 to `/assistant?google=mail-connected`, `calendar-connected`, `mail-not-ticked`, `calendar-not-ticked`, `cancelled` or `failed` | |
-| `DELETE /api/assistant/google/{service}` | | `AssistantGoogle`, not connected, after revoking the grant at Google when it answers | 404, 422 service |
+| `DELETE /api/assistant/google/{service}` | | one `AssistantGrant`, `{service, connected, gone}` with `connected` false, after revoking the grant at Google when it answers | 404, 422 service |
 
 The refresh token is sealed with `ASSISTANT_KEY` and is never logged or sent to the model.
 Google's refusal of a grant marks it `gone`; the tools then say to connect again.
