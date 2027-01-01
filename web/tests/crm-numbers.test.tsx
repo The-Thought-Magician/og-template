@@ -9,7 +9,7 @@ const on = () => json({ ...config, tables: true, crm: true });
 const crm = (role = "owner") => ({ id: "c1", book_id: "b1", team_id: "t1", title: "Sales", currency: "USD", role, roles: {}, chances: {}, stale_days: 14 });
 const numbers = {
   months: [
-    { month: "2027-01", won: 2, lost: 1, won_total: "300000", lost_total: "5000" },
+    { month: "2027-01", won: 2, lost: 1, won_total: "3000", lost_total: "50" },
     { month: "2027-02", won: 0, lost: 3, won_total: "0", lost_total: "9000" },
   ],
   share_won: 0.4,

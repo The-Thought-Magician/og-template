@@ -25,7 +25,7 @@ describe("a cell of a record", () => {
   });
 
   test("a deal's value is money in the CRM's currency", () => {
-    expect(detailOf(cell({ meaning: "deals.value", value: "120050" }), "USD").text).toBe("$1,200.50");
+    expect(detailOf(cell({ meaning: "deals.value", value: "1200.5" }), "USD").text).toBe("$1,200.50");
   });
 
   test("a date is its day in words, and a checkbox is yes or no", () => {

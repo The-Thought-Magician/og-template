@@ -33,8 +33,8 @@ describe("the value of a deal", () => {
   });
 
   test("a value in smallest units is money", () => {
-    expect(valueText(120050, "USD")).toBe("$1,200.50");
-    expect(valueText("500", "USD")).toBe("$5.00");
+    expect(valueText(1200.5, "USD")).toBe("$1,200.50");
+    expect(valueText("5", "USD")).toBe("$5.00");
   });
 });
 

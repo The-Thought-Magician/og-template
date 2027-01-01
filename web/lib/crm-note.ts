@@ -15,14 +15,19 @@ export function linesOf(proposal: CrmProposal, today: string): Lines {
   };
 }
 
+/** Whether any line is left to save. */
+export const hasLines = (lines: Lines) => lines.people.length > 0 || lines.company !== null || lines.task !== null;
+
 /**
  * Saves the ticked lines through the ordinary routes: the company first, then each person, linked to that company when
- * it was saved, and the task. A line that fails is not counted, and its name is in `failed`.
+ * it is saved (or was saved by an earlier save, `linked`), and the task. A line that fails is not counted: its name is in
+ * `failed`, and it is left in `left`, still ticked, so that a second save only tries the lines that did not work.
  */
-export async function saveLines(crm: Crm, lines: Lines): Promise<{ saved: number; failed: string[] }> {
+export async function saveLines(crm: Crm, lines: Lines, linked: string | null): Promise<{ saved: number; failed: string[]; left: Lines; linked: string | null }> {
   const failed: string[] = [];
+  const left: Lines = { people: [], company: null, task: null };
   let saved = 0;
-  let company: string | null = null;
+  let company = linked;
   if (lines.company?.on) {
     try {
       const [row] = await api<TableRow[]>("POST", `/api/tables/${crm.roles.companies}/rows`, {
@@ -32,6 +37,7 @@ export async function saveLines(crm: Crm, lines: Lines): Promise<{ saved: number
       saved += 1;
     } catch {
       failed.push(`company ${lines.company.name}`);
+      left.company = { ...lines.company, on: true };
     }
   }
   for (const person of lines.people.filter((item) => item.on)) {
@@ -46,6 +52,7 @@ export async function saveLines(crm: Crm, lines: Lines): Promise<{ saved: number
       saved += 1;
     } catch {
       failed.push(person.name);
+      left.people.push(person);
     }
   }
   if (lines.task?.on) {
@@ -54,7 +61,8 @@ export async function saveLines(crm: Crm, lines: Lines): Promise<{ saved: number
       saved += 1;
     } catch {
       failed.push(`task ${lines.task.text}`);
+      left.task = lines.task;
     }
   }
-  return { saved, failed };
+  return { saved, failed, left, linked: company };
 }

@@ -6,7 +6,9 @@ import { url } from "./navigation";
 import { Boundary, config, json, notFoundDigest, open } from "./server";
 
 const on = (extra: Record<string, unknown> = {}) => json({ ...config, tables: true, crm: true, ...extra });
-const crm = (role = "owner") => ({ id: "c1", book_id: "b1", team_id: "t1", title: "Sales", currency: "USD", role, roles: {}, chances: {}, stale_days: 14 });
+const crm = (role = "owner") => ({ id: "c1", book_id: "b1", team_id: "t1", title: "Sales", currency: "USD", role, roles: { people: "tp", "people.name": "cn" }, chances: {}, stale_days: 14 });
+// The people a record's email can be logged on: every person of the CRM, read from its People table.
+const people = { rows: [{ id: "p1", cells: { cn: "Ada" } }, { id: "p2", cells: { cn: "Bo" } }], total: 2, next: null };
 const cells = [
   { column_id: "n", title: "Name", kind: "text", meaning: "people.name", value: "Ada" },
   { column_id: "e", title: "Email", kind: "email", meaning: "people.email", value: "ada@example.com" },
@@ -27,6 +29,7 @@ function routes(extra: Record<string, unknown> = {}, role = "owner") {
     "GET /api/crm/c1": () => json(crm(role)),
     "GET /api/crm/c1/rows/p1": () => json(page()),
     "GET /api/crm/c1/rows/p1/timeline": () => json(entries),
+    "POST /api/tables/tp/query": () => json(people),
     ...extra,
   };
 }
@@ -168,6 +171,40 @@ describe("the timeline", () => {
     await user.click(screen.getByRole("button", { name: "Remove the line" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Removed the line.");
     expect(calls.some((call) => call.route === "DELETE /api/crm/c1/entries/e1")).toBe(true);
+  });
+
+  test("a removed line leaves the timeline, and focus goes to the Timeline heading", async () => {
+    const user = userEvent.setup();
+    open(<RecordPage />, routes({ "DELETE /api/crm/c1/entries/e1": () => new Response(null, { status: 204 }), "GET /api/crm/c1/rows/p1/timeline": [() => json(entries), () => json(entries.slice(1))] }));
+    await user.click(await screen.findByRole("button", { name: "Remove the line from Ada" }));
+    await user.click(screen.getByRole("button", { name: "Remove the line" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Timeline" })).toHaveFocus());
+    expect(screen.queryByText("Spoke about price")).toBeNull();
+  });
+
+  test("a line that cannot be removed says why, and keeps the focus where it was", async () => {
+    const user = userEvent.setup();
+    open(<RecordPage />, routes({ "DELETE /api/crm/c1/entries/e1": () => json({ detail: "Not yours to remove." }, 403) }));
+    await user.click(await screen.findByRole("button", { name: "Remove the line from Ada" }));
+    await user.click(screen.getByRole("button", { name: "Remove the line" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not yours to remove.");
+    expect(screen.getByRole("heading", { name: "Timeline" })).not.toHaveFocus();
+  });
+
+  test("a saved change gives the focus back to its Change button", async () => {
+    const user = userEvent.setup();
+    open(<RecordPage />, routes({ "POST /api/crm/c1/entries/e1": () => json(saved) }));
+    await user.click(await screen.findByRole("button", { name: "Change the line from Ada" }));
+    await user.click(screen.getByRole("button", { name: "Save the line" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change the line from Ada" })).toHaveFocus());
+  });
+
+  test("Keep it as it was gives the focus back to the Change button of the line", async () => {
+    const user = userEvent.setup();
+    open(<RecordPage />, routes());
+    await user.click(await screen.findByRole("button", { name: "Change the line from Ada" }));
+    await user.click(screen.getByRole("button", { name: "Keep it as it was" }));
+    expect(screen.getByRole("button", { name: "Change the line from Ada" })).toHaveFocus();
   });
 
   test("a stage line has no change and no removal", async () => {

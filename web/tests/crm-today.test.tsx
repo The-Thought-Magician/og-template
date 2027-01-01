@@ -117,6 +117,30 @@ describe("today", () => {
     await user.click(within(form).getByRole("button", { name: "Save the task" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Saved the task.");
     expect(calls.find((call) => call.route === "POST /api/crm-tasks/t1")?.body).toEqual({ text: "Call Ada back", day: "2027-01-03" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change Call Ada" })).toHaveFocus());
+  });
+
+  test("a tick that fails leaves the box empty and says why", async () => {
+    const user = userEvent.setup();
+    open(<CrmPage />, routes({ "POST /api/crm-tasks/t1": () => json({ detail: "Not yours to tick." }, 403) }));
+    await user.click(await screen.findByRole("checkbox", { name: "Done: Call Ada" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not yours to tick.");
+    expect(screen.getByRole("checkbox", { name: "Done: Call Ada" })).not.toBeChecked();
+  });
+
+  test("a ticked task leaves the list, and focus goes to the heading", async () => {
+    const user = userEvent.setup();
+    open(<CrmPage />, routes({ "POST /api/crm-tasks/t1": () => new Response(null, { status: 204 }) }));
+    await user.click(await screen.findByRole("checkbox", { name: "Done: Call Ada" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Tasks" })).toHaveFocus());
+  });
+
+  test("Keep it as it was in a change gives the focus back to its Change button", async () => {
+    const user = userEvent.setup();
+    open(<CrmPage />, routes());
+    await user.click(await screen.findByRole("button", { name: "Change Call Ada" }));
+    await user.click(screen.getByRole("button", { name: "Keep it as it was" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change Call Ada" })).toHaveFocus());
   });
 
   test("a change that fails keeps the words, and Keep it as it was closes the form", async () => {

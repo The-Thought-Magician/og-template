@@ -6,7 +6,8 @@ import { url } from "./navigation";
 import { config, json, open } from "./server";
 
 const on = (extra: Record<string, unknown> = {}) => json({ ...config, tables: true, crm: true, ...extra });
-const crm = { id: "c1", book_id: "b1", team_id: "t1", title: "Sales", currency: "USD", role: "owner", roles: {}, chances: {}, stale_days: 14 };
+const crm = { id: "c1", book_id: "b1", team_id: "t1", title: "Sales", currency: "USD", role: "owner", roles: { people: "tp", "people.name": "cn" }, chances: {}, stale_days: 14 };
+const people = { rows: [{ id: "p1", cells: { cn: "Ada" } }, { id: "p2", cells: { cn: "Bo" } }], total: 2, next: null };
 const person = { id: "p1", table: "people", name: "Ada", cells: [], links: [], tasks: [] };
 const company = {
   id: "c9",
@@ -34,6 +35,7 @@ function routes(extra: Record<string, unknown> = {}) {
     "GET /api/crm/c1/rows/p1/timeline": () => json([]),
     "GET /api/crm/c1/rows/c9": () => json(company),
     "GET /api/crm/c1/rows/c9/timeline": () => json([]),
+    "POST /api/tables/tp/query": () => json(people),
     ...extra,
   };
 }
@@ -75,7 +77,7 @@ describe("logging an email", () => {
     const user = userEvent.setup();
     const calls = open(<RecordPage />, routes({ "POST /api/crm/c1/emails": () => json({ people: [{ id: "p1", name: "Ada" }] }, 201) }));
     const form = await screen.findByRole("form", { name: "Log an email" });
-    expect(within(form).getByRole("checkbox", { name: "Ada" })).toBeChecked();
+    expect(await within(form).findByRole("checkbox", { name: "Ada" })).toBeChecked();
     await user.type(within(form).getByRole("textbox", { name: "Paste the email" }), "Subject\n\nHello");
     await user.click(within(form).getByRole("button", { name: "Log the email" }));
     expect(await screen.findByText("Logged on Ada.")).toBeInTheDocument();
@@ -87,7 +89,7 @@ describe("logging an email", () => {
     const calls = open(<RecordPage />, routes({ "POST /api/crm/c1/emails": () => json({ people: [{ id: "p2", name: "Bo" }] }, 201) }));
     url.row = "c9";
     const form = await screen.findByRole("form", { name: "Log an email" });
-    const bo = within(form).getByRole("checkbox", { name: "Bo" });
+    const bo = await within(form).findByRole("checkbox", { name: "Bo" });
     expect(bo).not.toBeChecked();
     await user.type(within(form).getByRole("textbox", { name: "Paste the email" }), "Hi");
     await user.click(within(form).getByRole("button", { name: "Log the email" }));
@@ -99,11 +101,31 @@ describe("logging an email", () => {
     expect(bo).not.toBeChecked();
   });
 
-  test("a company with no people links offers no ticks", async () => {
+  test("a company with no people linked still lists every person of the CRM to tick", async () => {
     url.row = "c9";
     open(<RecordPage />, routes({ "GET /api/crm/c1/rows/c9": () => json({ ...company, links: [] }) }));
     const form = await screen.findByRole("form", { name: "Log an email" });
-    expect(within(form).queryByRole("checkbox")).toBeNull();
+    expect(await within(form).findByRole("checkbox", { name: "Ada" })).not.toBeChecked();
+    expect(within(form).getByRole("checkbox", { name: "Bo" })).not.toBeChecked();
+  });
+
+  test("a People table that cannot be read is said, and the email can still be pasted", async () => {
+    open(<RecordPage />, routes({ "POST /api/tables/tp/query": () => json({ detail: "The people cannot be read." }, 500) }));
+    const form = await screen.findByRole("form", { name: "Log an email" });
+    expect(await within(form).findByRole("alert")).toHaveTextContent("The people cannot be read.");
+    expect(within(form).getByRole("textbox", { name: "Paste the email" })).toBeEnabled();
+  });
+
+  test("a person with no name is listed as Untitled", async () => {
+    open(<RecordPage />, routes({ "POST /api/tables/tp/query": () => json({ rows: [{ id: "p3", cells: { cn: null } }], total: 1, next: null }) }));
+    const form = await screen.findByRole("form", { name: "Log an email" });
+    expect(await within(form).findByRole("checkbox", { name: "Untitled" })).not.toBeChecked();
+  });
+
+  test("a CRM with more people than the list holds says that only the first are listed", async () => {
+    open(<RecordPage />, routes({ "POST /api/tables/tp/query": () => json({ rows: people.rows, total: 300, next: { sort: [], position: 0, id: "x" } }) }));
+    const form = await screen.findByRole("form", { name: "Log an email" });
+    expect(await within(form).findByText("Only the first 200 people are listed.")).toBeInTheDocument();
   });
 
   test("an .eml file is sent as it is, and the text is set aside", async () => {

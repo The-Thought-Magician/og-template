@@ -71,7 +71,7 @@ function Detail() {
       {crm && (
         <div className="mt-4 flex flex-col gap-6">
           <p className="text-sm text-muted">
-            Money in {crm.currency}. <Link href={`/tables/${crm.book_id}`} className="link">Open the book in Tables</Link> for everything else.
+            Amounts are in {crm.currency}. <Link href={`/tables/${crm.book_id}`} className="link">Open the book in Tables</Link> for everything else.
           </p>
           <nav aria-label="Sections" className="flex flex-wrap gap-4">
             {SECTIONS.map((section) => (

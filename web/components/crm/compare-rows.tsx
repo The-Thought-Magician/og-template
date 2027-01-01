@@ -139,11 +139,11 @@ export function CompareRows({
           </table>
         </div>
         <p className="text-sm">
-          Links and files of both rows are kept. Joining moves{" "}
+          Every link of both rows stays. Joining moves{" "}
           {moves
             ? `${counted(moves.links, "link", "links")}, ${counted(moves.tasks, "open task", "open tasks")} and ${counted(moves.lines, "timeline line", "timeline lines")}`
-            : "what is linked"}{" "}
-          of {names.dropped} to {names.kept}. {names.dropped} is then deleted.
+            : "its links, open tasks and timeline lines"}{" "}
+          of {names.dropped} to {names.kept}, with its files and comments. {names.dropped} is then deleted.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <Ask

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Ask } from "@/components/ask";
 import { Time } from "@/components/time";
 import { type Crm, type CrmEntry, crmApi, type CrmEntryKind } from "@/lib/api";
@@ -12,17 +12,34 @@ import type { Act } from "./use-act";
 const WORDS: Record<CrmEntryKind, string> = { note: "Note", call: "Call", email: "Email", meeting: "Meeting", stage: "Stage", joined: "Joined" };
 const WRITTEN = ["note", "call", "email", "meeting"];
 
-/** One line of a timeline. A note, call, email or meeting can be changed and removed by its writer or the owner. */
-export function TimelineItem({ crm, row, entry, busy, act }: { crm: Crm; row: string; entry: CrmEntry; busy: boolean; act: Act }) {
+/**
+ * One line of a timeline. A note, call, email or meeting can be changed and removed by its writer or the owner. A removed
+ * line leaves the timeline, and `onGone` is told. After a change or a cancel, the focus goes back to its Change button.
+ */
+export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm; row: string; entry: CrmEntry; busy: boolean; act: Act; onGone: () => void }) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [changing, setChanging] = useState(false);
   const [text, setText] = useState(entry.text);
   const [when, setWhen] = useState(() => zonedInput(entry.at, zone));
+  const change = useRef<HTMLButtonElement>(null);
+  const back = useRef(false);
   const editable = WRITTEN.includes(entry.kind) && crm.role !== "viewer";
+
+  useEffect(() => {
+    if (!changing && back.current) {
+      back.current = false;
+      change.current?.focus();
+    }
+  }, [changing]);
+
+  const leave = () => {
+    back.current = true;
+    setChanging(false);
+  };
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (await act(() => crmApi.changeEntry(crm.id, entry.id, { text: text.trim(), when: fromZoned(when, zone) }), "Saved the line.")) setChanging(false);
+    if (await act(() => crmApi.changeEntry(crm.id, entry.id, { text: text.trim(), when: fromZoned(when, zone) }), "Saved the line.")) leave();
   }
 
   return (
@@ -51,7 +68,7 @@ export function TimelineItem({ crm, row, entry, busy, act }: { crm: Crm; row: st
             <button className="button" disabled={busy}>
               Save the line
             </button>
-            <button type="button" className="button-quiet" onClick={() => setChanging(false)}>
+            <button type="button" className="button-quiet" onClick={leave}>
               Keep it as it was
             </button>
           </div>
@@ -64,7 +81,14 @@ export function TimelineItem({ crm, row, entry, busy, act }: { crm: Crm; row: st
           </p>
           {editable && (
             <div className="flex flex-wrap gap-3">
-              <button type="button" className="button-quiet min-h-11" aria-label={`Change the line from ${entry.by}`} disabled={busy} onClick={() => setChanging(true)}>
+              <button
+                ref={change}
+                type="button"
+                className="button-quiet min-h-11"
+                aria-label={`Change the line from ${entry.by}`}
+                disabled={busy}
+                onClick={() => setChanging(true)}
+              >
                 Change
               </button>
               <Ask
@@ -74,7 +98,9 @@ export function TimelineItem({ crm, row, entry, busy, act }: { crm: Crm; row: st
                 yes="Remove the line"
                 no="Keep it"
                 disabled={busy}
-                onYes={() => act(() => crmApi.removeEntry(crm.id, entry.id), "Removed the line.")}
+                onYes={async () => {
+                  if (await act(() => crmApi.removeEntry(crm.id, entry.id), "Removed the line.")) onGone();
+                }}
               />
             </div>
           )}

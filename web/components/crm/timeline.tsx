@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { type ApiError, type Crm, type CrmEntry, crmApi } from "@/lib/api";
 import { TimelineItem } from "./timeline-item";
@@ -11,6 +11,7 @@ export function Timeline({ crm, row, version, busy, act }: { crm: Crm; row: stri
   const { fail } = useSession();
   const [entries, setEntries] = useState<CrmEntry[] | null>(null);
   const [error, setError] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     crmApi.timeline(crm.id, row).then(
@@ -24,7 +25,7 @@ export function Timeline({ crm, row, version, busy, act }: { crm: Crm; row: stri
 
   return (
     <section aria-labelledby="timeline-title" className="flex max-w-2xl flex-col gap-3">
-      <h2 id="timeline-title" className="text-base">
+      <h2 id="timeline-title" ref={heading} tabIndex={-1} className="text-base">
         Timeline
       </h2>
       {error && <p role="alert">{error}</p>}
@@ -33,7 +34,7 @@ export function Timeline({ crm, row, version, busy, act }: { crm: Crm; row: stri
       {entries && entries.length > 0 && (
         <ol className="flex flex-col gap-3">
           {entries.map((entry) => (
-            <TimelineItem key={entry.id} crm={crm} row={row} entry={entry} busy={busy} act={act} />
+            <TimelineItem key={entry.id} crm={crm} row={row} entry={entry} busy={busy} act={act} onGone={() => heading.current?.focus()} />
           ))}
         </ol>
       )}

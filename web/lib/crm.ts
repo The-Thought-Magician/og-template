@@ -3,27 +3,15 @@ export function decimalsOf(currency: string): number {
   return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits as number;
 }
 
-/** An amount of smallest units, as the API sends it, in words, such as "₹1,200.50". */
-export function moneyText(units: string, currency: string): string {
+/**
+ * An amount as the API sends it: decimal text in the currency's units, such as "1200.5" for 1,200.50 USD. It is
+ * turned into a number only to be shown, with the currency's decimals. The CRM takes no typed money.
+ */
+export function moneyText(amount: string, currency: string): string {
   const decimals = decimalsOf(currency);
   return new Intl.NumberFormat("en", { style: "currency", currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(
-    Number(units) / 10 ** decimals,
+    Number(amount),
   );
-}
-
-/**
- * Typed money as smallest units. No float is used: the text is split at the point, the part after it is padded
- * to the currency's decimals, and the two are joined. Null when the text is not an amount with no more decimals.
- */
-export function toUnits(text: string, currency: string): string | null {
-  const decimals = decimalsOf(currency);
-  const match = /^(\d*)(?:\.(\d*))?$/.exec(text.trim().replace(/[,\s]/g, ""));
-  if (!match) return null;
-  const whole = match[1];
-  const part = match[2] ?? "";
-  if (!whole && !part) return null;
-  if (part.length > decimals) return null;
-  return (whole + part.padEnd(decimals, "0")).replace(/^0+(?=\d)/, "");
 }
 
 const LINK_PROTOCOLS = ["https:", "http:", "mailto:", "tel:"];

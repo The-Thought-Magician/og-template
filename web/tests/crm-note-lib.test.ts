@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Crm, CrmProposal } from "@/lib/api";
-import { linesOf, saveLines } from "@/lib/crm-note";
+import { hasLines, linesOf, saveLines } from "@/lib/crm-note";
 import { json, serve } from "./server";
 
 const crm = {
@@ -45,6 +45,15 @@ describe("the lines of a read note", () => {
   });
 });
 
+describe("lines left to save", () => {
+  test("a set of lines with a person, a company or a task has lines left, and an empty one has none", () => {
+    expect(hasLines({ people: [{ name: "Ada", email: "", phone: "", on: true }], company: null, task: null })).toBe(true);
+    expect(hasLines({ people: [], company: { name: "Acme", site: "", on: true }, task: null })).toBe(true);
+    expect(hasLines({ people: [], company: null, task: { text: "Call", day: "2027-01-01", on: true } })).toBe(true);
+    expect(hasLines({ people: [], company: null, task: null })).toBe(false);
+  });
+});
+
 describe("saving the ticked lines", () => {
   test("the company is made first, each person is linked to it, and the task is added", async () => {
     const calls = serve({
@@ -53,7 +62,7 @@ describe("saving the ticked lines", () => {
       "POST /api/crm/c1/tasks": () => json({ id: "k1", text: "Send the quote", day: "2027-01-01", done: false, row: null, person: null }, 201),
     });
     const lines = linesOf(proposal, "2027-01-01");
-    expect(await saveLines(crm, lines)).toEqual({ saved: 4, failed: [] });
+    expect(await saveLines(crm, lines, null)).toMatchObject({ saved: 4, failed: [] });
     expect(calls[0].body).toEqual({ rows: [{ cells: { cn: "Acme", cs: null } }] });
     expect(calls[1].body).toEqual({ rows: [{ cells: { n: "Ada", e: "ada@example.com", p: null, co: { add: ["co1"], remove: [] } } }] });
     expect(calls[3].body).toEqual({ text: "Send the quote", day: "2027-01-01" });
@@ -65,7 +74,7 @@ describe("saving the ticked lines", () => {
     lines.people[0].on = false;
     lines.company = null;
     lines.task = null;
-    expect(await saveLines(crm, lines)).toEqual({ saved: 1, failed: [] });
+    expect(await saveLines(crm, lines, null)).toMatchObject({ saved: 1, failed: [] });
     expect(calls.map((call) => call.route)).toEqual(["POST /api/tables/t3/rows"]);
     expect(calls[0].body).toEqual({ rows: [{ cells: { n: "Bo", e: null, p: "+1", co: null } }] });
   });
@@ -77,13 +86,36 @@ describe("saving the ticked lines", () => {
       "POST /api/crm/c1/tasks": () => json({ detail: "Pick someone in the team." }, 422),
     });
     const lines = linesOf(proposal, "2027-01-01");
-    expect(await saveLines(crm, lines)).toEqual({ saved: 1, failed: ["company Acme", "Ada", "task Send the quote"] });
+    const result = await saveLines(crm, lines, null);
+    expect(result).toMatchObject({ saved: 1, failed: ["company Acme", "Ada", "task Send the quote"], linked: null });
+    expect(result.left.company?.name).toBe("Acme");
+    expect(result.left.people.map((person) => person.name)).toEqual(["Ada"]);
+    expect(result.left.task?.text).toBe("Send the quote");
+  });
+
+  test("a second save tries only the lines that failed, and links a person to the company saved before", async () => {
+    const calls = serve({
+      "POST /api/tables/t3/rows": [() => json({ detail: "Nope." }, 409), () => json([{ id: "p2", cells: {} }], 201)],
+      "POST /api/crm/c1/tasks": () => json({ id: "k1", text: "Send the quote", day: "2027-01-01", done: false, row: null, person: null }, 201),
+    });
+    const lines = linesOf(proposal, "2027-01-01");
+    lines.company = null;
+    const first = await saveLines(crm, lines, "co1");
+    expect(first).toMatchObject({ saved: 2, failed: ["Ada"], linked: "co1" });
+    expect(first.left.people.map((person) => person.name)).toEqual(["Ada"]);
+    expect(hasLines(first.left)).toBe(true);
+    const before = calls.length;
+    const second = await saveLines(crm, first.left, first.linked);
+    expect(second).toMatchObject({ saved: 1, failed: [] });
+    expect(hasLines(second.left)).toBe(false);
+    expect(calls.slice(before).map((call) => call.route)).toEqual(["POST /api/tables/t3/rows"]);
+    expect(calls[before].body).toEqual({ rows: [{ cells: { n: "Ada", e: "ada@example.com", p: null, co: { add: ["co1"], remove: [] } } }] });
   });
 
   test("a person with no email or phone is saved with both empty", async () => {
     const calls = serve({ "POST /api/tables/t3/rows": () => json([{ id: "p3", cells: {} }], 201) });
     const lines = { people: [{ name: "Cy", email: "", phone: "", on: true }], company: null, task: null };
-    expect(await saveLines(crm, lines)).toEqual({ saved: 1, failed: [] });
+    expect(await saveLines(crm, lines, null)).toMatchObject({ saved: 1, failed: [] });
     expect(calls[0].body).toEqual({ rows: [{ cells: { n: "Cy", e: null, p: null, co: null } }] });
   });
 
@@ -93,7 +125,7 @@ describe("saving the ticked lines", () => {
     lines.company = { name: "Acme", site: "acme.example", on: false };
     lines.people = [{ name: "Di", email: "", phone: "", on: true }];
     lines.task = null;
-    expect(await saveLines(crm, lines)).toEqual({ saved: 1, failed: [] });
+    expect(await saveLines(crm, lines, null)).toMatchObject({ saved: 1, failed: [] });
     expect(calls.map((call) => call.route)).toEqual(["POST /api/tables/t3/rows"]);
     expect(calls[0].body).toEqual({ rows: [{ cells: { n: "Di", e: null, p: null, co: null } }] });
   });

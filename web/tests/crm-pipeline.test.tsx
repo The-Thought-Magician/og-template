@@ -18,11 +18,11 @@ const roles = {
 };
 const crm = (role = "owner", extra: Record<string, unknown> = {}) => ({ id: "c1", book_id: "b1", team_id: "t1", title: "Sales", currency: "USD", role, roles, chances: { s1: 10, s2: 30, s3: 60, s4: 100, s5: 0 }, stale_days: 14, ...extra });
 const stage = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, stage: name, count: 0, total: "0", expected: "0", stale: [], stale_count: 0, ...extra });
-const stages = [stage("s1", "New", { count: 2, total: "150050", expected: "15005" }), stage("s2", "Talking"), stage("s3", "Offer"), stage("s4", "Won"), stage("s5", "Lost")];
+const stages = [stage("s1", "New", { count: 2, total: "1500.5", expected: "150.05" }), stage("s2", "Talking"), stage("s3", "Offer"), stage("s4", "Won"), stage("s5", "Lost")];
 const pipeline = (extra: Record<string, unknown> = {}) => ({ stages, chances: { s1: 10, s2: 30, s3: 60, s4: 100, s5: 0 }, stale_days: 14, ...extra });
 type Deal = { id: string; cells: Record<string, unknown> };
 const deals: Deal[] = [
-  { id: "d1", cells: { a1: "Ada deal", a2: "s1", a3: 120050, a4: null, a5: null } },
+  { id: "d1", cells: { a1: "Ada deal", a2: "s1", a3: 1200.5, a4: null, a5: null } },
   { id: "d2", cells: { a1: "Bo deal", a2: "s1", a3: null, a4: null, a5: null } },
   { id: "d3", cells: { a1: "Cy deal", a2: "s2", a3: 500, a4: null, a5: null } },
 ];
@@ -198,9 +198,51 @@ describe("moving a deal", () => {
     const dialog = await screen.findByRole("dialog", { name: "Why was Ada deal lost?" });
     await user.type(within(dialog).getByRole("textbox", { name: "Reason" }), "   ");
     await user.click(within(dialog).getByRole("button", { name: "Mark as lost" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Say why the deal was lost.");
-    expect(screen.getByRole("dialog", { name: "Why was Ada deal lost?" })).toBeInTheDocument();
+    expect(await within(screen.getByRole("dialog", { name: "Why was Ada deal lost?" })).findByRole("alert")).toHaveTextContent("Say why the deal was lost.");
+    expect(within(screen.getByRole("dialog", { name: "Why was Ada deal lost?" })).getByRole("textbox", { name: "Reason" })).toHaveValue("   ");
   });
+
+  test("a move by the keyboard leaves the focus on the card, in its new column", async () => {
+    const user = userEvent.setup();
+    const moving = [query(), query(deals.map((deal) => (deal.id === "d1" ? { ...deal, cells: { ...deal.cells, a2: "s2" } } : deal)))];
+    open(<CrmPage />, routes({ "POST /api/tables/t2/rows/change": () => json([moved("d1", { a2: "s2" })]), "POST /api/tables/t2/query": moving }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Ada deal to" }), "s2");
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Move Ada deal to" })).toHaveFocus());
+    expect(screen.getByRole("combobox", { name: "Move Ada deal to" }).closest("section")).toHaveAttribute("data-list-id", "s2");
+  });
+
+  test("a move that fails leaves the focus on the card where it was", async () => {
+    const user = userEvent.setup();
+    open(<CrmPage />, routes({ "POST /api/tables/t2/rows/change": () => json({ detail: "Changed meanwhile." }, 409) }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Ada deal to" }), "s2");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Changed meanwhile.");
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Move Ada deal to" })).toHaveFocus());
+  });
+
+  test("the focus is not taken from a control the person has gone to", async () => {
+    const user = userEvent.setup();
+    let release: (answer: Response) => void = () => {};
+    const later = new Promise<Response>((resolve) => (release = resolve));
+    open(<CrmPage />, routes({ "POST /api/tables/t2/rows/change": () => json([moved("d1", { a2: "s2" })]), "POST /api/tables/t2/query": [query(), () => later] }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Ada deal to" }), "s2");
+    await screen.findByRole("status");
+    const chance = screen.getByRole("textbox", { name: "Chance of Talking, per cent" });
+    chance.focus();
+    release(query(deals.map((deal) => (deal.id === "d1" ? { ...deal, cells: { ...deal.cells, a2: "s2" } } : deal)))());
+    await waitFor(() => expect(screen.getByRole("link", { name: "Ada deal" })).toBeInTheDocument());
+    expect(chance).toHaveFocus();
+  });
+
+  test("keeping a deal out of Lost returns the focus to its card", async () => {
+    const user = userEvent.setup();
+    open(<CrmPage />, routes());
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Ada deal to" }), "s5");
+    const dialog = await screen.findByRole("dialog", { name: "Why was Ada deal lost?" });
+    await user.click(within(dialog).getByRole("button", { name: "Keep it as it was" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("combobox", { name: "Move Ada deal to" })).toHaveFocus();
+  });
+
 
   test("a deal with no title is asked about as this deal", async () => {
     const user = userEvent.setup();

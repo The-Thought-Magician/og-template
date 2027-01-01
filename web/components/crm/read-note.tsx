@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { type Crm, crmApi } from "@/lib/api";
 import { todayUtc } from "@/lib/crm";
-import { type Lines, linesOf, saveLines } from "@/lib/crm-note";
+import { hasLines, type Lines, linesOf, saveLines } from "@/lib/crm-note";
 
 /**
  * Reads a pasted signature, email or note and proposes its people, company, task and stage as lines. Each line is
@@ -18,6 +18,9 @@ export function ReadNote({ crm }: { crm: Crm }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [news, setNews] = useState("");
+  // The id of a company saved by an earlier save of these lines, so that a person still saved links to it.
+  const [linked, setLinked] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   async function read() {
     setBusy(true);
@@ -27,6 +30,7 @@ export function ReadNote({ crm }: { crm: Crm }) {
       const proposal = await crmApi.suggest(crm.id, text.trim());
       setLines(linesOf(proposal, todayUtc()));
       setStage(proposal.stage);
+      setLinked(null);
     } catch (failure) {
       setProblem(fail(failure));
     } finally {
@@ -37,14 +41,19 @@ export function ReadNote({ crm }: { crm: Crm }) {
   async function save(current: Lines) {
     setBusy(true);
     setProblem("");
-    const result = await saveLines(crm, current);
+    const result = await saveLines(crm, current, linked);
     setBusy(false);
-    setLines(null);
-    setStage(null);
-    // The words stay when a line failed, so that the note can be read again.
-    if (result.failed.length === 0) setText("");
+    // Only the lines that failed stay, ticked, so that a second save does not save the others again. The words stay too.
+    const left = hasLines(result.left) ? result.left : null;
+    setLines(left);
+    setLinked(result.linked);
+    if (!left) {
+      setStage(null);
+      setText("");
+    }
     setNews(`Saved ${result.saved} ${result.saved === 1 ? "line" : "lines"}.`);
     if (result.failed.length > 0) setProblem(`Not saved: ${result.failed.join(", ")}.`);
+    heading.current?.focus();
   }
 
   const update = (change: (next: Lines) => void) => {
@@ -58,7 +67,7 @@ export function ReadNote({ crm }: { crm: Crm }) {
 
   return (
     <section aria-labelledby="read-note-title" className="panel flex max-w-3xl flex-col gap-4">
-      <h2 id="read-note-title" className="text-base">
+      <h2 id="read-note-title" ref={heading} tabIndex={-1} className="text-base">
         Read a note
       </h2>
       {news && <p role="status">{news}</p>}

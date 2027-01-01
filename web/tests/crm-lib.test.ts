@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { daysText, dayText, decimalsOf, linkOf, moneyText, siteLink, todayUtc, toUnits } from "@/lib/crm";
+import { daysText, dayText, decimalsOf, linkOf, moneyText, siteLink, todayUtc } from "@/lib/crm";
 
 describe("money", () => {
   test("a currency's decimals come from Intl", () => {
@@ -8,28 +8,12 @@ describe("money", () => {
     expect(decimalsOf("USD")).toBe(2);
   });
 
-  test("units are shown as money with the currency's decimals", () => {
-    expect(moneyText("120050", "USD")).toBe("$1,200.50");
+  test("an amount of the API, in the currency's units, is shown as money with its decimals", () => {
+    expect(moneyText("1200.5", "USD")).toBe("$1,200.50");
     expect(moneyText("1200", "JPY")).toContain("1,200");
-    expect(moneyText("12345", "KWD")).toContain("12.345");
-  });
-
-  test("typed money becomes units without a float", () => {
-    expect(toUnits("1,200.5", "USD")).toBe("120050");
-    expect(toUnits(" 7 ", "USD")).toBe("700");
-    expect(toUnits("5.", "USD")).toBe("500");
-    expect(toUnits(".25", "USD")).toBe("25");
-    expect(toUnits("0.05", "USD")).toBe("5");
-    expect(toUnits("000", "USD")).toBe("0");
-  });
-
-  test("text that is not an amount, or has too many decimals, is refused", () => {
-    expect(toUnits("", "USD")).toBeNull();
-    expect(toUnits(".", "USD")).toBeNull();
-    expect(toUnits("-1", "USD")).toBeNull();
-    expect(toUnits("ten", "USD")).toBeNull();
-    expect(toUnits("1.234", "USD")).toBeNull();
-    expect(toUnits("1.5", "JPY")).toBeNull();
+    expect(moneyText("12.345", "KWD")).toContain("12.345");
+    expect(moneyText("0", "USD")).toBe("$0.00");
+    expect(moneyText("7", "EUR")).toBe("€7.00");
   });
 });
 

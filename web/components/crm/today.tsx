@@ -63,7 +63,7 @@ export function Today({ crm }: { crm: Crm }) {
             ) : (
               <ul className="mt-2 divide-y divide-border">
                 {data[key].map((task: CrmTask) => (
-                  <TaskItem key={task.id} crm={crm} task={task} busy={busy} act={act} onRemoved={() => heading.current?.focus()} />
+                  <TaskItem key={task.id} crm={crm} task={task} busy={busy} act={act} onGone={() => heading.current?.focus()} />
                 ))}
               </ul>
             )}

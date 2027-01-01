@@ -19,12 +19,6 @@ import { type ApiError, type Crm, type CrmRowPage, crmApi } from "@/lib/api";
 const SECTION: Record<string, string> = { people: "people", companies: "companies", deals: "pipeline" };
 const KIND: Record<string, string> = { people: "Person", companies: "Company", deals: "Deal" };
 
-/** The people an email can be logged on from this record: its own person, and the people it links to. */
-function peopleOf(page: CrmRowPage) {
-  const own = page.table === "people" ? [{ id: page.id, name: page.name }] : [];
-  return [...own, ...page.links.filter((link) => link.table === "people").map((link) => ({ id: link.id, name: link.name }))];
-}
-
 export default function RecordPage() {
   const user = useSignedIn();
   if (!useSession().config.crm) notFound();
@@ -79,7 +73,7 @@ function Detail() {
         <div className="mt-6 flex flex-col gap-10">
           {member && <WriteNote crm={crm} row={row} busy={busy} act={act} />}
           {config.ai && <Briefing crm={crm} row={row} />}
-          {member && <LogEmail crm={crm} row={row} people={peopleOf(page)} busy={busy} act={act} />}
+          {member && <LogEmail crm={crm} row={row} own={page.table === "people"} busy={busy} act={act} />}
           <Timeline crm={crm} row={row} version={version} busy={busy} act={act} />
           <section aria-labelledby="details-title" className="flex max-w-3xl flex-col gap-3">
             <h2 id="details-title" className="text-base">
@@ -94,7 +88,7 @@ function Detail() {
             {page.tasks.length === 0 && <p className="text-sm">No open tasks for this.</p>}
             <ul className="divide-y divide-border">
               {page.tasks.map((task) => (
-                <TaskItem key={task.id} crm={crm} task={task} busy={busy} act={act} onRemoved={() => tasksTitle.current?.focus()} />
+                <TaskItem key={task.id} crm={crm} task={task} busy={busy} act={act} onGone={() => tasksTitle.current?.focus()} />
               ))}
             </ul>
             {member && (

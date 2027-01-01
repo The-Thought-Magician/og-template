@@ -23,6 +23,8 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
   // Counts the changes, so that the counts and the deals are read again after each one.
   const [changes, setChanges] = useState(0);
   const [lost, setLost] = useState<TableRow | null>(null);
+  // Where the focus goes back to once the board shows the card again: its new stage after a move, else its old one.
+  const back = useRef<{ id: string; stage: string } | null>(null);
   const { act, busy, error, news } = useAct(() => setChanges((count) => count + 1));
   const cards = useRows(deals.id, ALL, "", changes);
   const area = useRef<HTMLDivElement>(null);
@@ -46,8 +48,26 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
   function move(row: TableRow, stage: string, reason?: string) {
     const cells: Record<string, unknown> = { [stageCol]: stage };
     if (reason !== undefined) cells[lostCol] = reason;
-    return act(() => api("POST", `/api/tables/${deals.id}/rows/change`, { rows: [{ id: row.id, cells }] }), `Moved ${titleOf(row) || "the deal"}.`);
+    back.current = { id: row.id, stage };
+    return act(() => api("POST", `/api/tables/${deals.id}/rows/change`, { rows: [{ id: row.id, cells }] }), `Moved ${titleOf(row) || "the deal"}.`).then(
+      (done) => {
+        if (!done) back.current = { id: row.id, stage: String(row.cells[stageCol]) };
+        return done;
+      },
+    );
   }
+
+  // A disabled control loses the focus, so once the board is read again the focus goes to the card, unless something
+  // else has it. It waits while the Lost dialog is open.
+  useEffect(() => {
+    const target = back.current;
+    const active = document.activeElement;
+    if (!target || busy || lost || (active && active !== document.body && !active.matches(":disabled"))) return;
+    const select = area.current?.querySelector<HTMLSelectElement>(`[data-list-id="${target.stage}"] [data-card-id="${target.id}"] select`);
+    if (!select) return;
+    back.current = null;
+    select.focus();
+  });
 
   // Moving a deal to Lost asks why first; every other stage moves at once.
   function choose(row: TableRow, stage: string) {
@@ -61,7 +81,8 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
   });
   const dragged = drag ? cards.rows.find((row) => row.id === drag.cardId) : undefined;
   const unstaged = pipeline ? cards.rows.filter((row) => stageOf(row, stageCol, stages) === null).length : 0;
-  const shown = error || loadError || cards.error;
+  // While the Lost question is open, its own failure is said inside it, where it can be seen.
+  const shown = (lost ? "" : error) || loadError || cards.error;
 
   return (
     <div className="flex flex-col gap-6">
@@ -113,10 +134,14 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
         <LostDialog
           deal={titleOf(lost) || "this deal"}
           busy={busy}
+          error={error}
           onSave={async (reason) => {
             if (await move(lost, lostId, reason)) setLost(null);
           }}
-          onCancel={() => setLost(null)}
+          onCancel={() => {
+            back.current = { id: lost.id, stage: String(lost.cells[stageCol]) };
+            setLost(null);
+          }}
         />
       )}
       {pipeline && crm.role === "owner" && <ChancesForm crm={crm} pipeline={pipeline} onSaved={() => setChanges((count) => count + 1)} />}

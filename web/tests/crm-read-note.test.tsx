@@ -114,6 +114,32 @@ describe("reading a note", () => {
     expect(box).toHaveValue("Ada Lovelace, ada@example.com, Acme");
   });
 
+  test("a save with some lines that work keeps only the failed line ticked, so the next save does not repeat the others", async () => {
+    const user = userEvent.setup();
+    const calls = open(
+      <CrmPage />,
+      routes({
+        "POST /api/crm/c1/suggest": () => json(proposal),
+        "POST /api/tables/t4/rows": () => json([{ id: "co1", cells: {} }], 201),
+        "POST /api/tables/t3/rows": [() => json({ detail: "Nope." }, 409), () => json([{ id: "p2", cells: {} }], 201)],
+        "POST /api/crm/c1/tasks": () => json({ id: "k1", text: "Send the quote", day: "2027-01-01", done: false, row: null, person: null }, 201),
+      }),
+    );
+    await readTheNote(user);
+    await user.click(screen.getByRole("button", { name: "Save the ticked lines" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not saved: Ada.");
+    expect(screen.getByRole("status")).toHaveTextContent("Saved 3 lines.");
+    expect(screen.getAllByRole("textbox", { name: "Name" })).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada");
+    expect(screen.getByRole("checkbox", { name: "Save this person" })).toBeChecked();
+    expect(screen.getByRole("heading", { name: "Read a note" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Save the ticked lines" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved 1 line.");
+    expect(calls.filter((call) => call.route === "POST /api/tables/t3/rows")).toHaveLength(3);
+    expect(calls.filter((call) => call.route === "POST /api/tables/t4/rows")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Save the ticked lines" })).toBeNull();
+  });
+
   test("the words of a person and of the company can be changed, and the task can be unticked", async () => {
     const user = userEvent.setup();
     const calls = open(
