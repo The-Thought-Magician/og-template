@@ -78,8 +78,8 @@ export function MonthBars({ ctx, rows }: { ctx: Ctx; rows: Summary["by_month"] }
           {rows.map((row) => (
             <tr key={row.month} className="border-t border-border">
               <th scope="row" className="py-2 pr-3 text-left font-normal">{monthWords(row.month)}</th>
-              <td className="py-2 pr-3 tabular-nums">{money(row.income)}</td>
-              <td className="py-2 tabular-nums">{money(row.spending)}</td>
+              <td className="py-2 pr-3">{money(row.income)}</td>
+              <td className="py-2">{money(row.spending)}</td>
             </tr>
           ))}
         </tbody>

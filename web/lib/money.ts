@@ -1,5 +1,6 @@
 import { api, ApiError, request, showLedger, type BankPlan, type BudgetRow, type Draft, type Entry, type EntryIn, type LedgerOut, type Person, type Split, type Team, type TeamSummary } from "./api";
 import { put } from "./files";
+import { localeOf } from "./currency";
 
 /** What a ledger page knows: the ledger, the team it belongs to, its people, and what the person may do. */
 export type Ctx = {
@@ -63,7 +64,7 @@ export function amountText(units: number, decimals: number): string {
 
 /** Money in words, in the currency's own form, such as "₹1,200.00". Only at the edge: the units are shown, never kept. */
 export function moneyWords(units: number, currency: string, decimals: number): string {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(units / 10 ** decimals);
+  return new Intl.NumberFormat(localeOf(currency), { style: "currency", currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(units / 10 ** decimals);
 }
 
 /** Today in the person's own zone, as YYYY-MM-DD. */
@@ -87,10 +88,22 @@ export function monthWords(month: string): string {
   return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, number - 1, 1)));
 }
 
+/** A month's name alone, such as "December". Made in UTC, like monthWords. */
+export function monthName(month: string): string {
+  const [year, number] = month.split("-").map(Number);
+  return new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(year, number - 1, 1)));
+}
+
 /** A day in words, such as "Friday, 1 January 2027". Made in UTC, never in the local zone. */
 export function dayWords(day: string): string {
   const [year, month, date] = day.split("-").map(Number);
   return new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, date)));
+}
+
+/** A day in short words for a heading, such as "Fri, 1 January". Made in UTC, like dayWords. */
+export function dayShort(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, date)));
 }
 
 /** The query of the entries list, without the "?". Only the filters that are set are sent. */

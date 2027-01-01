@@ -1,14 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { Time } from "@/components/time";
 import { api, type AutomationNotice } from "@/lib/api";
 
-/** The notices of automations, behind a button in the header. The button says how many are unread. */
-export function Bell() {
+/**
+ * The notices of automations. The button shows how many are unread, and the list opens in a side panel.
+ * `className` lets a menu set the button's width.
+ */
+export function Bell({ className = "" }: { className?: string }) {
   const { fail } = useSession();
-  const id = useId();
   const [open, setOpen] = useState(false);
   const [notices, setNotices] = useState<AutomationNotice[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -32,9 +36,9 @@ export function Bell() {
     void load();
   }, [load]);
 
-  function toggle() {
-    setOpen(!open);
-    if (!open) void load();
+  function show() {
+    setOpen(true);
+    void load();
   }
 
   async function read(notice: AutomationNotice) {
@@ -47,45 +51,42 @@ export function Bell() {
   }
 
   return (
-    <div className="relative">
+    <>
       <button
         type="button"
-        className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline"
-        aria-expanded={open}
-        aria-controls={`${id}-panel`}
-        onClick={toggle}
+        aria-haspopup="dialog"
+        onClick={show}
+        className={`inline-flex min-h-9 items-center gap-2 rounded-md px-2 text-sm transition-colors duration-150 hover:bg-border/40 motion-reduce:transition-none pointer-coarse:min-h-11 ${className}`}
       >
-        {unread > 0 ? `Notices (${unread} unread)` : "Notices"}
+        <Icon name="bell" className="size-4 shrink-0 text-muted" />
+        <span>Notices</span>
+        {unread > 0 && (
+          <span className="ml-auto text-xs tabular-nums text-muted">
+            {unread}
+            <span className="sr-only"> unread</span>
+          </span>
+        )}
       </button>
-      {open && (
-        <section
-          id={`${id}-panel`}
-          aria-label="Notices"
-          className="panel absolute right-0 z-20 mt-2 w-80 max-w-[90vw]"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") setOpen(false);
-          }}
-        >
-          {error && <p role="alert">{error}</p>}
-          {!loaded && !error && <p role="status">Loading</p>}
-          {loaded && notices.length === 0 && <p className="text-muted">No notices.</p>}
-          <ul className="flex flex-col gap-3">
-            {notices.map((notice) => (
-              <li key={notice.id} className="flex flex-col gap-1 border-b border-border pb-3">
-                <p>{notice.text}</p>
-                <p className="text-sm text-muted">
-                  {notice.read_at === null ? "Unread" : "Read"} · <Time at={notice.created_at} />
-                </p>
-                {notice.read_at === null && (
-                  <button type="button" className="button-quiet self-start" onClick={() => read(notice)}>
-                    Mark as read
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
+      <SidePanel title="Notices" open={open} onClose={() => setOpen(false)}>
+        {error && <p role="alert">{error}</p>}
+        {!loaded && !error && <p role="status">Loading</p>}
+        {loaded && notices.length === 0 && <p className="text-muted">No notices.</p>}
+        <ul className="flex flex-col gap-3">
+          {notices.map((notice) => (
+            <li key={notice.id} className="flex flex-col gap-1 border-b border-border pb-3">
+              <p>{notice.text}</p>
+              <p className="text-sm text-muted">
+                {notice.read_at === null ? "Unread" : "Read"} · <Time at={notice.created_at} />
+              </p>
+              {notice.read_at === null && (
+                <button type="button" className="button-quiet self-start" onClick={() => read(notice)}>
+                  Mark as read
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </SidePanel>
+    </>
   );
 }

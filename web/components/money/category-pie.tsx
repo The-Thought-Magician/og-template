@@ -45,7 +45,7 @@ export function CategoryPie({ ctx, rows }: { ctx: Ctx; rows: Summary["by_categor
               {slices.map((slice) => (
                 <tr key={slice.label} className="border-t border-border">
                   <th scope="row" className="py-2 pr-3 text-left font-normal">{slice.label}</th>
-                  <td className="py-2 tabular-nums">{money(slice.value)}</td>
+                  <td className="py-2">{money(slice.value)}</td>
                 </tr>
               ))}
             </tbody>

@@ -83,20 +83,26 @@
 }
 
 @layer components {
+  /* Controls are 36px with a mouse and 44px on touch, so a thumb can hit them. */
   .button {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-accent px-5 font-medium text-accent-foreground transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-60;
+    @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-accent-foreground transition-opacity duration-150 hover:opacity-90 disabled:cursor-default disabled:opacity-60 pointer-coarse:min-h-11 motion-reduce:transition-none;
   }
   .button-quiet {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-control px-4 py-2 text-left transition-colors hover:bg-border disabled:cursor-default disabled:opacity-60;
+    @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-control px-3 text-sm text-left transition-colors duration-150 hover:bg-border disabled:cursor-default disabled:opacity-60 pointer-coarse:min-h-11 motion-reduce:transition-none;
   }
+  /* Inputs are 16px on touch, or a phone zooms in when one is tapped. */
   .input {
-    @apply min-h-11 w-full min-w-0 rounded-lg border border-control bg-surface px-3;
+    @apply min-h-9 w-full min-w-0 rounded-md border border-control bg-surface px-3 text-sm pointer-coarse:min-h-11 pointer-coarse:text-base;
+  }
+  /* A square button with only an icon. Its name is in aria-label. */
+  .icon-button {
+    @apply inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 hover:bg-border/40 disabled:cursor-default disabled:opacity-60 pointer-coarse:size-11 motion-reduce:transition-none;
   }
   .link {
     @apply inline-flex min-h-11 items-center text-accent underline decoration-1 underline-offset-4 hover:decoration-2;
   }
   .panel {
-    @apply rounded-xl border border-border bg-surface p-5 sm:p-6;
+    @apply rounded-lg border border-border bg-surface p-4;
   }
   /* A value from the data. Used wherever a claim meets its evidence, and nowhere else. */
   .figure {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Talk } from "@/components/talk";
 import { useSession } from "@/components/session";
 import { addEntry } from "@/lib/api";
@@ -10,7 +10,7 @@ import { WriteWords } from "./write-words";
 
 const rememberKey = (ledger: string) => `money.last-category.${ledger}`;
 
-/** The first thing on a phone: amount, what and category. The rest is behind "More". The last category is kept. */
+/** The quick add, in the New entry panel: amount, what and category. The rest is behind "More". The last category is kept. */
 export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded: () => void }) {
   const { fail } = useSession();
   const open = ctx.ledger.categories.filter((category) => !category.archived);
@@ -24,8 +24,9 @@ export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded
   const [busy, setBusy] = useState(false);
   const [news, setNews] = useState("");
   const [error, setError] = useState("");
+  const amountBox = useRef<HTMLInputElement>(null);
 
-  const set = (patch: Partial<EntryForm>) => setForm((current) => ({ ...current, ...patch }));
+  const set =(patch: Partial<EntryForm>) => setForm((current) => ({ ...current, ...patch }));
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -45,6 +46,8 @@ export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded
       setForm(emptyForm(form.day, form.category));
       setAttached("");
       onAdded();
+      // The panel stays open for the next one, so focus goes to the first box of the empty form.
+      amountBox.current?.focus();
     } catch (failure) {
       setError(fail(failure));
     } finally {
@@ -53,11 +56,11 @@ export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded
   }
 
   return (
-    <div className="mt-6 flex max-w-md flex-col gap-4">
-      <form className="panel flex flex-col gap-4" onSubmit={add} aria-label="Add an entry">
+    <div className="flex flex-col gap-4">
+      <form className="flex flex-col gap-4" onSubmit={add} aria-label="Add an entry">
         <label className="flex flex-col gap-1">
           Amount
-          <input className="input" inputMode="decimal" required value={form.amount} onChange={(event) => set({ amount: event.target.value })} />
+          <input ref={amountBox} className="input" inputMode="decimal" required value={form.amount} onChange={(event) => set({ amount: event.target.value })} />
         </label>
         <label className="flex flex-col gap-1">
           What

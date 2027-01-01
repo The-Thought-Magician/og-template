@@ -79,7 +79,7 @@ export function EntryDialog({ ctx, entry, onClose, onChanged, onDeleted }: { ctx
         <dt className="text-muted">Day</dt>
         <dd>{dayWords(entry.day)}</dd>
         <dt className="text-muted">{entry.kind === "spending" ? "Money out" : "Money in"}</dt>
-        <dd className="tabular-nums">{money(entry.amount)}</dd>
+        <dd>{money(entry.amount)}</dd>
         <dt className="text-muted">Who paid</dt>
         <dd>{payerName(ctx.people, entry.paid_by)}</dd>
         <dt className="text-muted">Made by</dt>

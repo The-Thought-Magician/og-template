@@ -1,3 +1,5 @@
+import { localeOf } from "./currency";
+
 /** Decimal places of a currency, as Intl knows them: JPY 0, KWD 3 and most others 2. */
 export function decimalsOf(currency: string): number {
   return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits as number;
@@ -9,10 +11,14 @@ export function decimalsOf(currency: string): number {
  */
 export function moneyText(amount: string, currency: string): string {
   const decimals = decimalsOf(currency);
-  return new Intl.NumberFormat("en", { style: "currency", currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(
+  return new Intl.NumberFormat(localeOf(currency) ?? "en", { style: "currency", currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(
     Number(amount),
   );
 }
+
+/** An amount where there is little room: whole units only, since the full amount is one step away. */
+export const moneyShort = (amount: string, currency: string) =>
+  new Intl.NumberFormat(localeOf(currency) ?? "en", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(amount));
 
 const LINK_PROTOCOLS = ["https:", "http:", "mailto:", "tel:"];
 

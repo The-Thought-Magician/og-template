@@ -96,7 +96,7 @@ export function BudgetLine({ ctx, month, row, onSaved }: { ctx: Ctx; month: stri
           <div className={`h-full ${row.over ? "bg-danger" : "bg-accent"}`} style={{ width: `${percent}%` }} />
         </div>
       )}
-      <p className="tabular-nums">{words}</p>
+      <p>{words}</p>
       {note && <p>{note}</p>}
       {canSet && !editing && (
         <button

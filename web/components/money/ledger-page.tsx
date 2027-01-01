@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession } from "@/components/session";
+import { Tabs } from "@/components/tabs";
 import { type ApiError } from "@/lib/api";
 import { ledgerContext, type Ctx } from "@/lib/money";
 import { Budgets } from "./budgets";
@@ -88,22 +88,13 @@ export function LedgerPage({ id }: { id: string }) {
   const key: Key = show !== null && show in SECTIONS ? (show as Key) : "month";
   const Section = SECTIONS[key].show;
 
+  const tabs = (Object.keys(SECTIONS) as Key[]).map((item) => ({ key: item, title: SECTIONS[item].name, href: `/money/${id}?show=${item}` }));
+
   return (
-    <Page title={found.ledger.title}>
+    <Page title={found.ledger.title} wide tabs={<Tabs label="Ledger sections" items={tabs} current={key} />}>
       {found.ledger.archived && (
-        <p className="mt-4">{member ? "This ledger is archived. Bring it back in Settings to add or change things." : "This ledger is archived."}</p>
+        <p>{member ? "This ledger is archived. Bring it back in Settings to add or change things." : "This ledger is archived."}</p>
       )}
-      <nav aria-label="Ledger sections" className="mt-4">
-        <ul className="flex flex-wrap gap-x-4 gap-y-2">
-          {(Object.keys(SECTIONS) as Key[]).map((item) => (
-            <li key={item}>
-              <Link href={`/money/${id}?show=${item}`} className="link aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:no-underline" aria-current={item === key ? "page" : undefined}>
-                {SECTIONS[item].name}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
       <Section ctx={ctx} />
     </Page>
   );
