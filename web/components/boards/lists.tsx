@@ -66,7 +66,7 @@ export function Lists({
   const dragged = drag ? board.cards.find((card) => card.id === drag.cardId) : undefined;
 
   return (
-    <div role="region" aria-label="Lists" tabIndex={-1} ref={area} className="relative flex min-h-[60dvh] items-stretch gap-3 overflow-x-auto pb-2">
+    <div role="region" aria-label="Lists" tabIndex={-1} ref={area} className="relative flex min-h-[60dvh] flex-1 items-stretch gap-3 overflow-x-auto pb-2 lg:min-h-0">
       <div
         ref={ghost}
         aria-hidden="true"

@@ -5,8 +5,11 @@ import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
 import { SidePanel } from "@/components/side-panel";
 import { removeSettlement, showBalances, listSettlements, type ApiError, type Balances, type Settlement } from "@/lib/api";
-import { dayWords, moneyWords, type Ctx } from "@/lib/money";
+import { dayWords, moneyWords, payerName, type Ctx } from "@/lib/money";
 import { SettleForm, type Start } from "./settle-form";
+
+/** "You" takes the plain form of a verb, as in "You owe"; any other name takes the form with "s", as in "Amy owes". */
+const says = (name: string, plain: string, third: string) => (name === "You" ? plain : third);
 
 /** Who is owed and who owes, the payments that settle it, "Settle up" with the amount filled in, and the past payments. */
 export function SharedCosts({ ctx }: { ctx: Ctx }) {
@@ -18,6 +21,8 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
   const [news, setNews] = useState("");
   const [busy, setBusy] = useState(false);
   const money = (units: number) => moneyWords(units, ctx.ledger.currency, ctx.ledger.decimals);
+  // A person with an id is named from the ledger's people, so the reader is "You"; the server's name is used only when there is no id.
+  const named = (id: string | null, name: string) => (id === null ? name : payerName(ctx.people, id, ctx.me));
 
   const load = useCallback(
     () =>
@@ -42,7 +47,7 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
     setNews("");
     try {
       await removeSettlement(item.id);
-      setNews(`Removed the payment from ${item.from_name} to ${item.to_name}.`);
+      setNews(`Removed the payment from ${named(item.from_user, item.from_name)} to ${named(item.to_user, item.to_name)}.`);
       await load();
       document.getElementById("past-heading")!.focus();
     } catch (failure) {
@@ -87,7 +92,8 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
             <ul className="list mt-2">
               {balances.people.map((person, index) => (
                 <li key={person.user_id ?? index} className="flex min-h-11 items-center px-3 py-2">
-                  {person.name}: {person.net > 0 ? `is owed ${money(person.net)}` : person.net < 0 ? `owes ${money(-person.net)}` : "is square"}
+                  {named(person.user_id, person.name)}{" "}
+                  {person.net > 0 ? `${says(named(person.user_id, person.name), "are", "is")} owed ${money(person.net)}` : person.net < 0 ? `${says(named(person.user_id, person.name), "owe", "owes")} ${money(-person.net)}` : `${says(named(person.user_id, person.name), "are", "is")} square`}
                 </li>
               ))}
             </ul>
@@ -100,7 +106,7 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
               {balances.payments.map((payment, index) => (
                 <li key={index} className="flex min-h-11 flex-wrap items-center justify-between gap-3 px-3 py-2">
                   <span>
-                    {payment.from_name} pays {payment.to_name} {money(payment.amount)}
+                    {named(payment.from_user, payment.from_name)} {says(named(payment.from_user, payment.from_name), "pay", "pays")} {named(payment.to_user, payment.to_name)} {money(payment.amount)}
                   </span>
                   {ctx.writable && payment.from_user && payment.to_user && (
                     <button
@@ -131,12 +137,12 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
               {past.map((item) => (
                 <li key={item.id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 px-3 py-2">
                   <span>
-                    {item.from_name} paid {item.to_name} {money(item.amount)} on {dayWords(item.day)}
+                    {named(item.from_user, item.from_name)} paid {named(item.to_user, item.to_name)} {money(item.amount)} on {dayWords(item.day)}
                   </span>
                   {ctx.writable && (ctx.owner || item.made_by === ctx.me) && (
                     <Ask
-                      label={`Remove the payment from ${item.from_name} to ${item.to_name}`}
-                      question={`Remove the payment of ${money(item.amount)} from ${item.from_name} to ${item.to_name}?`}
+                      label={`Remove the payment from ${named(item.from_user, item.from_name)} to ${named(item.to_user, item.to_name)}`}
+                      question={`Remove the payment of ${money(item.amount)} from ${named(item.from_user, item.from_name)} to ${named(item.to_user, item.to_name)}?`}
                       yes="Remove it"
                       no="Keep it"
                       disabled={busy}

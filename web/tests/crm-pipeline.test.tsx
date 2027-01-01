@@ -69,10 +69,11 @@ const card = (title: string) => screen.getByRole("link", { name: title }).closes
 describe("the board", () => {
   test("a column for each stage, with its count, total and expected value in words", async () => {
     open(<CrmPage />, routes());
-    expect(await screen.findByRole("heading", { name: "New" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^New/ })).toBeInTheDocument();
     const column = screen.getByRole("region", { name: "Stages" }).querySelector("[data-list-id='s1']") as HTMLElement;
-    expect(within(column).getByText(/2 deals, \$1,500\.50 in all, \$150\.05 expected/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Lost" })).toBeInTheDocument();
+    expect(within(column).getByText("$1,501")).toBeInTheDocument();
+    expect(within(column).getByText("$150 expected")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Lost/ })).toBeInTheDocument();
   });
 
   test("each deal links to its record and shows its value, or says it has none", async () => {
@@ -94,8 +95,29 @@ describe("the board", () => {
         "GET /api/crm/c1/pipeline": () => json(pipeline({ stages: [stage("s1", "New", { stale_count: 1, stale: [{ id: "d2", name: "Bo deal", days: 20 }] }), ...stages.slice(1)] })),
       }),
     );
-    expect(await screen.findByText("1 deal stood longer than 14 days in this stage.")).toBeInTheDocument();
-    expect(screen.getByText("Bo deal, 20 days")).toBeInTheDocument();
+    expect(await screen.findByText("1 deal stood longer than 14 days.")).toBeInTheDocument();
+    expect(within(card("Bo deal")).getByText("20 days here")).toBeInTheDocument();
+  });
+
+  test("a deal shows its company, its owner by initials, and a close day that has passed", async () => {
+    const withOwner = [
+      { id: "d4", cells: { a1: "Eve deal", a2: "s1", a3: 50, a4: null, a5: "2020-01-01", a6: "u1", a7: { rows: [{ id: "c9", name: "Acme Ltd" }], total: 1 } } },
+      { id: "d5", cells: { a1: "Fay deal", a2: "s4", a3: null, a4: null, a5: "2020-01-01", a6: null, a7: null } },
+    ];
+    open(
+      <CrmPage />,
+      routes({
+        "GET /api/crm/c1": () => json({ ...crm("owner"), roles: { ...roles, "deals.owner": "a6", "deals.company": "a7" } }),
+        "GET /api/books/b1": () => json({ ...book, people: [{ user_id: "u1", name: "Ada Lovelace", email: "ada@example.com", role: "owner" }] }),
+        "POST /api/tables/t2/query": query(withOwner),
+      }),
+    );
+    expect(await screen.findByText("Acme Ltd")).toBeInTheDocument();
+    expect(within(card("Eve deal")).getByRole("img", { name: "Owner Ada Lovelace" })).toHaveTextContent("AL");
+    expect(within(card("Eve deal")).getByText(/1 Jan/)).toBeInTheDocument();
+    // A won deal is not late, even with a close day that has passed; it is still shown with its day.
+    expect(within(card("Fay deal")).getByText(/1 Jan/)).toBeInTheDocument();
+    expect(within(card("Fay deal")).queryByRole("img")).toBeNull();
   });
 
   test("a deal with no stage is in the first column, which says so and counts it", async () => {
@@ -306,7 +328,7 @@ describe("who may move", () => {
     expect(await screen.findByRole("link", { name: "Ada deal" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Move Ada deal to" })).toBeNull();
     expect(screen.queryByRole("form", { name: "Chances and stale days" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "New" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^New/ })).toBeInTheDocument();
   });
 
 });

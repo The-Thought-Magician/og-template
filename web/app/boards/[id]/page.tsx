@@ -100,6 +100,7 @@ function Detail({ id }: { id: string }) {
   return (
     <Page
       wide
+      fill
       title={board ? board.title : "Board"}
       actions={board && <Swatch colour={board.colour} large />}
       tabs={<Tabs label="Views" items={tabs} current={view} />}
@@ -116,7 +117,8 @@ function Detail({ id }: { id: string }) {
       </div>
       {board?.archived && <p className="text-muted">This board is archived.</p>}
       {board?.template && <p className="text-muted">This board is a template. New boards can start from it.</p>}
-      <div className="mt-3 flex flex-col gap-3">
+      {/* On a computer the body takes the rest of the screen and scrolls inside it, so the lists fill the height. */}
+      <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         {board && <Here words={(person) => boardWords(person, Object.fromEntries(board.cards.map((card) => [card.id, card.title])))} />}
         {board && filtering && <FilterBar board={board} filter={filter} onChange={setFilter} />}
         {!board && !error && <p>Loading</p>}

@@ -201,7 +201,7 @@ export function Column({
   const gap = drag?.spot?.listId === list.id ? drag.spot.before : undefined;
 
   return (
-    <section data-list-id={list.id} aria-labelledby={titleId} className="flex w-64 shrink-0 flex-col gap-2 self-stretch rounded-lg bg-border/25 p-2 sm:w-72">
+    <section data-list-id={list.id} aria-labelledby={titleId} className="flex w-64 shrink-0 flex-col gap-2 self-stretch overflow-y-auto rounded-lg bg-border/25 p-2 sm:w-72">
       <header className="flex items-center justify-between gap-2 px-1">
         <div className="flex min-w-0 items-baseline gap-2">
           <h2 id={titleId} className="min-w-0 text-sm font-medium break-words">

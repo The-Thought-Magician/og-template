@@ -1,7 +1,8 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import TeamPage from "@/app/teams/[id]/page";
+import { url } from "./navigation";
 import { config, json, open } from "./server";
 
 const ada = { user_id: "u1", name: null, email: "ada@example.com", role: "owner" };
@@ -18,6 +19,11 @@ const crew = (role: string, aiReadsRows = false) => ({
 });
 const on = (ai = true) => () => json({ ...config, teams: true, tables: true, ai });
 const left = () => json({ limit: 10, left: 10 });
+
+// The AI settings of a team are in its Settings section.
+beforeEach(() => {
+  url.search = "show=settings";
+});
 
 test("the owner sees the switch with the sentence for what is sent, and it saves", async () => {
   const calls = open(<TeamPage />, {

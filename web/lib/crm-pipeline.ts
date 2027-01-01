@@ -53,7 +53,7 @@ function minorOf(value: string, decimals: number): bigint {
 }
 
 /** A day from the API as a short date in UTC, such as "5 Jan". */
-export const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en", { timeZone: "UTC", day: "numeric", month: "short" });
+export const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 
 /** The company a deal is linked to, by its name. A link cell is `{ rows, total }`; the first company is the one shown. */
 export function companyOf(value: unknown): string {

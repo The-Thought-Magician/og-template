@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import Account from "@/app/account/page";
 import TeamPage from "@/app/teams/[id]/page";
 import { AiLeft } from "@/components/ai-left";
+import { url } from "./navigation";
 import { config, json, open } from "./server";
 
 const on = () => json({ ...config, ai: true, teams: true });
@@ -36,6 +37,8 @@ test("the account page shows the person's AI requests when AI is on", async () =
 });
 
 test("the team page shows the team's AI requests when AI is on", async () => {
+  // The AI requests are in the team's Settings section.
+  url.search = "show=settings";
   open(<TeamPage />, {
     "GET /api/config": on,
     "GET /api/teams/i1": () => json(crew),
@@ -45,6 +48,7 @@ test("the team page shows the team's AI requests when AI is on", async () => {
 });
 
 test("the team page shows no AI requests when AI is off", async () => {
+  url.search = "show=settings";
   const calls = open(<TeamPage />, {
     "GET /api/config": () => json({ ...config, teams: true }),
     "GET /api/teams/i1": () => json(crew),
