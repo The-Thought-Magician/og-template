@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AiLeft } from "@/components/ai-left";
+import { AiLimit } from "@/components/assistant/ai-limit";
 import { useLive } from "@/components/live";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
@@ -138,6 +139,7 @@ function Details({ user }: { user: User }) {
         </dd>
       </dl>
       {config.ai && <AiLeft />}
+      {config.ai && <AiLimit assistant={user.assistant} />}
       <NameForm user={user} busy={busy} press={press} />
       {!user.email_confirmed && (
         <div className="mt-6">
