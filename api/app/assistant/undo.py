@@ -53,7 +53,7 @@ async def revert(
     return True
 
 
-def _labels(reply: dict[str, Any]) -> set[str]:
+def thread_labels(reply: dict[str, Any]) -> set[str]:
     return {label for message in reply.get("messages", []) for label in message["labelIds"]}
 
 
@@ -69,7 +69,7 @@ async def _revert_labels(
         or {}
     )
     before, after = set(undo["before"]), set(undo["after"])
-    if _labels(shown) != after:
+    if thread_labels(shown) != after:
         return False
     await google.call(
         session,

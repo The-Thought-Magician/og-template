@@ -76,6 +76,8 @@ class Done:
     # The result holds text that someone else wrote.
     tainted: bool = False
     undo: dict[str, Any] | None = None
+    # A tool that reads more than the usual result may say how much of its text is kept.
+    limit: int = RESULT_LIMIT
 
 
 @dataclass(frozen=True)
@@ -279,7 +281,7 @@ class Gate:
                 context = self._context(session, owner, conversation.tainted)
                 done = await tool.run(context, action.arguments)
                 action.status = "done"
-                action.result = done.text[:RESULT_LIMIT]
+                action.result = done.text[: done.limit]
                 action.undo = done.undo
                 if done.tainted:
                     conversation.tainted = True
