@@ -3,6 +3,7 @@ Every call passes the gate, and every approval is pressed by the owner, as in th
 
 import base64
 import json
+from email import message_from_bytes, policy
 from typing import Any
 from uuid import UUID
 
@@ -13,7 +14,7 @@ from pydantic import SecretStr
 from world import OWNER, Outside, actions, new_conversation, rows
 
 from app.assistant import google_api
-from app.assistant.gate import Gate
+from app.assistant.gate import Gate, Refused
 from app.assistant.google_api import Google
 from app.assistant.toolbox import toolbox
 from app.config import Settings
@@ -41,6 +42,27 @@ def message(subject: str, text: str, mime: str = "text/plain", **extra: object) 
     }
     payload.update(extra)
     return {"payload": payload}
+
+
+def threaded(subject: str, text: str, ids: dict[str, str]) -> dict[str, Any]:
+    found = message(subject, text)
+    found["payload"]["headers"] += [{"name": name, "value": value} for name, value in ids.items()]
+    return found
+
+
+def draft_with(
+    draft_id: str, headers: list[tuple[str, str]], text: str, thread: str = ""
+) -> dict[str, Any]:
+    payload = {
+        "mimeType": "text/plain",
+        "headers": [{"name": name, "value": value} for name, value in headers],
+        "body": {"data": b64(text)},
+    }
+    return {"id": f"m-{draft_id}", "threadId": thread, "payload": payload}
+
+
+def decode(raw: str) -> str:
+    return base64.urlsafe_b64decode(raw).decode()
 
 
 class Gmail:
@@ -83,13 +105,31 @@ class Gmail:
             self.labels[parts[1]] = current - set(body["removeLabelIds"])  # type: ignore[index]
             return httpx.Response(200, json={})
         if path == "drafts" and request.method == "POST":
+            self.store_draft("d-new", body)  # type: ignore[arg-type]
             return httpx.Response(200, json={"id": "d-new"})
         if path == "drafts/send" or parts[0] == "threads":
             return httpx.Response(200, json={})
         if parts[0] == "drafts" and request.method == "PUT":
+            self.store_draft(parts[1], body)  # type: ignore[arg-type]
             return httpx.Response(200, json={})
         draft = self.drafts[parts[1]]
         return httpx.Response(200, json={"id": parts[1], "message": draft})
+
+    def store_draft(self, draft_id: str, body: dict[str, Any]) -> None:
+        """Keeps a draft as Gmail would hold the raw message that was sent to it."""
+        message = body["message"]
+        mail = message_from_bytes(base64.urlsafe_b64decode(message["raw"]), policy=policy.default)
+        found = [{"name": name, "value": str(value)} for name, value in mail.items()]
+        payload = {
+            "mimeType": "text/plain",
+            "headers": found,
+            "body": {"data": b64(str(mail.get_content()))},
+        }
+        self.drafts[draft_id] = {
+            "id": f"m-{draft_id}",
+            "threadId": message.get("threadId", ""),
+            "payload": payload,
+        }
 
     def draft(self, draft_id: str, to: str, subject: str, text: str) -> None:
         headers = [{"name": "To", "value": to}, {"name": "Subject", "value": subject}]
@@ -191,9 +231,12 @@ async def test_a_long_thread_is_cut_at_the_limit(
     assert '"cut": true' in result
 
 
-async def test_a_draft_is_made_and_changed_without_asking(
+async def test_a_draft_is_made_without_asking_and_a_change_asks_on_a_tainted_chat(
     app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
 ) -> None:
+    gmail.threads["t1"] = {
+        "messages": [threaded("Hi", "Earlier", {"Message-ID": "<m1@x.example>"})]
+    }
     chat = await new_conversation(app, owner, tainted=True)
     made = await mailbox.call(
         owner,
@@ -210,7 +253,10 @@ async def test_a_draft_is_made_and_changed_without_asking(
         "change_gmail_draft",
         {"id": "d-new", "to": "ada@example.com", "subject": "Hi again", "body": "New"},
     )
-    assert changed == "Changed the draft. It is not sent."
+    assert changed.startswith(WAITING)
+    assert gmail.sent("PUT", "drafts/d-new") == []
+    action_id = await last_action(app)
+    assert await mailbox.decide(owner, action_id, True) == "done"
     (put,) = gmail.sent("PUT", "drafts/d-new")
     assert put["id"] == "d-new"
 
@@ -418,3 +464,164 @@ async def test_labels_are_listed_by_id_and_name(
     assert await mailbox.call(owner, chat, "list_gmail_labels", {"x": 1}) == (
         "Refused. x: Extra inputs are not permitted"
     )
+
+
+async def test_a_draft_that_answers_a_thread_gets_its_reply_headers(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.threads["t2"] = {
+        "messages": [
+            threaded("Hi", "Old", {"Message-ID": "<m0@x.example>"}),
+            threaded(
+                "Re: Hi",
+                "New",
+                {"Message-ID": "<m1@x.example>", "References": "<m0@x.example>"},
+            ),
+        ]
+    }
+    chat = await new_conversation(app, owner)
+    await mailbox.call(
+        owner,
+        chat,
+        "make_gmail_draft",
+        {"to": "ada@example.com", "subject": "Re: Hi", "body": "Yes", "thread": "t2"},
+    )
+    (body,) = gmail.sent("POST", "drafts")
+    raw = decode(body["message"]["raw"])
+    assert "In-Reply-To: <m1@x.example>" in raw
+    assert "References: <m0@x.example> <m1@x.example>" in raw
+
+
+async def test_changing_a_draft_keeps_its_thread_and_reply_headers(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    reply = [("In-Reply-To", "<m1@x.example>"), ("References", "<m1@x.example>")]
+    headers = [("To", "ada@example.com"), ("Subject", "Hi"), *reply]
+    gmail.drafts["d2"] = draft_with("d2", headers, "Hello", thread="t1")
+    chat = await new_conversation(app, owner)
+    changed = await mailbox.call(
+        owner,
+        chat,
+        "change_gmail_draft",
+        {"id": "d2", "to": "ada@example.com", "subject": "Hi", "body": "Hello again"},
+    )
+    assert changed == "Changed the draft. It is not sent."
+    (put,) = gmail.sent("PUT", "drafts/d2")
+    assert put["message"]["threadId"] == "t1"
+    raw = decode(put["message"]["raw"])
+    assert "In-Reply-To: <m1@x.example>" in raw and "Hello again" in raw
+
+
+async def test_a_change_to_a_draft_can_be_undone(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.drafts["d5"] = draft_with("d5", [("To", "ada@example.com"), ("Subject", "Hi")], "Hey")
+    chat = await new_conversation(app, owner)
+    await mailbox.call(
+        owner,
+        chat,
+        "change_gmail_draft",
+        {"id": "d5", "to": "ada@example.com", "subject": "Hi again", "body": "New"},
+    )
+    await mailbox.undo(owner, await last_action(app))
+    restored = decode(gmail.sent("PUT", "drafts/d5")[-1]["message"]["raw"])
+    assert "Subject: Hi\n" in restored and "Hey" in restored
+
+
+async def test_a_draft_changed_by_someone_else_cannot_have_its_change_undone(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.drafts["d6"] = draft_with("d6", [("To", "ada@example.com"), ("Subject", "Hi")], "Hey")
+    chat = await new_conversation(app, owner)
+    await mailbox.call(
+        owner,
+        chat,
+        "change_gmail_draft",
+        {"id": "d6", "to": "ada@example.com", "subject": "Hi again", "body": "New"},
+    )
+    gmail.drafts["d6"] = draft_with("d6", [("To", "eve@example.com"), ("Subject", "x")], "y")
+    with pytest.raises(Refused, match="cannot be undone"):
+        await mailbox.undo(owner, await last_action(app))
+
+
+async def test_a_draft_with_copies_or_files_cannot_be_changed_here(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.drafts["d7"] = draft_with(
+        "d7", [("To", "ada@example.com"), ("Cc", "eve@example.com")], "x"
+    )
+    chat = await new_conversation(app, owner)
+    result = await mailbox.call(
+        owner,
+        chat,
+        "change_gmail_draft",
+        {"id": "d7", "to": "ada@example.com", "subject": "Hi", "body": "New"},
+    )
+    assert result.startswith("The draft has copies, files, an HTML part")
+    assert gmail.sent("PUT", "drafts/d7") == []
+
+
+def full_draft() -> dict[str, Any]:
+    plain_and_html = {
+        "mimeType": "multipart/alternative",
+        "parts": [
+            {"mimeType": "text/plain", "body": {"data": b64("Plain text")}},
+            {"mimeType": "text/html", "body": {"data": b64("<p>Rich text</p>")}},
+        ],
+    }
+    file = {
+        "mimeType": "application/pdf",
+        "filename": "invoice.pdf",
+        "body": {"size": 2048, "attachmentId": "a1"},
+    }
+    headers = [
+        {"name": "To", "value": "ada@example.com"},
+        {"name": "Cc", "value": "eve@example.com"},
+        {"name": "Bcc", "value": "hidden@example.com"},
+        {"name": "Reply-To", "value": "desk@example.com"},
+        {"name": "Subject", "value": "Invoice"},
+    ]
+    payload = {"mimeType": "multipart/mixed", "headers": headers, "parts": [plain_and_html, file]}
+    return {"id": "m-d8", "threadId": "", "payload": payload}
+
+
+async def test_sending_a_draft_shows_every_address_file_and_the_message_id(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.drafts["d8"] = full_draft()
+    chat = await new_conversation(app, owner)
+    await mailbox.call(owner, chat, "send_gmail_draft", {"id": "d8"})
+    preview = (await actions(app))[-1].preview
+    for line in (
+        "Cc: eve@example.com",
+        "Bcc: hidden@example.com",
+        "Reply-To: desk@example.com",
+        "Attachment: invoice.pdf, 2048 bytes",
+        "Message id: m-d8",
+        "This draft also has an HTML part.",
+        "Rich text",
+    ):
+        assert line in preview
+
+
+async def test_a_draft_whose_message_id_changed_is_not_sent(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.drafts["d9"] = full_draft()
+    chat = await new_conversation(app, owner)
+    await mailbox.call(owner, chat, "send_gmail_draft", {"id": "d9"})
+    gmail.drafts["d9"]["id"] = "m-d9-edited"
+    action_id = await last_action(app)
+    assert await mailbox.decide(owner, action_id, True) == "failed"
+    assert gmail.sent("POST", "drafts/send") == []
+
+
+async def test_a_draft_part_that_is_not_text_or_a_file_is_not_sent(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    draft = full_draft()
+    draft["payload"]["parts"].append({"mimeType": "image/png", "body": {"size": 9}})
+    gmail.drafts["d10"] = draft
+    chat = await new_conversation(app, owner)
+    result = await mailbox.call(owner, chat, "send_gmail_draft", {"id": "d10"})
+    assert result.startswith("Refused. The draft has a part that cannot be shown")

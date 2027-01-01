@@ -5,12 +5,7 @@ alone unless the chat has read such text. Sending a draft and moving a thread to
 ask, and what is shown is what is done: a draft that changed since is not sent.
 """
 
-import base64
-import hashlib
-import json
 import re
-from collections.abc import Iterator
-from email.message import EmailMessage
 from typing import Annotated, Any
 
 from pydantic import AfterValidator, EmailStr, Field, StringConstraints
@@ -18,7 +13,17 @@ from pydantic import AfterValidator, EmailStr, Field, StringConstraints
 from app.assistant.arguments import Arguments, Body, Line
 from app.assistant.gate import Context, Done, Failed, Level, Tool
 from app.assistant.google_api import Google
-from app.assistant.inbox import html_text, plain
+from app.assistant.inbox import html_text, message_ids, plain
+from app.assistant.mail_parts import (
+    as_text,
+    decoded,
+    digest,
+    draft_of,
+    draft_update,
+    headers,
+    leaves,
+    raw,
+)
 from app.assistant.text import marked, visible
 from app.assistant.undo import thread_labels
 
@@ -43,6 +48,11 @@ Label = Annotated[
 Address = Annotated[EmailStr, AfterValidator(plain)]
 NOT_SET_UP = "Google is not set up for the assistant."
 CHANGED = "The draft changed since you were asked. Nothing was sent."
+NOT_SHOWN = "The draft has a part that cannot be shown here. Nothing was sent."
+KEEPS_MORE = (
+    "The draft has copies, files, an HTML part or a reply address that this cannot keep. "
+    "Change it in Gmail."
+)
 MOVED_CHANGED = "The mail changed since you were asked. Nothing was moved."
 
 
@@ -89,54 +99,26 @@ def _google(context: Context) -> Google:
     return context.google
 
 
-def _raw(to: str, subject: str, body: str) -> str:
-    message = EmailMessage()
-    message["To"] = to
-    message["Subject"] = subject
-    message.set_content(body)
-    return base64.urlsafe_b64encode(message.as_bytes()).decode()
-
-
-def _headers(payload: dict[str, Any]) -> dict[str, str]:
-    return {item["name"].lower(): item["value"] for item in payload.get("headers", [])}
-
-
-def _leaves(part: dict[str, Any]) -> Iterator[dict[str, Any]]:
-    children = part.get("parts")
-    if children:
-        for child in children:
-            yield from _leaves(child)
-    else:
-        yield part
-
-
-def _decoded(part: dict[str, Any]) -> str:
-    data = part.get("body", {}).get("data", "")
-    if not data:
-        return ""
-    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", "replace")
-
-
 def _text(payload: dict[str, Any]) -> str:
     """The plain text of a message, or its HTML read as text when it has no plain part."""
-    leaves = [part for part in _leaves(payload) if not part.get("filename")]
-    plain_parts = [part for part in leaves if part.get("mimeType") == "text/plain"]
+    parts = [part for part in leaves(payload) if not part.get("filename")]
+    plain_parts = [part for part in parts if part.get("mimeType") == "text/plain"]
     if plain_parts:
-        return "".join(_decoded(part) for part in plain_parts)
-    html = [part for part in leaves if part.get("mimeType") == "text/html"]
-    return html_text("".join(_decoded(part) for part in html))
+        return "".join(decoded(part) for part in plain_parts)
+    html_parts = [part for part in parts if part.get("mimeType") == "text/html"]
+    return html_text("".join(decoded(part) for part in html_parts))
 
 
 def _message(message: dict[str, Any]) -> dict[str, Any]:
     payload = message.get("payload", {})
-    headers = _headers(payload)
+    found = headers(payload)
     return {
-        "from": headers.get("from", ""),
-        "to": headers.get("to", ""),
-        "date": headers.get("date", ""),
-        "subject": headers.get("subject", ""),
+        "from": found.get("from", ""),
+        "to": found.get("to", ""),
+        "date": found.get("date", ""),
+        "subject": found.get("subject", ""),
         "text": _text(payload),
-        "attachments": [part["filename"] for part in _leaves(payload) if part.get("filename")],
+        "attachments": [part["filename"] for part in leaves(payload) if part.get("filename")],
     }
 
 
@@ -186,32 +168,38 @@ async def read(context: Context, arguments: dict[str, Any]) -> Done:
     return Done(marked({"messages": kept, "cut": cut}), tainted=True, limit=2 * READ_LIMIT)
 
 
-async def make_draft(context: Context, arguments: dict[str, Any]) -> Done:
-    params = NewDraft.model_validate(arguments)
-    message: dict[str, Any] = {"raw": _raw(params.to, params.subject, params.body)}
-    if params.thread:
-        message["threadId"] = params.thread
+async def _answer_headers(context: Context, thread: str) -> dict[str, str]:
+    """The reply headers that answer the newest message of a thread, as Gmail's own replies do."""
     reply = await _google(context).call(
-        context.session, context.owner, "mail", "POST", "drafts", json={"message": message}
-    )
-    return Done(f"Made the draft with id {(reply or {})['id']}. It is not sent.")
-
-
-async def change_draft(context: Context, arguments: dict[str, Any]) -> Done:
-    params = ChangeDraft.model_validate(arguments)
-    raw = _raw(params.to, params.subject, params.body)
-    await _google(context).call(
         context.session,
         context.owner,
         "mail",
-        "PUT",
-        f"drafts/{params.id}",
-        json={"id": params.id, "message": {"raw": raw}},
+        "GET",
+        f"threads/{thread}",
+        params={"format": "metadata"},
     )
-    return Done("Changed the draft. It is not sent.")
+    messages = (reply or {}).get("messages", [])
+    found = headers(messages[-1].get("payload", {})) if messages else {}
+    own = message_ids(found.get("message-id", ""))[:1]
+    if not own:
+        return {}
+    earlier = message_ids(found.get("references", "") or found.get("in-reply-to", ""))
+    return {"In-Reply-To": own[0], "References": " ".join((earlier + own)[-20:])}
 
 
-async def _draft(context: Context, draft: str) -> dict[str, str]:
+async def make_draft(context: Context, arguments: dict[str, Any]) -> Done:
+    params = NewDraft.model_validate(arguments)
+    reply = await _answer_headers(context, params.thread) if params.thread else {}
+    message: dict[str, Any] = {"raw": raw(params.to, params.subject, params.body, reply)}
+    if params.thread:
+        message["threadId"] = params.thread
+    answer = await _google(context).call(
+        context.session, context.owner, "mail", "POST", "drafts", json={"message": message}
+    )
+    return Done(f"Made the draft with id {(answer or {})['id']}. It is not sent.")
+
+
+async def _draft(context: Context, draft: str) -> dict[str, Any]:
     reply = await _google(context).call(
         context.session,
         context.owner,
@@ -220,38 +208,79 @@ async def _draft(context: Context, draft: str) -> dict[str, str]:
         f"drafts/{draft}",
         params={"format": "full"},
     )
-    payload = (reply or {}).get("message", {}).get("payload", {})
-    headers = _headers(payload)
-    return {
-        "id": draft,
-        "to": headers.get("to", ""),
-        "subject": headers.get("subject", ""),
-        "body": _text(payload),
+    return draft_of(reply or {})
+
+
+async def change_draft(context: Context, arguments: dict[str, Any]) -> Done:
+    params = ChangeDraft.model_validate(arguments)
+    google = _google(context)
+    before = await _draft(context, params.id)
+    keeps_more = before["cc"] or before["bcc"] or before["reply_to"] or before["attachments"]
+    if keeps_more or before["has_html"] or before["unseen"]:
+        raise Failed(KEEPS_MORE)
+    body = as_text(params.body)
+    await google.call(
+        context.session,
+        context.owner,
+        "mail",
+        "PUT",
+        f"drafts/{params.id}",
+        json=draft_update(
+            params.id, before["thread"], params.to, params.subject, body, before["reply"]
+        ),
+    )
+    undo = {
+        "kind": "mail_draft",
+        "id": params.id,
+        "thread": before["thread"],
+        "before": {
+            "to": before["to"],
+            "subject": before["subject"],
+            "body": before["body"],
+            "reply": before["reply"],
+        },
+        "after": {"to": params.to, "subject": params.subject, "body": body},
     }
-
-
-def _digest(draft: dict[str, str]) -> str:
-    fields = [draft["to"], draft["subject"], draft["body"]]
-    return hashlib.sha256(json.dumps(fields, ensure_ascii=False).encode()).hexdigest()
+    return Done("Changed the draft. It is not sent.", undo=undo)
 
 
 async def prepare_send(context: Context, params: SendDraft) -> dict[str, Any]:
     draft = await _draft(context, params.id)
-    return {**draft, "digest": _digest(draft)}
+    if draft["unseen"]:
+        raise Failed(NOT_SHOWN)
+    shown = {key: value for key, value in draft.items() if key != "html"}
+    return {
+        "id": params.id,
+        **shown,
+        "html_text": html_text(draft["html"]),
+        "digest": digest(draft),
+    }
 
 
 def preview_send(stored: dict[str, Any]) -> str:
-    lines = [
-        "Send this email",
-        f"To: {visible(stored['to'])}",
-        f"Subject: {visible(stored['subject'])}",
-    ]
-    return "\n".join([*lines, "", visible(stored["body"])])
+    lines = ["Send this email", f"To: {visible(stored['to'])}"]
+    for label, key in (("Cc", "cc"), ("Bcc", "bcc"), ("Reply-To", "reply_to")):
+        if stored[key]:
+            lines.append(f"{label}: {visible(stored[key])}")
+    lines.append(f"Subject: {visible(stored['subject'])}")
+    for file in stored["attachments"]:
+        lines.append(f"Attachment: {visible(file['name'])}, {file['size']} bytes")
+    lines.append(f"Message id: {stored['message_id']}")
+    lines.extend(["", visible(stored["body"])])
+    if stored["has_html"]:
+        lines.append("This draft also has an HTML part.")
+        if stored["html_text"] != stored["body"]:
+            lines.extend(
+                ["Its text, which differs from the plain part:", visible(stored["html_text"])]
+            )
+    return "\n".join(lines)
 
 
 async def send_draft(context: Context, arguments: dict[str, Any]) -> Done:
     draft = await _draft(context, arguments["id"])
-    if _digest(draft) != arguments["digest"]:
+    if draft["unseen"]:
+        raise Failed(NOT_SHOWN)
+    if digest(draft) != arguments["digest"]:
         raise Failed(CHANGED)
     await _google(context).call(
         context.session,
@@ -274,8 +303,8 @@ async def _head(context: Context, thread: str) -> str:
         params={"format": "metadata"},
     )
     messages = (reply or {}).get("messages", [])
-    headers = _headers(messages[0].get("payload", {})) if messages else {}
-    shown = f"From: {headers.get('from', '')}\nSubject: {headers.get('subject', '')}"
+    found = headers(messages[0].get("payload", {})) if messages else {}
+    shown = f"From: {found.get('from', '')}\nSubject: {found.get('subject', '')}"
     return f"{shown}\nMessages: {len(messages)}"
 
 
@@ -363,11 +392,11 @@ TOOLS = [
     Tool(
         "change_gmail_draft",
         "Change a Gmail draft",
-        "Replace the address, subject and text of a draft. It is not sent.",
+        "Replace the address, subject and text of a draft. It is not sent. Can be undone.",
         ChangeDraft,
         Level.SMALL,
         change_draft,
-        asks_when_tainted=False,
+        asks_when_tainted=True,
         outside=True,
     ),
     Tool(
