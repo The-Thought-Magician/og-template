@@ -148,3 +148,31 @@ export function problemWith(question: FormQuestion): string | null {
   }
   return null;
 }
+
+/** A time as a local "YYYY-MM-DDTHH:mm" for a time input, or "" when there is none. */
+export function localTime(iso: string | null): string {
+  if (!iso) return "";
+  const at = new Date(iso);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+/** The time a time input holds, as an ISO time with its zone, or null when it is empty. */
+export function isoTime(local: string): string | null {
+  return local === "" ? null : new Date(local).toISOString();
+}
+
+const SITE = /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i;
+
+/** A site that may show the form in a frame: https, a name, and a port if any. */
+export const isSite = (site: string) => SITE.test(site);
+
+/** What is wrong with the settings of a design, in words, or null when they can be saved. */
+export function settingsProblem(design: FormDesign): string | null {
+  if (design.button.trim() === "") return "The button needs words.";
+  if (design.go_to !== null && !design.go_to.startsWith("https://")) return "The address to go to must start with https://.";
+  if (design.opens_at && design.closes_at && new Date(design.closes_at) <= new Date(design.opens_at)) return "The form must close after it opens.";
+  if (design.most_answers !== null && (design.most_answers < 1 || design.most_answers > 1000000)) return "Most answers is a number from 1 to 1,000,000.";
+  if (design.embed_sites.some((site) => !isSite(site))) return "Each site must look like https://example.com.";
+  return null;
+}

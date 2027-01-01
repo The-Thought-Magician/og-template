@@ -6,14 +6,16 @@ import { useEffect, useState } from "react";
 import { Builder } from "@/components/forms-app/builder";
 import { Confirm } from "@/components/forms-app/confirm";
 import { Preview } from "@/components/forms-app/preview";
+import { Settings } from "@/components/forms-app/settings";
 import { useSession } from "@/components/session";
-import { ApiError, formApps, type FormApp, type FormDesign } from "@/lib/api";
+import { ApiError, formApps, type FormApp, type FormClosedBy, type FormDesign } from "@/lib/api";
+import { settingsProblem } from "@/lib/form-design";
 
 /**
  * The builder of one form: the questions at the left, how it looks at the right. It keeps the design until
  * Save sends the whole of it. Leaving with changes that are not saved asks first.
  */
-export function Editor({ form }: { form: FormApp }) {
+export function Editor({ form, show }: { form: FormApp; show: string }) {
   const { fail } = useSession();
   const router = useRouter();
   const [saved, setSaved] = useState<FormDesign>(form.design);
@@ -25,7 +27,9 @@ export function Editor({ form }: { form: FormApp }) {
   // The server's sentence when a removed question has answers, and no choice has been made yet.
   const [answers, setAnswers] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [closedBy, setClosedBy] = useState<FormClosedBy | null>(form.closed_by);
   const dirty = JSON.stringify(design) !== JSON.stringify(saved);
+  const problem = settingsProblem(design);
 
   useEffect(() => {
     if (!dirty) return;
@@ -51,6 +55,20 @@ export function Editor({ form }: { form: FormApp }) {
     }
   }
 
+  // Opening and closing by hand takes effect at once, so it does not wait for Save.
+  async function toggle(open: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      await formApps.setOpen(form.id, open);
+      setClosedBy(open ? null : "hand");
+    } catch (failure) {
+      setError(fail(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -65,7 +83,7 @@ export function Editor({ form }: { form: FormApp }) {
         >
           Back to forms
         </Link>
-        <button type="button" className="button" disabled={busy || !dirty} onClick={() => void save()}>
+        <button type="button" className="button" disabled={busy || !dirty || problem !== null} onClick={() => void save()}>
           Save the form
         </button>
         <p role="status">{dirty ? "You have changes that are not saved." : news}</p>
@@ -75,10 +93,21 @@ export function Editor({ form }: { form: FormApp }) {
           {error}
         </p>
       )}
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Builder design={design} index={index} disabled={busy} onDesign={setDesign} onPage={setIndex} />
-        <Preview page={design.pages[index]} button={design.button} />
-      </div>
+      {problem && dirty && (
+        <p role="alert" className="mt-2">
+          {problem}
+        </p>
+      )}
+      {show === "settings" ? (
+        <div className="mt-6">
+          <Settings design={design} closedBy={closedBy} busy={busy} onDesign={setDesign} onOpen={(open) => void toggle(open)} />
+        </div>
+      ) : (
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <Builder design={design} index={index} disabled={busy} onDesign={setDesign} onPage={setIndex} />
+          <Preview page={design.pages[index]} button={design.button} />
+        </div>
+      )}
       <Confirm
         open={answers !== null}
         title="Some questions have answers"

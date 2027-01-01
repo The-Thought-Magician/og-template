@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { FormDesign } from "@/lib/api";
-import { addPage, addQuestion, blankDesign, editPage, keyOf, keysTaken, moveQuestion, moveQuestionToPage, newQuestion, problemWith, removePage, removeQuestion, replaceQuestion, stateWords } from "@/lib/form-design";
+import { addPage, addQuestion, blankDesign, editPage, isoTime, isSite, keyOf, keysTaken, localTime, moveQuestion, moveQuestionToPage, newQuestion, problemWith, removePage, removeQuestion, replaceQuestion, settingsProblem, stateWords } from "@/lib/form-design";
 
 describe("form words", () => {
   test("an open form says so, and a closed one says why", () => {
@@ -117,5 +117,33 @@ describe("a question that can be saved", () => {
   test("a grid needs a row, each with a name", () => {
     expect(problemWith({ ...newQuestion("matrix", "Grid", []), rows: [] })).toBe("Add at least one row.");
     expect(problemWith({ ...newQuestion("matrix", "Grid", []), rows: [{ label: "" }] })).toBe("Every row needs a name.");
+  });
+});
+
+describe("the times and the settings of a form", () => {
+  test("a time goes to the input in local time and back with its zone", () => {
+    expect(localTime(null)).toBe("");
+    const local = localTime("2027-03-04T10:30:00.000Z");
+    expect(local).toMatch(/^2027-03-0[34]T\d{2}:30$/);
+    expect(isoTime(local)).toBe(new Date(local).toISOString());
+    expect(isoTime("")).toBeNull();
+  });
+
+  test("a site is https with a name and an optional port", () => {
+    expect(isSite("https://example.com")).toBe(true);
+    expect(isSite("https://example.com:8443")).toBe(true);
+    expect(isSite("http://example.com")).toBe(false);
+    expect(isSite("https://example.com/path")).toBe(false);
+  });
+
+  test("the settings that cannot be saved say why", () => {
+    const base = blankDesign();
+    expect(settingsProblem(base)).toBeNull();
+    expect(settingsProblem({ ...base, button: " " })).toBe("The button needs words.");
+    expect(settingsProblem({ ...base, go_to: "http://x.example" })).toBe("The address to go to must start with https://.");
+    expect(settingsProblem({ ...base, opens_at: "2027-02-01T00:00:00Z", closes_at: "2027-01-01T00:00:00Z" })).toBe("The form must close after it opens.");
+    expect(settingsProblem({ ...base, most_answers: 0 })).toBe("Most answers is a number from 1 to 1,000,000.");
+    expect(settingsProblem({ ...base, embed_sites: ["http://a.example"] })).toBe("Each site must look like https://example.com.");
+    expect(settingsProblem({ ...base, go_to: "https://next.example", opens_at: "2027-01-01T00:00:00Z", closes_at: "2027-02-01T00:00:00Z", most_answers: 5, embed_sites: ["https://a.example"] })).toBeNull();
   });
 });

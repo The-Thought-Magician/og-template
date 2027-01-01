@@ -1,6 +1,7 @@
 "use client";
 
-import { notFound, useParams } from "next/navigation";
+import Link from "next/link";
+import { notFound, useParams, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Editor } from "@/components/forms-app/editor";
 import { Page } from "@/components/page";
@@ -20,9 +21,15 @@ export default function FormBuilder() {
   );
 }
 
+const SECTIONS = [
+  ["questions", "Questions"],
+  ["settings", "Settings"],
+];
+
 /** Loads the form, then shows its builder. A form that cannot be read says why. */
 function Loaded({ id }: { id: string }) {
   const { fail } = useSession();
+  const show = useSearchParams().get("show") ?? "questions";
   const [form, setForm] = useState<FormApp | null>(null);
   const [error, setError] = useState("");
 
@@ -44,7 +51,18 @@ function Loaded({ id }: { id: string }) {
           Loading
         </p>
       )}
-      {form && <Editor form={form} />}
+      {form && (
+        <>
+          <nav aria-label="Sections of the form" className="mt-4 flex flex-wrap gap-2">
+            {SECTIONS.map(([key, words]) => (
+              <Link key={key} href={key === "questions" ? `/forms/${id}` : `/forms/${id}?show=${key}`} aria-current={show === key ? "page" : undefined} className={show === key ? "button" : "button-quiet"}>
+                {words}
+              </Link>
+            ))}
+          </nav>
+          <Editor form={form} show={show} />
+        </>
+      )}
     </Page>
   );
 }

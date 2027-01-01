@@ -6,6 +6,7 @@ import { ListEditor } from "@/components/forms-app/list-editor";
 import { LogicEditor, type Target } from "@/components/forms-app/logic-editor";
 import type { FormQuestion } from "@/lib/api";
 import { LIST_KINDS, problemWith } from "@/lib/form-design";
+import { namesOf } from "@/lib/form-logic";
 
 const MAX_ROWS = 20;
 
@@ -14,23 +15,25 @@ export function QuestionDialog({
   question,
   earlier,
   targets,
+  quiz,
   onSave,
   onClose,
 }: {
   question: FormQuestion | null;
   earlier: FormQuestion[];
   targets: Target[];
+  quiz: boolean;
   onSave: (question: FormQuestion) => void;
   onClose: () => void;
 }) {
   return (
     <Dialog label="Change the question" open={question !== null} onClose={onClose}>
-      {question && <Fields key={question.key} question={question} earlier={earlier} targets={targets} onSave={onSave} onClose={onClose} />}
+      {question && <Fields key={question.key} question={question} earlier={earlier} targets={targets} quiz={quiz} onSave={onSave} onClose={onClose} />}
     </Dialog>
   );
 }
 
-function Fields({ question, earlier, targets, onSave, onClose }: { question: FormQuestion; earlier: FormQuestion[]; targets: Target[]; onSave: (question: FormQuestion) => void; onClose: () => void }) {
+function Fields({ question, earlier, targets, quiz, onSave, onClose }: { question: FormQuestion; earlier: FormQuestion[]; targets: Target[]; quiz: boolean; onSave: (question: FormQuestion) => void; onClose: () => void }) {
   const id = useId();
   const [draft, setDraft] = useState(question);
   const [error, setError] = useState("");
@@ -64,6 +67,19 @@ function Fields({ question, earlier, targets, onSave, onClose }: { question: For
           <input type="checkbox" checked={draft.required} onChange={(event) => setDraft({ ...draft, required: event.target.checked })} />
           Required
         </label>
+      )}
+      {quiz && (question.kind === "choice" || question.kind === "yes_no") && (
+        <div className="grid gap-2">
+          <label htmlFor={`${id}-right`}>Right answer</label>
+          <select id={`${id}-right`} className="input" value={draft.correct ?? ""} onChange={(event) => setDraft({ ...draft, correct: event.target.value || null })}>
+            <option value="">No right answer</option>
+            {namesOf(draft).map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
       <LogicEditor question={draft} earlier={earlier} targets={targets} onChange={(changes) => setDraft({ ...draft, ...changes })} />
       {lists && (

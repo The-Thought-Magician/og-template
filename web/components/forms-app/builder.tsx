@@ -123,6 +123,7 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
         question={editing === null ? null : page.questions[editing]}
         earlier={questionsBefore(design, index, editing ?? 0)}
         targets={targetsAfter(design, index)}
+        quiz={design.quiz}
         onSave={(changed: FormQuestion) => {
           onDesign(replaceQuestion(design, index, editing as number, changed));
           setEditing(null);
