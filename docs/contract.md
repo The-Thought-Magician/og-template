@@ -928,3 +928,23 @@ type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage"
 - `by` is the person's name, "Team member" when they have none, or "Former member" when they left the team. No email address is ever shown.
 - A move of a deal to another stage writes a `stage` line by itself, in the same change: its text is "Moved to {stage}", and `days` is how many days the deal stood in the stage it left (from its last move, or from when it was made). A change that keeps the stage, or clears it, writes nothing.
 - Stage moves by an automation are written with the automation's maker as `by`.
+
+### Tasks
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/tasks` | member | `{text, day, row?, person?}` | 201 `Task` | 401, 403, 404, 422 |
+| `GET /api/crm/{id}/tasks?everyone=false` | viewer | | `Today` | 401, 404 |
+| `POST /api/crm-tasks/{id}` | member | `{text?, day?, done?, row?, person?}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/crm-tasks/{id}` | member | | 204 | 401, 403, 404 |
+
+```ts
+type Task = { id: string; text: string; day: string; done: boolean; row: Named | null; person: Named | null }
+type Today = { late: Task[]; today: Task[]; next: Task[] }
+```
+
+- `person` is a team member. It defaults to the person who makes the task; `null` makes it everybody's (a task that is no one's in particular). Someone outside the team answers 422 "Pick someone in the team.".
+- `row` is a person, company or deal of this CRM (422 otherwise), or `null` for none.
+- `text` is 1 to 200 readable characters; `day` is a date (`2026-12-31`), in UTC for "today".
+- `GET .../tasks` lists the open tasks only: `late` before today, `today`, and `next` for the seven days after today. With `everyone=false` (the default) only the person's own tasks are listed; `everyone=true` lists every task of the CRM. Each list is in day order.
+- A task with `done: true` is not listed any more, and is kept until it is deleted.

@@ -1264,3 +1264,23 @@ class CrmEntry(Base):
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CrmTask(Base):
+    """A task of a CRM: its day, the person row or deal it is about, and the team member who does
+    it. No person means everybody's."""
+
+    __tablename__ = "crm_tasks"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    crm_id: Mapped[UUID] = mapped_column(ForeignKey("crm_books.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str]
+    day: Mapped[date] = mapped_column(index=True)
+    done: Mapped[bool] = mapped_column(default=False, server_default=false())
+    row_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="SET NULL"), index=True
+    )
+    person_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

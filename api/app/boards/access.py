@@ -26,6 +26,7 @@ from app.models import (
     Checklist,
     ChecklistItem,
     CrmBook,
+    CrmTask,
     RowComment,
     TableColumn,
     TableForm,
@@ -94,6 +95,11 @@ PATHS: dict[type, tuple[str, type[Board] | type[Book], tuple[tuple[type, Any], .
         ((BookTable, BookTable.id == TableForm.table_id), (Book, Book.id == BookTable.book_id)),
     ),
     CrmBook: ("crm", Book, ((Book, Book.id == CrmBook.book_id),)),
+    CrmTask: (
+        "crm task",
+        Book,
+        ((CrmBook, CrmBook.id == CrmTask.crm_id), (Book, Book.id == CrmBook.book_id)),
+    ),
     RowComment: (
         "row comment",
         Book,
@@ -121,7 +127,17 @@ async def find[
 ) -> tuple[Row, Board, Role]: ...
 @overload
 async def find[
-    Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableView, RowComment, CrmBook)
+    Row: (
+        Book,
+        BookTable,
+        TableColumn,
+        TableForm,
+        TableRow,
+        TableView,
+        RowComment,
+        CrmBook,
+        CrmTask,
+    )
 ](
     session: AsyncSession,
     model: type[Row],
@@ -150,6 +166,7 @@ async def find[
         TableView,
         RowComment,
         CrmBook,
+        CrmTask,
     )
 ](
     session: AsyncSession,
