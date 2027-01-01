@@ -257,3 +257,11 @@ test("shows the Google connections on the page", async () => {
   expect(await screen.findByRole("heading", { name: "Google" })).toBeInTheDocument();
   expect(await screen.findByText(/Google is not set up on this server/)).toBeInTheDocument();
 });
+
+test("keeps every line of a long approval, and breaks a long word instead of cutting it", async () => {
+  const preview = ["Send this email", `To: ${"x".repeat(200)}@example.com`, "", "Line one.", `https://example.com/${"a".repeat(300)}`].join("\n");
+  show({}, { ...full, approvals: [{ id: "a2", preview, expires_at: at }] });
+  const text = await screen.findByText(/Send this email/);
+  expect(text.textContent).toBe(preview);
+  expect(text).toHaveClass("wrap-break-word");
+});
