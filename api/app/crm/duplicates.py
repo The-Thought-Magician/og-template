@@ -105,14 +105,8 @@ async def companies_of(session: AsyncSession, crm: CrmBook) -> dict[UUID, list[U
     return found
 
 
-@router.get("/crm/{crm_id}/duplicates")
-async def duplicates(
-    crm_id: UUID,
-    user: CurrentUser,
-    session: Session,
-    table: Literal["people", "companies"] = "people",
-) -> Duplicates:
-    crm, _, _ = await find(session, CrmBook, crm_id, user.id, "viewer")
+async def groups_in(session: AsyncSession, crm: CrmBook, table: str) -> Duplicates:
+    """The likely duplicates among the people, or the companies, of a CRM."""
     table_id = table_of(crm, table)
     rows = list(
         await session.scalars(
@@ -130,13 +124,21 @@ async def duplicates(
     columns = await columns_of(session, table_id)
     context = await context_for(session, table_id)
     groups = [
-        Group(
-            why=why,
-            rows=await shape(session, context, columns, members),
-        )
+        Group(why=why, rows=await shape(session, context, columns, members))
         for (why, _), members in clusters[:GROUP_LIMIT]
     ]
     return Duplicates(groups=groups, more=max(len(clusters) - GROUP_LIMIT, 0))
+
+
+@router.get("/crm/{crm_id}/duplicates")
+async def duplicates(
+    crm_id: UUID,
+    user: CurrentUser,
+    session: Session,
+    table: Literal["people", "companies"] = "people",
+) -> Duplicates:
+    crm, _, _ = await find(session, CrmBook, crm_id, user.id, "viewer")
+    return await groups_in(session, crm, table)
 
 
 async def move_links(session: AsyncSession, keep: UUID, drop: UUID) -> None:

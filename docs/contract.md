@@ -1039,3 +1039,12 @@ type Numbers = { months: { month: string; won: number; lost: number; won_total: 
 - `mean_days_to_win` is the mean of the days from when each won deal was made to its win, to one decimal; `null` when none is won.
 - `by_person` counts by each deal's owner, by name ("Team member" when they have none); deals with no owner are "No owner". Nobody's email is shown.
 - Open deals count nowhere.
+
+### CSV of people or companies
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/import?into=...` | member | the file, as the raw body; `into` as JSON in the query | 201 `{imported, duplicates}` | 401, 403, 404, 413, 422 |
+
+- `into` is the Tables import's `existing` form (`{"into":"existing","table":"<id>","columns":[{"from":"Name","to":"<column id>"}]}`), and its `table` must be the People or the Companies table of this CRM (422 otherwise, as for a file of another kind). The rules, limits and answers are those of `POST /api/teams/{id}/import/csv`, and `imported` is its answer.
+- `duplicates` is the listing of `GET /api/crm/{id}/duplicates` for that table, taken after the import. Nothing is joined by the import.

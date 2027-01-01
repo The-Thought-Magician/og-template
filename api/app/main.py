@@ -35,6 +35,7 @@ from app.crm import assist as crm_assist
 from app.crm import books as crm_books
 from app.crm import duplicates as crm_duplicates
 from app.crm import emails as crm_emails
+from app.crm import imports as crm_imports
 from app.crm import numbers as crm_numbers
 from app.crm import pipeline as crm_pipeline
 from app.crm import tasks as crm_tasks
@@ -307,6 +308,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(crm_emails.router)
         app.include_router(crm_assist.router)
         app.include_router(crm_numbers.router)
+        app.include_router(crm_imports.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.meetings_enabled:
