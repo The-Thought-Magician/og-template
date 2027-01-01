@@ -154,6 +154,7 @@ async def make_pair(join: Join, app: FastAPI) -> Pair:
     await link(ada, deal_table, deal, roles["deals.people"], [keep, drop])
     await note(ada, crm["id"], drop, "Met her")
     await task(ada, crm["id"], "Follow up", 0, row=drop)
+    await ok(ada.post(f"/api/rows/{drop}/comments", json={"text": "Call back"}))
     return Pair(ada, team, crm, keep, drop, deal, acme)
 
 
@@ -175,6 +176,10 @@ async def test_two_rows_are_joined_with_the_values_chosen_and_their_links_moved(
     assert (await ada.get(f"/api/rows/{pair.drop}")).status_code == 404
     texts = [entry["text"] for entry in await timeline(ada, crm["id"], pair.keep)]
     assert "Met her" in texts and "Joined with Ana Ruiz" in texts
+    comments = (await ok(ada.get(f"/api/rows/{pair.keep}/comments"))).json()
+    assert [comment["text"] for comment in comments] == ["Call back"]
+    listed = (await ok(ada.get(f"/api/crm/{crm['id']}/tasks", params={"everyone": True}))).json()
+    assert [item["row"]["id"] for item in listed["today"]] == [pair.keep]
     deal_cells = (await ok(ada.get(f"/api/rows/{pair.deal}"))).json()["cells"]
     linked = await column_named(app, crm["roles"]["deals"], "People")
     assert [item["id"] for item in deal_cells[linked]["rows"]] == [pair.keep]

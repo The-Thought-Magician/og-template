@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from test_crm_books import crm_with_roles
 from test_tables_books import column_named, shown
 from test_teams import Join, add
@@ -39,7 +39,7 @@ async def into(app: FastAPI, crm: dict[str, Any], table: str, titles: list[tuple
     return json.dumps({"into": "existing", "table": crm["roles"][table], "columns": pairs})
 
 
-async def post_csv(client: AsyncClient, crm: str, query: str, text: str) -> Any:
+async def post_csv(client: AsyncClient, crm: str, query: str, text: str) -> Response:
     return await client.post(
         f"/api/crm/{crm}/import",
         params={"into": query},
