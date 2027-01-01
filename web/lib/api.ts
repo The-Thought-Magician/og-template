@@ -129,6 +129,9 @@ export type AiStatus = AiLimits & {
   requests_used_today: number;
   dollars_used_today: string;
   dollars_allowed_today: string;
+  /** What an empty limit means: the requests a day of the person's plan, and the assistant's dollars a day. */
+  requests_default: number;
+  dollars_default: string;
 };
 /** One of the assistant's Google connections: mail or calendar. `gone` means connect again. */
 export type AssistantGrant = { service: "mail" | "calendar"; connected: boolean; gone: boolean };

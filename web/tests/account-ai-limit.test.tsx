@@ -5,7 +5,7 @@ import Account from "@/app/account/page";
 import { AiLimit } from "@/components/assistant/ai-limit";
 import { config, json, open, user } from "./server";
 
-const stored = { requests_a_day: null, dollars_a_day: null, requests_used_today: 3, dollars_used_today: "0.0123", dollars_allowed_today: "0.50" };
+const stored = { requests_a_day: null, dollars_a_day: null, requests_used_today: 3, dollars_used_today: "0.0123", dollars_allowed_today: "0.50", requests_default: 100, dollars_default: "1" };
 const limits = (body: object) => () => json({ ...stored, ...body });
 const aiOn = () => json({ ...config, ai: true });
 const save = () => userEvent.click(screen.getByRole("button", { name: "Save the limits" }));
@@ -111,6 +111,26 @@ test("refuses a number of requests that is too big, and a dollar amount with too
   await userEvent.type(screen.getByLabelText("Dollars a day for the assistant"), "1.0000000001");
   await save();
   expect(screen.getAllByRole("alert")).toHaveLength(2);
+});
+
+test("the help says what an empty field means, with the real default", async () => {
+  open(<AiLimit assistant />, { "GET /api/account/ai-limits": limits({}) });
+  expect(await screen.findByText("Empty means the default, 100 a day. 0 means no AI requests today.")).toBeInTheDocument();
+  expect(screen.getByText("Empty means the default, $1 a day. 0 means no assistant spending today.")).toBeInTheDocument();
+});
+
+test("typing again says nothing is saved and clears the alert of the field typed in", async () => {
+  open(<AiLimit assistant />, { "GET /api/account/ai-limits": limits({}), "POST /api/account/ai-limits": limits({ requests_a_day: 5 }) });
+  await userEvent.type(await screen.findByLabelText("Requests a day"), "x");
+  await save();
+  expect(screen.getByRole("alert")).toHaveTextContent("Write a whole number from 0 to 100000");
+  await userEvent.clear(screen.getByLabelText("Requests a day"));
+  await userEvent.type(screen.getByLabelText("Requests a day"), "5");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await save();
+  expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+  await userEvent.type(screen.getByLabelText("Requests a day"), "1");
+  expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
 });
 
 test("a field that is right again loses its alert when saved", async () => {

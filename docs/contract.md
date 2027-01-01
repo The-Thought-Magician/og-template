@@ -833,11 +833,14 @@ type AiStatus = AiLimits & {
   requests_used_today: number;
   dollars_used_today: string;
   dollars_allowed_today: string;
+  requests_default: number;
+  dollars_default: string;
 };
 ```
 
 - Requests: a person's own `requests_a_day` counts every AI request they make, in a team too, and the lower of their cap and the team's stops a call. Null means no cap of their own.
 - Dollars are decimal strings with up to 9 places; they are stored in billionths of a US dollar. `dollars_allowed_today` is what the assistant may spend today after `ASSISTANT_MAX_LIMIT_USD`.
+- `requests_default` is what an empty request limit means: the person's plan's requests a day (`PRO_TEAM_AI_REQUESTS` on the pro plan, else `FREE_TEAM_AI_REQUESTS`). `dollars_default` is what an empty dollar limit means: `ASSISTANT_DAILY_LIMIT_USD`, after `ASSISTANT_MAX_LIMIT_USD`.
 
 - `claude_cli` runs `claude -p` on this computer and is for the owner only. `CLAUDE_CLI_OWNER_EMAIL` is required with it (a blank one stops the server from starting), it counts only as the account's present email, and any other user gets 403 "AI is set up for its owner only here." The check is in `ai_for`, so no route can skip it. Other platforms have no such check.
 - A request is counted per team, or per person outside any team: 10 a day free and 200 pro (`FREE_TEAM_AI_REQUESTS`, `PRO_TEAM_AI_REQUESTS`). A team is pro while one of its owners is. Days are UTC.
