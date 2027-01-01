@@ -143,8 +143,9 @@ async def change_category(
     if body.colour is not None:
         category.colour = body.colour
     if body.archived is not None:
-        category.archived_at = None
-        if body.archived:
+        if not body.archived:
+            category.archived_at = None
+        elif category.archived_at is None:
             category.archived_at = datetime.now(UTC)
     await session.commit()
     return out(category)

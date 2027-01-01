@@ -262,3 +262,48 @@ async def test_a_member_may_delete_and_a_viewer_may_not(app: FastAPI, join: Join
     ).status_code == 403
     assert (await bob.post(f"/api/categories/{ids['Fun']}/place", json={})).status_code == 403
     assert (await bob.post(f"/api/categories/{ids['Fun']}", json={"title": "x"})).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"title": "FOOD", "colour": "green", "archived": True},
+        {"title": "Food", "colour": "blue", "archived": True},
+        {"title": "Food", "archived": True},
+    ],
+)
+async def test_an_archived_category_sent_back_unchanged_with_another_change_is_saved(
+    app: FastAPI, join: Join, change: dict[str, object]
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    ids = await ids_by_title(app, ledger)
+    food = str(ids["Food"])
+    archived = await ada.post(f"/api/categories/{food}", json={"archived": True})
+    assert archived.status_code == 200
+    sent_back = await ada.post(f"/api/categories/{food}", json=change)
+    assert sent_back.status_code == 200, sent_back.text
+    assert sent_back.json()["archived"] is True
+    assert sent_back.json()["title"] == change.get("title", "Food")
+
+
+async def test_sending_an_archived_category_as_archived_keeps_when_it_was_archived(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    food = str((await ids_by_title(app, ledger))["Food"])
+    await ada.post(f"/api/categories/{food}", json={"archived": True})
+    async with app.state.sessions() as session:
+        first = await session.scalar(
+            select(MoneyCategory.archived_at).where(MoneyCategory.id == UUID(food))
+        )
+    await ada.post(f"/api/categories/{food}", json={"colour": "green", "archived": True})
+    async with app.state.sessions() as session:
+        again = await session.scalar(
+            select(MoneyCategory.archived_at).where(MoneyCategory.id == UUID(food))
+        )
+    assert first is not None
+    assert again == first
