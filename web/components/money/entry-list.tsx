@@ -18,9 +18,12 @@ export function EntryList({ ctx, month, version, onChanged }: { ctx: Ctx; month:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  // Counts the lists asked for. A "Show more" answer to an earlier list is dropped, as a reply to a replaced list is.
+  const listing = useRef(0);
 
   // A reply to a list that has been replaced by a newer one is dropped, so an old answer cannot overwrite the new one.
   useEffect(() => {
+    listing.current += 1;
     let stale = false;
     listEntries(ctx.ledger.id, entriesQuery({ ...filter, month })).then(
       (answer) => {
@@ -40,13 +43,17 @@ export function EntryList({ ctx, month, version, onChanged }: { ctx: Ctx; month:
   }, [ctx.ledger.id, month, version, filter, fail]);
 
   function showMore(current: EntryPage) {
+    const listed = listing.current;
     setLoading(true);
     listEntries(ctx.ledger.id, entriesQuery({ ...filter, month }, current.entries.length)).then(
       (answer) => {
+        if (listed !== listing.current) return;
         setError("");
         setPage({ entries: [...current.entries, ...answer.entries], count: answer.count, totals: answer.totals });
       },
-      (failure: ApiError) => setError(fail(failure)),
+      (failure: ApiError) => {
+        if (listed === listing.current) setError(fail(failure));
+      },
     ).finally(() => setLoading(false));
   }
 

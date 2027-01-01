@@ -25,8 +25,11 @@ export function Claims({ ctx }: { ctx: Ctx }) {
   const [version, setVersion] = useState(0);
   const [loading, setLoading] = useState(false);
   const money = (units: number) => moneyWords(units, ctx.ledger.currency, ctx.ledger.decimals);
+  // Counts the lists asked for. A "Show more" answer to an earlier state is dropped, as a reply to a replaced list is.
+  const listing = useRef(0);
 
   useEffect(() => {
+    listing.current += 1;
     let stale = false;
     listEntries(ctx.ledger.id, entriesQuery({ state })).then(
       (answer) => {
@@ -44,10 +47,15 @@ export function Claims({ ctx }: { ctx: Ctx }) {
   }, [ctx.ledger.id, state, version, fail]);
 
   function showMore(current: EntryPage) {
+    const listed = listing.current;
     setLoading(true);
     listEntries(ctx.ledger.id, entriesQuery({ state }, current.entries.length)).then(
-      (answer) => setPage({ entries: [...current.entries, ...answer.entries], count: answer.count, totals: answer.totals }),
-      (failure: ApiError) => setError(fail(failure)),
+      (answer) => {
+        if (listed === listing.current) setPage({ entries: [...current.entries, ...answer.entries], count: answer.count, totals: answer.totals });
+      },
+      (failure: ApiError) => {
+        if (listed === listing.current) setError(fail(failure));
+      },
     ).finally(() => setLoading(false));
   }
 

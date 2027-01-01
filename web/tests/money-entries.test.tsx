@@ -113,6 +113,42 @@ describe("the entries of the month", () => {
     expect(screen.getByRole("button", { name: /Item 0/ })).toBeInTheDocument();
   });
 
+  test("a Show more answer for an earlier filter is left out, and so is its failure", async () => {
+    const first = Array.from({ length: 50 }, (_, index) => entryOf({ id: `a${index}`, what: `Item ${index}` }));
+    const more: ((answer: Response) => void)[] = [];
+    const moreFailing: ((answer: Response) => void)[] = [];
+    open(<EntryList ctx={ctxOf()} month="2027-01" version={0} onChanged={vi.fn()} />, {
+      [LIST]: () => page(first, 51),
+      "GET /api/ledgers/l1/entries?offset=50&limit=50&month=2027-01": [() => new Promise<Response>((done) => more.push(done)), () => new Promise<Response>((done) => moreFailing.push(done))],
+      "GET /api/ledgers/l1/entries?offset=0&limit=50&text=xy&month=2027-01": () => page([entryOf({ id: "n", what: "Newer" })]),
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Show more" }));
+    await user.type(await screen.findByRole("searchbox", { name: "Words in what" }), "xy");
+    expect(await screen.findByRole("button", { name: /Newer/ })).toBeInTheDocument();
+    await act(async () => more[0](page([entryOf({ id: "o", what: "Older" })], 51)));
+    expect(screen.queryByRole("button", { name: /Older/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Item 0/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Newer/ })).toBeInTheDocument();
+  });
+
+  test("a failed Show more for an earlier filter is not said", async () => {
+    const first = Array.from({ length: 50 }, (_, index) => entryOf({ id: `a${index}`, what: `Item ${index}` }));
+    const failing: ((answer: Response) => void)[] = [];
+    open(<EntryList ctx={ctxOf()} month="2027-01" version={0} onChanged={vi.fn()} />, {
+      [LIST]: () => page(first, 51),
+      "GET /api/ledgers/l1/entries?offset=50&limit=50&month=2027-01": () => new Promise<Response>((done) => failing.push(done)),
+      "GET /api/ledgers/l1/entries?offset=0&limit=50&text=xy&month=2027-01": () => page([entryOf({ id: "n", what: "Newer" })]),
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Show more" }));
+    await user.type(await screen.findByRole("searchbox", { name: "Words in what" }), "xy");
+    expect(await screen.findByRole("button", { name: /Newer/ })).toBeInTheDocument();
+    await act(async () => failing[0](json({ detail: "Too late." }, 500)));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Newer/ })).toBeInTheDocument();
+  });
+
   test("a row opens its entry, and a delete takes it off the list and moves focus to the heading", async () => {
     const tea = entryOf({ id: "e1", what: "Tea", day: "2027-01-05" });
     const calls = open(<Shell />, {

@@ -168,6 +168,30 @@ describe("more claims", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Not now.");
   });
 
+  test("a Show more answer for an earlier state is left out, and so is its failure", async () => {
+    const first = Array.from({ length: 50 }, (_, index) => entryOf({ id: `w${index}`, what: `Claim ${index}`, state: "waiting" }));
+    const more: ((answer: Response) => void)[] = [];
+    const failing: ((answer: Response) => void)[] = [];
+    open(<Claims ctx={ctxOf()} />, {
+      [WAITING]: () => list(first, 51),
+      "GET /api/ledgers/l1/entries?offset=50&limit=50&state=waiting": [() => new Promise<Response>((done) => more.push(done)), () => new Promise<Response>((done) => failing.push(done))],
+      "GET /api/ledgers/l1/entries?offset=0&limit=50&state=refused": () => list([entryOf({ id: "r", what: "Refused one", state: "refused" })]),
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Show more" }));
+    await user.click(screen.getByRole("button", { name: "Refused" }));
+    expect(await screen.findByText("Refused one")).toBeInTheDocument();
+    await act(async () => more[0](list([entryOf({ id: "late", what: "Late claim", state: "waiting" })], 51)));
+    expect(screen.queryByText("Late claim")).not.toBeInTheDocument();
+    expect(screen.queryByText("Claim 0")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Waiting" }));
+    await user.click(await screen.findByRole("button", { name: "Show more" }));
+    await user.click(screen.getByRole("button", { name: "Refused" }));
+    expect(await screen.findByText("Refused one")).toBeInTheDocument();
+    await act(async () => failing[0](json({ detail: "Too late." }, 500)));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   test("the next claims are added to the list", async () => {
     const first = Array.from({ length: 50 }, (_, index) => entryOf({ id: `w${index}`, what: `Claim ${index}`, state: "waiting" }));
     open(<Claims ctx={ctxOf()} />, {
