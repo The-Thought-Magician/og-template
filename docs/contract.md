@@ -558,7 +558,6 @@ A form adds rows to its table. Set `FORM_KEY` when `TABLES_ENABLED` is true; the
 | `POST /api/forms/send` | nobody (no account) | `{token, cells, trap?}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 and 429 "This form takes no more answers today.", 422 |
 | `POST /api/forms/confirm` | nobody (no account) | `{token}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 the form's closed word, 422 |
 | `POST /api/forms/progress` | nobody (no account) | `{token, event, question?}` | 204, `Cache-Control: no-store` | 404, 422 |
-| `GET /api/form-apps/{id}/results` | viewer | | `FormResults` | 401, 404 |
 
 ```ts
 type FormField = { column: string; label: string; help: string; required: boolean }
@@ -901,6 +900,7 @@ A form app is a form with pages, questions and settings. Its answers are the row
 | `GET /api/teams/{id}/form-app-templates` | viewer | | `FormTemplate[]` | 401, 404 |
 | `POST /api/teams/{id}/form-apps/describe` | member | `{text}` | 201 `FormDraft`, not saved | 401, 403, 404 AI off, 422 the text or the draft's file questions, 429, 502 the draft does not fit after one more try |
 | `POST /api/form-apps/{id}/design` | member | `{design, confirm?, delete_columns?}` | 204 | 401, 403, 404, 409 a removed question has answers, or 100 columns, or the title is taken, 422 |
+| `GET /api/form-apps/{id}/results` | viewer | | `FormResults` | 401, 403, 404 |
 
 ```ts
 type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; shared: boolean; answers: number; last_answer: string | null }
@@ -953,6 +953,7 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 - `POST /api/forms/confirm` writes the answer once, checked against the form as it is now, and the link works once. An email that has already answered the form gets the thanks and no second answer. A link that is unknown, expired or for a form that is not open answers 404. Confirmation emails a form sends a day are capped at its `daily_limit`; the cap answers 409 with "This form takes no more answers today.".
 - A failed email keeps nothing and answers 502 "The email could not be sent. Try again.".
 - Half-finished answers are kept in the visitor's browser only. The API keeps no draft of any answer.
+- The visitor's routes `POST /api/forms/confirm` and `POST /api/forms/progress` are under "Forms" above.
 - `POST /api/forms/progress` counts one visit step for a form app: `start`, `finish`, or `left` at a `question` of the form (the key of a question; `left` needs it, the others refuse it). Counts are per UTC day, and nothing identifies a visitor.
 - The results of a form app, for its viewers:
 
