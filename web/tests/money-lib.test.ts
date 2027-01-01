@@ -11,7 +11,9 @@ import {
   dayWords,
   emptyForm,
   entriesQuery,
+  entryIn,
   formEntry,
+  formOf,
   groupByDay,
   kindOf,
   ledgerContext,
@@ -19,7 +21,9 @@ import {
   monthWords,
   moneyWords,
   parseAmount,
+  mappingOf,
   payerName,
+  planOf,
   safeLink,
   sendReceipt,
   shiftMonth,
@@ -29,6 +33,7 @@ import {
   validMonth,
 } from "@/lib/money";
 import { json, serve } from "./server";
+import { entryOf } from "./money-fixtures";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -270,6 +275,44 @@ describe("the form and its changes", () => {
     vi.spyOn(files, "put").mockRejectedValue(new Error("The storage refused the upload. Try again."));
     const file = new File(["x"], "bill.pdf", { type: "application/pdf" });
     await expect(sendReceipt(file, vi.fn(), new AbortController().signal)).rejects.toThrow("The storage refused");
+  });
+});
+
+describe("an entry as its form", () => {
+  test("an entry's form starts from the entry, and its API form is what it was saved as", () => {
+    const saved = entryOf({ note: "Hot", paid_by: "u1", receipt_id: "f1", shares: [{ user_id: "u1", amount: 700 }, { user_id: "u2", amount: 550 }] });
+    expect(formOf(saved, 2)).toEqual({
+      amount: "12.50", what: "Tea", category: "c1", day: "2027-01-05", paidBy: "u1", note: "Hot",
+      split: { mode: "exact", people: [{ user: "u1", value: 700 }, { user: "u2", value: 550 }] }, receipt: "f1",
+    });
+    expect(entryIn(saved)).toEqual({ kind: "spending", amount: 1250, day: "2027-01-05", category: "c1", what: "Tea", note: "Hot", paid_by: "u1", receipt: "f1", split: { mode: "exact", people: [{ user: "u1", value: 700 }, { user: "u2", value: 550 }] } });
+    expect(formOf(entryOf(), 2)).toMatchObject({ paidBy: "u1", note: "", receipt: "", split: null });
+    expect(formOf(entryOf({ paid_by: null }), 2).paidBy).toBe("");
+  });
+});
+
+describe("a bank file's columns", () => {
+  const mapping = { day: "0", text: "1", mode: "one" as const, amount: "2", inn: "", out: "", order: "" as const, also: [], categories: {}, spending: "", income: "" };
+
+  test("a plan starts from the columns the server guessed, or from nothing", () => {
+    expect(mappingOf({ day: 0, text: 1, amount: 2, order: "dmy", also: [3], categories: { "4": "c2" }, spending_category: "c1", income_category: "c3" })).toEqual({
+      day: "0", text: "1", mode: "one", amount: "2", inn: "", out: "", order: "dmy", also: [3], categories: { "4": "c2" }, spending: "c1", income: "c3",
+    });
+    expect(mappingOf({ day: 0, text: 1, in: 2, out: 3 })).toMatchObject({ mode: "two", amount: "", inn: "2", out: "3" });
+    expect(mappingOf(null)).toEqual({ day: "", text: "", mode: "two", amount: "", inn: "", out: "", order: "", also: [], categories: {}, spending: "", income: "" });
+  });
+
+  test("the plan is the columns chosen, and the rest is left out", () => {
+    expect(planOf(mapping)).toEqual({ plan: { day: 0, text: 1, amount: 2 } });
+    expect(planOf({ ...mapping, mode: "two", amount: "", inn: "2", out: "3", order: "mdy", also: [5], categories: { "7": "c2" }, spending: "c1", income: "c3" })).toEqual({
+      plan: { day: 0, text: 1, in: 2, out: 3, order: "mdy", also: [5], categories: { "7": "c2" }, spending_category: "c1", income_category: "c3" },
+    });
+  });
+
+  test("a plan that lacks a column says which one", () => {
+    expect(planOf({ ...mapping, day: "" })).toEqual({ problem: "Pick the column of the days and the column of the text." });
+    expect(planOf({ ...mapping, amount: "" })).toEqual({ problem: "Pick the column of the amounts." });
+    expect(planOf({ ...mapping, mode: "two", amount: "", inn: "2", out: "" })).toEqual({ problem: "Pick the money in and money out columns." });
   });
 });
 

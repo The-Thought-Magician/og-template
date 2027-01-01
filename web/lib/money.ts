@@ -1,4 +1,4 @@
-import { api, listLedgers, request, showLedger, type BudgetRow, type Draft, type Entry, type EntryIn, type LedgerOut, type Person, type Split, type Team, type TeamSummary } from "./api";
+import { api, listLedgers, request, showLedger, type BankPlan, type BudgetRow, type Draft, type Entry, type EntryIn, type LedgerOut, type Person, type Split, type Team, type TeamSummary } from "./api";
 import { put } from "./files";
 
 /** What a ledger page knows: the ledger, the team it belongs to, its people, and what the person may do. */
@@ -216,6 +216,42 @@ export function formOf(entry: Entry, decimals: number): EntryForm {
 /** An entry as the API holds it, to compare a form with. */
 export function entryIn(entry: Entry): EntryIn {
   return { kind: entry.kind, amount: entry.amount, day: entry.day, category: entry.category_id, what: entry.what, note: entry.note, paid_by: entry.paid_by, receipt: entry.receipt_id, split: splitOf(entry.shares) };
+}
+
+/** The bank file's columns as the person chooses them, as text: a column is its number, "" when none is chosen. */
+export type BankMapping = { day: string; text: string; mode: "one" | "two"; amount: string; inn: string; out: string; order: "" | "dmy" | "mdy"; also: number[]; categories: Record<string, string>; spending: string; income: string };
+
+/** The mapping a plan starts from. With no plan the person picks every column. */
+export function mappingOf(plan: BankPlan | null): BankMapping {
+  return {
+    day: String(plan?.day ?? ""),
+    text: String(plan?.text ?? ""),
+    mode: plan?.amount === undefined || plan.amount === null ? "two" : "one",
+    amount: String(plan?.amount ?? ""),
+    inn: String(plan?.in ?? ""),
+    out: String(plan?.out ?? ""),
+    order: plan?.order ?? "",
+    also: plan?.also ?? [],
+    categories: plan?.categories ?? {},
+    spending: plan?.spending_category ?? "",
+    income: plan?.income_category ?? "",
+  };
+}
+
+/** The mapping as the plan the file is read with, or the sentence that says which column is still to choose. */
+export function planOf(mapping: BankMapping): { plan: BankPlan } | { problem: string } {
+  if (mapping.day === "" || mapping.text === "") return { problem: "Pick the column of the days and the column of the text." };
+  if (mapping.mode === "one" && mapping.amount === "") return { problem: "Pick the column of the amounts." };
+  if (mapping.mode === "two" && (mapping.inn === "" || mapping.out === "")) return { problem: "Pick the money in and money out columns." };
+  const plan: BankPlan = { day: Number(mapping.day), text: Number(mapping.text) };
+  if (mapping.mode === "one") plan.amount = Number(mapping.amount);
+  else Object.assign(plan, { in: Number(mapping.inn), out: Number(mapping.out) });
+  if (mapping.order) plan.order = mapping.order;
+  if (mapping.also.length > 0) plan.also = mapping.also;
+  if (Object.keys(mapping.categories).length > 0) plan.categories = mapping.categories;
+  if (mapping.spending) plan.spending_category = mapping.spending;
+  if (mapping.income) plan.income_category = mapping.income;
+  return { plan };
 }
 
 /** The ledgers of a team list, with the team of one ledger and its people, or null when the person cannot see it. */
