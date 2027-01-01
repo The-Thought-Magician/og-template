@@ -29,11 +29,31 @@ afterEach(() => {
 describe("the period and the charts", () => {
   test("the last twelve months are shown by default, with each chart's table of numbers", async () => {
     open(<Charts ctx={ctxOf()} />, { [SUMMARY]: () => json(summary) });
-    expect(await screen.findByRole("img", { name: /Money out and money in for each month/ })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: /Money in and money out for each month/ })).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Money by month" })).toHaveTextContent("120.00");
     expect(screen.getByRole("table", { name: "Spending by category" })).toHaveTextContent("Food");
     expect(screen.getByLabelText("From month")).toHaveValue(from);
     expect(screen.getByLabelText("To month")).toHaveValue(now);
+  });
+
+  test("the month chart has money in first, as the table does, with a legend, the month under each pair and a scale", async () => {
+    const months = { ...summary, by_month: [...summary.by_month, { month: "2027-02", income: 0, spending: 100 }] };
+    open(<Charts ctx={ctxOf()} />, { [SUMMARY]: () => json(months) });
+    const chart = await screen.findByRole("img", { name: /Money in and money out for each month/ });
+    const bars = chart.querySelectorAll("rect");
+    expect(bars).toHaveLength(6);
+    expect(bars[0].getAttribute("style")).toContain("--series-2");
+    expect(bars[1].getAttribute("style")).toContain("--series-1");
+    expect(bars[2].getAttribute("style")).toContain("--series-2");
+    expect(bars[3].getAttribute("style")).toContain("--series-1");
+    expect(screen.getByText("Money in", { selector: "li" })).toBeInTheDocument();
+    expect(screen.getByText("Money out", { selector: "li" })).toBeInTheDocument();
+    expect(chart.textContent).toContain("Dec 2026");
+    expect(chart.textContent).toContain("Jan 2027");
+    expect(chart.textContent).toContain("Feb");
+    expect(chart.textContent).not.toContain("Feb 2027");
+    expect(chart.textContent).toContain("₹300");
+    expect(chart.textContent).toContain("₹75");
   });
 
   test("a single category is a full circle, and more than twelve are added up as others", async () => {
@@ -56,7 +76,7 @@ describe("the period and the charts", () => {
 
   test("a period that ends before it starts is refused, and nothing is read", async () => {
     const calls = open(<Charts ctx={ctxOf()} />, { [SUMMARY]: () => json(summary) });
-    await screen.findByRole("img", { name: /Money out/ });
+    await screen.findByRole("img", { name: /Money in and money out/ });
     fireEvent.change(screen.getByLabelText("To month"), { target: { value: "2020-01" } });
     expect(await screen.findByRole("alert")).toHaveTextContent("The last month is before the first month.");
     expect(calls.filter((call) => call.route.includes("/summary"))).toHaveLength(1);
@@ -67,7 +87,7 @@ describe("the period and the charts", () => {
       [SUMMARY]: () => json(summary),
       [`GET /api/ledgers/l1/summary?from=2026-06&to=${now}`]: () => json({ detail: "Too many months." }, 422),
     });
-    await screen.findByRole("img", { name: /Money out/ });
+    await screen.findByRole("img", { name: /Money in and money out/ });
     fireEvent.change(screen.getByLabelText("From month"), { target: { value: "2026-06" } });
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many months.");
     expect(calls.at(-1)?.route).toBe(`GET /api/ledgers/l1/summary?from=2026-06&to=${now}`);
@@ -89,7 +109,7 @@ describe("the period and the charts", () => {
     expect(await screen.findByText("Nothing in this period. Pick another period above.")).toBeInTheDocument();
     await vi.waitFor(() => expect(waiting).toHaveLength(1));
     waiting[0](json(summary));
-    expect(screen.queryByRole("img", { name: /Money out/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Money in and money out/ })).not.toBeInTheDocument();
   });
 });
 
