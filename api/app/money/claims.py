@@ -20,13 +20,14 @@ from app.inputs import Comment
 from app.models import MoneyEntry, TeamMember
 from app.money.categories import check_open
 from app.money.entries import EntryOut, out
-from app.money.shares import shares_of
+from app.money.shares import has_shares, shares_of
 
 router = APIRouter(prefix="/api")
 
 NOT_SPENDING = "Only a spending can be paid back."
 NOT_PAYER = "Only the person who paid can ask to be paid back."
 NOT_CLAIMABLE = "This is already waiting, approved or paid."
+SPLIT_CLAIM = "A split entry is already shared, so it cannot be claimed."
 OWN_CLAIM = "Another owner must approve a claim of your own."
 NO_REASON = "Give a reason for refusing."
 NOT_WAITING = "Only a waiting claim can be approved or refused."
@@ -64,6 +65,8 @@ async def claim(entry_id: UUID, user: CurrentUser, session: Session) -> EntryOut
         raise HTTPException(403, NOT_PAYER)
     if entry.state not in CLAIMABLE:
         raise HTTPException(409, NOT_CLAIMABLE)
+    if await has_shares(session, entry.id):
+        raise HTTPException(409, SPLIT_CLAIM)
     entry.state = "waiting"
     entry.claimed_by = user.id
     entry.claim_reason = None

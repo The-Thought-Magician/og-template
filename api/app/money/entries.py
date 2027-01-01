@@ -5,12 +5,12 @@ export count over the same rows. Changing or deleting an approved or paid entry 
 """
 
 from datetime import UTC, date, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import ColumnElement, and_, exists, func, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
@@ -18,7 +18,7 @@ from app.boards.access import find
 from app.db import Session
 from app.files import own_file
 from app.inputs import Description, Title
-from app.models import MoneyCategory, MoneyEntry, MoneyLedger, MoneyShare, TeamMember, User
+from app.models import MoneyCategory, MoneyEntry, MoneyLedger, TeamMember, User
 from app.money.amounts import MAX_MINOR
 from app.money.categories import OTHER_KIND, check_open
 from app.money.limits import MAX_ENTRIES
@@ -28,6 +28,8 @@ from app.money.shares import (
     Split,
     amounts_of,
     check_people,
+    check_split,
+    has_shares,
     save_shares,
     shares_of,
 )
@@ -40,6 +42,12 @@ NOT_FILE = "That file does not exist."
 NOT_EMPTY = "That cannot be empty."
 MONTH = r"^[0-9]{4}-(0[1-9]|1[0-2])$"
 LOCKED = frozenset({"approved", "paid"})
+# A split is shared already in these states, so it cannot be added or changed.
+CLAIMED = frozenset({"waiting", "approved", "paid"})
+PAID_FIXED = ("kind", "amount", "day", "paid_by")
+PAID_FIXED_MESSAGE = "A paid back entry's kind, amount, day and payer cannot change."
+PAYER_OPEN = "The payer of a claim cannot change while it is open."
+SPLIT_CLAIMED = "A waiting, approved or paid back entry cannot be split: it would be paid twice."
 PAGE = 50
 PAGE_MAX = 200
 NOT_NULL = ("kind", "amount", "day", "category", "what")
@@ -220,6 +228,21 @@ def may_change(entry: MoneyEntry, role: str) -> None:
         raise HTTPException(403, NOT_ALLOWED)
 
 
+def check_locks(entry: MoneyEntry, changes: dict[str, Any]) -> None:
+    """A paid back entry keeps its kind, amount, day and payer, and an open claim its payer. A
+    value sent as it is, is no change."""
+
+    def moved(name: str) -> bool:
+        return name in changes and changes[name] != getattr(entry, name)
+
+    if entry.state == "paid" and any(moved(name) for name in PAID_FIXED):
+        raise HTTPException(409, PAID_FIXED_MESSAGE)
+    if entry.state in ("waiting", "approved") and moved("paid_by"):
+        raise HTTPException(409, PAYER_OPEN)
+    if "split" in changes and entry.state in CLAIMED:
+        raise HTTPException(409, SPLIT_CLAIMED)
+
+
 @router.post("/ledgers/{ledger_id}/entries", status_code=201)
 async def add_entry(
     ledger_id: UUID, body: EntryIn, user: CurrentUser, session: Session
@@ -230,6 +253,7 @@ async def add_entry(
     await check_category(session, ledger, body.category, body.kind)
     if body.paid_by is not None:
         await check_person(session, ledger.team_id, body.paid_by)
+    check_split(body.kind, body.paid_by, body.split is not None)
     if body.receipt is not None:
         await check_receipt(session, user, body.receipt)
     shares = amounts_of(body.amount, body.split) if body.split is not None else []
@@ -302,9 +326,14 @@ async def change_entry(
     changes = body.model_dump(exclude_unset=True)
     if any(changes.get(name, 0) is None for name in NOT_NULL):
         raise HTTPException(422, NOT_EMPTY)
+    check_locks(entry, changes)
     kind = changes.get("kind", entry.kind)
     if "kind" in changes or "category" in changes:
         await check_category(session, ledger, changes.get("category", entry.category_id), kind)
+    split_now = (
+        body.split is not None if "split" in changes else await has_shares(session, entry.id)
+    )
+    check_split(kind, changes.get("paid_by", entry.paid_by), split_now)
     if changes.get("paid_by") is not None:
         await check_person(session, ledger.team_id, changes["paid_by"])
     if changes.get("receipt") is not None:
@@ -329,9 +358,7 @@ async def change_entry(
     if "split" in changes:
         shares = amounts_of(entry.amount, body.split) if body.split is not None else []
         await save_shares(session, entry.id, shares)
-    elif "amount" in changes and await session.scalar(
-        select(exists().where(MoneyShare.entry_id == entry.id))
-    ):
+    elif "amount" in changes and await has_shares(session, entry.id):
         raise HTTPException(422, RESEND)
     await session.commit()
     split = await shares_of(session, [entry.id])

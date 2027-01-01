@@ -5,11 +5,12 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI, HTTPException
-from sqlalchemy import select
+from httpx import AsyncClient
+from sqlalchemy import select, update
 from test_teams import Join, add, make_team
 
 from app.config import Settings
-from app.models import MoneyShare
+from app.models import MoneyEntry, MoneyShare
 from app.money.shares import Split, amounts_of
 
 
@@ -137,6 +138,7 @@ async def test_a_split_person_must_be_a_member(join: Join) -> None:
         "day": "2027-01-05",
         "category": food,
         "what": "Dinner",
+        "paid_by": outsider,
         "split": {"mode": "equal", "people": [{"user": outsider}, {"user": str(uuid4())}]},
     }
     response = await ada.post(f"/api/ledgers/{ledger}/entries", json=body)
@@ -161,6 +163,7 @@ async def test_a_changed_amount_needs_its_split_sent_again(app: FastAPI, join: J
             "day": "2027-01-05",
             "category": food,
             "what": "Dinner",
+            "paid_by": me,
             "split": {"mode": "parts", "people": [{"user": me, "value": 1}]},
         },
     )
@@ -201,6 +204,7 @@ async def test_a_split_that_does_not_add_up_is_refused_on_the_entry(
             "day": "2027-01-05",
             "category": food,
             "what": "Dinner",
+            "paid_by": me,
             "split": {"mode": "exact", "people": [{"user": me, "value": 900}]},
         },
     )
@@ -215,3 +219,86 @@ async def _share_count(app: FastAPI, entry: str) -> int:
                 await session.scalars(select(MoneyShare).where(MoneyShare.entry_id == UUID(entry)))
             )
         )
+
+
+async def flat(app: FastAPI, join: Join) -> tuple[AsyncClient, AsyncClient, str, str, str]:
+    """Ada (an owner) and Bob (a member) in one ledger. Returns their clients, the ledger, the Food
+    category and Ada's id."""
+    ada = await join("ada")
+    bob = await join("bob")
+    team = await make_team(ada)
+    await add(app, team, "bob", "member")
+    ledger = (
+        await ada.post(f"/api/teams/{team}/ledgers", json={"title": "Flat", "currency": "INR"})
+    ).json()["id"]
+    categories = (await ada.get(f"/api/ledgers/{ledger}")).json()["categories"]
+    food = next(item["id"] for item in categories if item["title"] == "Food")
+    me = (await ada.get("/api/auth/me")).json()["id"]
+    return ada, bob, ledger, food, me
+
+
+def dinner(food: str, me: str, **extra: object) -> dict[str, object]:
+    return {
+        "kind": "spending",
+        "amount": 1000,
+        "day": "2027-01-05",
+        "category": food,
+        "what": "Dinner",
+        "paid_by": me,
+        "split": {"mode": "equal", "people": [{"user": me}]},
+        **extra,
+    }
+
+
+async def test_only_spending_can_be_split(app: FastAPI, join: Join) -> None:
+    ada, _, ledger, food, me = await flat(app, join)
+    categories = (await ada.get(f"/api/ledgers/{ledger}")).json()["categories"]
+    pay = next(item["id"] for item in categories if item["title"] == "Income")
+    income = dinner(pay, me, kind="income")
+    refused = await ada.post(f"/api/ledgers/{ledger}/entries", json=income)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "Only a spending can be split."
+    split = (await ada.post(f"/api/ledgers/{ledger}/entries", json=dinner(food, me))).json()
+    by_kind = await ada.post(
+        f"/api/entries/{split['id']}", json={"kind": "income", "category": pay}
+    )
+    assert by_kind.status_code == 422
+    assert by_kind.json()["detail"] == "Only a spending can be split."
+    assert (await ada.get(f"/api/ledgers/{ledger}/entries")).json()["entries"][0]["kind"] == (
+        "spending"
+    )
+
+
+async def test_a_split_says_who_paid(app: FastAPI, join: Join) -> None:
+    ada, _, ledger, food, me = await flat(app, join)
+    no_payer = dinner(food, me, paid_by=None)
+    refused = await ada.post(f"/api/ledgers/{ledger}/entries", json=no_payer)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "Say who paid."
+    split = (await ada.post(f"/api/ledgers/{ledger}/entries", json=dinner(food, me))).json()
+    cleared = await ada.post(f"/api/entries/{split['id']}", json={"paid_by": None})
+    assert cleared.status_code == 422
+    assert cleared.json()["detail"] == "Say who paid."
+    assert (await ada.get(f"/api/ledgers/{ledger}/entries")).json()["entries"][0]["paid_by"] == me
+
+
+async def test_an_entry_that_is_waiting_approved_or_paid_cannot_be_split(
+    app: FastAPI, join: Join
+) -> None:
+    ada, _, ledger, food, me = await flat(app, join)
+    for state in ("waiting", "approved", "paid"):
+        made = (
+            await ada.post(
+                f"/api/ledgers/{ledger}/entries", json={**dinner(food, me), "split": None}
+            )
+        ).json()
+        async with app.state.sessions.begin() as session:
+            await session.execute(
+                update(MoneyEntry).where(MoneyEntry.id == made["id"]).values(state=state)
+            )
+        response = await ada.post(
+            f"/api/entries/{made['id']}",
+            json={"split": {"mode": "equal", "people": [{"user": me}]}},
+        )
+        assert response.status_code == 409, state
+        assert "split" in response.json()["detail"].lower()

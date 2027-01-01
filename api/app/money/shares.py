@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MoneyShare, TeamMember
@@ -22,6 +22,8 @@ NO_VALUE = "Give each person an amount in an exact split, or a number of parts i
 ONE_PART = "Each person needs at least one part."
 MISMATCH = "The shares must add up to the amount."
 RESEND = "Send the split again when the amount changes."
+NOT_SPENDING = "Only a spending can be split."
+NO_PAYER = "Say who paid."
 
 
 class SharePerson(BaseModel):
@@ -94,6 +96,20 @@ async def save_shares(
     """Replaces the shares of an entry. An empty list takes the split away."""
     await session.execute(delete(MoneyShare).where(MoneyShare.entry_id == entry_id))
     add_shares(session, entry_id, shares)
+
+
+def check_split(kind: str, paid_by: UUID | None, split: bool) -> None:
+    """A split is a spending, and it names who paid: the others owe that person their parts."""
+    if not split:
+        return
+    if kind != "spending":
+        raise HTTPException(422, NOT_SPENDING)
+    if paid_by is None:
+        raise HTTPException(422, NO_PAYER)
+
+
+async def has_shares(session: AsyncSession, entry_id: UUID) -> bool:
+    return bool(await session.scalar(select(exists().where(MoneyShare.entry_id == entry_id))))
 
 
 async def shares_of(session: AsyncSession, entry_ids: list[UUID]) -> dict[UUID, list[ShareOut]]:

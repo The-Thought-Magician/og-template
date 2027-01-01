@@ -21,7 +21,7 @@ from app.money.amounts import MAX_MINOR
 from app.money.categories import check_open
 from app.money.due import make_due, today
 from app.money.entries import MONTH, check_category, check_person, month_span
-from app.money.shares import Split, amounts_of, check_people
+from app.money.shares import Split, amounts_of, check_people, check_split
 
 router = APIRouter(prefix="/api")
 
@@ -69,6 +69,7 @@ async def add_repeat(
     if body.until_day is not None and body.until_day < body.from_day:
         raise HTTPException(422, ENDS_BEFORE_START)
     await check_category(session, ledger, body.category, body.kind)
+    check_split(body.kind, body.paid_by, body.split is not None)
     if body.paid_by is not None:
         await check_person(session, ledger.team_id, body.paid_by)
     if body.split is not None:

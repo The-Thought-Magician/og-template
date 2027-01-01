@@ -300,6 +300,7 @@ async def test_a_repeat_with_a_split_makes_its_shares(
         ada,
         ledger,
         amount=1001,
+        paid_by=me,
         split={"mode": "equal", "people": [{"user": me}, {"user": partner}]},
     )
     pin(monkeypatch, date(2027, 1, 3))
@@ -335,6 +336,22 @@ async def test_a_call_with_nothing_due_makes_nothing(app: FastAPI, join: Join) -
     async with app.state.sessions() as session:
         assert await make_due(session, UUID(ledger), date(2027, 2, 2), date(2027, 2, 1)) == 0
         assert await make_due(session, UUID(ledger), date(2027, 2, 2), date(2027, 2, 3)) == 0
+
+
+async def test_a_repeat_split_is_a_spending_and_names_who_paid(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    me = (await ada.get("/api/auth/me")).json()["id"]
+    split = {"mode": "equal", "people": [{"user": me}]}
+    no_payer = await rule(ada, ledger, split=split)
+    assert no_payer.status_code == 422
+    assert no_payer.json()["detail"] == "Say who paid."
+    pay = (await categories_of(ada, ledger))["Income"]
+    income = await rule(ada, ledger, kind="income", category=pay, paid_by=me, split=split)
+    assert income.status_code == 422
+    assert income.json()["detail"] == "Only a spending can be split."
+    assert (await rule(ada, ledger, paid_by=me, split=split)).status_code == 201
 
 
 async def ids_by_day(client: AsyncClient, ledger: str, month: str) -> dict[str, str]:

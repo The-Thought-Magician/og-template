@@ -385,3 +385,47 @@ async def test_a_member_deletes_an_entry_and_an_archived_ledger_keeps_it(
     await ada.post(f"/api/ledgers/{ledger}", json={"archived": True})
     assert (await ada.delete(f"/api/entries/{kept['id']}")).status_code == 409
     assert (await ada.post(f"/api/entries/{kept['id']}", json={"note": "x"})).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"kind": "income"}, {"amount": 50000}, {"day": "2027-01-06"}, {"paid_by": "PAYER"}],
+)
+async def test_a_paid_back_entry_keeps_its_kind_amount_day_and_payer_even_for_an_owner(
+    app: FastAPI, join: Join, change: dict[str, str]
+) -> None:
+    ada = await join("ada")
+    bob = await join("bob")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    await add(app, team, "bob", "member")
+    paid = await made(bob, ledger, paid_by=str(await user_id_of(app, "bob")))
+    await set_state(app, paid["id"], "paid")
+    url = f"/api/entries/{paid['id']}"
+    if change.get("paid_by") == "PAYER":
+        change = {"paid_by": str(await user_id_of(app, "ada"))}
+    refused = await ada.post(url, json=change)
+    assert refused.status_code == 409
+    assert (
+        refused.json()["detail"] == "A paid back entry's kind, amount, day and payer cannot change."
+    )
+    kept = await ada.post(url, json={"note": "Shared", "category": paid["category_id"]})
+    assert kept.status_code == 200
+    assert kept.json()["note"] == "Shared"
+    same = await ada.post(url, json={"amount": paid["amount"], "day": paid["day"]})
+    assert same.status_code == 200
+
+
+async def test_the_payer_of_an_open_claim_cannot_change(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    bob = await join("bob")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    await add(app, team, "bob", "member")
+    mine = str(await user_id_of(app, "ada"))
+    for state in ("waiting", "approved"):
+        made_entry = await made(bob, ledger)
+        await set_state(app, made_entry["id"], state)
+        response = await ada.post(f"/api/entries/{made_entry['id']}", json={"paid_by": mine})
+        assert response.status_code == 409, state
+        assert response.json()["detail"] == "The payer of a claim cannot change while it is open."

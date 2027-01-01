@@ -254,3 +254,27 @@ async def test_the_list_filters_by_state(app: FastAPI, join: Join) -> None:
     assert (
         await ada.get(f"/api/ledgers/{ledger}/entries", params={"state": "bogus"})
     ).status_code == 422
+
+
+async def test_an_entry_that_is_split_cannot_be_claimed(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    food = (await categories_of(ada, ledger))["Food"]
+    me = await user_of(ada)
+    made_entry = await ada.post(
+        f"/api/ledgers/{ledger}/entries",
+        json={
+            "kind": "spending",
+            "amount": 1000,
+            "day": "2027-01-05",
+            "category": food,
+            "what": "Dinner",
+            "paid_by": me,
+            "split": {"mode": "equal", "people": [{"user": me}]},
+        },
+    )
+    assert made_entry.status_code == 201, made_entry.text
+    response = await ada.post(f"/api/entries/{made_entry.json()['id']}/claim")
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A split entry is already shared, so it cannot be claimed."
