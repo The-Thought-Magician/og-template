@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "@/components/session";
 import { settleUp } from "@/lib/api";
 import { amountText, parseAmount, todayText, type Ctx } from "@/lib/money";
@@ -16,6 +16,12 @@ export function SettleForm({ ctx, start, onDone }: { ctx: Ctx; start: Start; onD
   const [day, setDay] = useState(todayText());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const first = useRef<HTMLSelectElement>(null);
+
+  // Focus goes into the form when it opens, at its first field.
+  useEffect(() => {
+    first.current?.focus();
+  }, []);
 
   async function settle(event: FormEvent) {
     event.preventDefault();
@@ -46,7 +52,7 @@ export function SettleForm({ ctx, start, onDone }: { ctx: Ctx; start: Start; onD
       <h3 className="text-base">Settle up</h3>
       <label className="flex flex-col gap-1">
         From
-        <select className="input" disabled={busy} value={from} onChange={(event) => setFrom(event.target.value)}>
+        <select ref={first} className="input" disabled={busy} value={from} onChange={(event) => setFrom(event.target.value)}>
           {ctx.people.map((person) => (
             <option key={person.user_id} value={person.user_id}>
               {name(person.user_id)}

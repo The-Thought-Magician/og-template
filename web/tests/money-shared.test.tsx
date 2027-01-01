@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { SharedCosts } from "@/components/money/shared-costs";
@@ -68,6 +68,7 @@ describe("settling up", () => {
     });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Settle up" }));
+    expect(screen.getByRole("combobox", { name: "From" })).toHaveFocus();
     expect(screen.getByRole("combobox", { name: "From" })).toHaveValue("u2");
     expect(screen.getByRole("combobox", { name: "To" })).toHaveValue("u1");
     expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue("50.00");
@@ -79,6 +80,7 @@ describe("settling up", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Recorded the payment.");
     expect(calls.find((call) => call.route === "POST /api/ledgers/l1/settle")?.body).toEqual({ from_user: "u2", to_user: "u1", amount: 5000, day: "2027-01-09" });
     expect(screen.queryByRole("form", { name: "Settle up" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Past payments" })).toHaveFocus());
   });
 
   test("the same two people cannot pay each other, and a bad amount is said", async () => {

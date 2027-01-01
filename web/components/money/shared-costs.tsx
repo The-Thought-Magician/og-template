@@ -55,6 +55,8 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
     setStart(null);
     setNews(message);
     await load();
+    // The form has gone, so focus goes to the past payments, where the new one is listed.
+    document.getElementById("past-heading")?.focus();
   }
 
   return (
