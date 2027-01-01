@@ -82,6 +82,13 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_money_repeats_ledger_id"), "money_repeats", ["ledger_id"])
     op.create_table(
+        "money_repeat_made",
+        sa.Column("repeat_id", sa.Uuid(), nullable=False),
+        sa.Column("day", sa.Date(), nullable=False),
+        sa.ForeignKeyConstraint(["repeat_id"], ["money_repeats.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("repeat_id", "day"),
+    )
+    op.create_table(
         "money_entries",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("ledger_id", sa.Uuid(), nullable=False),
@@ -124,13 +131,6 @@ def upgrade() -> None:
     op.create_index(op.f("ix_money_entries_category_id"), "money_entries", ["category_id"])
     op.create_index(
         "ix_money_entries_ledger_day", "money_entries", ["ledger_id", "day"], unique=False
-    )
-    op.create_index(
-        "ux_money_entries_repeat",
-        "money_entries",
-        ["repeat_id", "day"],
-        unique=True,
-        postgresql_where=sa.text("repeat_id IS NOT NULL"),
     )
     op.create_table(
         "money_shares",
@@ -190,10 +190,10 @@ def downgrade() -> None:
     op.drop_table("money_budgets")
     op.drop_index(op.f("ix_money_shares_user_id"), table_name="money_shares")
     op.drop_table("money_shares")
-    op.drop_index("ux_money_entries_repeat", table_name="money_entries")
     op.drop_index("ix_money_entries_ledger_day", table_name="money_entries")
     op.drop_index(op.f("ix_money_entries_category_id"), table_name="money_entries")
     op.drop_table("money_entries")
+    op.drop_table("money_repeat_made")
     op.drop_index(op.f("ix_money_repeats_ledger_id"), table_name="money_repeats")
     op.drop_table("money_repeats")
     op.drop_index("ux_money_categories_title", table_name="money_categories")

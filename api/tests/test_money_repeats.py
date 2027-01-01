@@ -337,5 +337,60 @@ async def test_a_call_with_nothing_due_makes_nothing(app: FastAPI, join: Join) -
         assert await make_due(session, UUID(ledger), date(2027, 2, 2), date(2027, 2, 3)) == 0
 
 
+async def ids_by_day(client: AsyncClient, ledger: str, month: str) -> dict[str, str]:
+    listed = (await client.get(f"/api/ledgers/{ledger}/entries", params={"month": month})).json()
+    return {entry["day"]: entry["id"] for entry in listed["entries"]}
+
+
+async def test_a_deleted_repeat_entry_is_not_made_again_when_the_month_is_opened(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    await rule(ada, ledger)
+    pin(monkeypatch, date(2027, 1, 8))
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
+    entry = (await ids_by_day(ada, ledger, "2027-01"))["2027-01-01"]
+    assert (await ada.delete(f"/api/entries/{entry}")).status_code == 204
+    again = await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
+    assert again.json() == {"made": 0}
+    assert await made_days(app, ledger) == ["2027-01-08"]
+
+
+async def test_a_moved_repeat_entry_is_not_made_again_on_its_old_day(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    await rule(ada, ledger)
+    pin(monkeypatch, date(2027, 1, 8))
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
+    entry = (await ids_by_day(ada, ledger, "2027-01"))["2027-01-01"]
+    moved = await ada.post(f"/api/entries/{entry}", json={"day": "2027-01-03"})
+    assert moved.status_code == 200
+    again = await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
+    assert again.json() == {"made": 0}
+    assert await made_days(app, ledger) == ["2027-01-03", "2027-01-08"]
+
+
+async def test_a_repeat_entry_can_be_moved_onto_a_day_another_one_is_on(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    await rule(ada, ledger)
+    pin(monkeypatch, date(2027, 1, 8))
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
+    later = (await ids_by_day(ada, ledger, "2027-01"))["2027-01-08"]
+    moved = await ada.post(f"/api/entries/{later}", json={"day": "2027-01-01"})
+    assert moved.status_code == 200
+    assert (await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")).json() == {"made": 0}
+    listed = (await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-01"})).json()
+    assert listed["count"] == 2
+
+
 def test_today_is_the_utc_day() -> None:
     assert today() == datetime.now(UTC).date()

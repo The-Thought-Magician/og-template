@@ -1,8 +1,9 @@
 """When a repeating entry falls due, and making the entries that have fallen due.
 
 A rule makes its entry on the day itself, by a job on the daily timetable, and also when its month
-is opened, for the days of that month that have come. An entry is made once per rule and day, so a
-job that runs twice makes nothing new. A month falls back to its last day for a day it does not
+is opened, for the days of that month that have come. Each made (rule, day) is kept in
+`MoneyRepeatMade`, so a job that runs twice makes nothing new, and an entry that was deleted or
+moved is not made again. A month falls back to its last day for a day it does not
 have (the 31st of February is the 28th or 29th). A rule past the ledger's limit makes nothing more
 until there is room.
 """
@@ -14,7 +15,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import MoneyEntry, MoneyLedger, MoneyRepeat
+from app.models import MoneyEntry, MoneyLedger, MoneyRepeat, MoneyRepeatMade
 from app.money.limits import MAX_ENTRIES
 from app.money.shares import Split, add_shares, amounts_of
 
@@ -78,8 +79,8 @@ async def make_due(session: AsyncSession, ledger_id: UUID, first: date, last: da
     )
     made = set(
         await session.execute(
-            select(MoneyEntry.repeat_id, MoneyEntry.day).where(
-                MoneyEntry.repeat_id.in_([rule.id for rule in rules])
+            select(MoneyRepeatMade.repeat_id, MoneyRepeatMade.day).where(
+                MoneyRepeatMade.repeat_id.in_([rule.id for rule in rules])
             )
         )
     )
@@ -109,6 +110,7 @@ async def make_due(session: AsyncSession, ledger_id: UUID, first: date, last: da
             repeat_id=rule.id,
         )
         session.add(entry)
+        session.add(MoneyRepeatMade(repeat_id=rule.id, day=day))
         new.append((entry, shares))
     if not new:
         return 0

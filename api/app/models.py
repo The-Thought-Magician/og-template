@@ -1263,7 +1263,8 @@ class MoneyCategory(Base):
 
 class MoneyEntry(Base):
     """One amount in or out, on a day. `state` is "ok" or a claim's: waiting, approved, refused
-    or paid. `repeat_id` and `day` are unique together, so a repeat is made once a day."""
+    or paid. A repeat's day is kept in `MoneyRepeatMade`, not here, so a change or a removal of
+    the entry does not make it again."""
 
     __tablename__ = "money_entries"
     __table_args__ = (
@@ -1275,13 +1276,6 @@ class MoneyEntry(Base):
         ),
         CheckConstraint("source IN ('hand', 'csv', 'repeat')", name="ck_money_entries_source"),
         Index("ix_money_entries_ledger_day", "ledger_id", "day"),
-        Index(
-            "ux_money_entries_repeat",
-            "repeat_id",
-            "day",
-            unique=True,
-            postgresql_where=text("repeat_id IS NOT NULL"),
-        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -1373,6 +1367,18 @@ class MoneyRepeat(Base):
     # The shares each entry it makes gets: {"mode", "people": [{"user", "value"}]}.
     split: Mapped[dict[str, Any] | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MoneyRepeatMade(Base):
+    """A day a repeat has made an entry for. Kept when that entry is changed or deleted, so the
+    day is never made again. Written in the same transaction as the entry."""
+
+    __tablename__ = "money_repeat_made"
+
+    repeat_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_repeats.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
 
 
 class MoneySettlement(Base):
