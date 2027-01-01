@@ -5,9 +5,8 @@ or closed here, and the owner's other tabs are left alone. Playwright is importe
 only when a call is made.
 """
 
-import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlsplit
@@ -18,13 +17,17 @@ from app.assistant.browser.policy import allowed, masked, public_host
 from app.config import Settings
 
 if TYPE_CHECKING:
-    from playwright.async_api import BrowserContext, Page, Route
+    from playwright.async_api import BrowserContext, Dialog, Download, Page, Route
 
 # The name that marks this app's tab. It is set on the window, so it is found again on each call.
 NAME = "og-assistant"
 TIMEOUT_MS = 20_000
+# A click may start a load. The wait is short, and it may time out without harm.
+LOAD_MS = 5_000
 PROBE_SECONDS = 2.0
 FIELDS = ("field", "textarea", "select")
+# The text kept from the part of the page around a control, for the owner to see an amount.
+NEAR_CHARS = 600
 
 # The visible controls, numbered from 1, with what is needed to describe them. A secret field is
 # described without its value: the value is read later, only for the fields that are not secret.
@@ -35,6 +38,10 @@ DESCRIBE = """() => {
   const shown = el => el.getClientRects().length > 0
     && getComputedStyle(el).visibility !== 'hidden';
   const text = el => (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+  // The text around a control: its closest form, dialog, section, article or table row, or the
+  // page's main part when there is none.
+  const main = document.querySelector('main, [role=main]') || document.body;
+  const near = el => text(el.closest('form, dialog, section, article, tr') || main);
   const found = [...document.querySelectorAll(
     'a[href], button, input:not([type=hidden]), textarea, select, [role=tab]')]
     .filter(shown).slice(0, 200);
@@ -55,10 +62,12 @@ DESCRIBE = """() => {
     const attribute = el.getAttribute('name') || '';
     const title = el.getAttribute('title') || '';
     const isField = ['field', 'textarea', 'select'].includes(kind);
+    // A tick box is named by its label, as a text box is, not by its value.
+    const isBox = ['checkbox', 'radio'].includes(type);
     // Every part that can show what a control does, so that a word in any of them is seen.
     const parts = [el.getAttribute('aria-label'), text(el), el.value, title,
       ...[...el.querySelectorAll('img[alt]')].map(img => img.alt), attribute];
-    const name = isField
+    const name = isField || isBox
       ? (label || placeholder || attribute)
       : [...new Set(parts.filter(Boolean).map(part => String(part).trim()).filter(Boolean))]
         .join(' ');
@@ -66,6 +75,8 @@ DESCRIBE = """() => {
       ref: index + 1, kind, name, type,
       href: tag === 'a' ? el.href : '',
       form: el.form ? [...document.forms].indexOf(el.form) : -1,
+      checked: isBox ? el.checked : null,
+      near: near(el),
       hints: [el.getAttribute('autocomplete') || '', attribute, label, placeholder,
         el.id || '', el.getAttribute('aria-label') || '', title],
     };
@@ -89,6 +100,14 @@ class NotRunning(Exception):
     """Chrome does not answer at the debugging address."""
 
 
+class NotLoaded(Exception):
+    """The page did not load. Nothing is known about what it did, so it is only reported."""
+
+
+class NotFilled(Exception):
+    """The box did not take the text."""
+
+
 @dataclass(frozen=True)
 class Control:
     ref: int
@@ -98,6 +117,8 @@ class Control:
     form: int  # the number of the form on the page, -1 for none
     masked: bool
     value: str | None  # None for a masked field and for a control that holds no text
+    checked: bool | None = None  # the state of a tick box or a radio button, else None
+    near: str = ""  # the text around the control, at most NEAR_CHARS
 
 
 @dataclass(frozen=True)
@@ -120,7 +141,7 @@ class Driver(Protocol):
 
     async def fill(self, ref: int, text: str, kind: str, sites: Sequence[str]) -> None: ...
 
-    async def click(self, ref: int, sites: Sequence[str]) -> None: ...
+    async def click(self, ref: int, sites: Sequence[str]) -> Snapshot: ...
 
     async def blank(self) -> None: ...
 
@@ -158,11 +179,26 @@ def _router(sites: Sequence[str]) -> Callable[["Route"], Awaitable[None]]:
 
 async def _guard(tab: "Page", sites: Sequence[str]) -> None:
     """Pop-ups are closed, downloads cancelled and dialogs dismissed, so no page can hold the
-    call or change something by itself. Each request the page makes is checked by _may_load."""
+    call or change something by itself. Each request the page makes is checked by _may_load.
+    A tab that has closed under the handler is not an error here, so the handlers swallow it."""
+    from playwright.async_api import Error
+
+    async def close_popup(popup: "Page") -> None:
+        with suppress(Error):
+            await popup.close()
+
+    async def cancel_download(download: "Download") -> None:
+        with suppress(Error):
+            await download.cancel()
+
+    async def dismiss_dialog(dialog: "Dialog") -> None:
+        with suppress(Error):
+            await dialog.dismiss()
+
     tab.set_default_timeout(TIMEOUT_MS)
-    tab.on("popup", lambda popup: asyncio.ensure_future(popup.close()))
-    tab.on("download", lambda download: asyncio.ensure_future(download.cancel()))
-    tab.on("dialog", lambda dialog: asyncio.ensure_future(dialog.dismiss()))
+    tab.on("popup", close_popup)
+    tab.on("download", cancel_download)
+    tab.on("dialog", dismiss_dialog)
     await tab.route("**/*", _router(sites))
 
 
@@ -196,6 +232,8 @@ async def _snapshot(tab: "Page") -> Snapshot:
             form=row["form"],
             masked=secret[row["ref"]],
             value=values.get(row["ref"]),
+            checked=row["checked"],
+            near=row["near"][:NEAR_CHARS],
         )
         for row in rows
     )
@@ -223,8 +261,18 @@ class PlaywrightDriver:
             except Error:
                 raise NotRunning from None
             tab = await _own_tab(browser.contexts[0])
-            await _guard(tab, sites)
-            yield tab
+            try:
+                await _guard(tab, sites)
+                yield tab
+            finally:
+                # A request still in flight raises in its route callback once the connection
+                # closes, so the routes are taken off here, also after an error.
+                with suppress(Error):
+                    await tab.unroute_all(behavior="ignoreErrors")
+                # Chrome clears a window's name on some moves to another site. Without the name the
+                # next call would not find this tab, and would open a blank one.
+                with suppress(Error):
+                    await tab.evaluate(MARK, NAME)
 
     async def running(self) -> bool:
         try:
@@ -235,8 +283,13 @@ class PlaywrightDriver:
         return reply.status_code == 200
 
     async def open(self, url: str, sites: Sequence[str]) -> Snapshot:
+        from playwright.async_api import Error
+
         async with self._tab(sites) as tab:
-            await tab.goto(url, timeout=TIMEOUT_MS)
+            try:
+                await tab.goto(url, timeout=TIMEOUT_MS)
+            except Error:
+                raise NotLoaded from None
             return await _snapshot(tab)
 
     async def read(self, sites: Sequence[str]) -> Snapshot:
@@ -244,16 +297,27 @@ class PlaywrightDriver:
             return await _snapshot(tab)
 
     async def fill(self, ref: int, text: str, kind: str, sites: Sequence[str]) -> None:
+        from playwright.async_api import Error
+
         async with self._tab(sites) as tab:
             target = tab.locator(_ref(ref))
-            if kind == "select":
-                await target.select_option(label=text)
-            else:
-                await target.fill(text)
+            try:
+                if kind == "select":
+                    await target.select_option(label=text)
+                else:
+                    await target.fill(text)
+            except Error:
+                raise NotFilled from None
 
-    async def click(self, ref: int, sites: Sequence[str]) -> None:
+    async def click(self, ref: int, sites: Sequence[str]) -> Snapshot:
+        from playwright.async_api import Error
+
+        # An error here is left as it is: the click may have happened, so the outcome is not known.
         async with self._tab(sites) as tab:
             await tab.locator(_ref(ref)).click()
+            with suppress(Error):
+                await tab.wait_for_load_state(timeout=LOAD_MS)
+            return await _snapshot(tab)
 
     async def blank(self) -> None:
         async with self._tab(()) as tab:

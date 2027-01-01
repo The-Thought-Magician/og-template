@@ -12,13 +12,17 @@ from app.automations.web import public
 
 NOT_A_SITE = "Give a public site name, such as example.com."
 NOT_PUBLIC = "That address is not a public one, so the browser did not go there."
-# Words that may make a page change something. A plain substring check, so it errs on the side
-# of asking the owner.
-CHANGES = (
-    "delete", "remove", "cancel", "pay", "buy", "order", "confirm", "unsubscribe", "accept",
-    "approve", "log out", "sign out", "submit", "send", "transfer", "purchase", "checkout",
-    "revoke", "deactivate", "refund", "erase", "wipe", "destroy", "withdraw",
+# Words that may make a page change something, counted anywhere in a name or an address.
+ANYWHERE = (
+    "delete", "remove", "cancel", "unsubscribe", "deactivate", "revoke", "refund", "erase", "wipe",
+    "destroy", "withdraw", "checkout", "purchase", "logout", "log out", "signout", "sign out",
 )  # fmt: skip
+# Words that count only as a whole word, so "orders" and "payments" pass, and "Pay now" does not.
+WHOLE_WORD = (
+    "pay", "buy", "order", "confirm", "accept", "approve", "submit", "send", "transfer",
+)  # fmt: skip
+# A small letter followed by a capital starts a new word, as in "buyNow".
+CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])")
 # Words that mark a field as secret, in its autocomplete, name, label or placeholder.
 SECRET = re.compile(
     r"passw|passcode|one.?time|\botp\b|card.?number|cc-number|security.?code|cc-csc|"
@@ -70,18 +74,19 @@ def masked(kind: str, *words: str) -> bool:
 
 def changes(*texts: str) -> bool:
     """True when a name or an address may make a page change something. Escapes are undone and
-    letters are folded, and spaces, dashes and other marks are dropped, so that "log-out",
-    "de%6cete" and full-width letters are still seen. A letter that is not ASCII after that
-    may be a look-alike, so it counts as a change."""
+    full-width letters are folded. The anywhere words ignore spaces, dashes and other marks, so
+    "log-out" is seen. The whole-word ones are looked for between letters only, so "orders" and
+    "payments" pass, while "Pay now", "buyNow" and "/order?id=1" do not."""
     plain = " ".join(texts)
     # Each round shortens the text when it undoes an escape, so this stops.
     while (again := unquote(plain)) != plain:
         plain = again
-    folded = unicodedata.normalize("NFKC", plain).lower()
-    if not folded.isascii():
+    plain = unicodedata.normalize("NFKC", plain)
+    letters = re.sub(r"[^a-z]", "", plain.lower())
+    if any(word.replace(" ", "") in letters for word in ANYWHERE):
         return True
-    letters = re.sub(r"[^a-z]", "", folded)
-    return any(word.replace(" ", "") in letters for word in CHANGES)
+    words = re.split(r"[^a-zA-Z]+", CAMEL.sub(" ", plain))
+    return any(word.lower() in WHOLE_WORD for word in words)
 
 
 async def public_host(host: str) -> bool:

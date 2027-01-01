@@ -12,6 +12,8 @@ from playwright.async_api import Error
 from app.assistant.browser import driver as driver_module
 from app.assistant.browser.driver import (
     NAME,
+    NotFilled,
+    NotLoaded,
     NotRunning,
     PlaywrightDriver,
     driver_for,
@@ -20,17 +22,23 @@ from app.config import Settings
 
 
 class FakeLocator:
-    def __init__(self) -> None:
+    def __init__(self, fail: set[str]) -> None:
         self.actions: list[tuple[Any, ...]] = []
+        self.fail = fail
+
+    def _act(self, name: str, *args: object) -> None:
+        if name in self.fail:
+            raise Error(f"{name} failed")
+        self.actions.append((name, *args))
 
     async def fill(self, text: str) -> None:
-        self.actions.append(("fill", text))
+        self._act("fill", text)
 
     async def select_option(self, label: str) -> None:
-        self.actions.append(("select", label))
+        self._act("select", label)
 
     async def click(self) -> None:
-        self.actions.append(("click",))
+        self._act("click")
 
 
 class FakeRequest:
@@ -55,17 +63,25 @@ class FakeRoute:
 
 
 class FakeEvent:
-    def __init__(self) -> None:
+    """A pop-up, download or dialog. `broken` is one that has gone before it is handled."""
+
+    def __init__(self, broken: bool = False) -> None:
         self.done: list[str] = []
+        self.broken = broken
+
+    def _act(self, name: str) -> None:
+        if self.broken:
+            raise Error(f"{name} failed")
+        self.done.append(name)
 
     async def close(self) -> None:
-        self.done.append("close")
+        self._act("close")
 
     async def cancel(self) -> None:
-        self.done.append("cancel")
+        self._act("cancel")
 
     async def dismiss(self) -> None:
-        self.done.append("dismiss")
+        self._act("dismiss")
 
 
 class FakeTab:
@@ -89,9 +105,23 @@ class FakeTab:
         self.locators: list[FakeLocator] = []
         self.read_values: list[list[int]] = []
         self.routes: list[tuple[str, Callable[[FakeRoute], Awaitable[None]]]] = []
+        # The actions that raise, by name: goto, title, wait, unroute, and the locator's own.
+        self.fail: set[str] = set()
+        self.waits: list[object] = []
+        self.unrouted: list[str] = []
 
     async def route(self, pattern: str, handler: Callable[[FakeRoute], Awaitable[None]]) -> None:
         self.routes.append((pattern, handler))
+
+    async def unroute_all(self, behavior: str = "default") -> None:
+        if "unroute" in self.fail:
+            raise Error("connection closed")
+        self.unrouted.append(behavior)
+
+    async def wait_for_load_state(self, state: str | None = None, **options: object) -> None:
+        if "wait" in self.fail:
+            raise Error("load timed out")
+        self.waits.append(options["timeout"])
 
     def on(self, event: str, handler: Callable[[Any], Awaitable[object]]) -> None:
         self.handlers[event] = handler
@@ -118,14 +148,18 @@ class FakeTab:
         raise AssertionError(script[:40])
 
     async def title(self) -> str:
+        if "title" in self.fail:
+            raise Error("page gone")
         return "Parcel"
 
     async def goto(self, url: str, **options: object) -> None:
+        if "goto" in self.fail:
+            raise Error("net::ERR_FAILED")
         self.visited.append(url)
         self.url = url
 
     def locator(self, selector: str) -> FakeLocator:
-        found = FakeLocator()
+        found = FakeLocator(self.fail)
         self.locators.append(found)
         return found
 
@@ -195,6 +229,8 @@ ROWS: list[dict[str, Any]] = [
         "type": "",
         "href": "https://example.com/t",
         "form": -1,
+        "checked": None,
+        "near": "Track",
         "hints": ["", "", "", ""],
     },  # fmt: skip
     {
@@ -204,6 +240,8 @@ ROWS: list[dict[str, Any]] = [
         "type": "text",
         "href": "",
         "form": 0,
+        "checked": None,
+        "near": "Email",
         "hints": ["email", "email", "Email", ""],
     },  # fmt: skip
     {
@@ -213,6 +251,8 @@ ROWS: list[dict[str, Any]] = [
         "type": "password",
         "href": "",
         "form": 0,
+        "checked": None,
+        "near": "Password",
         "hints": ["current-password", "pw", "Password", ""],
     },  # fmt: skip
     {
@@ -222,15 +262,19 @@ ROWS: list[dict[str, Any]] = [
         "type": "",
         "href": "",
         "form": 0,
+        "checked": None,
+        "near": "z" * 700,
         "hints": ["", "", "Country", ""],
     },  # fmt: skip
     {
         "ref": 5,
         "kind": "other",
         "name": "Remember",
-        "type": "",
+        "type": "checkbox",
         "href": "",
         "form": 0,
+        "checked": True,
+        "near": "Remember me",
         "hints": ["", "", "", ""],
     },  # fmt: skip
 ]
@@ -250,6 +294,9 @@ async def test_the_controls_are_read_and_secret_values_are_not(chrome: Chrome) -
     assert by_ref[3].masked and by_ref[3].value is None
     assert by_ref[4].value == "India"
     assert by_ref[5].value is None and not by_ref[5].masked
+    assert by_ref[5].checked is True and by_ref[5].near == "Remember me"
+    assert by_ref[1].checked is None
+    assert len(by_ref[4].near) == driver_module.NEAR_CHARS
     assert len(chrome.urls) == 1
 
 
@@ -272,6 +319,21 @@ async def test_a_new_tab_is_made_and_named_when_there_is_none(chrome: Chrome) ->
     page = await driver(chrome).read(SITES)
     assert page.url == "https://example.com/"
     assert len(chrome.pages) == 1 and chrome.pages[0].name == NAME
+
+
+async def test_the_tab_keeps_its_name_when_chrome_clears_it_on_a_move(
+    chrome: Chrome, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tab = FakeTab(name=NAME)
+    chrome.pages.append(tab)
+
+    async def clears(url: str, **options: object) -> None:
+        tab.url, tab.name = url, ""
+
+    monkeypatch.setattr(tab, "goto", clears)
+    await driver(chrome).open("https://example.com/next", SITES)
+    assert (await driver(chrome).read(SITES)).url == "https://example.com/next"
+    assert chrome.pages == [tab]
 
 
 async def test_the_pop_ups_downloads_and_dialogs_are_closed_cancelled_or_dismissed(
@@ -301,6 +363,79 @@ async def test_a_box_is_filled_and_a_list_is_chosen(chrome: Chrome) -> None:
     await driver(chrome).fill(4, "India", "select", SITES)
     assert tab.locators[0].actions == [("fill", "a@example.com")]
     assert tab.locators[1].actions == [("select", "India")]
+
+
+async def test_the_pop_ups_and_dialogs_that_are_already_gone_are_not_an_error(
+    chrome: Chrome,
+) -> None:
+    tab = FakeTab(name=NAME)
+    chrome.pages.append(tab)
+    await driver(chrome).read(SITES)
+    gone = FakeEvent(broken=True)
+    await tab.handlers["popup"](gone)
+    await tab.handlers["download"](gone)
+    await tab.handlers["dialog"](gone)
+    assert gone.done == []
+
+
+async def test_the_routes_are_taken_off_when_a_call_ends_even_after_an_error(
+    chrome: Chrome,
+) -> None:
+    tab = FakeTab(name=NAME)
+    tab.fail.add("title")
+    chrome.pages.append(tab)
+    with pytest.raises(Error):
+        await driver(chrome).read(SITES)
+    assert tab.unrouted == ["ignoreErrors"]
+
+
+async def test_an_error_while_taking_the_routes_off_is_not_raised(chrome: Chrome) -> None:
+    tab = FakeTab(name=NAME)
+    tab.fail.add("unroute")
+    chrome.pages.append(tab)
+    page = await driver(chrome).read(SITES)
+    assert page.title == "Parcel"
+
+
+async def test_a_page_that_does_not_load_is_reported_as_not_loaded(chrome: Chrome) -> None:
+    tab = FakeTab(name=NAME)
+    tab.fail.add("goto")
+    chrome.pages.append(tab)
+    with pytest.raises(NotLoaded):
+        await driver(chrome).open("https://example.com/", SITES)
+
+
+async def test_a_box_that_does_not_take_text_is_reported_as_not_filled(chrome: Chrome) -> None:
+    tab = FakeTab(name=NAME)
+    tab.fail.add("fill")
+    chrome.pages.append(tab)
+    with pytest.raises(NotFilled):
+        await driver(chrome).fill(2, "a@example.com", "field", SITES)
+
+
+async def test_an_error_in_a_click_is_left_as_it_is(chrome: Chrome) -> None:
+    tab = FakeTab(name=NAME)
+    tab.fail.add("click")
+    chrome.pages.append(tab)
+    with pytest.raises(Error, match="click failed"):
+        await driver(chrome).click(1, SITES)
+
+
+async def test_a_click_waits_for_the_load_and_returns_the_page(chrome: Chrome) -> None:
+    tab = FakeTab(name=NAME, url="https://example.com/next")
+    chrome.pages.append(tab)
+    page = await driver(chrome).click(1, SITES)
+    assert page.url == "https://example.com/next" and page.text == "Parcel status: sent"
+    assert tab.waits == [driver_module.LOAD_MS]
+
+
+async def test_a_load_that_is_slow_after_a_click_is_not_an_error(chrome: Chrome) -> None:
+    tab = FakeTab(name=NAME)
+    tab.fail.add("wait")
+    chrome.pages.append(tab)
+    page = await driver(chrome).click(1, SITES)
+    assert page.title == "Parcel"
+    assert tab.waits == []
 
 
 @pytest.fixture

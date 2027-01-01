@@ -13,7 +13,15 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.arguments import Arguments
-from app.assistant.browser.driver import FIELDS, Control, Driver, NotRunning, Snapshot
+from app.assistant.browser.driver import (
+    FIELDS,
+    Control,
+    Driver,
+    NotFilled,
+    NotLoaded,
+    NotRunning,
+    Snapshot,
+)
 from app.assistant.browser.policy import NOT_PUBLIC, allowed, changes, public_host
 from app.assistant.gate import Context, Done, Failed, Level, Tool
 from app.assistant.text import marked, visible
@@ -27,18 +35,21 @@ NAME_SHOWN = 80
 LIMIT = 60_000
 
 NOT_RUNNING = "The browser is not running on this computer."
+NOT_LOADED = "The page did not load."
+NOT_FILLED = "The box could not be filled."
 LEFT = (
     "The page is not on one of your sites, so the browser went to a blank page. "
     "Open it again with browser_open."
 )
 REDIRECTED = "The page went to an address that is not one of your sites, so the browser left it."
+CLICKED_AWAY = "Clicked. The page then left your sites, so the browser went to a blank page."
 CHANGE = "That link may change something. Use browser_click, which asks the owner."
 MASKED = "Type that yourself in the browser."
 ONE_LINE = "This box takes one line. Remove the line breaks."
 CHANGED = "The page changed since you were asked. Nothing was clicked."
 NOT_FILLABLE = "Only text boxes and lists take text."
 NOT_LINK = "That control is not a link."
-STATE = ("host", "address", "kind", "name", "href", "fields")
+STATE = ("host", "address", "title", "kind", "name", "href", "near", "checked", "fields")
 
 Address = Annotated[str, StringConstraints(min_length=1, max_length=2000, pattern=r"^[^\r\n]*$")]
 Text = Annotated[str, StringConstraints(max_length=2000)]
@@ -70,6 +81,12 @@ def _address(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
 
 
+def _path(url: str) -> str:
+    """The path and query of an address. The host is a name, not a change, so it is not read."""
+    parts = urlsplit(url)
+    return f"{parts.path} {parts.query}"
+
+
 async def _sites(session: AsyncSession, owner: UUID) -> list[str]:
     return list(
         await session.scalars(select(AssistantSite.host).where(AssistantSite.user_id == owner))
@@ -85,6 +102,10 @@ async def _call[T](call: Coroutine[Any, Any, T]) -> T:
         return await call
     except NotRunning:
         raise Failed(NOT_RUNNING) from None
+    except NotLoaded:
+        raise Failed(NOT_LOADED) from None
+    except NotFilled:
+        raise Failed(NOT_FILLED) from None
 
 
 def _find(page: Snapshot, ref: int) -> Control | None:
@@ -98,21 +119,33 @@ def _control(page: Snapshot, ref: int) -> Control:
     return found
 
 
+def _boxed(each: Control) -> str:
+    """What the owner sees of a box: ticked or not for a tick box, hidden for a secret field."""
+    if each.checked is not None:
+        return "Ticked" if each.checked else "Not ticked"
+    if each.masked:
+        return "hidden"
+    return each.value or ""
+
+
 def _state(page: Snapshot, control: Control) -> dict[str, Any]:
-    """What a click is asked about: the address, the control, where a link goes, and every box
-    on the page. A script on the page can send any of the boxes with a click, not only those of
-    the control's own form."""
+    """What a click is asked about: the address and the page's title, the control, where a link
+    goes, the text around the control, and every box on the page. A script on the page can send
+    any of the boxes with a click, not only those of the control's own form."""
     fields = [
-        [each.name, "hidden" if each.masked else each.value or ""]
+        [each.name, _boxed(each)]
         for each in page.controls
-        if each.kind in FIELDS
+        if each.kind in FIELDS or each.checked is not None
     ]
     return {
         "host": _host(page.url),
         "address": _address(page.url),
+        "title": page.title,
         "kind": control.kind,
         "name": control.name,
         "href": control.href,
+        "near": control.near,
+        "checked": control.checked,
         "fields": fields,
     }
 
@@ -127,14 +160,16 @@ def _shown(control: Control) -> dict[str, Any]:
         entry["masked"] = True
     elif control.value is not None:
         entry["value"] = visible(control.value[:NAME_SHOWN])
+    if control.checked is not None:
+        entry["checked"] = control.checked
     return entry
 
 
-def _view(page: Snapshot, part: int) -> Done:
+def _body(page: Snapshot, part: int) -> dict[str, Any]:
     parts = max(1, math.ceil(len(page.text) / PART))
     if part >= parts:
         raise Failed(f"There is no part {part}. The page has {parts} part(s).")
-    body = {
+    return {
         "title": visible(page.title[: NAME_SHOWN * 2]),
         "address": _address(page.url),
         "part": part,
@@ -142,17 +177,26 @@ def _view(page: Snapshot, part: int) -> Done:
         "text": visible(page.text[part * PART : (part + 1) * PART]),
         "controls": [_shown(control) for control in page.controls],
     }
-    return Done(marked(body), tainted=True, limit=LIMIT)
+
+
+def _view(page: Snapshot, part: int, prefix: str = "") -> Done:
+    """The page as the owner's text is marked: the prefix is ours, the page is not."""
+    return Done(prefix + marked(_body(page, part)), tainted=True, limit=LIMIT)
 
 
 def _click_preview(stored: dict[str, Any]) -> str:
     lines = [
         f'Click the {stored["kind"]} "{visible(stored["name"])}" on {visible(stored["host"])}.',
         f"Address: {visible(stored['address'])}",
+        f"Page: {visible(stored['title'])}",
     ]
     if stored["href"]:
         lines.append(f"Link goes to: {visible(stored['href'])}")
-    lines += [f"Field {visible(name)}: {visible(value)}" for name, value in stored["fields"]]
+    if stored["near"]:
+        lines.append(f"Text near it: {visible(stored['near'])}")
+    lines += [
+        f"Field {visible(name)}: {visible(value)}" for name, value in stored["fields"] if value
+    ]
     return "\n".join(lines)
 
 
@@ -179,7 +223,7 @@ class Browser:
             raise Failed(
                 f"{name} is not one of your sites. Add it on the Assistant page, under Browser."
             )
-        if changes(label, url):
+        if changes(label, _path(url)):
             raise Failed(CHANGE)
         if not await public_host(_host(url)):
             raise Failed(NOT_PUBLIC)
@@ -228,8 +272,12 @@ class Browser:
         asked = {key: arguments[key] for key in STATE}
         if control is None or _state(page, control) != asked:
             raise Failed(CHANGED)
-        await _call(self.driver.click(control.ref, sites))
-        return Done("Clicked.")
+        after = await _call(self.driver.click(control.ref, sites))
+        if not allowed(after.url, sites):
+            await _call(self.driver.blank())
+            # Not a failure: the click did happen, and whatever it did is done.
+            return Done(CLICKED_AWAY, tainted=True)
+        return _view(after, 0, prefix="Clicked.\n")
 
 
 def tools(driver: Driver) -> list[Tool]:

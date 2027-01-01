@@ -11,15 +11,18 @@ import pytest
 from fastapi import FastAPI
 from world import Outside, actions, new_conversation, rows
 
-from app.assistant.browser.driver import Control, NotRunning, Snapshot
+from app.assistant.browser.driver import Control, NotFilled, NotLoaded, NotRunning, Snapshot
 from app.assistant.browser.policy import NOT_PUBLIC
 from app.assistant.browser.tools import (
     CHANGE,
     CHANGED,
+    CLICKED_AWAY,
     LEFT,
     MASKED,
     NOT_FILLABLE,
+    NOT_FILLED,
     NOT_LINK,
+    NOT_LOADED,
     ONE_LINE,
     REDIRECTED,
 )
@@ -35,12 +38,13 @@ BLOCKED = "It is not known whether this happened. Check before trying again."
 
 
 class FakeBrowser:
-    """One tab. `pages` holds what each address shows, `redirects` where an address goes, and
-    `fail_on` the error a named action raises."""
+    """One tab. `pages` holds what each address shows, `redirects` where an address goes, `clicks`
+    the address a click of a control goes to, and `fail_on` the error a named action raises."""
 
     def __init__(self) -> None:
         self.pages: dict[str, Snapshot] = {}
         self.redirects: dict[str, str] = {}
+        self.clicks: dict[int, str] = {}
         self.fail_on: dict[str, Exception] = {}
         self.url = "about:blank"
         self.calls: list[tuple[Any, ...]] = []
@@ -68,8 +72,10 @@ class FakeBrowser:
     async def fill(self, ref: int, text: str, kind: str, sites: Sequence[str]) -> None:
         self.act("fill", ref, text, kind)
 
-    async def click(self, ref: int, sites: Sequence[str]) -> None:
+    async def click(self, ref: int, sites: Sequence[str]) -> Snapshot:
         self.act("click", ref)
+        self.url = self.clicks.get(ref, self.url)
+        return self.current()
 
     async def blank(self) -> None:
         self.act("blank")
@@ -87,8 +93,10 @@ def control(
     form: int = -1,
     masked: bool = False,
     value: str | None = None,
+    checked: bool | None = None,
+    near: str = "",
 ) -> Control:
-    return Control(ref, kind, name, href, form, masked, value)
+    return Control(ref, kind, name, href, form, masked, value, checked, near)
 
 
 def shop(name: str = "Pay", value: str = "a@example.com", url: str = CONFIRM) -> Snapshot:
@@ -216,13 +224,57 @@ async def test_a_page_that_redirects_off_the_sites_is_left(
     assert browser.url == "about:blank"
 
 
-@pytest.mark.parametrize("url", ["https://example.com/orders/1", "https://example.com/delete"])
+@pytest.mark.parametrize(
+    "url",
+    ["https://example.com/order?id=1", "https://example.com/delete", "https://example.com/pay"],
+)
 async def test_an_address_that_may_change_something_is_not_opened(
     gate: Gate, browser: FakeBrowser, owner: UUID, chat: UUID, sites: None, url: str
 ) -> None:
     text = await call(gate, owner, chat, "browser_open", {"url": url})
     assert text == CHANGE
     assert not browser.made("open")
+
+
+async def test_a_path_with_a_plural_word_is_opened_and_a_host_is_not_read_for_words(
+    gate: Gate,
+    browser: FakeBrowser,
+    owner: UUID,
+    chat: UUID,
+    sites: None,
+    dns: dict[str, list[str]],
+) -> None:
+    orders = "https://example.com/orders/1"
+    assert body(await call(gate, owner, chat, "browser_open", {"url": orders}))["address"] == orders
+    assert body(await call(gate, owner, chat, "browser_open", {"url": "https://pay.example.com/"}))
+    assert [call[1] for call in browser.made("open")] == [orders, "https://pay.example.com/"]
+
+
+async def test_a_page_that_does_not_load_says_so(
+    gate: Gate, browser: FakeBrowser, owner: UUID, chat: UUID, sites: None
+) -> None:
+    browser.fail_on["open"] = NotLoaded()
+    assert await open_track(gate, owner, chat) == NOT_LOADED
+
+
+async def test_a_box_that_takes_no_text_says_so(
+    gate: Gate, browser: FakeBrowser, owner: UUID, chat: UUID, sites: None
+) -> None:
+    browser.pages[TRACK] = shop(url=TRACK)
+    browser.url = TRACK
+    browser.fail_on["fill"] = NotFilled()
+    assert await call(gate, owner, chat, "browser_fill", {"ref": 3, "text": "x"}) == NOT_FILLED
+
+
+async def test_a_tick_box_is_read_as_ticked_or_not(
+    gate: Gate, browser: FakeBrowser, owner: UUID, chat: UUID, sites: None
+) -> None:
+    browser.pages[TRACK] = Snapshot(
+        TRACK, "Form", "", (control(1, "other", "Accept terms", checked=True),)
+    )
+    browser.url = TRACK
+    [entry] = body(await call(gate, owner, chat, "browser_read", {"part": 0}))["controls"]
+    assert entry == {"ref": 1, "kind": "other", "name": "Accept terms", "checked": True}
 
 
 async def test_a_page_off_the_sites_goes_blank_before_it_is_read(
@@ -361,6 +413,7 @@ async def test_a_click_waits_for_the_owner_and_shows_what_it_does(
     assert action.preview == (
         'Click the button "Pay" on example.com.\n'
         f"Address: {CONFIRM}\n"
+        "Page: Pay\n"
         "Field Email: a@example.com\n"
         "Field Password: hidden\n\n"
         "This chat holds text from others. Check every detail."
@@ -368,6 +421,88 @@ async def test_a_click_waits_for_the_owner_and_shows_what_it_does(
     assert not browser.made("click")
     assert await approve(app, gate, owner) == "done"
     assert browser.made("click") == [("click", 2)]
+
+
+def priced(near: str = "Amount due: 12.50", ticked: bool = True, title: str = "Pay") -> Snapshot:
+    """A page whose button is under an amount, with a tick box in the same form."""
+    return Snapshot(
+        CONFIRM,
+        title,
+        "",
+        (
+            control(1, "button", "Pay", form=0, near=near),
+            control(2, "other", "Accept terms", form=0, checked=ticked, near=near),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        priced(near="Amount due: 99.00"),
+        priced(ticked=False),
+        priced(title="Cancel"),
+    ],
+)
+async def test_a_click_is_not_done_when_the_amount_or_a_tick_changed(
+    app: FastAPI,
+    gate: Gate,
+    browser: FakeBrowser,
+    owner: UUID,
+    chat: UUID,
+    sites: None,
+    changed: Snapshot,
+) -> None:
+    browser.pages[CONFIRM] = priced()
+    browser.url = CONFIRM
+    await call(gate, owner, chat, "browser_click", {"ref": 1})
+    browser.pages[CONFIRM] = changed
+    assert await approve(app, gate, owner) == "failed"
+    assert (await actions(app))[-1].result == CHANGED
+    assert not browser.made("click")
+
+
+async def test_a_click_shows_the_amount_near_it_and_the_ticked_boxes(
+    app: FastAPI, gate: Gate, browser: FakeBrowser, owner: UUID, chat: UUID, sites: None
+) -> None:
+    browser.pages[CONFIRM] = priced()
+    browser.url = CONFIRM
+    assert await call(gate, owner, chat, "browser_click", {"ref": 1}) == WAITING
+    [action] = [row for row in await actions(app) if row.tool == "browser_click"]
+    assert "Text near it: Amount due: 12.50\n" in action.preview
+    lines = action.preview.split("\n")
+    assert "Field Accept terms: Ticked" in lines
+    assert lines.index("Text near it: Amount due: 12.50") < lines.index(
+        "Field Accept terms: Ticked"
+    )
+
+
+async def test_a_click_answers_with_the_page_it_reached_as_marked_text(
+    app: FastAPI, gate: Gate, browser: FakeBrowser, owner: UUID, chat: UUID, sites: None
+) -> None:
+    done = "https://example.com/done"
+    browser.pages[CONFIRM] = shop(url=CONFIRM)
+    browser.pages[done] = Snapshot(done, "Receipt", "Thank you", ())
+    browser.clicks[2] = done
+    browser.url = CONFIRM
+    await call(gate, owner, chat, "browser_click", {"ref": 2})
+    assert await approve(app, gate, owner) == "done"
+    result = (await actions(app))[-1].result
+    assert result.startswith("Clicked.\n")
+    page = body(result.split("\n", 1)[1])
+    assert page["title"] == "Receipt" and page["text"] == "Thank you" and page["address"] == done
+
+
+async def test_a_click_that_leads_off_the_sites_is_left_at_once(
+    app: FastAPI, gate: Gate, browser: FakeBrowser, owner: UUID, chat: UUID, sites: None
+) -> None:
+    browser.pages[CONFIRM] = shop(url=CONFIRM)
+    browser.clicks[2] = "https://evil.example/"
+    browser.url = CONFIRM
+    await call(gate, owner, chat, "browser_click", {"ref": 2})
+    assert await approve(app, gate, owner) == "done"
+    assert (await actions(app))[-1].result == CLICKED_AWAY
+    assert browser.url == "about:blank"
 
 
 @pytest.mark.parametrize(

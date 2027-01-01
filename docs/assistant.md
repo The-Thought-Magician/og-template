@@ -205,7 +205,7 @@ Start that Chrome with this command, and leave it open while you use the assista
 google-chrome --user-data-dir=$HOME/.og-assistant-chrome --remote-debugging-port=9224 --remote-debugging-address=127.0.0.1
 ```
 
-Set `ASSISTANT_BROWSER_URL=http://127.0.0.1:9224` in `api/.env` and restart the API.
+Set `ASSISTANT_BROWSER_URL=http://127.0.0.1:9224` in `api/.env` and restart the API and `python -m app.assistant`.
 The address must be an IP address on this computer, with a port; the settings refuse any other.
 Empty means off, and then the assistant has no browser tools.
 
@@ -220,11 +220,13 @@ The assistant can:
 - open a page of one of your sites, read its text, its buttons and its fields, and follow a plain link;
 - type into a box or choose in a list, without pressing Enter;
 - click a button or a link, but only after you press Approve.
-  The approval shows the page address, the control, where a link goes, and each box on the page.
+  The approval shows the page address and title, the control, where a link goes, the text near the control (such as an amount to pay), and each box on the page, ticked or not.
 
 It never reads or types a password, a one-time code, a card number, a security code or a PIN.
-A link or an address with a word such as delete, remove, cancel, pay, buy, order, confirm, unsubscribe, accept, approve, log out, sign out, submit, send, transfer or purchase is not followed; the assistant asks you to approve a click instead.
-The check ignores spaces, dashes and escapes, and a name with letters that are not plain English ones is asked about too.
+A link or an address with a word such as delete, remove, cancel, unsubscribe, refund, checkout, purchase, log out or sign out is not followed, and neither is one with pay, buy, order, confirm, accept, approve, submit, send or transfer as a word of its own in its path or query, such as `/pay` or `Pay now`; the assistant asks you to approve a click instead.
+Words in the address's host name are not read, and `/orders/42` or `/payments` is followed.
+The check ignores spaces, dashes and escapes.
+A letter that is not plain English does not count by itself.
 While the assistant is on a site, the page may load only public addresses, and it may go only to your sites; anything else is stopped.
 Text of a web page is written by others, like an email, so the assistant treats it as information only.
 
@@ -234,6 +236,8 @@ The limits:
 - Some sites refuse to sign in there.
 - A page that saves while you type is saved without a question.
 - Pictures are not read.
+- Frames and parts drawn outside the page's normal tree are not read.
+- A payment that goes to a bank's site stops, unless that site is on your list.
 - The address check looks up a name before the assistant goes there, and Chrome looks it up again, so the two can differ.
 - Connections a page opens with WebSocket are not stopped.
 

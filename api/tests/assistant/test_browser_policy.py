@@ -129,7 +129,6 @@ def test_an_ordinary_field_is_not_masked(kind: str, words: tuple[str, ...]) -> N
     "texts",
     [
         ("Delete account",),
-        ("", "https://x.example/orders/1"),
         ("Log out",),
         ("Sign Out",),
         ("", "https://example.com/de%6cete/9"),
@@ -139,15 +138,37 @@ def test_an_ordinary_field_is_not_masked(kind: str, words: tuple[str, ...]) -> N
         ("logout",),
         ("Remove", ""),
         ("", "https://example.com/x?do=Submit"),
-        ("D\u0435lete",),
+        ("Pay now",),
+        ("Pay-now",),
+        ("buyNow",),
+        ("Checkout",),
+        ("Purchase",),
+        ("Transfer money",),
+        ("Withdraw cash",),
+        ("", "https://example.com/order?id=1"),
+        ("", "https://example.com/pay"),
+        ("", "https://example.com/accounts/42/unsubscribe"),
     ],
 )
 def test_a_word_that_may_change_something_is_seen(texts: tuple[str, ...]) -> None:
     assert changes(*texts)
 
 
-def test_a_plain_link_is_not_seen_as_a_change() -> None:
-    assert not changes("Track parcel", "https://example.com/track")
+@pytest.mark.parametrize(
+    "texts",
+    [
+        ("Track parcel", "https://example.com/track"),
+        ("", "https://example.com/orders/42"),
+        ("", "https://example.com/payments"),
+        ("", "https://example.com/display"),
+        ("", "https://example.com/payments?view=list"),
+        ("Orders", ""),
+        # A letter that is not plain ASCII no longer counts by itself, as the owner decided.
+        ("D\u0435lete",),
+    ],
+)
+def test_a_plain_link_or_name_is_not_seen_as_a_change(texts: tuple[str, ...]) -> None:
+    assert not changes(*texts)
 
 
 @pytest.fixture
