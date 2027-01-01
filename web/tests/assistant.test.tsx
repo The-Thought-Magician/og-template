@@ -342,6 +342,13 @@ test("shows the Google connections on the page", async () => {
   expect(await screen.findByText(/Google is not set up on this server/)).toBeInTheDocument();
 });
 
+test("shows the browser on its own tab", async () => {
+  tab("browser");
+  show({ "GET /api/assistant/browser": () => json({ on: false, running: false, sites: [] }) });
+  expect(await screen.findByRole("heading", { name: "Browser" })).toBeInTheDocument();
+  expect(await screen.findByText(/The browser is off/)).toBeInTheDocument();
+});
+
 test("keeps every line of a long approval, and breaks a long word instead of cutting it", async () => {
   const preview = ["Send this email", `To: ${"x".repeat(200)}@example.com`, "", "Line one.", `https://example.com/${"a".repeat(300)}`].join("\n");
   show({}, { ...full, approvals: [{ id: "a2", preview, expires_at: at }] });

@@ -906,6 +906,19 @@ class AssistantNotice(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class AssistantSite(Base):
+    """A site the assistant's browser may use, by its host name. Only the owner adds or removes
+    one, on the Assistant page, and no tool can."""
+
+    __tablename__ = "assistant_sites"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    host: Mapped[str] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class File(Base):
     """One stored file: pending until it has arrived, then ready, then deleted.
 

@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import (
 from app import live
 from app.assistant import budget, reactions, voice
 from app.assistant.access import find_owner
+from app.assistant.browser.driver import driver_for
 from app.assistant.channel import Channel, Event, Pressed, Said, Voice
 from app.assistant.gate import Gate, Refused
 from app.assistant.google_api import Google
@@ -616,7 +617,12 @@ async def run(
             updates = live.configured(settings.realtime_provider, http)
             google = Google(http, sessions, settings)
             gate = Gate(
-                sessions, settings, toolbox(), email_sender(settings, http), updates, google
+                sessions,
+                settings,
+                toolbox(driver_for(settings)),
+                email_sender(settings, http),
+                updates,
+                google,
             )
             name = settings.transcribe_provider
             ears = connect("transcribe", name, http, Transcriber) if name else None

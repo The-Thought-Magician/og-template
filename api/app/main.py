@@ -28,6 +28,7 @@ from app import (
 from app import ai as ai_routes
 from app.assistant import google_routes
 from app.assistant import routes as assistant
+from app.assistant.browser import routes as browser_routes
 from app.automations import routes as automation_routes
 from app.automations import run as automation_run
 from app.boards import boards, cards, details, rules, share, trello
@@ -358,6 +359,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(meeting_tasks.router)
     if settings.assistant_owner:
         app.include_router(assistant.router)
+        app.include_router(browser_routes.router)
         app.include_router(google_routes.router)
     if settings.talk_enabled:
         app.include_router(talk.router)
