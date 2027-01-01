@@ -556,6 +556,7 @@ A form adds rows to its table. Set `FORM_KEY` when `TABLES_ENABLED` is true; the
 | `DELETE /api/forms/{id}/share` | owner | | 204 | 401, 403, 404 |
 | `POST /api/forms/show` | nobody (no account) | `{token}` | `PublicForm`, `Cache-Control: no-store` | 404 |
 | `POST /api/forms/send` | nobody (no account) | `{token, cells, trap?}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 and 429 "This form takes no more answers today.", 422 |
+| `POST /api/forms/confirm` | nobody (no account) | `{token}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 the form's closed word, 422 |
 
 ```ts
 type FormField = { column: string; label: string; help: string; required: boolean }
@@ -900,7 +901,7 @@ A form app is a form with pages, questions and settings. Its answers are the row
 ```ts
 type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; shared: boolean; answers: number; last_answer: string | null }
 type FormApp = FormAppSummary & { design: FormDesign }
-type FormDesign = { pages: { key: string; title: string; text: string; questions: FormQuestion[] }[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null }
+type FormDesign = { pages: { key: string; title: string; text: string; questions: FormQuestion[] }[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null; opens_at: string | null; closes_at: string | null; most_answers: number | null; one_answer_an_email: boolean; closed_text: string }
 type FormQuestion = { key: string; kind: string; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[]; rows: { label: string; column?: string }[]; show_when: { question: string; op: string; value: string | number | boolean } | null; logic: { op: string; value: string | number | boolean; goto: string }[] }
 ```
 
@@ -942,3 +943,9 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 - A rule that cannot hold for its question is refused with 422 when saved, with the sentence that says why.
 - The walk runs in order. A question whose show rule does not hold is not reached, and neither is one whose rule names a question that is not reached. After a question, the first logic rule that holds sends the walk on. Answers to a question not reached are dropped, and a required question that is not reached is not asked.
 - Names match without case. A choice's name is kept in the rule, not its id.
+- Opening and closing: `opens_at` and `closes_at` are times (with a zone); `closes_at` must be after `opens_at` (422). `most_answers` caps the answers of the whole form (1 to 1,000,000; none when null). `closed_text` is what a visitor reads when the form is not open: before it opens, once it is closed, or once `most_answers` is reached. Answers in all are counted a day at a time, for form apps only.
+- `POST /api/forms/show` of a form that takes no answers now answers 200 with `closed` set to that word; a form that is open has no `closed`. `POST /api/forms/send` of such a form answers 409 with the word.
+- `one_answer_an_email` needs an email question (422) and `EMAIL_PROVIDER` (422 "Email is off here, so this form cannot take one answer an email."). An answer to it with no email answers 422 "Give an email address, so that the answer can be confirmed.". Otherwise the answer is not kept: the visitor is emailed a link `WEB_ORIGIN/form/confirm#token=...` and `send` answers 201 with the words "Check your email. Open the link in it to send your answer.". The answer is kept for a day.
+- `POST /api/forms/confirm` writes the answer once, checked against the form as it is now, and the link works once. An email that has already answered the form gets the thanks and no second answer. A link that is unknown, expired or for a form that is not open answers 404. Confirmation emails a form sends a day are capped at its `daily_limit`; the cap answers 409 with "This form takes no more answers today.".
+- A failed email keeps nothing and answers 502 "The email could not be sent. Try again.".
+- Half-finished answers are kept in the visitor's browser only. The API keeps no draft of any answer.

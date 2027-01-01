@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +30,7 @@ from app.forms_app.design import (
     columns_of_question,
     questions_of,
 )
+from app.forms_app.pending import EMAIL_OFF
 from app.live_changes import BookTeller
 from app.models import TableColumn, TableRow
 from app.order import end_of
@@ -196,6 +197,7 @@ def fields_of(asked: list[Question], placed: dict[str, Placed]) -> list[dict[str
 async def change_design(
     app_id: UUID,
     body: DesignChange,
+    request: Request,
     user: CurrentUser,
     session: Session,
     settings: AppSettings,
@@ -205,6 +207,8 @@ async def change_design(
     asked = [question for page in body.design.pages for question in page.questions]
     if settings.storage_provider is None and any(question.kind == "file" for question in asked):
         raise HTTPException(422, FILES_OFF)
+    if body.design.one_answer_an_email and request.app.state.email is None:
+        raise HTTPException(422, EMAIL_OFF)
     columns = {column.id: column for column in await columns_of(session, form.table_id)}
     stored = {question["key"]: question for question in questions_of(form.design)}
     placed: dict[str, Placed] = {}

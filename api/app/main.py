@@ -33,6 +33,7 @@ from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.forms_app import apps as form_apps
 from app.forms_app import builder as form_builder
+from app.forms_app import confirm as form_confirm
 from app.insights import routes as insights
 from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
@@ -279,6 +280,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(shared_views.router)
         # Before the member's forms: /forms/show and /forms/send must not be read as a form's id.
         app.include_router(form_send.router)
+        if settings.forms_enabled:
+            app.include_router(form_confirm.router)
         app.include_router(forms.router)
         app.include_router(form_share.router)
         app.include_router(history.router)

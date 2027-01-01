@@ -8,6 +8,7 @@ and a rule names a choice by its words.
 
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -15,6 +16,7 @@ from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -42,6 +44,9 @@ RULE_OP = "Pick a rule that fits this question: {kinds}."
 RULE_VALUE = "Give a value that fits this question: {value}."
 SHOW_EARLIER = "A question can only show when a question before it says so."
 GOTO_LATER = 'Go to a later page, or to "end".'
+CLOSES_AFTER = "Close after the time it opens."
+EMAIL_QUESTION = "Ask for an email to let each email answer once."
+CLOSED_TEXT = "This form is closed."
 TOO_MANY_QUESTIONS = f"A form asks at most {QUESTIONS} questions."
 CHOICES_NEEDED = "A choice question needs at least one choice."
 CHOICES_ONLY = "Only a choice, ranking or matrix question has choices."
@@ -224,6 +229,14 @@ class Design(Strict):
     end: End = Field(default_factory=End)
     # An https address to go to after the last answer; none when empty.
     go_to: Address | None = None
+    opens_at: AwareDatetime | None = None
+    closes_at: AwareDatetime | None = None
+    # Answers in all, from the whole form; none for no limit.
+    most_answers: int | None = Field(default=None, ge=1, le=1_000_000)
+    # Each email answers once, after it confirms its address with a link. Needs an email question.
+    one_answer_an_email: bool = False
+    # What a visitor reads when the form is not open: before it opens, or once it is closed.
+    closed_text: Description = CLOSED_TEXT
 
     @model_validator(mode="after")
     def shape(self) -> "Design":
@@ -238,6 +251,12 @@ class Design(Strict):
             raise ValueError(HTTPS_ONLY)
         if any(page.key == END for page in self.pages):
             raise ValueError(END_KEY)
+        if self.opens_at and self.closes_at and self.closes_at <= self.opens_at:
+            raise ValueError(CLOSES_AFTER)
+        if self.one_answer_an_email and not any(
+            question.kind == "email" for page in self.pages for question in page.questions
+        ):
+            raise ValueError(EMAIL_QUESTION)
         self.check_rules()
         return self
 
@@ -275,6 +294,11 @@ class Placed:
 
     column: UUID | None
     rows: list[UUID]
+
+
+def moment(text: str | None) -> datetime | None:
+    """A stored moment, or None when none is set."""
+    return None if text is None else datetime.fromisoformat(text)
 
 
 def https_address(text: str) -> bool:
