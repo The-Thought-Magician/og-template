@@ -1018,3 +1018,16 @@ type Repeat = { id: string; every: "week" | "month" | "year"; from: string; unti
 - A monthly rule from the 31st falls on the last day of a short month; a yearly rule from 29 February falls on 28 February in other years.
 - A rule makes nothing in an archived ledger. Deleting a rule keeps the entries it made; it makes no more.
 - A ledger holds 100,000 entries. Past that, a rule's days are not made, even when there is room later.
+
+### Claims
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/entries/{id}/claim` | the person who paid (or made the entry when nobody paid) | | 200 `Entry` | 401, 403, 404, 409 already waiting, approved or paid, or archived, 422 not a spending |
+| `POST /api/entries/{id}/decide` | owner | `{decision, reason?}` | 200 `Entry` | 401, 403, 404, 409 wrong state, archived, 422 no reason for a refusal |
+
+- `decision` is `approve`, `refuse` or `paid`. Only a `waiting` claim is approved or refused; only an `approved` one is marked `paid`; anything else is 409.
+- A refusal needs a `reason` (422), kept as `claim_reason`. A new claim clears it.
+- Nobody approves their own claim (403) unless they are the only owner of the team.
+- A refused entry can be claimed again. A claim does not change what the money counts as: it is still spending.
+- `GET /api/ledgers/{id}/entries?state=waiting` (or `approved`, `refused`, `paid`) lists the claims in that state, with the same totals and paging.

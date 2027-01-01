@@ -219,7 +219,7 @@ export const deleteCategory = (id: string) => api<void>("DELETE", `/api/categori
 export type Split = { mode: "equal" | "exact" | "parts"; people: { user: string; value?: number | null }[] };
 export type Share = { user_id: string | null; amount: number };
 export type EntryIn = { kind: "spending" | "income"; amount: number; day: string; category: string; what: string; note?: string | null; paid_by?: string | null; receipt?: string | null; split?: Split | null };
-export type Entry = { id: string; kind: "spending" | "income"; amount: number; day: string; category_id: string; what: string; note: string | null; paid_by: string | null; made_by: string | null; receipt_id: string | null; source: "hand" | "csv" | "repeat"; state: "ok" | "waiting" | "approved" | "refused" | "paid"; claim_reason: string | null; shares: Share[] };
+export type Entry = { id: string; kind: "spending" | "income"; amount: number; day: string; category_id: string; what: string; note: string | null; paid_by: string | null; made_by: string | null; receipt_id: string | null; source: "hand" | "csv" | "repeat"; state: "ok" | "waiting" | "approved" | "refused" | "paid"; claimed_by: string | null; claim_reason: string | null; shares: Share[] };
 export type EntryPage = { entries: Entry[]; count: number; totals: { income: number; spending: number } };
 export const addEntry = (ledger: string, body: EntryIn) => api<Entry>("POST", `/api/ledgers/${ledger}/entries`, body);
 /** `query` is the URL query without the "?", such as "month=2027-01&offset=50". */
@@ -241,3 +241,5 @@ export type RepeatIn = { every: "week" | "month" | "year"; from: string; until?:
 export const addRepeat = (ledger: string, body: RepeatIn) => api<Repeat>("POST", `/api/ledgers/${ledger}/repeats`, body);
 export const listRepeats = (ledger: string) => api<Repeat[]>("GET", `/api/ledgers/${ledger}/repeats`);
 export const deleteRepeat = (id: string) => api<void>("DELETE", `/api/repeats/${id}`);
+export const askPayBack = (entry: string) => api<Entry>("POST", `/api/entries/${entry}/claim`);
+export const decideClaim = (entry: string, body: { decision: "approve" | "refuse" | "paid"; reason?: string }) => api<Entry>("POST", `/api/entries/${entry}/decide`, body);

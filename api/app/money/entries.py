@@ -84,6 +84,7 @@ class EntryOut(BaseModel):
     receipt_id: UUID | None
     source: str
     state: str
+    claimed_by: UUID | None
     claim_reason: str | None
     # Who owes what of this entry. Empty when it is not split.
     shares: list[ShareOut]
@@ -115,6 +116,7 @@ def out(entry: MoneyEntry, shares: list[ShareOut]) -> EntryOut:
         receipt_id=entry.receipt_file_id,
         source=entry.source,
         state=entry.state,
+        claimed_by=entry.claimed_by,
         claim_reason=entry.claim_reason,
         shares=shares,
     )
@@ -143,6 +145,7 @@ class Filter:
         person: UUID | None = None,
         text: str | None = None,
         kind: str | None = None,
+        state: str | None = None,
     ) -> None:
         self.start = start
         self.end = end
@@ -150,6 +153,7 @@ class Filter:
         self.person = person
         self.text = text
         self.kind = kind
+        self.state = state
 
     def where(self, ledger_id: UUID) -> ColumnElement[bool]:
         conditions: list[ColumnElement[bool]] = [MoneyEntry.ledger_id == ledger_id]
@@ -165,6 +169,8 @@ class Filter:
             conditions.append(MoneyEntry.what.ilike(f"%{escaped(self.text)}%", escape="\\"))
         if self.kind is not None:
             conditions.append(MoneyEntry.kind == self.kind)
+        if self.state is not None:
+            conditions.append(MoneyEntry.state == self.state)
         return and_(*conditions)
 
 
@@ -260,6 +266,7 @@ async def list_entries(
     person: UUID | None = None,
     text: str | None = Query(default=None, max_length=200),
     kind: Literal["spending", "income"] | None = None,
+    state: Literal["ok", "waiting", "approved", "refused", "paid"] | None = None,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=PAGE, ge=1, le=PAGE_MAX),
 ) -> EntryPage:
@@ -268,7 +275,7 @@ async def list_entries(
     if start is not None and end is not None:
         await make_due(session, ledger.id, start, min(end, today()))
     where = Filter(
-        start=start, end=end, category=category, person=person, text=text, kind=kind
+        start=start, end=end, category=category, person=person, text=text, kind=kind, state=state
     ).where(ledger.id)
     count = await session.scalar(select(func.count()).select_from(MoneyEntry).where(where))
     sums = await session.execute(
