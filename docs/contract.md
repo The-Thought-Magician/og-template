@@ -929,3 +929,25 @@ type Category = { id: string; title: string; colour: BoardColour; kind: "spendin
 - A category in use (by an entry or a repeating entry) cannot be deleted (409). Archive it, or merge it: `merge` moves its entries and repeating rules to `into`, a category of the same kind, in this ledger, not archived (422 otherwise), then removes it. Its budgets go with it.
 - An archived category keeps its place and its entries; it cannot get new entries.
 - The ledger's `categories` (in `GET /api/ledgers/{id}`) are in their order, archived ones included.
+
+### Entries
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/entries` | member | `EntryIn` | 201 `Entry` | 401, 403, 404, 409 archived or 100,000 entries, 422 |
+| `GET /api/ledgers/{id}/entries` | viewer | query: `month`, `category`, `person`, `text`, `kind`, `offset`, `limit` | `EntryPage` | 401, 404, 422 |
+| `POST /api/entries/{id}` | member | `EntryChange` (any of the fields) | 200 `Entry` | 401, 403, 404, 409 archived, 422 |
+| `DELETE /api/entries/{id}` | member | | 204 | 401, 403, 404, 409 archived |
+
+```ts
+type EntryIn = { kind: "spending" | "income"; amount: number; day: string; category: string; what: string; note?: string | null; paid_by?: string | null; receipt?: string | null };
+type Entry = { id: string; kind: "spending" | "income"; amount: number; day: string; category_id: string; what: string; note: string | null; paid_by: string | null; made_by: string | null; receipt_id: string | null; source: "hand" | "csv" | "repeat"; state: "ok" | "waiting" | "approved" | "refused" | "paid"; claim_reason: string | null };
+type EntryPage = { entries: Entry[]; count: number; totals: { income: number; spending: number } };
+```
+
+- `amount` is a whole number of smallest units, above zero and at most 10^15 (422). `day` is `YYYY-MM-DD`. `what` is a readable line of up to 200 characters; `note` up to 20,000.
+- The category is open (not archived) and of the entry's kind (422). `paid_by` is a member of the team (422). `receipt` is a ready file of the person who sends it (422).
+- A ledger holds 100,000 entries (409). Counted on the ledger's lock.
+- The list is newest day first, then newest made first. `limit` is 1 to 200, 50 by default. `month` is `YYYY-MM` (422 otherwise). `person` is the person who paid. `text` is a case-insensitive part of `what`; `%` and `_` are plain characters. `count` and `totals` are counted by the server over the whole filter, not the page.
+- An entry that is `approved` or `paid` (see claims) is changed or deleted by owners only (403). An owner's change to an approved entry sets it back to `waiting`; a paid entry stays `paid`.
+- A change sends only the fields it changes. `note`, `paid_by` and `receipt` may be sent as `null` to clear them; the other fields cannot be `null`.

@@ -216,3 +216,11 @@ export const changeCategory = (id: string, body: { title?: string; colour?: Boar
 export const placeCategory = (id: string, before: string | null) => api<void>("POST", `/api/categories/${id}/place`, { before });
 export const mergeCategory = (id: string, into: string) => api<void>("POST", `/api/categories/${id}/merge`, { into });
 export const deleteCategory = (id: string) => api<void>("DELETE", `/api/categories/${id}`);
+export type EntryIn = { kind: "spending" | "income"; amount: number; day: string; category: string; what: string; note?: string | null; paid_by?: string | null; receipt?: string | null };
+export type Entry = { id: string; kind: "spending" | "income"; amount: number; day: string; category_id: string; what: string; note: string | null; paid_by: string | null; made_by: string | null; receipt_id: string | null; source: "hand" | "csv" | "repeat"; state: "ok" | "waiting" | "approved" | "refused" | "paid"; claim_reason: string | null };
+export type EntryPage = { entries: Entry[]; count: number; totals: { income: number; spending: number } };
+export const addEntry = (ledger: string, body: EntryIn) => api<Entry>("POST", `/api/ledgers/${ledger}/entries`, body);
+/** `query` is the URL query without the "?", such as "month=2027-01&offset=50". */
+export const listEntries = (ledger: string, query: string) => api<EntryPage>("GET", `/api/ledgers/${ledger}/entries?${query}`);
+export const changeEntry = (id: string, body: Partial<EntryIn>) => api<Entry>("POST", `/api/entries/${id}`, body);
+export const deleteEntry = (id: string) => api<void>("DELETE", `/api/entries/${id}`);
