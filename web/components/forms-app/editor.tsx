@@ -12,7 +12,7 @@ import { Share } from "@/components/forms-app/share";
 import { Settings } from "@/components/forms-app/settings";
 import { useSession } from "@/components/session";
 import { ApiError, formApps, type FormApp, type FormClosedBy, type FormDesign } from "@/lib/api";
-import { settingsProblem } from "@/lib/form-design";
+import { dropUnsaved, keepUnsaved, settingsProblem, unsavedDesign } from "@/lib/form-design";
 
 /**
  * The builder of one form: the questions at the left, how it looks at the right. It keeps the design until
@@ -25,6 +25,9 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
   const router = useRouter();
   const [saved, setSaved] = useState<FormDesign>(form.design);
   const [design, setDesign] = useState<FormDesign>(form.design);
+  // A design kept from a visit that went Back with changes not saved. It is offered before the form is shown as it is saved.
+  const [offer] = useState<FormDesign>(() => unsavedDesign(form.id, form.design) ?? form.design);
+  const [asking, setAsking] = useState(offer !== form.design);
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [news, setNews] = useState("");
@@ -36,6 +39,11 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
   const [closedBy, setClosedBy] = useState<FormClosedBy | null>(form.closed_by);
   const dirty = JSON.stringify(design) !== JSON.stringify(saved);
   const problem = settingsProblem(design);
+
+  // The changes stay in this browser's session until they are saved or thrown away, so a visit Back keeps them.
+  useEffect(() => {
+    if (dirty && !asking) keepUnsaved(form.id, design);
+  }, [asking, dirty, design, form.id]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -66,6 +74,7 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
     try {
       await formApps.saveDesign(form.id, { design, ...extra });
       setSaved(design);
+      dropUnsaved(form.id);
       setNews("Saved.");
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 409 && !extra.confirm) setAnswers(failure.message);
@@ -112,6 +121,29 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
           {problem}
         </p>
       )}
+      <Confirm
+        open={asking}
+        title="You have changes that are not saved."
+        text="Bring them back to go on from there, or throw them away."
+        onClose={() => setAsking(false)}
+        choices={[
+          {
+            label: "Bring them back",
+            choose: () => {
+              setDesign(offer);
+              setAsking(false);
+            },
+          },
+          {
+            label: "Throw them away",
+            choose: () => {
+              dropUnsaved(form.id);
+              setAsking(false);
+            },
+            quiet: true,
+          },
+        ]}
+      />
       {show === "settings" && (
         <div className="mt-6">
           {editable ? (

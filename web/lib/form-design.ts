@@ -181,3 +181,36 @@ export function settingsProblem(design: FormDesign): string | null {
   if (design.embed_sites.some((site) => !isSite(site))) return "Each site must look like https://example.com.";
   return null;
 }
+
+/** The key of the design kept for a form while its changes are not saved, in this browser's session. */
+const unsavedKey = (id: string) => `form-unsaved-${id}`;
+
+/** The design kept for a form, when it is not the saved one; otherwise none. */
+export function unsavedDesign(id: string, saved: FormDesign): FormDesign | null {
+  try {
+    const text = window.sessionStorage.getItem(unsavedKey(id));
+    if (!text) return null;
+    const kept = JSON.parse(text) as FormDesign;
+    return JSON.stringify(kept) === JSON.stringify(saved) ? null : kept;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the design of a form whose changes are not saved, so that going Back does not lose them. */
+export function keepUnsaved(id: string, design: FormDesign) {
+  try {
+    window.sessionStorage.setItem(unsavedKey(id), JSON.stringify(design));
+  } catch {
+    // The changes are kept only while the browser allows it.
+  }
+}
+
+/** Forgets the kept design of a form, once it is saved or its changes are thrown away. */
+export function dropUnsaved(id: string) {
+  try {
+    window.sessionStorage.removeItem(unsavedKey(id));
+  } catch {
+    // Nothing was kept, so there is nothing to forget.
+  }
+}

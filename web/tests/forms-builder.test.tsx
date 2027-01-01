@@ -488,3 +488,38 @@ describe("a viewer and a member of the team", () => {
     expect(router.push).toHaveBeenLastCalledWith("/account");
   });
 });
+
+describe("changes that were not saved when the page was left", () => {
+  const withoutName = (): FormDesign => ({ ...twoPages(), pages: [{ ...twoPages().pages[0], questions: [question("mail", "Your email", "email")] }, twoPages().pages[1]] });
+
+  test("are offered on opening, and can be brought back", async () => {
+    const user_ = userEvent.setup();
+    window.sessionStorage.setItem("form-unsaved-f1", JSON.stringify(withoutName()));
+    builder(twoPages());
+    expect(await screen.findByText("You have changes that are not saved.")).toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Bring them back" }));
+    expect(screen.getByRole("status")).toHaveTextContent("You have changes that are not saved.");
+    expect(screen.queryByRole("button", { name: "Remove Your name" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save the form" })).toBeEnabled();
+  });
+
+  test("can be thrown away, and the form is then shown as saved", async () => {
+    const user_ = userEvent.setup();
+    window.sessionStorage.setItem("form-unsaved-f1", JSON.stringify(withoutName()));
+    builder(twoPages());
+    await user_.click(await screen.findByRole("button", { name: "Throw them away" }));
+    expect(await screen.findByRole("button", { name: "Remove Your name" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save the form" })).toBeDisabled();
+    expect(window.sessionStorage.getItem("form-unsaved-f1")).toBeNull();
+  });
+
+  test("a change is kept under the form's id until it is saved", async () => {
+    const user_ = userEvent.setup();
+    builder(twoPages(), { "POST /api/form-apps/f1/design": () => new Response(null, { status: 204 }) });
+    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    expect(window.sessionStorage.getItem("form-unsaved-f1")).toContain('"key":"mail"');
+    await user_.click(screen.getByRole("button", { name: "Save the form" }));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("form-unsaved-f1")).toBeNull();
+  });
+});

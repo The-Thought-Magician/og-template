@@ -31,6 +31,7 @@ if (typeof HTMLDialogElement !== "undefined") {
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.restoreAllMocks();
