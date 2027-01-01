@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { Ask } from "@/components/ask";
 import { Here, usePresence } from "@/components/presence";
@@ -37,6 +38,8 @@ export type GridProps = {
   more: () => void;
   /** Opens a row in the row panel. Viewers can open rows too. */
   open: (id: string) => void;
+  /** The address of a row's own page, when the grid is shown where such pages exist, such as a CRM. */
+  record?: (id: string) => string;
 };
 
 /**
@@ -44,7 +47,7 @@ export type GridProps = {
  * key edits, Escape cancels, Tab moves on, Delete clears; a block is copied and pasted as tab-separated text.
  */
 export function Grid(props: GridProps) {
-  const { book, table, view, ctx, rows, total, hasMore, act, edit, remove, add, move, reload, more, open } = props;
+  const { book, table, view, ctx, rows, total, hasMore, act, edit, remove, add, move, reload, more, open, record } = props;
   const { config } = useSession();
   const { people, place } = usePresence();
   // A viewer reads the table and changes nothing: no edits, no rows, no column or view controls.
@@ -325,6 +328,11 @@ export function Grid(props: GridProps) {
                             {index < rows.length - 1 && <option value="bottom">To the bottom</option>}
                           </select>
                         </span>
+                      )}
+                      {record && (
+                        <Link href={record(row.id)} className="link min-h-9 px-2 py-1 text-sm" aria-label={`Record of row ${index + 1}`}>
+                          Record
+                        </Link>
                       )}
                       <button type="button" className="button-quiet min-h-9 px-2 py-1 text-sm" aria-label={`Open row ${index + 1}`} onClick={() => open(row.id)}>
                         Open

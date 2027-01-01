@@ -5,6 +5,7 @@ import { notFound, useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
+import { Contacts } from "@/components/crm/contacts";
 import { Pipeline } from "@/components/crm/pipeline";
 import { Today } from "@/components/crm/today";
 import { type ApiError, type Crm, crmApi } from "@/lib/api";
@@ -13,6 +14,8 @@ import { type ApiError, type Crm, crmApi } from "@/lib/api";
 const SECTIONS = [
   { key: "today", title: "Today" },
   { key: "pipeline", title: "Pipeline" },
+  { key: "people", title: "People" },
+  { key: "companies", title: "Companies" },
 ];
 
 export default function CrmPage() {
@@ -70,6 +73,8 @@ function Detail() {
           </nav>
           {shown.key === "today" && <Today crm={crm} />}
           {shown.key === "pipeline" && <Pipeline crm={crm} />}
+          {shown.key === "people" && <Contacts crm={crm} kind="people" />}
+          {shown.key === "companies" && <Contacts crm={crm} kind="companies" />}
         </div>
       )}
     </Page>
