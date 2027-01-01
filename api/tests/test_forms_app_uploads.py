@@ -75,11 +75,14 @@ def design_with(*questions: dict[str, Any]) -> dict[str, Any]:
 class Form:
     """A form app with its link, made by Ada for the tests of one visitor."""
 
-    def __init__(self, client: AsyncClient, app_id: str, table: str, token: str) -> None:
+    def __init__(
+        self, client: AsyncClient, app_id: str, table: str, token: str, team: str = ""
+    ) -> None:
         self.client = client
         self.app_id = app_id
         self.table = table
         self.token = token
+        self.team = team
 
 
 async def setup(join: Join, app: FastAPI, design: dict[str, Any]) -> Form:
@@ -88,7 +91,7 @@ async def setup(join: Join, app: FastAPI, design: dict[str, Any]) -> Form:
     made = (await ok(ada.post(f"/api/teams/{team}/form-apps", json={"title": "Survey"}))).json()
     await ok(ada.post(f"/api/form-apps/{made['id']}/design", json={"design": design}))
     link = (await ok(ada.post(f"/api/forms/{made['id']}/share"))).json()["link"]
-    return Form(ada, made["id"], made["table_id"], link.split("#token=")[1])
+    return Form(ada, made["id"], made["table_id"], link.split("#token=")[1], team)
 
 
 async def columns_by_title(app: FastAPI, table: str) -> dict[str, TableColumn]:
@@ -373,6 +376,28 @@ async def test_a_required_file_question_needs_a_file(
     response = await answer(form, {docs: []})
     assert response.status_code == 422
     assert response.json()["detail"] == "Docs is required."
+
+
+async def test_a_file_sent_to_another_form_is_not_taken(
+    join: Join, app: FastAPI, storage: FakeStorage, served: Served
+) -> None:
+    form = await setup(join, app, design_with(DOCS))
+    other = (
+        await ok(form.client.post(f"/api/teams/{form.team}/form-apps", json={"title": "Other"}))
+    ).json()
+    await ok(
+        form.client.post(f"/api/form-apps/{other['id']}/design", json={"design": design_with(DOCS)})
+    )
+    other_link = (await ok(form.client.post(f"/api/forms/{other['id']}/share"))).json()["link"]
+    made = await sent_file(form, app, storage)
+    assert (await finish(form, made)).status_code == 204
+    columns = await columns_by_title(app, other["table_id"])
+    cells = {str(columns["Docs"].id): [{"id": made["id"], "secret": made["secret"]}]}
+    response = await answer(
+        Form(form.client, "", other["table_id"], other_link.split("#token=")[1]), cells
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"Docs: {NOT_SENT}"
 
 
 async def test_a_file_sent_for_another_question_is_not_taken(
