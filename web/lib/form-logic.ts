@@ -1,4 +1,4 @@
-import type { FormDesign, FormQuestion, FormQuestionKind, FormRuleOp, FormRuleValue } from "./api";
+import type { FormDesign, FormPage, FormQuestion, FormQuestionKind, FormRuleOp, FormRuleValue } from "./api";
 
 export const OP_WORDS: Record<FormRuleOp, string> = { is: "is", is_not: "is not", contains: "contains", more: "is more than", less: "is less than" };
 
@@ -62,4 +62,82 @@ export function questionsBefore(design: FormDesign, index: number, at: number): 
 export function targetsAfter(design: FormDesign, index: number): { key: string; label: string }[] {
   const later = design.pages.slice(index + 1).map((page, at) => ({ key: page.key, label: page.title ? `Page ${index + at + 2}: ${page.title}` : `Page ${index + at + 2}` }));
   return [...later, { key: "end", label: "The end of the form" }];
+}
+
+/** An answer as a rule sees it: a tick, a number, the id of a choice or a text. Null when there is none. */
+export type Answer = boolean | number | string | string[] | null;
+
+/** The answer as the rules read it. A value that does not fit its kind is no answer at all. */
+export function normal(question: FormQuestion, raw: unknown): Answer {
+  if (question.kind === "checkbox") return raw === true;
+  if (raw === undefined || raw === null) return null;
+  const ids = question.choices.flatMap((choice) => (choice.id ? [choice.id] : []));
+  if (question.kind === "choice" || question.kind === "yes_no") return typeof raw === "string" && ids.includes(raw) ? raw : null;
+  if (question.kind === "choices") return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string" && ids.includes(item)) : [];
+  if (NUMBERS.includes(question.kind)) {
+    const text = String(raw).trim();
+    const number = Number(text);
+    return text !== "" && Number.isFinite(number) ? number : null;
+  }
+  return String(raw);
+}
+
+/** Whether an answer fits a rule: `is`, `is_not`, `contains`, `more` and `less`, without case. */
+export function holds(kind: FormQuestionKind, op: FormRuleOp, rule: FormRuleValue, answer: Answer): boolean {
+  if (op === "is_not") return !holds(kind, "is", rule, answer);
+  if (op === "is") {
+    if (kind === "checkbox") return answer === rule;
+    if (answer === null) return false;
+    if (typeof answer === "number") return answer === Number(rule);
+    return String(answer).toLowerCase() === String(rule).toLowerCase();
+  }
+  if (answer === null) return false;
+  if (op === "contains") {
+    if (Array.isArray(answer)) return answer.some((name) => name.toLowerCase() === String(rule).toLowerCase());
+    return String(answer).toLowerCase().includes(String(rule).toLowerCase());
+  }
+  if (typeof answer !== "number") return false;
+  return op === "more" ? answer > Number(rule) : answer < Number(rule);
+}
+
+/**
+ * The questions a visitor reaches, from the answers so far, in the order of the pages. The walk is the one the
+ * server makes: a question whose show rule does not hold is skipped, and so is one whose rule names a question
+ * that is not reached; after a question the first logic rule that holds sends the walk on.
+ */
+export function reachedKeys(pages: FormPage[], answers: Record<string, unknown>): Set<string> {
+  const flat = pages.flatMap((page, index) => page.questions.map((question) => ({ index, question })));
+  const pageOf = new Map(pages.map((page, index) => [page.key, index]));
+  const known = new Map<string, { kind: FormQuestionKind; answer: Answer }>();
+  const reached = new Set<string>();
+  let position = 0;
+  while (position < flat.length) {
+    const { question } = flat[position];
+    const rule = question.show_when;
+    if (rule) {
+      const source = known.get(rule.question);
+      if (!source || !holds(source.kind, rule.op, rule.value, source.answer)) {
+        position++;
+        continue;
+      }
+    }
+    reached.add(question.key);
+    const answer = question.kind === "section" ? null : normal(question, answers[question.key]);
+    if (question.kind !== "section") known.set(question.key, { kind: question.kind, answer });
+    const goto = question.logic.find((logic) => holds(question.kind, logic.op, logic.value, answer))?.goto;
+    if (goto === "end") break;
+    if (goto === undefined) {
+      position++;
+      continue;
+    }
+    // The server only sends a rule forward; one that points back or nowhere is ignored, so the walk ends.
+    const target = pageOf.get(goto) ?? pages.length;
+    if (target <= flat[position].index) {
+      position++;
+      continue;
+    }
+    position = flat.findIndex((item) => item.index >= target);
+    if (position === -1) break;
+  }
+  return reached;
 }
