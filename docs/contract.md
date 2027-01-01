@@ -970,3 +970,22 @@ type Pipeline = { stages: StageLine[]; chances: Record<string, number>; stale_da
 - Moving a deal to **Lost** needs its reason, `deals.lost_because`: in the same change, or already kept. Without it the whole change is refused with 422 "Say why the deal was lost.".
 - Moving a deal to **Won** sets its close day (`deals.close_day`) to today in UTC, when the close day is empty.
 - The rules find the stages by their names, so a stage that is renamed loses them; keep Won and Lost as they are.
+
+### Duplicates
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/crm/{id}/duplicates?table=people` | viewer | | `Duplicates` | 401, 404, 422 |
+| `POST /api/crm/{id}/merge` | member | `{keep, drop, take?}` | 204 | 401, 403, 404, 422 |
+
+```ts
+type Duplicates = { groups: { why: string; rows: Row[] }[]; more: number }
+```
+
+- `table` is `people` (the default) or `companies`.
+- People are likely duplicates when they share an email (in any letter case), a phone with the same digits, or a name (in any letter case) at the same company. Companies are likely duplicates when their websites match, without the scheme, a leading `www.` or a final slash, in any letter case.
+- A row may be in several groups. At most 100 groups are listed; `more` counts the rest.
+- Nothing is joined by itself. `merge` joins `drop` into `keep`, both of one table of this CRM (422 otherwise).
+- `take` names, for a column that is not a link, `keep` (the default) or `drop`: the value of that cell is the dropped row's, or empty when it has none. Links are always joined: every link of both rows stays, once each.
+- The kept row gets every link, file, comment, timeline line and task of the dropped row, and a timeline line "Joined with {name}". Its history gets the cells that changed. The dropped row is then deleted, in one transaction, under the book's lock.
+- A pair of one row is 422. Rows of two tables are 422. A link column in `take` is 422 "Pick a column that is not a link, to keep its value.".
