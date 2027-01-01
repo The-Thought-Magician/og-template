@@ -120,6 +120,26 @@ export async function api<T>(method: Method, path: string, body?: object): Promi
   }
 }
 
+/** A person's own daily AI limits. Null means the default. Dollars are decimal strings. */
+export type AiLimits = { requests_a_day: number | null; dollars_a_day: string | null };
+/** The limits, with what is used today. */
+export type AiStatus = AiLimits & {
+  requests_used_today: number;
+  dollars_used_today: string;
+  dollars_allowed_today: string;
+};
+/** One of the assistant's Google connections: mail or calendar. `gone` means connect again. */
+export type AssistantGrant = { service: "mail" | "calendar"; connected: boolean; gone: boolean };
+/** Whether Google can be connected here, and the state of each connection. */
+export type AssistantGoogle = { ready: boolean; grants: AssistantGrant[] };
+export const aiLimits = () => api<AiStatus>("GET", "/api/account/ai-limits");
+export const setAiLimits = (limits: AiLimits) => api<AiStatus>("POST", "/api/account/ai-limits", limits);
+export const assistantGoogle = () => api<AssistantGoogle>("GET", "/api/assistant/google");
+export const disconnectGoogle = (service: AssistantGrant["service"]) =>
+  api<AssistantGrant>("DELETE", `/api/assistant/google/${service}`);
+/** A link, not a call: the start route answers with a redirect to Google. */
+export const connectGoogleUrl = (service: AssistantGrant["service"]) =>
+  `/api/assistant/google/start?service=${service}`;
 export type Said = { id: string; role: "user" | "assistant"; text: string };
 export type Approval = { id: string; preview: string; expires_at: string };
 export type Activity = { id: string; tool: string; status: string; preview: string; result: string; created_at: string; can_undo: boolean };

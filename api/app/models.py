@@ -789,6 +789,45 @@ class AiRequests(Base):
     used: Mapped[int]
 
 
+class AiLimits(Base):
+    """What one person set for their own AI use. Null means the default: no request cap, and the
+    assistant's start value for dollars. Dollars are in billionths of a US dollar."""
+
+    __tablename__ = "ai_limits"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    requests_a_day: Mapped[int | None]
+    dollars_a_day: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class AiPersonRequests(Base):
+    """One person's AI requests on one day, in a team or outside one. Their own cap reads it."""
+
+    __tablename__ = "ai_person_requests"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+    used: Mapped[int]
+
+
+class AssistantGrant(Base):
+    """A person's Google grant for the assistant, one for mail and one for calendar. The refresh
+    token is sealed. `gone` means Google no longer accepts it, so the person must connect again."""
+
+    __tablename__ = "assistant_grants"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    service: Mapped[str] = mapped_column(primary_key=True)
+    sealed: Mapped[str]
+    gone: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+
+
 class AssistantSpend(Base):
     """One day's spending in billionths of a US dollar, open reservations included."""
 

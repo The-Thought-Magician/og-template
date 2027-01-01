@@ -80,6 +80,19 @@ def test_the_levels_of_the_tools() -> None:
         "react": ("read", None),
         "show_reactions": ("read", None),
         "change_reactions": ("small", True),
+        "search_gmail": ("read", None),
+        "read_gmail_thread": ("read", None),
+        "list_gmail_labels": ("read", None),
+        "make_gmail_draft": ("small", False),
+        "change_gmail_draft": ("small", True),
+        "send_gmail_draft": ("ask", None),
+        "change_gmail_labels": ("small", True),
+        "trash_gmail_thread": ("ask", None),
+        "list_google_events": ("read", None),
+        "busy_google_calendar": ("read", None),
+        "create_google_event": ("small", True),
+        "change_google_event": ("small", True),
+        "delete_google_event": ("ask", None),
     }
 
 

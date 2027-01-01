@@ -62,14 +62,14 @@ class Search(Arguments):
     limit: int = Field(default=10, ge=1, le=10)
 
 
-def _plain(value: str) -> str:
+def plain(value: str) -> str:
     if not value.isascii():
         raise ValueError("the address must be plain ASCII")
     return value
 
 
 class Send(Arguments):
-    to: Annotated[EmailStr, AfterValidator(_plain)] = Field(description="One address.")
+    to: Annotated[EmailStr, AfterValidator(plain)] = Field(description="One address.")
     subject: Line
     body: Body
     reply_to: UUID | None = Field(default=None, description="The id of the mail being answered.")

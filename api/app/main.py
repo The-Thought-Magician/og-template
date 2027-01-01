@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import (
     accounts,
+    ai_limits,
     alerts,
     auth,
     billing,
@@ -25,6 +26,7 @@ from app import (
     teams,
 )
 from app import ai as ai_routes
+from app.assistant import google_routes
 from app.assistant import routes as assistant
 from app.automations import routes as automation_routes
 from app.automations import run as automation_run
@@ -286,6 +288,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(insights.router)
     if settings.ai_text_provider:
         app.include_router(ai_routes.router)
+    if settings.ai_text_provider or settings.assistant_owner:
+        app.include_router(ai_limits.router)
     if settings.teams:
         app.include_router(teams.router)
     if settings.boards_enabled:
@@ -352,6 +356,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(meeting_tasks.router)
     if settings.assistant_owner:
         app.include_router(assistant.router)
+        app.include_router(google_routes.router)
     if settings.talk_enabled:
         app.include_router(talk.router)
     if settings.automations_enabled:

@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
@@ -29,6 +29,9 @@ from app.models import (
     AssistantState,
 )
 from app.platforms.email import Sender
+
+if TYPE_CHECKING:
+    from app.assistant.google_api import Google
 
 log = logging.getLogger("app.assistant")
 APPROVAL_LASTS = timedelta(days=1)
@@ -62,6 +65,7 @@ class Context:
     owner: UUID
     settings: Settings
     email: Sender | None
+    google: "Google | None"
     tainted: bool
     now: datetime
 
@@ -72,6 +76,8 @@ class Done:
     # The result holds text that someone else wrote.
     tainted: bool = False
     undo: dict[str, Any] | None = None
+    # A tool that reads more than the usual result may say how much of its text is kept.
+    limit: int = RESULT_LIMIT
 
 
 @dataclass(frozen=True)
@@ -90,6 +96,8 @@ class Tool:
     asks_when_tainted: bool | None = None
     # It acts outside the database, so a failure can leave the outcome unknown.
     outside: bool = False
+    # Some arguments make a small tool ask, whatever the chat: such as guests in an event.
+    asks_if: Callable[[dict[str, Any]], bool] | None = None
 
 
 class Registry:
@@ -132,6 +140,7 @@ class Gate:
     registry: Registry
     email: Sender | None
     live: Live = Live()
+    google: "Google | None" = None
 
     async def changed(self, owner: UUID, id: UUID | None = None) -> None:
         """Tells the owner's open page to read again. Only after the change is committed."""
@@ -155,7 +164,9 @@ class Gate:
             return bool(await session.scalar(query))
 
     def _context(self, session: AsyncSession, owner: UUID, tainted: bool) -> Context:
-        return Context(session, owner, self.settings, self.email, tainted, datetime.now(UTC))
+        return Context(
+            session, owner, self.settings, self.email, self.google, tainted, datetime.now(UTC)
+        )
 
     async def call(
         self, owner: UUID, conversation_id: UUID, name: str, arguments: dict[str, Any]
@@ -208,7 +219,9 @@ class Gate:
                 stored = await tool.prepare(context, params)
             else:
                 stored = params.model_dump(mode="json")
-            waits = not runs_alone(tool, conversation.tainted)
+            waits = not runs_alone(tool, conversation.tainted) or bool(
+                tool.asks_if and tool.asks_if(stored)
+            )
             preview = shown(tool, stored)
             if waits and conversation.tainted:
                 preview = f"{preview}\n\nThis chat holds text from others. Check every detail."
@@ -272,7 +285,7 @@ class Gate:
                 context = self._context(session, owner, conversation.tainted)
                 done = await tool.run(context, action.arguments)
                 action.status = "done"
-                action.result = done.text[:RESULT_LIMIT]
+                action.result = done.text[: done.limit]
                 action.undo = done.undo
                 if done.tainted:
                     conversation.tainted = True
@@ -326,7 +339,13 @@ class Gate:
             action = await session.get(AssistantAction, action_id, with_for_update=True)
             if action is None or action.user_id != owner or action.status != "done":
                 raise Refused("There is nothing to undo.")
-            if action.undo is None or not await revert(session, owner, action.undo):
+            try:
+                reverted = action.undo is not None and await revert(
+                    session, owner, action.undo, self.google
+                )
+            except Failed as error:
+                raise Refused(str(error)) from None
+            if not reverted:
                 raise Refused("This cannot be undone, or it has changed since.")
             action.status = "undone"
         await self.changed(owner, action_id)
