@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useSession } from "@/components/session";
 import { makeLedger, type TeamSummary } from "@/lib/api";
-import { COMMON_CURRENCIES, currencyCode, OTHER } from "@/lib/money";
+import { currencyCode, OTHER } from "@/lib/money";
+import { CurrencyPicker } from "./currency-picker";
 
 /** A form for a new ledger: a name, and a currency from the common ones or three letters of another. */
 export function NewLedger({ team }: { team: TeamSummary }) {
@@ -42,23 +43,7 @@ export function NewLedger({ team }: { team: TeamSummary }) {
         Name
         <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
       </label>
-      <label className="flex flex-col gap-1">
-        Currency
-        <select className="input" value={choice} onChange={(event) => setChoice(event.target.value)}>
-          {COMMON_CURRENCIES.map((code) => (
-            <option key={code} value={code}>
-              {code}
-            </option>
-          ))}
-          <option value={OTHER}>Other</option>
-        </select>
-      </label>
-      {choice === OTHER && (
-        <label className="flex flex-col gap-1">
-          Currency code
-          <input className="input" required maxLength={3} value={other} onChange={(event) => setOther(event.target.value)} />
-        </label>
-      )}
+      <CurrencyPicker choice={choice} other={other} disabled={busy} onChoice={setChoice} onOther={setOther} />
       <button className="button self-start" disabled={busy}>
         Make the ledger
       </button>
