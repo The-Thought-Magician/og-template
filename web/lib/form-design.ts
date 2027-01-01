@@ -1,4 +1,4 @@
-import type { FormClosedBy, FormDesign, FormQuestionKind } from "./api";
+import type { FormClosedBy, FormDesign, FormPage, FormQuestion, FormQuestionKind } from "./api";
 
 export const CLOSED_WORDS: Record<FormClosedBy, string> = {
   hand: "Closed by hand",
@@ -64,4 +64,87 @@ export function keyOf(words: string, taken: string[]): string {
   let key = base;
   for (let n = 2; taken.includes(key); n++) key = `${base}-${n}`;
   return key;
+}
+
+/** Every key the design uses, pages and questions alike: a key is used once. */
+export function keysTaken(design: FormDesign): string[] {
+  return design.pages.flatMap((page) => [page.key, ...page.questions.map((question) => question.key)]);
+}
+
+/** A question the person has just named. Its column is made by the server on save. */
+export function newQuestion(kind: FormQuestionKind, label: string, taken: string[]): FormQuestion {
+  return {
+    key: keyOf(label, taken),
+    kind,
+    label,
+    help: "",
+    required: false,
+    column: null,
+    choices: LIST_KINDS.includes(kind) ? [{ name: "Option 1", colour: "blue" }] : [],
+    rows: kind === "matrix" ? [{ label: "Row 1" }] : [],
+    show_when: null,
+    logic: [],
+  };
+}
+
+function changePage(design: FormDesign, index: number, change: (page: FormPage) => FormPage): FormDesign {
+  return { ...design, pages: design.pages.map((page, at) => (at === index ? change(page) : page)) };
+}
+
+export function addPage(design: FormDesign): FormDesign {
+  const key = keyOf(`page ${design.pages.length + 1}`, keysTaken(design));
+  return { ...design, pages: [...design.pages, { key, title: "", text: "", questions: [] }] };
+}
+
+/** Takes a page out. The caller keeps the last page and empty pages only. */
+export function removePage(design: FormDesign, index: number): FormDesign {
+  return { ...design, pages: design.pages.filter((_, at) => at !== index) };
+}
+
+export function editPage(design: FormDesign, index: number, change: Partial<Pick<FormPage, "title" | "text">>): FormDesign {
+  return changePage(design, index, (page) => ({ ...page, ...change }));
+}
+
+export function addQuestion(design: FormDesign, index: number, question: FormQuestion): FormDesign {
+  return changePage(design, index, (page) => ({ ...page, questions: [...page.questions, question] }));
+}
+
+export function replaceQuestion(design: FormDesign, index: number, at: number, question: FormQuestion): FormDesign {
+  return changePage(design, index, (page) => ({ ...page, questions: page.questions.map((item, i) => (i === at ? question : item)) }));
+}
+
+export function removeQuestion(design: FormDesign, index: number, at: number): FormDesign {
+  return changePage(design, index, (page) => ({ ...page, questions: page.questions.filter((_, i) => i !== at) }));
+}
+
+/** Moves a question up (-1) or down (+1) on its page. A move past either end changes nothing. */
+export function moveQuestion(design: FormDesign, index: number, at: number, delta: number): FormDesign {
+  const questions = design.pages[index].questions;
+  const to = at + delta;
+  if (to < 0 || to >= questions.length) return design;
+  const next = [...questions];
+  [next[at], next[to]] = [next[to], next[at]];
+  return changePage(design, index, (page) => ({ ...page, questions: next }));
+}
+
+/** Moves a question to the end of another page. */
+export function moveQuestionToPage(design: FormDesign, from: number, at: number, to: number): FormDesign {
+  const question = design.pages[from].questions[at];
+  return changePage(removeQuestion(design, from, at), to, (page) => ({ ...page, questions: [...page.questions, question] }));
+}
+
+/** What is wrong with a question as it is being saved, in words, or null when it can be saved. */
+export function problemWith(question: FormQuestion): string | null {
+  if (question.label.trim() === "") return "Give it a title.";
+  if (LIST_KINDS.includes(question.kind)) {
+    if (question.choices.length === 0) return "Add at least one choice.";
+    if (question.choices.some((choice) => choice.name.trim() === "")) return "Every choice needs a name.";
+    const names = question.choices.map((choice) => choice.name.trim().toLowerCase());
+    if (new Set(names).size !== names.length) return "Two choices have the same name.";
+  }
+  if (question.kind === "matrix") {
+    if (question.rows.length === 0) return "Add at least one row.";
+    if (question.rows.some((row) => row.label.trim() === "")) return "Every row needs a name.";
+  }
+  return null;
 }

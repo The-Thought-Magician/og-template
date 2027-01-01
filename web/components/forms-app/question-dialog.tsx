@@ -1,0 +1,90 @@
+"use client";
+
+import { useId, useState } from "react";
+import { Dialog } from "@/components/forms-app/dialog";
+import { ListEditor } from "@/components/forms-app/list-editor";
+import type { FormQuestion } from "@/lib/api";
+import { LIST_KINDS, problemWith } from "@/lib/form-design";
+
+const MAX_ROWS = 20;
+
+/** Changes the words, help, required mark, choices and rows of one question. Its kind does not change. */
+export function QuestionDialog({ question, onSave, onClose }: { question: FormQuestion | null; onSave: (question: FormQuestion) => void; onClose: () => void }) {
+  return (
+    <Dialog label="Change the question" open={question !== null} onClose={onClose}>
+      {question && <Fields key={question.key} question={question} onSave={onSave} onClose={onClose} />}
+    </Dialog>
+  );
+}
+
+function Fields({ question, onSave, onClose }: { question: FormQuestion; onSave: (question: FormQuestion) => void; onClose: () => void }) {
+  const id = useId();
+  const [draft, setDraft] = useState(question);
+  const [error, setError] = useState("");
+  const section = question.kind === "section";
+  const lists = LIST_KINDS.includes(question.kind);
+
+  function save(event: React.FormEvent) {
+    event.preventDefault();
+    const trimmed: FormQuestion = {
+      ...draft,
+      label: draft.label.trim(),
+      help: draft.help.trim(),
+      required: section ? false : draft.required,
+      choices: draft.choices.map((choice) => ({ ...choice, name: choice.name.trim() })),
+      rows: draft.rows.map((row) => ({ ...row, label: row.label.trim() })),
+    };
+    const problem = problemWith(trimmed);
+    if (problem) setError(problem);
+    else onSave(trimmed);
+  }
+
+  return (
+    <form className="grid gap-3" onSubmit={save}>
+      <h2 className="text-lg font-medium">Change the question</h2>
+      <label htmlFor={`${id}-label`}>{section ? "Title" : "Question"}</label>
+      <input id={`${id}-label`} className="input" maxLength={200} value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
+      <label htmlFor={`${id}-help`}>{section ? "Text" : "Help text"}</label>
+      <textarea id={`${id}-help`} className="input" rows={2} maxLength={500} value={draft.help} onChange={(event) => setDraft({ ...draft, help: event.target.value })} />
+      {!section && (
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={draft.required} onChange={(event) => setDraft({ ...draft, required: event.target.checked })} />
+          Required
+        </label>
+      )}
+      {lists && (
+        <ListEditor
+          legend="Choices"
+          word="Choice"
+          items={draft.choices}
+          text={(choice) => choice.name}
+          rename={(choice, name) => ({ ...choice, name })}
+          add={() => ({ name: "", colour: "blue" })}
+          max={Infinity}
+          onChange={(choices) => setDraft({ ...draft, choices })}
+        />
+      )}
+      {question.kind === "matrix" && (
+        <ListEditor
+          legend="Rows"
+          word="Row"
+          items={draft.rows}
+          text={(row) => row.label}
+          rename={(row, label) => ({ ...row, label })}
+          add={() => ({ label: "" })}
+          max={MAX_ROWS}
+          onChange={(rows) => setDraft({ ...draft, rows })}
+        />
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="flex gap-3">
+        <button type="submit" className="button">
+          Save the question
+        </button>
+        <button type="button" className="button-quiet" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
