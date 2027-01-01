@@ -90,6 +90,9 @@ async def show_results(app_id: UUID, user: CurrentUser, session: Session) -> Res
     questions: list[QuestionOut] = []
     for question in questions_of(form.design):
         for column_id in columns_of_question(question):
+            # A file cannot be counted by value, so it has no counts.
+            if columns[UUID(column_id)].kind == "file":
+                continue
             body = SummaryBody(by=UUID(column_id), measures=[MeasureIn(measure="count")])
             summary = await run_summary(
                 session, book.team_id, form.table_id, list(columns.values()), body, UTC_ZONE

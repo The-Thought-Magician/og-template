@@ -6,6 +6,7 @@ section. Its choices are not kept here: they are the options of its column, so a
 and a rule names a choice by its words.
 """
 
+import re
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
@@ -59,6 +60,8 @@ SECTION_ASKS = "A section asks nothing, so it cannot be required."
 HTTPS_ONLY = "Use a web address that starts with https:// and has a name."
 SITE_ONLY = "Use a site as https://name, with no path, user or password."
 EMBED_SITES = 20
+# Letters, digits, dots and hyphens only: nothing a policy header could read as a second source.
+SITE = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?")
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")]
 Label = Annotated[
@@ -323,16 +326,8 @@ def moment(text: str | None) -> datetime | None:
 
 
 def https_site(text: str) -> bool:
-    """A site as https://name or https://name:port, and nothing else."""
-    parts = urlsplit(text)
-    return (
-        parts.scheme == "https"
-        and bool(parts.hostname)
-        and "@" not in parts.netloc
-        and parts.path in ("", "/")
-        and not parts.query
-        and not parts.fragment
-    )
+    """A site as https://name or https://name:port, with a slash or nothing after it."""
+    return SITE.fullmatch(text) is not None
 
 
 def frame_ancestors(sites: list[str]) -> str:

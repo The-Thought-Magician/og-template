@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from pydantic import SecretStr
 from sqlalchemy import select, update
+from test_files import FakeStorage, use_rustfs
 from test_tables_books import first_table, make_book, ok
 from test_teams import Join, add, make_team
 
@@ -220,3 +221,19 @@ async def test_a_results_route_for_a_plain_form_or_a_stranger_is_not_found(
         )
     )
     assert (await ada.get(f"/api/form-apps/{plain.json()['id']}/results")).status_code == 404
+
+
+async def test_a_file_question_has_no_counts_in_the_results(
+    join: Join, app: FastAPI, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_rustfs(monkeypatch)
+    settings.storage_provider = "rustfs"
+    app.state.storage = FakeStorage()
+    ada, _, made, _ = await setup(join, app)
+    design = design_of(
+        {"key": "docs", "kind": "file", "label": "Docs"},
+        {"key": "name", "kind": "text", "label": "Name2"},
+    )
+    await ok(ada.post(f"/api/form-apps/{made}/design", json={"design": design}))
+    shown = await results(ada, made)
+    assert [item["label"] for item in shown["questions"]] == ["Name2"]

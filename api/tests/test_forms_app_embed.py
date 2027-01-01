@@ -72,6 +72,9 @@ async def test_a_form_with_no_sites_cannot_be_framed(join: Join, app: FastAPI) -
         "https://a.example?x=1",
         "https://a.example#top",
         "a.example",
+        "https://a b.example",
+        "https://a.example;script-src",
+        "https://a.example:99999x",
     ],
 )
 async def test_a_site_that_is_not_an_https_origin_is_refused(
