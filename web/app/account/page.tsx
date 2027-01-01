@@ -139,7 +139,8 @@ function Details({ user }: { user: User }) {
         </dd>
       </dl>
       {config.ai && <AiLeft />}
-      {config.ai && <AiLimit assistant={user.assistant} />}
+      {/* The API keeps the limits for the assistant's owner even when AI text is off. */}
+      {(config.ai || user.assistant) && <AiLimit assistant={user.assistant} />}
       <NameForm user={user} busy={busy} press={press} />
       {!user.email_confirmed && (
         <div className="mt-6">

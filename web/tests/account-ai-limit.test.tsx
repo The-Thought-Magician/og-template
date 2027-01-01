@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import Account from "@/app/account/page";
 import { AiLimit } from "@/components/assistant/ai-limit";
-import { config, json, open } from "./server";
+import { config, json, open, user } from "./server";
 
 const stored = { requests_a_day: null, dollars_a_day: null, requests_used_today: 3, dollars_used_today: "0.0123", dollars_allowed_today: "0.50" };
 const limits = (body: object) => () => json({ ...stored, ...body });
@@ -20,6 +20,16 @@ test("the account page has no daily AI limit when AI is off", async () => {
   open(<Account />, { "GET /api/account/ai-limits": limits({}) });
   expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "My daily AI limit" })).not.toBeInTheDocument();
+});
+
+test("the assistant's owner sees the limit even when AI is off, for the assistant's dollars", async () => {
+  open(<Account />, {
+    "GET /api/config": () => json({ ...config, ai: false }),
+    "GET /api/auth/me": () => json({ ...user, assistant: true }),
+    "GET /api/account/ai-limits": limits({}),
+  });
+  expect(await screen.findByRole("heading", { name: "My daily AI limit" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Dollars a day for the assistant")).toBeInTheDocument();
 });
 
 test("shows what is used today, with the dollars for the assistant's owner", async () => {
