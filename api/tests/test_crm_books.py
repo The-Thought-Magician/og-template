@@ -100,6 +100,13 @@ async def test_a_member_makes_a_crm_with_three_tables_and_their_roles(
     assert crm["roles"]["companies.owner"] == await column_of(app, crm, "companies", "Owner")
 
 
+async def test_the_name_is_the_first_column_of_every_table(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
+    first = {table["title"]: table["columns"][0]["title"] for table in book["tables"]}
+    assert first == {"People": "Name", "Companies": "Name", "Deals": "Title"}
+
+
 @pytest.mark.parametrize(
     ("who", "role", "status"),
     [("ada", "owner", 201), ("mia", "member", 201), ("vic", "viewer", 403), ("oli", None, 404)],

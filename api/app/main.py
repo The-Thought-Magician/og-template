@@ -33,14 +33,6 @@ from app.automations import run as automation_run
 from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
-from app.forms_app import apps as form_apps
-from app.forms_app import builder as form_builder
-from app.forms_app import confirm as form_confirm
-from app.forms_app import draft as form_draft
-from app.forms_app import embed as form_embed
-from app.forms_app import progress as form_progress
-from app.forms_app import results as form_results
-from app.forms_app import uploads as form_uploads
 from app.crm import assist as crm_assist
 from app.crm import books as crm_books
 from app.crm import duplicates as crm_duplicates
@@ -51,6 +43,14 @@ from app.crm import pipeline as crm_pipeline
 from app.crm import row_page as crm_row_page
 from app.crm import tasks as crm_tasks
 from app.crm import timeline as crm_timeline
+from app.forms_app import apps as form_apps
+from app.forms_app import builder as form_builder
+from app.forms_app import confirm as form_confirm
+from app.forms_app import draft as form_draft
+from app.forms_app import embed as form_embed
+from app.forms_app import progress as form_progress
+from app.forms_app import results as form_results
+from app.forms_app import uploads as form_uploads
 from app.insights import routes as insights
 from app.jobs import JOBS
 from app.meetings import parts as meeting_parts

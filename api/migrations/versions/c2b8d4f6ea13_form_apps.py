@@ -1,7 +1,7 @@
 """form apps: a form's design, and the counts, one-answer emails, pending answers and file uploads
 
 Revision ID: c2b8d4f6ea13
-Revises: a3e9d2b7c4f1
+Revises: b1a7c3e5d902
 Create Date: 2026-12-31
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "c2b8d4f6ea13"
-down_revision: str | Sequence[str] | None = "a3e9d2b7c4f1"
+down_revision: str | Sequence[str] | None = "b1a7c3e5d902"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

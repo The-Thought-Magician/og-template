@@ -1,7 +1,7 @@
 """each person's own AI limits and AI requests on each day, and the assistant's Google grants
 
 Revision ID: e4daf6b80c35
-Revises: a3e9d2b7c4f1
+Revises: d3c9e5a7fb24
 Create Date: 2027-01-01
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "e4daf6b80c35"
-down_revision: str | Sequence[str] | None = "a3e9d2b7c4f1"
+down_revision: str | Sequence[str] | None = "d3c9e5a7fb24"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

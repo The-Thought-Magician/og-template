@@ -1,7 +1,7 @@
 """CRMs: books with People, Companies and Deals, their roles, chances and stale days
 
 Revision ID: d3c9e5a7fb24
-Revises: a3e9d2b7c4f1
+Revises: c2b8d4f6ea13
 Create Date: 2027-01-01
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "d3c9e5a7fb24"
-down_revision: str | Sequence[str] | None = "a3e9d2b7c4f1"
+down_revision: str | Sequence[str] | None = "c2b8d4f6ea13"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
