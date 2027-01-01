@@ -31,6 +31,7 @@ from app.automations import run as automation_run
 from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
+from app.crm import assist as crm_assist
 from app.crm import books as crm_books
 from app.crm import duplicates as crm_duplicates
 from app.crm import emails as crm_emails
@@ -303,6 +304,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(crm_pipeline.router)
         app.include_router(crm_duplicates.router)
         app.include_router(crm_emails.router)
+        app.include_router(crm_assist.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.meetings_enabled:

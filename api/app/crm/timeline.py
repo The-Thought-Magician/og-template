@@ -127,12 +127,8 @@ async def add_entry(
     return shown
 
 
-@router.get("/crm/{crm_id}/rows/{row_id}/timeline")
-async def show_timeline(
-    crm_id: UUID, row_id: UUID, user: CurrentUser, session: Session
-) -> list[Entry]:
-    crm, _, _ = await find(session, CrmBook, crm_id, user.id, "viewer")
-    row = await crm_row(session, crm, row_id)
+async def timeline_of(session: AsyncSession, crm: CrmBook, row: TableRow) -> list[CrmEntry]:
+    """The newest entries of a row and of the rows it links to, at most 200."""
     ids = [row.id, *await neighbours(session, row)]
     found = await session.scalars(
         select(CrmEntry)
@@ -140,4 +136,13 @@ async def show_timeline(
         .order_by(CrmEntry.at.desc(), CrmEntry.id)
         .limit(TIMELINE_LIMIT)
     )
-    return await shown_entries(session, list(found))
+    return list(found)
+
+
+@router.get("/crm/{crm_id}/rows/{row_id}/timeline")
+async def show_timeline(
+    crm_id: UUID, row_id: UUID, user: CurrentUser, session: Session
+) -> list[Entry]:
+    crm, _, _ = await find(session, CrmBook, crm_id, user.id, "viewer")
+    row = await crm_row(session, crm, row_id)
+    return await shown_entries(session, await timeline_of(session, crm, row))

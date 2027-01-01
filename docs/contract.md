@@ -1005,3 +1005,21 @@ type Logged = { people: Named[] }
 - The text is the subject, a blank line, then the plain text of the email, or else its HTML read as text without scripts and styles. It is kept up to 20,000 characters. An email with neither is kept as "Email with no text".
 - An email of more than 5 MB answers 413. An email with no address of a person in this CRM answers 422 "No person in this CRM has an address in this email.". A file that cannot be read answers 422 "That email cannot be read.".
 - Nothing is read from a mailbox. The date of the email is not used: the entry is dated when it is logged.
+
+### AI
+
+Needs AI to be on (`config.ai`); without it, 404. Nothing is saved by the model: the answers are suggestions, and the person saves what they tick with the routes above. The model never picks an id.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/suggest` | member | `{text}` | 200 `Proposal` | 401, 403, 404, 422, 429, 502 |
+| `POST /api/crm/{id}/rows/{row_id}/briefing` | viewer | | 200 `Briefing` | 401, 403, 404, 422, 429, 502 |
+
+```ts
+type Proposal = { people: { name: string; email: string | null; phone: string | null; company: string | null }[]; company: { name: string; site: string | null } | null; task: { text: string; day: string | null } | null; stage: "New" | "Talking" | "Offer" | "Won" | "Lost" | null }
+type Briefing = { summary: string }
+```
+
+- `suggest` reads a pasted signature, email or note, and proposes the people, company, task and stage it names. The text is at most 20,000 characters. An answer that does not fit the shape is asked again once, then 502.
+- `briefing` sums up a row's timeline, with the timeline of the rows it links to, for "What should I know before the call?". It answers 403 "The team's owner has not let the AI read its rows." unless the team's owner has turned on `ai_reads_rows` (`POST /api/teams/{id}/ai-reads-rows`). A row with nothing written on it answers "Nothing is written on this yet." without asking the model.
+- Each request counts against the person's daily AI limit, as every AI route does.
