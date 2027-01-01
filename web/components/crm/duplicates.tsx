@@ -33,7 +33,7 @@ export function Duplicates({ crm, kind, book, table, act, version }: { crm: Crm;
   }, [crm.id, kind, version, fail]);
 
   return (
-    <section aria-labelledby="duplicates-title" className="flex max-w-3xl flex-col gap-3">
+    <section aria-labelledby="duplicates-title" className="flex flex-col gap-3">
       <h2 id="duplicates-title" className="text-base">
         Likely duplicates
       </h2>
@@ -41,9 +41,9 @@ export function Duplicates({ crm, kind, book, table, act, version }: { crm: Crm;
       {!found && !error && <p role="status">Loading</p>}
       {found && found.groups.length === 0 && <p className="text-sm">No likely duplicates.</p>}
       {found && found.groups.length > 0 && (
-        <ul className="flex flex-col gap-3">
+        <ul className="list">
           {found.groups.map((group, index) => (
-            <li key={index} className="panel flex flex-col gap-2 p-3 text-sm">
+            <li key={index} className="flex flex-col gap-2 p-3 text-sm">
               <p>{group.why}</p>
               <p className="break-words">{group.rows.map((row) => nameOfRow(row, nameColumn)).join(", ")}</p>
               {crm.role !== "viewer" && (

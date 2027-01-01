@@ -28,7 +28,7 @@ export function nameOf(board: Pick<Board, "people">, id: string | null, name: st
 export function Part({ title, headingRef, children }: { title: string; headingRef?: Ref<HTMLHeadingElement>; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-3 border-t border-border pt-5">
-      <h3 ref={headingRef} tabIndex={-1} className="text-lg font-medium">
+      <h3 ref={headingRef} tabIndex={-1} className="text-base font-medium">
         {title}
       </h3>
       {children}

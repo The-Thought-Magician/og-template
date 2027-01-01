@@ -36,7 +36,7 @@ export function WriteNote({ crm, row, busy, act }: { crm: Crm; row: string; busy
   }
 
   return (
-    <section aria-labelledby="write-note-title" className="panel max-w-2xl">
+    <section aria-labelledby="write-note-title" className="panel">
       <h2 id="write-note-title" className="text-base">
         Write a note
       </h2>

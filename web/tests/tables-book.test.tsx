@@ -106,6 +106,17 @@ describe("the book page", () => {
     expect(await screen.findByText("This book is archived.")).toBeInTheDocument();
   });
 
+  test("the table changes open in a panel, and Close shuts it", async () => {
+    url.search = "table=t1";
+    const user = userEvent.setup();
+    open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()) });
+    await user.click(await screen.findByRole("button", { name: "Change the tables" }));
+    const panel = screen.getByRole("dialog", { name: "Change the tables" });
+    expect(within(panel).getByRole("form", { name: "New table" })).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Change the tables" })).not.toBeInTheDocument();
+  });
+
   test("a viewer sees the tables and no change", async () => {
     url.search = "table=t1";
     open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book("viewer")) });

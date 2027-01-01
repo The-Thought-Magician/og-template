@@ -119,7 +119,7 @@ function EmailForm({ crm, row, own, busy, act, onClose }: Props & { onClose: () 
   }
 
   return (
-    <section aria-labelledby="log-email-title" className="panel flex max-w-2xl flex-col gap-4">
+    <section aria-labelledby="log-email-title" className="panel flex flex-col gap-4">
       <h2 id="log-email-title" className="text-base">
         Log an email
       </h2>

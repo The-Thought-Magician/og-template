@@ -60,6 +60,8 @@ export function Bell({ className = "" }: { className?: string }) {
       >
         <Icon name="bell" className="size-4 shrink-0 text-muted" />
         <span>Notices</span>
+        {/* The space keeps the words apart for a screen reader: "Notices 1 unread". */}
+        {" "}
         {unread > 0 && (
           <span className="ml-auto text-xs tabular-nums text-muted">
             {unread}

@@ -22,10 +22,10 @@ afterEach(() => {
 });
 
 describe("what an entry says", () => {
-  test("the dialog is centred in the window, not in the corner", async () => {
+  test("the details open as a panel on the right of the window", async () => {
     show(ctxOf());
     await screen.findByRole("heading", { name: "Tea" });
-    expect(document.querySelector("dialog")).toHaveClass("m-auto");
+    expect(document.querySelector("dialog")).toHaveClass("right-0");
   });
 
   test("its details are said in words, with the shares and the note", async () => {
@@ -33,7 +33,7 @@ describe("what an entry says", () => {
     expect(await screen.findByRole("heading", { name: "Tea" })).toBeInTheDocument();
     expect(screen.getByText(dayWords("2027-01-05"))).toBeInTheDocument();
     expect(screen.getByText("Hot", { selector: "dd" })).toBeInTheDocument();
-    expect(screen.getByText(/Ada:/)).toBeInTheDocument();
+    expect(screen.getByText(/^You:/)).toBeInTheDocument();
     expect(screen.getByText(/Someone who left:/)).toBeInTheDocument();
     expect(screen.getByText("Not claimed")).toBeInTheDocument();
   });
@@ -251,7 +251,7 @@ describe("a split by exact amounts", () => {
     await user.click(screen.getByRole("button", { name: "Save the changes" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Make the shares add up to the whole amount first.");
     expect(calls.some((call) => call.route === ENTRY)).toBe(false);
-    const second = screen.getByRole("textbox", { name: "Amount for Team member" });
+    const second = screen.getByRole("textbox", { name: "Amount for bo@example.com" });
     await user.clear(second);
     await user.type(second, "600");
     expect(screen.getByText("The shares add up to the whole amount.")).toBeInTheDocument();

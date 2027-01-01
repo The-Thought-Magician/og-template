@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Talk } from "@/components/talk";
 import { useSession } from "@/components/session";
 import { addEntry } from "@/lib/api";
@@ -17,7 +17,7 @@ export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded
   const [form, setForm] = useState<EntryForm>(() => {
     const saved = localStorage.getItem(rememberKey(ctx.ledger.id));
     const spending = open.find((category) => category.kind === "spending");
-    return emptyForm(day, open.some((category) => category.id === saved) ? saved! : (spending?.id ?? ""));
+    return emptyForm(day, open.some((category) => category.id === saved) ? saved! : (spending?.id ?? ""), ctx.me);
   });
   const [attached, setAttached] = useState("");
   const [more, setMore] = useState(false);
@@ -26,7 +26,12 @@ export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded
   const [error, setError] = useState("");
   const amountBox = useRef<HTMLInputElement>(null);
 
-  const set =(patch: Partial<EntryForm>) => setForm((current) => ({ ...current, ...patch }));
+  // The panel opens on this form, so the first box takes focus. Without this the panel's Close button would.
+  useEffect(() => {
+    amountBox.current?.focus();
+  }, []);
+
+  const set = (patch: Partial<EntryForm>) => setForm((current) => ({ ...current, ...patch }));
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -43,7 +48,7 @@ export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded
       const entry = await addEntry(ctx.ledger.id, made.entry);
       localStorage.setItem(rememberKey(ctx.ledger.id), form.category);
       setNews(`Added ${entry.what}.`);
-      setForm(emptyForm(form.day, form.category));
+      setForm(emptyForm(form.day, form.category, ctx.me));
       setAttached("");
       onAdded();
       // The panel stays open for the next one, so focus goes to the first box of the empty form.
@@ -99,6 +104,7 @@ export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded
               form={form}
               onChange={set}
               people={ctx.people}
+              me={ctx.me}
               decimals={ctx.ledger.decimals}
               attached={attached}
               disabled={busy}

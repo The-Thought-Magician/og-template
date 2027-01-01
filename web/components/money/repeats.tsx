@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Ask } from "@/components/ask";
+import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { deleteRepeat, listRepeats, type ApiError, type Repeat } from "@/lib/api";
 import { dayWords, moneyWords, type Ctx } from "@/lib/money";
 import { RepeatForm } from "./repeat-form";
@@ -14,6 +16,7 @@ export function Repeats({ ctx }: { ctx: Ctx }) {
   const { fail } = useSession();
   const [repeats, setRepeats] = useState<Repeat[] | null>(null);
   const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
   const [news, setNews] = useState("");
   const [busy, setBusy] = useState(false);
   const money = (units: number) => moneyWords(units, ctx.ledger.currency, ctx.ledger.decimals);
@@ -52,9 +55,17 @@ export function Repeats({ ctx }: { ctx: Ctx }) {
 
   return (
     <section aria-labelledby="repeats-heading" className="mt-6">
-      <h2 id="repeats-heading" tabIndex={-1}>
-        Repeating entries
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="repeats-heading" tabIndex={-1}>
+          Repeating entries
+        </h2>
+        {ctx.writable && (
+          <button type="button" className="button" onClick={() => setAdding(true)}>
+            <Icon name="plus" />
+            New repeating entry
+          </button>
+        )}
+      </div>
       {news && (
         <p role="status" className="mt-4">
           {news}
@@ -70,11 +81,11 @@ export function Repeats({ ctx }: { ctx: Ctx }) {
           Loading
         </p>
       )}
-      {repeats && repeats.length === 0 && <p className="mt-4">No repeating entries yet. Add one below.</p>}
+      {repeats && repeats.length === 0 && <p className="mt-4">No repeating entries yet. Add one with New repeating entry.</p>}
       {repeats && repeats.length > 0 && (
-        <ul className="mt-4 divide-y divide-border">
+        <ul className="list mt-4">
           {repeats.map((repeat) => (
-            <li key={repeat.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <li key={repeat.id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 px-3 py-2">
               <span>
                 {repeat.what}: {money(repeat.amount)}, every {EVERY[repeat.every]} from {dayWords(repeat.from)}
                 {repeat.until ? ` until ${dayWords(repeat.until)}` : ""}
@@ -93,7 +104,11 @@ export function Repeats({ ctx }: { ctx: Ctx }) {
           ))}
         </ul>
       )}
-      {ctx.writable && <RepeatForm ctx={ctx} onAdded={load} />}
+      {ctx.writable && (
+        <SidePanel title="New repeating entry" open={adding} onClose={() => setAdding(false)}>
+          <RepeatForm ctx={ctx} onAdded={load} />
+        </SidePanel>
+      )}
     </section>
   );
 }

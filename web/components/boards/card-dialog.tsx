@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
 import { api, type ApiError, type Board, type Card } from "@/lib/api";
 import { Actions } from "./card-actions";
@@ -174,7 +175,7 @@ export function CardDialog({
     <dialog
       ref={shell}
       aria-labelledby={titleId}
-      className="panel m-auto max-h-[90vh] w-[min(48rem,calc(100%-2rem))] overflow-y-auto p-0 backdrop:bg-black/50"
+      className="fixed inset-y-0 right-0 left-auto m-0 hidden h-dvh max-h-dvh w-[44rem] max-w-full flex-col border-l border-border bg-surface p-0 text-foreground backdrop:bg-black/40 open:flex"
       onCancel={(event) => {
         event.preventDefault();
         requestClose();
@@ -184,52 +185,57 @@ export function CardDialog({
         if (event.target === shell.current) requestClose();
       }}
     >
-      <div className="flex flex-col gap-6 p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-4">
-            {card ? (
-              <Title id={titleId} board={board} card={card} run={run} busy={busy} report={report} />
-            ) : (
-              <h2 id={titleId} className="text-xl font-medium">
-                Card
-              </h2>
-            )}
-            <button type="button" className="button-quiet shrink-0" onClick={requestClose}>
-              Close
-            </button>
-          </div>
-          <p role="status" className="empty:-mt-6">
-            {news}
-          </p>
-          {error && <p role="alert">{error}</p>}
-          {failure && <p role="alert">{failure}</p>}
-          {showQuestion && (
-            <div role="group" aria-labelledby={questionId} className="flex flex-col gap-2">
-              <p id={questionId}>Leave without saving {list.format(unsavedNames)}?</p>
-              <div className="flex flex-wrap gap-3">
-                <button type="button" className="button" onClick={() => shell.current!.close()}>
-                  Leave without saving
-                </button>
-                <button type="button" className="button-quiet" autoFocus onClick={() => setAsking(false)}>
-                  Keep editing
-                </button>
-              </div>
+      <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+        {card ? (
+          <Title id={titleId} board={board} card={card} run={run} busy={busy} report={report} />
+        ) : (
+          <h2 id={titleId} className="text-base">
+            Card
+          </h2>
+        )}
+        <button type="button" className="icon-button shrink-0" aria-label="Close" onClick={requestClose}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
+        <p role="status" className="empty:hidden">
+          {news}
+        </p>
+        {error && <p role="alert" className="mt-3">{error}</p>}
+        {failure && <p role="alert" className="mt-3">{failure}</p>}
+        {showQuestion && (
+          <div role="group" aria-labelledby={questionId} className="mt-3 flex flex-col gap-2">
+            <p id={questionId}>Leave without saving {list.format(unsavedNames)}?</p>
+            <div className="flex flex-wrap gap-3">
+              <button type="button" className="button" onClick={() => shell.current!.close()}>
+                Leave without saving
+              </button>
+              <button type="button" className="button-quiet" autoFocus onClick={() => setAsking(false)}>
+                Keep editing
+              </button>
             </div>
-          )}
-          {missing && <p>This card is no longer here.</p>}
-          {!card && !missing && !failure && <p>Loading</p>}
-          {card && (
-            <>
-              <Details board={board} card={card} run={run} busy={busy} report={report} />
-              <Labels board={board} card={card} run={run} busy={busy} report={report} />
-              <People board={board} card={card} run={run} busy={busy} />
+          </div>
+        )}
+        {missing && <p className="mt-3">This card is no longer here.</p>}
+        {!card && !missing && !failure && <p className="mt-3">Loading</p>}
+        {card && (
+          <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1fr)_14rem]">
+            <div className="flex min-w-0 flex-col gap-6">
+              <Details only="description" board={board} card={card} run={run} busy={busy} report={report} />
               <Checklists board={board} card={card} run={run} busy={busy} report={report} />
               <Comments board={board} card={card} run={run} busy={busy} report={report} />
               {card.links.length > 0 && <Links board={board} card={card} run={run} busy={busy} />}
+              <Activity board={board} card={card} />
+            </div>
+            <aside aria-label="Card details" className="flex min-w-0 flex-col gap-6">
+              <Details only="due" board={board} card={card} run={run} busy={busy} report={report} />
+              <Labels board={board} card={card} run={run} busy={busy} report={report} />
+              <People board={board} card={card} run={run} busy={busy} />
               {config.files && <Files board={board} card={card} run={run} busy={busy} />}
               <Actions board={board} card={card} run={run} busy={busy} move={moveCard} onGone={() => shell.current!.close()} />
-              <Activity board={board} card={card} />
-            </>
-          )}
+            </aside>
+          </div>
+        )}
       </div>
     </dialog>
   );

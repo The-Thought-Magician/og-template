@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { SharedCosts } from "@/components/money/shared-costs";
@@ -151,4 +151,15 @@ describe("past payments", () => {
     await user.click(screen.getByRole("button", { name: "Remove it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not yours.");
   });
+});
+
+test("the Settle up panel closes with Close, and nothing is recorded", async () => {
+  const calls = open(<SharedCosts ctx={ctxOf()} />, reads);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Settle up" }));
+  const panel = screen.getByRole("dialog", { name: "Settle up" });
+  await user.click(within(panel).getByRole("button", { name: "Close" }));
+  fireEvent(panel, new Event("close"));
+  expect(screen.queryByRole("dialog", { name: "Settle up" })).toBeNull();
+  expect(calls.some((call) => call.route === "POST /api/ledgers/l1/settle")).toBe(false);
 });

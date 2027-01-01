@@ -28,8 +28,10 @@ export function CrmSettings({ crm }: { crm: Crm }) {
   }
 
   return (
-    <section aria-labelledby="settings-title" className="flex max-w-2xl flex-col gap-4">
-      <h2 id="settings-title">Settings</h2>
+    <section aria-labelledby="settings-title" className="flex max-w-xl flex-col gap-4">
+      <h2 id="settings-title" className="text-base">
+        Settings
+      </h2>
       <p className="text-sm">
         The people, companies and deals are rows of the book in{" "}
         <Link href={`/tables/${crm.book_id}`} className="link">
@@ -39,7 +41,10 @@ export function CrmSettings({ crm }: { crm: Crm }) {
       </p>
       {crm.role === "owner" && <ChancesSettings crm={crm} />}
       {crm.role === "owner" ? (
-        <>
+        <section aria-labelledby="delete-title" className="flex flex-col gap-3 border-t border-border pt-6">
+          <h3 id="delete-title" className="text-base">
+            Delete this CRM
+          </h3>
           {problem && <p role="alert">{problem}</p>}
           <Ask
             label="Delete this CRM"
@@ -49,7 +54,7 @@ export function CrmSettings({ crm }: { crm: Crm }) {
             disabled={busy}
             onYes={remove}
           />
-        </>
+        </section>
       ) : (
         <p className="text-sm">Only the team&apos;s owner can delete this CRM.</p>
       )}

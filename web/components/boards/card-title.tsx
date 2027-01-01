@@ -20,7 +20,7 @@ export function Title({ id, board, card, run, busy, report }: { id: string; boar
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 id={id} className="break-words text-xl font-medium">
+        <h2 id={id} className="text-base font-medium break-words">
           {card.title}
         </h2>
         {canChange(board) && draft === null && (

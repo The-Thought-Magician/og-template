@@ -24,7 +24,7 @@ export function Timeline({ crm, row, version, busy, act }: { crm: Crm; row: stri
   }, [crm.id, row, version, fail]);
 
   return (
-    <section aria-labelledby="timeline-title" className="flex max-w-2xl flex-col gap-3">
+    <section aria-labelledby="timeline-title" className="flex flex-col gap-3">
       <h2 id="timeline-title" ref={heading} tabIndex={-1} className="text-base">
         Timeline
       </h2>
@@ -32,7 +32,7 @@ export function Timeline({ crm, row, version, busy, act }: { crm: Crm; row: stri
       {!entries && !error && <p role="status">Loading</p>}
       {entries && entries.length === 0 && <p>Nothing is written on this yet.</p>}
       {entries && entries.length > 0 && (
-        <ol className="flex flex-col gap-3">
+        <ol className="list">
           {entries.map((entry) => (
             <TimelineItem key={entry.id} crm={crm} row={row} entry={entry} busy={busy} act={act} onGone={() => heading.current?.focus()} />
           ))}

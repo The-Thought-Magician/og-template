@@ -2,12 +2,30 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Icon } from "@/components/icon";
 import { Talk } from "@/components/talk";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { crmApi, type TeamSummary } from "@/lib/api";
 
-/** A form for a new CRM in one team: a name and a currency. The page goes to the new CRM when it is made. */
+/** A button for a new CRM in one team. Its panel holds a name and a currency, and the page goes to the new CRM when it is made. */
 export function MakeCrm({ team }: { team: TeamSummary }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <button type="button" className="button" onClick={() => setOpen(true)}>
+        <Icon name="plus" />
+        New CRM
+      </button>
+      <SidePanel title={`New CRM in ${team.name}`} open={open} onClose={() => setOpen(false)}>
+        <MakeCrmForm team={team} />
+      </SidePanel>
+    </>
+  );
+}
+
+function MakeCrmForm({ team }: { team: TeamSummary }) {
   const { fail } = useSession();
   const router = useRouter();
   const [title, setTitle] = useState("");
@@ -33,7 +51,7 @@ export function MakeCrm({ team }: { team: TeamSummary }) {
   }
 
   return (
-    <form aria-label={`Make a CRM in ${team.name}`} className="panel mt-6 flex max-w-sm flex-col gap-4" onSubmit={make}>
+    <form aria-label={`Make a CRM in ${team.name}`} className="flex flex-col gap-4" onSubmit={make}>
       {error && <p role="alert">{error}</p>}
       <label className="flex flex-col gap-1">
         CRM name

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { removeSettlement, showBalances, listSettlements, type ApiError, type Balances, type Settlement } from "@/lib/api";
 import { dayWords, moneyWords, type Ctx } from "@/lib/money";
 import { SettleForm, type Start } from "./settle-form";
@@ -83,9 +84,9 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
           {balances.people.length === 0 ? (
             <p className="mt-2">Nobody has a shared cost yet. Split an entry to see who owes whom.</p>
           ) : (
-            <ul className="mt-2 divide-y divide-border">
+            <ul className="list mt-2">
               {balances.people.map((person, index) => (
-                <li key={person.user_id ?? index} className="py-2">
+                <li key={person.user_id ?? index} className="flex min-h-11 items-center px-3 py-2">
                   {person.name}: {person.net > 0 ? `is owed ${money(person.net)}` : person.net < 0 ? `owes ${money(-person.net)}` : "is square"}
                 </li>
               ))}
@@ -95,9 +96,9 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
           {balances.payments.length === 0 ? (
             <p className="mt-2">Nothing to settle.</p>
           ) : (
-            <ul className="mt-2 divide-y divide-border">
+            <ul className="list mt-2">
               {balances.payments.map((payment, index) => (
-                <li key={index} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                <li key={index} className="flex min-h-11 flex-wrap items-center justify-between gap-3 px-3 py-2">
                   <span>
                     {payment.from_name} pays {payment.to_name} {money(payment.amount)}
                   </span>
@@ -115,16 +116,20 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
               ))}
             </ul>
           )}
-          {start && ctx.writable && <SettleForm key={`${start.from_user}${start.to_user}${start.amount}`} ctx={ctx} start={start} onDone={settled} />}
+          {start && ctx.writable && (
+            <SidePanel title="Settle up" open onClose={() => setStart(null)}>
+              <SettleForm key={`${start.from_user}${start.to_user}${start.amount}`} ctx={ctx} start={start} onDone={settled} />
+            </SidePanel>
+          )}
           <h3 id="past-heading" tabIndex={-1} className="mt-6 text-base">
             Past payments
           </h3>
           {past.length === 0 ? (
             <p className="mt-2">No payments yet.</p>
           ) : (
-            <ul className="mt-2 divide-y divide-border">
+            <ul className="list mt-2">
               {past.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                <li key={item.id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 px-3 py-2">
                   <span>
                     {item.from_name} paid {item.to_name} {money(item.amount)} on {dayWords(item.day)}
                   </span>

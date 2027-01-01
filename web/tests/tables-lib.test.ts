@@ -108,7 +108,7 @@ describe("columns of a view", () => {
     expect(widthOf(view(), "n1")).toBe(DEFAULT_WIDTH);
     expect(rowHeightOf(view({ height: "short" }))).toBe(32);
     expect(rowHeightOf(view({ height: "tall" }))).toBe(96);
-    expect(rowHeightOf(view())).toBe(48);
+    expect(rowHeightOf(view())).toBe(36);
   });
 });
 

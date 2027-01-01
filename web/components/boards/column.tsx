@@ -1,14 +1,18 @@
 "use client";
 
 import { type PointerEvent as ReactPointerEvent, Fragment, useId, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
+import { Talk } from "@/components/talk";
 import { api, type Board, type BoardList } from "@/lib/api";
 import { cardsOf } from "@/lib/boards";
 import { CardItem } from "./card";
 import type { Act, Move } from "./use-board";
 import type { Drag } from "./use-drag";
-import { Talk } from "@/components/talk";
 
-/** A field that adds one thing, and stays focused and open so that several can be typed in a row. */
+/**
+ * A field that adds one thing, and stays focused and open so that several can be typed in a row.
+ * It opens in a small row where the button was; `onDone` shuts it.
+ */
 export function NewTitle({
   label,
   button,
@@ -16,6 +20,7 @@ export function NewTitle({
   done,
   act,
   className,
+  onDone,
 }: {
   label: string;
   button: string;
@@ -23,6 +28,7 @@ export function NewTitle({
   done: string;
   act: Act;
   className: string;
+  onDone: () => void;
 }) {
   const [title, setTitle] = useState("");
   const field = useRef<HTMLInputElement>(null);
@@ -45,6 +51,7 @@ export function NewTitle({
     >
       <input
         ref={field}
+        autoFocus
         className="input"
         required
         maxLength={200}
@@ -57,8 +64,23 @@ export function NewTitle({
         }}
       />
       <Talk />
-      <button className="button-quiet self-start">{button}</button>
+      <div className="flex flex-wrap gap-2">
+        <button className="button self-start">{button}</button>
+        <button type="button" className="button-quiet self-start" onClick={onDone}>
+          Done
+        </button>
+      </div>
     </form>
+  );
+}
+
+/** A quiet button that opens the field to add a thing. Its text is the same as the button it opens. */
+export function AddButton({ label, onOpen, open }: { label: string; onOpen: () => void; open: boolean }) {
+  return (
+    <button type="button" className="button-quiet justify-start text-muted hover:text-foreground" aria-expanded={open} onClick={onOpen}>
+      <Icon name="plus" />
+      {label}
+    </button>
   );
 }
 
@@ -80,20 +102,20 @@ function ListMenu({ list, lists, index, act, onArchived }: { list: BoardList; li
     <div>
       <button
         type="button"
-        className="button-quiet min-h-8 px-2 py-1 text-sm"
+        className="icon-button text-muted"
         aria-label={`Actions for ${list.title}`}
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen(!open)}
       >
-        Actions
+        <Icon name="ellipsis" />
       </button>
       {open && (
-        <div id={panel} className="mt-2 flex flex-col gap-3">
+        <div id={panel} className="panel mt-2 flex flex-col items-start gap-3 text-sm">
           <Rename list={list} act={act} />
           <button
             type="button"
-            className="button-quiet self-start"
+            className="button-quiet"
             disabled={left === undefined}
             onClick={() => act(() => api("POST", `/api/lists/${list.id}/move`, { before: left }), "Moved the list.")}
           >
@@ -101,7 +123,7 @@ function ListMenu({ list, lists, index, act, onArchived }: { list: BoardList; li
           </button>
           <button
             type="button"
-            className="button-quiet self-start"
+            className="button-quiet"
             disabled={last}
             onClick={() => act(() => api("POST", `/api/lists/${list.id}/move`, { before: beyond }), "Moved the list.")}
           >
@@ -109,7 +131,7 @@ function ListMenu({ list, lists, index, act, onArchived }: { list: BoardList; li
           </button>
           <button
             type="button"
-            className="button-quiet self-start"
+            className="button-quiet"
             onClick={async () => {
               if (await act(() => api("POST", `/api/lists/${list.id}`, { archived: true }), "Archived the list. It can be brought back from the Archive view.")) onArchived();
             }}
@@ -126,13 +148,13 @@ function Rename({ list, act }: { list: BoardList; act: Act }) {
   const [name, setName] = useState(list.title);
   return (
     <form
-      className="flex flex-col gap-2"
+      className="flex w-full flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         void act(() => api("POST", `/api/lists/${list.id}`, { title: name }), "Renamed the list.");
       }}
     >
-      <label className="flex flex-col gap-1">
+      <label className="field">
         Name of the list
         <input className="input" required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
         <Talk />
@@ -142,7 +164,7 @@ function Rename({ list, act }: { list: BoardList; act: Act }) {
   );
 }
 
-/** One list: its heading, its cards, the menu and the field to add a card. */
+/** One list: its heading with the count, its cards, the menu and the field to add a card. */
 export function Column({
   board,
   whole,
@@ -172,20 +194,25 @@ export function Column({
   onArchived: () => void;
 }) {
   const titleId = useId();
+  const [adding, setAdding] = useState(false);
   const editable = board.role !== "viewer";
+  const cards = cardsOf(board, list.id);
   // The place of the dragged card when it lands in this list: in front of a card, or null for the end.
   const gap = drag?.spot?.listId === list.id ? drag.spot.before : undefined;
 
   return (
-    <section data-list-id={list.id} aria-labelledby={titleId} className="panel flex w-72 shrink-0 flex-col gap-3 sm:w-80">
-      <header className="flex items-start justify-between gap-2">
-        <h2 id={titleId} className="break-words text-lg font-semibold">
-          {list.title}
-        </h2>
+    <section data-list-id={list.id} aria-labelledby={titleId} className="flex w-64 shrink-0 flex-col gap-2 self-stretch rounded-lg bg-border/25 p-2 sm:w-72">
+      <header className="flex items-center justify-between gap-2 px-1">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h2 id={titleId} className="min-w-0 text-sm font-medium break-words">
+            {list.title}
+          </h2>
+          <span className="text-xs text-muted">{cards.length}</span>
+        </div>
         {editable && <ListMenu list={list} lists={lists} index={index} act={act} onArchived={onArchived} />}
       </header>
       <ul className="flex flex-col gap-2">
-        {cardsOf(board, list.id).map((card) => (
+        {cards.map((card) => (
           <Fragment key={card.id}>
             {gap === card.id && <Gap />}
             <CardItem
@@ -202,16 +229,20 @@ export function Column({
         ))}
         {gap === null && <Gap />}
       </ul>
-      {editable && (
-        <NewTitle
-          label={`Title of a new card in ${list.title}`}
-          button="Add card"
-          path={`/api/lists/${list.id}/cards`}
-          done={filtered ? "Added the card. The filter may hide it." : "Added the card."}
-          act={act}
-          className="flex flex-col gap-2"
-        />
-      )}
+      {editable &&
+        (adding ? (
+          <NewTitle
+            label={`Title of a new card in ${list.title}`}
+            button="Add card"
+            path={`/api/lists/${list.id}/cards`}
+            done={filtered ? "Added the card. The filter may hide it." : "Added the card."}
+            act={act}
+            className="flex flex-col gap-2 px-1"
+            onDone={() => setAdding(false)}
+          />
+        ) : (
+          <AddButton label="Add a card" open={adding} onOpen={() => setAdding(true)} />
+        ))}
     </section>
   );
 }

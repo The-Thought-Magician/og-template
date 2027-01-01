@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { Settings } from "@/components/money/settings";
@@ -119,6 +119,7 @@ describe("archiving and deleting", () => {
     expect(await screen.findByText("Name: Flat")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Archive this ledger" })).not.toBeInTheDocument();
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More for Food" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Categories" })).toBeInTheDocument();
   });
 });
@@ -131,6 +132,7 @@ describe("the categories", () => {
       "POST /api/ledgers/l1/categories": () => json({ id: "c9", title: "Gym", colour: "green", kind: "income", archived: false }, 201),
     });
     const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New category" }));
     await user.type(within(await screen.findByRole("form", { name: "A new category" })).getByRole("textbox", { name: "Name" }), "Gym");
     const adding = screen.getByRole("form", { name: "A new category" });
     await user.selectOptions(within(adding).getByRole("combobox", { name: "Colour" }), "green");
@@ -144,6 +146,7 @@ describe("the categories", () => {
   test("a name that is taken is said, and the form keeps the name", async () => {
     open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut), "POST /api/ledgers/l1/categories": () => json({ detail: "The name is taken." }, 409) });
     const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New category" }));
     const adding = await screen.findByRole("form", { name: "A new category" });
     await user.type(within(adding).getByRole("textbox", { name: "Name" }), "Food");
     await user.click(within(adding).getByRole("button", { name: "Add the category" }));
@@ -155,20 +158,28 @@ describe("the categories", () => {
     const calls = open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut), "POST /api/categories/c2/place": () => new Response(null, { status: 204 }), "POST /api/categories/c3/place": () => new Response(null, { status: 204 }) });
     const user = userEvent.setup();
     const home = (await screen.findByRole("heading", { name: "Home" })).closest("li")!;
+    await user.click(within(home).getByRole("button", { name: "More for Home" }));
     expect(within(home).getByRole("button", { name: "Move Home down" })).toBeEnabled();
     await user.click(within(home).getByRole("button", { name: "Move Home up" }));
     expect(calls.find((call) => call.route === "POST /api/categories/c2/place")?.body).toEqual({ before: "c1" });
     const pay = screen.getByRole("heading", { name: "Pay" }).closest("li")!;
+    await user.click(within(pay).getByRole("button", { name: "More for Pay" }));
     await user.click(within(pay).getByRole("button", { name: "Move Pay down" }));
     expect(calls.find((call) => call.route === "POST /api/categories/c3/place")?.body).toEqual({ before: null });
-    expect(within(screen.getByRole("heading", { name: "Food" }).closest("li")!).getByRole("button", { name: "Move Food up" })).toBeDisabled();
-    expect(within(screen.getByRole("heading", { name: "Old" }).closest("li")!).getByRole("button", { name: "Move Old down" })).toBeDisabled();
+    const food = screen.getByRole("heading", { name: "Food" }).closest("li")!;
+    await user.click(within(food).getByRole("button", { name: "More for Food" }));
+    expect(within(food).getByRole("button", { name: "Move Food up" })).toBeDisabled();
+    const old = screen.getByRole("heading", { name: "Old" }).closest("li")!;
+    await user.click(within(old).getByRole("button", { name: "More for Old" }));
+    expect(within(old).getByRole("button", { name: "Move Old down" })).toBeDisabled();
   });
 
   test("a category is moved down past the one after it", async () => {
     const calls = open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut), "POST /api/categories/c1/place": () => new Response(null, { status: 204 }) });
     const user = userEvent.setup();
-    await user.click(within((await screen.findByRole("heading", { name: "Food" })).closest("li")!).getByRole("button", { name: "Move Food down" }));
+    const food = (await screen.findByRole("heading", { name: "Food" })).closest("li")!;
+    await user.click(within(food).getByRole("button", { name: "More for Food" }));
+    await user.click(within(food).getByRole("button", { name: "Move Food down" }));
     expect(calls.find((call) => call.route === "POST /api/categories/c1/place")?.body).toEqual({ before: "c3" });
   });
 
@@ -176,6 +187,7 @@ describe("the categories", () => {
     const calls = open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut), [CATEGORY("c1")]: () => json(categories[0]) });
     const user = userEvent.setup();
     const food = (await screen.findByRole("heading", { name: "Food" })).closest("li")!;
+    await user.click(within(food).getByRole("button", { name: "More for Food" }));
     await user.click(within(food).getByRole("button", { name: "Change Food" }));
     const form = screen.getByRole("form", { name: "Change Food" });
     const name = within(form).getByRole("textbox", { name: "Name" });
@@ -190,10 +202,14 @@ describe("the categories", () => {
   test("a category is archived, and an archived one is brought back", async () => {
     const calls = open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut), [CATEGORY("c1")]: () => json(categories[0]), [CATEGORY("c4")]: () => json(categories[3]) });
     const user = userEvent.setup();
-    await user.click(within((await screen.findByRole("heading", { name: "Food" })).closest("li")!).getByRole("button", { name: "Archive Food" }));
+    const food = (await screen.findByRole("heading", { name: "Food" })).closest("li")!;
+    await user.click(within(food).getByRole("button", { name: "More for Food" }));
+    await user.click(within(food).getByRole("button", { name: "Archive Food" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Archived Food.");
     expect(calls.find((call) => call.route === CATEGORY("c1"))?.body).toEqual({ archived: true });
-    await user.click(within(screen.getByRole("heading", { name: "Old" }).closest("li")!).getByRole("button", { name: "Bring back Old" }));
+    const old = screen.getByRole("heading", { name: "Old" }).closest("li")!;
+    await user.click(within(old).getByRole("button", { name: "More for Old" }));
+    await user.click(within(old).getByRole("button", { name: "Bring back Old" }));
     expect(await screen.findByText("Brought back Old.")).toBeInTheDocument();
     expect(calls.find((call) => call.route === CATEGORY("c4"))?.body).toEqual({ archived: false });
   });
@@ -202,6 +218,7 @@ describe("the categories", () => {
     const calls = open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut), [CATEGORY("c1")]: () => new Response(null, { status: 204 }), "POST /api/categories/c1/merge": () => new Response(null, { status: 204 }) });
     const user = userEvent.setup();
     const food = (await screen.findByRole("heading", { name: "Food" })).closest("li")!;
+    await user.click(within(food).getByRole("button", { name: "More for Food" }));
     const merge = within(food).getByRole("combobox", { name: "Merge into" });
     expect(within(merge).queryByRole("option", { name: "Food" })).not.toBeInTheDocument();
     expect(within(merge).queryByRole("option", { name: "Pay" })).not.toBeInTheDocument();
@@ -217,7 +234,9 @@ describe("the categories", () => {
 
   test("a category with no other of its kind has nothing to merge into", async () => {
     open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut) });
+    const user = userEvent.setup();
     const pay = (await screen.findByRole("heading", { name: "Pay" })).closest("li")!;
+    await user.click(within(pay).getByRole("button", { name: "More for Pay" }));
     expect(within(pay).getByRole("combobox", { name: "Merge into" })).toBeDisabled();
   });
 
@@ -229,15 +248,29 @@ describe("the categories", () => {
     });
     const user = userEvent.setup();
     const food = (await screen.findByRole("heading", { name: "Food" })).closest("li")!;
+    await user.click(within(food).getByRole("button", { name: "More for Food" }));
     await user.click(within(food).getByRole("button", { name: "Delete Food" }));
     await user.click(screen.getByRole("button", { name: "Delete it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Food has entries. Archive it or merge it.");
     expect(screen.getByRole("heading", { name: "Categories" })).not.toHaveFocus();
     const home = screen.getByRole("heading", { name: "Home" }).closest("li")!;
+    await user.click(within(home).getByRole("button", { name: "More for Home" }));
     await user.click(within(home).getByRole("button", { name: "Delete Home" }));
     await user.click(screen.getByRole("button", { name: "Delete it" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Deleted Home.");
     expect(screen.getByRole("heading", { name: "Categories" })).toHaveFocus();
+  });
+
+  test("a row's rare actions are behind its ellipsis button, and a viewer has no such button", async () => {
+    open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut) });
+    const user = userEvent.setup();
+    const home = (await screen.findByRole("heading", { name: "Home" })).closest("li")!;
+    const more = within(home).getByRole("button", { name: "More for Home" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(within(home).queryByRole("button", { name: "Move Home up" })).not.toBeInTheDocument();
+    await user.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(within(home).getByRole("button", { name: "Move Home up" })).toBeInTheDocument();
   });
 
   test("a category that cannot move says so by being off, and a row shows its kind and archive state", async () => {
@@ -250,7 +283,19 @@ describe("the categories", () => {
   test("a failed category change is said in its row", async () => {
     open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut), "POST /api/categories/c2/place": () => json({ detail: "Not now." }, 409) });
     const user = userEvent.setup();
-    await user.click(within((await screen.findByRole("heading", { name: "Home" })).closest("li")!).getByRole("button", { name: "Move Home up" }));
+    const home = (await screen.findByRole("heading", { name: "Home" })).closest("li")!;
+    await user.click(within(home).getByRole("button", { name: "More for Home" }));
+    await user.click(within(home).getByRole("button", { name: "Move Home up" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not now.");
   });
+});
+
+test("the New category panel closes with Close", async () => {
+  open(<Settings ctx={ctxOf()} />, { [LEDGER]: () => json(ledgerOut) });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "New category" }));
+  const panel = screen.getByRole("dialog", { name: "New category" });
+  await user.click(within(panel).getByRole("button", { name: "Close" }));
+  fireEvent(panel, new Event("close"));
+  expect(screen.queryByRole("dialog", { name: "New category" })).toBeNull();
 });

@@ -37,13 +37,13 @@ test("the list shows why teams did not load", async () => {
 
 test("each team's CRMs are listed with a link to each", async () => {
   open(<CrmsPage />, { "GET /api/config": on, "GET /api/teams": teams, "GET /api/teams/t1/crm": () => json([crm]) });
-  expect(await screen.findByRole("link", { name: "Sales" })).toHaveAttribute("href", "/crm/c1");
+  expect(await screen.findByRole("link", { name: /Sales/ })).toHaveAttribute("href", "/crm/c1");
   expect(screen.getByRole("region", { name: "Acme team" })).toHaveTextContent("USD");
 });
 
 test("a team with no CRM says so", async () => {
   open(<CrmsPage />, { "GET /api/config": on, "GET /api/teams": teams, "GET /api/teams/t1/crm": () => json([]) });
-  expect(await screen.findByText(/No CRM yet. Make one below to start./)).toBeInTheDocument();
+  expect(await screen.findByText(/No CRM yet. Use New CRM to start./)).toBeInTheDocument();
 });
 
 test("a viewer is told to ask a member, and sees no form", async () => {
@@ -51,6 +51,7 @@ test("a viewer is told to ask a member, and sees no form", async () => {
   open(<CrmsPage />, { "GET /api/config": on, "GET /api/teams": () => json([viewer]), "GET /api/teams/t1/crm": () => json([]) });
   expect(await screen.findByText(/Ask a member to make one./)).toBeInTheDocument();
   expect(screen.queryByRole("form", { name: "Make a CRM in Acme team" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New CRM" })).toBeNull();
 });
 
 test("a failure of one team's CRMs stays in that team", async () => {
@@ -75,7 +76,8 @@ test("a new CRM takes a name and a currency, and opens", async () => {
     "GET /api/teams/t1/crm": () => json([]),
     "POST /api/teams/t1/crm": () => json(crm, 201),
   });
-  const form = await screen.findByRole("form", { name: "Make a CRM in Acme team" });
+  await user.click(await screen.findByRole("button", { name: "New CRM" }));
+  const form = screen.getByRole("form", { name: "Make a CRM in Acme team" });
   await user.type(within(form).getByRole("textbox", { name: /CRM name/ }), " Sales ");
   await user.type(within(form).getByRole("textbox", { name: /Currency/ }), "usd");
   await user.click(within(form).getByRole("button", { name: "Make the CRM" }));
@@ -86,7 +88,8 @@ test("a new CRM takes a name and a currency, and opens", async () => {
 test("a currency that is not three capitals is refused before it is sent", async () => {
   const user = userEvent.setup();
   const calls = open(<CrmsPage />, { "GET /api/config": on, "GET /api/teams": teams, "GET /api/teams/t1/crm": () => json([]) });
-  const form = await screen.findByRole("form", { name: "Make a CRM in Acme team" });
+  await user.click(await screen.findByRole("button", { name: "New CRM" }));
+  const form = screen.getByRole("form", { name: "Make a CRM in Acme team" });
   await user.type(within(form).getByRole("textbox", { name: /CRM name/ }), "Sales");
   await user.type(within(form).getByRole("textbox", { name: /Currency/ }), "US");
   await user.click(within(form).getByRole("button", { name: "Make the CRM" }));
@@ -102,11 +105,21 @@ test("a refused CRM keeps what was typed and says why", async () => {
     "GET /api/teams/t1/crm": () => json([]),
     "POST /api/teams/t1/crm": () => json({ detail: "A team holds 100 CRMs." }, 409),
   });
-  const form = await screen.findByRole("form", { name: "Make a CRM in Acme team" });
+  await user.click(await screen.findByRole("button", { name: "New CRM" }));
+  const form = screen.getByRole("form", { name: "Make a CRM in Acme team" });
   await user.type(within(form).getByRole("textbox", { name: /CRM name/ }), "Sales");
   await user.type(within(form).getByRole("textbox", { name: /Currency/ }), "EUR");
   await user.click(within(form).getByRole("button", { name: "Make the CRM" }));
   expect(await within(form).findByRole("alert")).toHaveTextContent("A team holds 100 CRMs.");
   expect(within(form).getByRole("textbox", { name: /CRM name/ })).toHaveValue("Sales");
   expect(within(form).getByRole("button", { name: "Make the CRM" })).toBeEnabled();
+});
+
+test("the New CRM panel closes with Close, and the form is not kept", async () => {
+  const user = userEvent.setup();
+  open(<CrmsPage />, { "GET /api/config": on, "GET /api/teams": teams, "GET /api/teams/t1/crm": () => json([]) });
+  await user.click(await screen.findByRole("button", { name: "New CRM" }));
+  expect(screen.getByRole("form", { name: "Make a CRM in Acme team" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("form", { name: "Make a CRM in Acme team" })).toBeNull();
 });

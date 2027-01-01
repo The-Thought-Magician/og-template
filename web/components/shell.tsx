@@ -25,10 +25,11 @@ export function Shell({ config, user, children }: { config: Config; user: User; 
   const here = main.findIndex((item) => path === item.href || path.startsWith(`${item.href}/`));
   const bar = here > 3 ? [...main.slice(0, 3), main[here]] : main.slice(0, 4);
 
-  // Ctrl K or Cmd K opens "Go to" on any app page.
+  // Ctrl K or Cmd K opens "Go to" on any app page. It waits while another dialog is open, so it never stacks on one.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        if (document.querySelector("dialog[open]")) return;
         event.preventDefault();
         setGoTo(true);
       }

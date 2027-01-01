@@ -134,6 +134,21 @@ test("is not there when the board cannot be found", async () => {
   expect(await screen.findByText(notFoundDigest)).toBeInTheDocument();
 });
 
+test("the automations view shows nothing until the board is read", async () => {
+  Object.assign(url, { search: "view=automations" });
+  page({ "GET /api/config": () => json({ ...config, boards: true, automations: true }), "GET /api/boards/i1": () => new Promise<Response>(() => {}) });
+  expect(screen.getByText("Loading")).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Automations" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("region", { name: "Lists" })).toBeNull();
+});
+
+test("the automations view shows the board's automations once it is read", async () => {
+  Object.assign(url, { search: "view=automations" });
+  page({ "GET /api/config": () => json({ ...config, boards: true, automations: true }) });
+  expect(await screen.findByRole("region", { name: "Automations" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Lists" })).toBeNull();
+});
+
 test("shows the board's title, its lists and cards, and says it is loading until then", async () => {
   page();
   expect(screen.getByText("Loading")).toBeInTheDocument();
@@ -235,11 +250,11 @@ test("a move that fails on the page says why", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("The board is full.");
 });
 
-test("shows the board's colour as a swatch beside its title", async () => {
+test("shows the board's colour as a swatch in the head row", async () => {
   page();
   const title = await screen.findByRole("heading", { level: 1, name: "Plan" });
-  expect(title.querySelector("span")).toHaveClass(DOTS.blue);
-  expect(title.querySelector("span")).toHaveAttribute("aria-hidden", "true");
+  const swatch = title.parentElement!.querySelector("span[aria-hidden='true']");
+  expect(swatch).toHaveClass(DOTS.blue);
 });
 
 test("says that an archived board is archived", async () => {
@@ -255,7 +270,6 @@ test("says that a template is a template", async () => {
 test("links to the views, and marks the one that is open", async () => {
   page();
   expect(await view("Lists")).toHaveAttribute("aria-current", "page");
-  expect(await view("Lists")).toHaveClass("aria-[current=page]:font-medium", "aria-[current=page]:text-foreground", "aria-[current=page]:no-underline");
   expect(await view("Lists")).toHaveAttribute("href", "/boards/i1");
   expect(await view("Table")).toHaveAttribute("href", "/boards/i1?view=table");
   expect(await view("Table")).not.toHaveAttribute("aria-current");
@@ -273,13 +287,12 @@ test("the address picks the view, and a view it does not know shows the lists", 
   expect(await view("Table")).toHaveAttribute("aria-current", "page");
 });
 
-test("the views, the filter and the view are stacked with the same gap", async () => {
+test("the filter and the view are in one stack, below the views", async () => {
   page();
   const nav = await screen.findByRole("navigation", { name: "Views" });
-  const stack = nav.parentElement!;
-  expect(stack).toHaveClass("flex", "flex-col", "gap-4");
-  expect(stack).toContainElement(await screen.findByRole("searchbox", { name: "Search titles" }));
-  expect(stack).toContainElement(await screen.findByRole("region", { name: "Lists" }));
+  const lists = await screen.findByRole("region", { name: "Lists" });
+  expect(lists.parentElement).toContainElement(await screen.findByRole("searchbox", { name: "Search titles" }));
+  expect(lists.parentElement).not.toContainElement(nav);
 });
 
 test("the calendar view shows the calendar", async () => {
@@ -318,6 +331,7 @@ test("the filter stays when the view changes, and the table shows only the match
 test("adding a card while the filter is on says that the filter may hide it", async () => {
   page({ "POST /api/lists/l1/cards": () => json(card("n", "l1", "Deploy"), 201) });
   await userEvent.type(await screen.findByRole("searchbox", { name: "Search titles" }), "ship");
+  await userEvent.click(within(screen.getByRole("region", { name: "To do" })).getByRole("button", { name: "Add a card" }));
   await userEvent.type(screen.getByRole("textbox", { name: "Title of a new card in To do" }), "Deploy");
   await userEvent.click(within(screen.getByRole("region", { name: "To do" })).getByRole("button", { name: "Add card" }));
   expect(await screen.findByText("Added the card. The filter may hide it.")).toBeInTheDocument();
@@ -325,7 +339,8 @@ test("adding a card while the filter is on says that the filter may hide it", as
 
 test("adding a card with no filter says only that it was added", async () => {
   page({ "POST /api/lists/l1/cards": () => json(card("n", "l1", "Deploy"), 201) });
-  await userEvent.type(await screen.findByRole("textbox", { name: "Title of a new card in To do" }), "Deploy");
+  await userEvent.click(within(await screen.findByRole("region", { name: "To do" })).getByRole("button", { name: "Add a card" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Title of a new card in To do" }), "Deploy");
   await userEvent.click(within(screen.getByRole("region", { name: "To do" })).getByRole("button", { name: "Add card" }));
   expect(await screen.findByText("Added the card.")).toBeInTheDocument();
 });

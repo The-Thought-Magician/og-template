@@ -95,7 +95,7 @@ export function Claims({ ctx }: { ctx: Ctx }) {
             {page.count} {page.count === 1 ? "claim" : "claims"} {TABS.find((tab) => tab.state === state)!.words.toLowerCase()}. {money(page.totals.spending)} in total.
           </p>
           {page.count === 0 && <p className="mt-4">No claims here. To ask to be paid back, open an entry you paid and choose Pay me back.</p>}
-          <ul className="mt-2 divide-y divide-border">
+          <ul className="list mt-2">
             {page.entries.map((entry) => (
               <ClaimRow
                 key={entry.id}

@@ -47,7 +47,7 @@ export function Archive({ board, version, act, onOpen }: { board: Board; version
   const editable = canChange(board);
   return (
     <section aria-label="Archive" className="flex flex-col gap-4">
-      <h2 ref={heading} tabIndex={-1} className="text-lg font-medium">
+      <h2 ref={heading} tabIndex={-1} className="text-base font-medium">
         Archive
       </h2>
       {error && <p role="alert">{error}</p>}
@@ -56,9 +56,9 @@ export function Archive({ board, version, act, onOpen }: { board: Board; version
         (rows.length === 0 ? (
           <p>Nothing is archived.</p>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul className="list">
             {rows.map((row) => (
-              <li key={`${row.kind}-${row.id}`} className="flex flex-col gap-2 py-3">
+              <li key={`${row.kind}-${row.id}`} className="flex flex-col gap-2 px-3 py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   {row.kind === "list" ? (
                     <span>

@@ -20,9 +20,9 @@ export function TeamTemplates({
     <details className="mt-4">
       <summary className="cursor-pointer">Templates</summary>
       {templates.length === 0 && <p className="mt-2 text-muted">No templates yet.</p>}
-      <ul className="mt-2 divide-y divide-border">
+      <ul className="list mt-2">
         {templates.map((template) => (
-          <li key={template.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+          <li key={template.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
             <span className="flex items-center gap-2">
               <Link href={`/boards/${template.id}`} className="link">
                 {template.title}

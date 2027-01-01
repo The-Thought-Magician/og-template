@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { notFound, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Empty } from "@/components/empty";
+import { Icon } from "@/components/icon";
 import { Page } from "@/components/page";
+import { SidePanel } from "@/components/side-panel";
 import { useSession, useSignedIn } from "@/components/session";
 import { api, type ApiError, type BoardColour, type BoardSummary, type FoundCard, type Team, type Templates, type TeamSummary } from "@/lib/api";
 import { Swatch } from "@/components/boards/swatch";
@@ -30,21 +33,15 @@ function Overview() {
   }, [fail]);
 
   return (
-    <Page title="Boards">
-      {error && (
-        <p role="alert" className="mt-4">
-          {error}
-        </p>
-      )}
-      {!teams && !error && (
-        <p role="status" className="mt-6">
-          Loading
-        </p>
-      )}
+    <Page wide title="Boards">
+      {error && <p role="alert">{error}</p>}
+      {!teams && !error && <p role="status">Loading</p>}
       {teams?.length === 0 && (
-        <p className="mt-6">
-          You have no team yet. <Link href="/teams" className="link">Make a team</Link> to start a board.
-        </p>
+        <Empty icon="folder" title="You have no team yet.">
+          <Link href="/teams" className="button">
+            Make a team
+          </Link>
+        </Empty>
       )}
       {teams && teams.length > 0 && <Search teams={teams} />}
       {teams?.map((team) => <TeamBoards key={team.id} team={team} />)}
@@ -65,6 +62,9 @@ function TeamBoards({ team }: { team: TeamSummary }) {
   // A template's key or id, or "" for three empty lists.
   const [start, setStart] = useState("");
   const [error, setError] = useState("");
+  // A failure to make a board stays in its panel.
+  const [makeError, setMakeError] = useState("");
+  const [making, setMaking] = useState(false);
   const [news, setNews] = useState("");
   const [busy, setBusy] = useState(false);
   const member = team.role !== "viewer";
@@ -107,12 +107,12 @@ function TeamBoards({ team }: { team: TeamSummary }) {
   async function make(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setError("");
+    setMakeError("");
     try {
       const made = await api<BoardSummary>("POST", `/api/teams/${team.id}/boards`, { title, colour, ...(start ? { template: start } : {}) });
       router.push(`/boards/${made.id}`);
     } catch (failure) {
-      setError(fail(failure));
+      setMakeError(fail(failure));
       setBusy(false);
     }
   }
@@ -123,8 +123,17 @@ function TeamBoards({ team }: { team: TeamSummary }) {
   const about = templates.ours.find((item) => item.key === start)?.about;
 
   return (
-    <section aria-label={team.name} className="mt-10">
-      <h2>{team.name}</h2>
+    <section aria-label={team.name} className="mt-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-medium">{team.name}</h2>
+        {member && (
+          <button type="button" className="button" onClick={() => setMaking(true)}>
+            <Icon name="plus" />
+            New board
+          </button>
+        )}
+      </div>
+      {limits && <p className="mt-1 text-sm text-muted">{`${active.length} of ${limits.boards} boards on the free plan.`}</p>}
       {error && (
         <p role="alert" className="mt-2">
           {error}
@@ -142,33 +151,33 @@ function TeamBoards({ team }: { team: TeamSummary }) {
       )}
       {boards && (
         <>
-          {limits && <p className="mt-1 text-sm text-muted">{`${active.length} of ${limits.boards} boards on the free plan.`}</p>}
-          {active.length === 0 && <p className="mt-2">No boards yet.</p>}
-          <ul className="mt-2 divide-y divide-border">
-            {active.map((board) => (
-              <li key={board.id} className="flex items-center gap-2 py-2">
-                <Swatch colour={board.colour} />
-                <Link href={`/boards/${board.id}`} className="link">
-                  {board.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {active.length === 0 ? (
+            <Empty icon="folder" title="No boards yet." />
+          ) : (
+            <ul className="list mt-3">
+              {active.map((board) => (
+                <li key={board.id}>
+                  <Link href={`/boards/${board.id}`} className="list-row">
+                    <Swatch colour={board.colour} />
+                    <span className="min-w-0 font-medium break-words">{board.title}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
           {archived.length > 0 && (
             <>
               <button className="button-quiet mt-4" onClick={() => setArchivedShown(!archivedShown)}>
                 {archivedShown ? "Hide archived boards" : "Show archived boards"}
               </button>
               {archivedShown && (
-                <ul className="mt-2 divide-y divide-border">
+                <ul className="list mt-2">
                   {archived.map((board) => (
-                    <li key={board.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-                      <span className="flex items-center gap-2">
+                    <li key={board.id} className="flex items-center gap-3 px-3 py-2">
+                      <Link href={`/boards/${board.id}`} className="flex min-w-0 flex-1 items-center gap-2 link">
                         <Swatch colour={board.colour} />
-                        <Link href={`/boards/${board.id}`} className="link">
-                          {board.title}
-                        </Link>
-                      </span>
+                        <span className="break-words">{board.title}</span>
+                      </Link>
                       {member && (
                         <button
                           className="button-quiet"
@@ -186,14 +195,15 @@ function TeamBoards({ team }: { team: TeamSummary }) {
             </>
           )}
           <TeamTemplates team={team} templates={templates.team} busy={busy} act={act} />
-          {member && (
-            <form className="panel mt-6 flex max-w-sm flex-col gap-4" onSubmit={make}>
-              <label className="flex flex-col gap-1">
+          {member && <TrelloImport teamId={team.id} onImported={load} />}
+          <SidePanel title={`New board in ${team.name}`} open={making} onClose={() => setMaking(false)}>
+            <form className="flex flex-col gap-4" onSubmit={make}>
+              <label className="field">
                 Board name
                 <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
                 <Talk />
               </label>
-              <label className="flex flex-col gap-1">
+              <label className="field">
                 Colour
                 <select className="input" value={colour} onChange={(event) => setColour(event.target.value as BoardColour)}>
                   {colours.map((name) => (
@@ -203,7 +213,7 @@ function TeamBoards({ team }: { team: TeamSummary }) {
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1">
+              <label className="field">
                 Start from
                 <select className="input" value={start} onChange={(event) => setStart(event.target.value)}>
                   <option value="">Three empty lists</option>
@@ -228,12 +238,12 @@ function TeamBoards({ team }: { team: TeamSummary }) {
                 </select>
               </label>
               {about && <p className="text-sm text-muted">{about}</p>}
+              {makeError && <p role="alert">{makeError}</p>}
               <button className="button self-start" disabled={busy}>
                 Make the board
               </button>
             </form>
-          )}
-          {member && <TrelloImport teamId={team.id} onImported={load} />}
+          </SidePanel>
         </>
       )}
     </section>
@@ -272,10 +282,10 @@ function Search({ teams }: { teams: TeamSummary[] }) {
 
   return (
     <>
-      <form className="mt-6 flex max-w-xl flex-wrap items-end gap-3" onSubmit={search}>
-        <label className="flex flex-1 flex-col gap-1">
-          Search cards
-          <input type="search" className="input" required value={text} onChange={(event) => setText(event.target.value)} />
+      <form className="mt-5 flex flex-wrap items-center gap-3" onSubmit={search}>
+        <label className="min-w-56 flex-1">
+          <span className="sr-only">Search cards</span>
+          <input type="search" className="input" placeholder="Search cards" required value={text} onChange={(event) => setText(event.target.value)} />
           <Talk />
         </label>
         <button className="button-quiet">Search</button>
@@ -309,9 +319,9 @@ function Hits({ item }: { item: Found }) {
     );
   if (item.cards.length === 0) return <p className="mt-1 text-muted">No cards found.</p>;
   return (
-    <ul className="mt-1 divide-y divide-border">
+    <ul className="list mt-1">
       {item.cards.map((card) => (
-        <li key={card.id} className="py-2">
+        <li key={card.id} className="px-3 py-2">
           <Link href={`/boards/${card.board_id}?card=${card.id}`} className="link">
             {card.title}
           </Link>{" "}

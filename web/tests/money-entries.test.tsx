@@ -30,9 +30,9 @@ describe("the entries of the month", () => {
     expect(await screen.findByText(/^3 entries\. Money out .*16\.50\. Money in .*3,000\.00\.$/)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: dayWords("2027-01-05") })).toHaveTextContent(/Out .*12\.50, in .*3,000\.00/);
     expect(screen.getByRole("region", { name: dayWords("2027-01-04") })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Tea.*Food.*Ada.*Has a receipt/ })).toHaveTextContent("Out");
+    expect(screen.getByRole("button", { name: /Tea.*Food.*You.*Has a receipt/ })).toHaveTextContent("Out");
     expect(screen.getByRole("button", { name: /Pay.*Not recorded.*Waiting for approval/ })).toHaveTextContent("In");
-    expect(screen.getByRole("button", { name: /Bus.*Team member.*Paid back/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Bus.*bo@example.com.*Paid back/ })).toBeInTheDocument();
   });
 
   test("an empty month says so, and a filter that matches nothing says that", async () => {
@@ -40,8 +40,8 @@ describe("the entries of the month", () => {
       [LIST]: () => page([]),
       "GET /api/ledgers/l1/entries?offset=0&limit=50&text=zz&month=2027-01": () => page([]),
     });
-    expect(await screen.findByText("No entries this month yet. Add one above.")).toBeInTheDocument();
-    await userEvent.setup().type(screen.getByRole("searchbox", { name: "Words in what" }), "zz");
+    expect(await screen.findByText("No entries this month yet. Add one with New entry.")).toBeInTheDocument();
+    await userEvent.setup().type(screen.getByRole("searchbox", { name: "Search entries" }), "zz");
     expect(await screen.findByText("No entries match these filters.")).toBeInTheDocument();
     expect(calls.at(-1)?.route).toBe("GET /api/ledgers/l1/entries?offset=0&limit=50&text=zz&month=2027-01");
   });
@@ -73,16 +73,16 @@ describe("the entries of the month", () => {
       ...Object.fromEntries(routes.map((route) => [route, () => page([])])),
     });
     const user = userEvent.setup();
-    await screen.findByText("No entries this month yet. Add one above.");
+    await screen.findByText("No entries this month yet. Add one with New entry.");
     await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "c2");
     await user.selectOptions(screen.getByRole("combobox", { name: "Who paid" }), "u1");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "income");
-    await user.type(screen.getByRole("searchbox", { name: "Words in what" }), "x");
+    await user.type(screen.getByRole("searchbox", { name: "Search entries" }), "x");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "spending");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "");
     await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "");
     await user.selectOptions(screen.getByRole("combobox", { name: "Who paid" }), "");
-    await user.clear(screen.getByRole("searchbox", { name: "Words in what" }));
+    await user.clear(screen.getByRole("searchbox", { name: "Search entries" }));
     expect(calls.map((call) => call.route)).toEqual(expect.arrayContaining(routes));
     expect(calls.at(-1)?.route).toBe(LIST);
     fireEvent.submit(screen.getByRole("form", { name: "Filter the entries" }));
@@ -124,7 +124,7 @@ describe("the entries of the month", () => {
     });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Show more" }));
-    await user.type(await screen.findByRole("searchbox", { name: "Words in what" }), "xy");
+    await user.type(await screen.findByRole("searchbox", { name: "Search entries" }), "xy");
     expect(await screen.findByRole("button", { name: /Newer/ })).toBeInTheDocument();
     await act(async () => more[0](page([entryOf({ id: "o", what: "Older" })], 51)));
     expect(screen.queryByRole("button", { name: /Older/ })).not.toBeInTheDocument();
@@ -142,7 +142,7 @@ describe("the entries of the month", () => {
     });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Show more" }));
-    await user.type(await screen.findByRole("searchbox", { name: "Words in what" }), "xy");
+    await user.type(await screen.findByRole("searchbox", { name: "Search entries" }), "xy");
     expect(await screen.findByRole("button", { name: /Newer/ })).toBeInTheDocument();
     await act(async () => failing[0](json({ detail: "Too late." }, 500)));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -160,7 +160,7 @@ describe("the entries of the month", () => {
     expect(await screen.findByRole("heading", { name: "Tea", level: 2 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete this entry" }));
     await user.click(screen.getByRole("button", { name: "Delete it" }));
-    expect(await screen.findByText("No entries this month yet. Add one above.")).toBeInTheDocument();
+    expect(await screen.findByText("No entries this month yet. Add one with New entry.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Entries" })).toHaveFocus();
     expect(calls.some((call) => call.route === "DELETE /api/entries/e1")).toBe(true);
   });
@@ -182,7 +182,7 @@ describe("the entries of the month", () => {
       "GET /api/ledgers/l1/entries?offset=0&limit=50&text=xy&month=2027-01": () => page([entryOf({ id: "n", what: "Newer" })]),
     });
     const user = userEvent.setup();
-    const search = await screen.findByRole("searchbox", { name: "Words in what" });
+    const search = await screen.findByRole("searchbox", { name: "Search entries" });
     await user.type(search, "xy");
     expect(await screen.findByRole("button", { name: /Newer/ })).toBeInTheDocument();
     await act(async () => {
@@ -197,4 +197,15 @@ describe("the entries of the month", () => {
     open(<EntryList ctx={ctxOf()} month="2027-01" version={0} onChanged={vi.fn()} />, { [LIST]: () => page([entryOf({ id: "z", what: "Ghost", category_id: "c9" })]) });
     expect(await screen.findByRole("button", { name: /Ghost/ })).toBeInTheDocument();
   });
+});
+
+test("the Filter button on a phone shows the selects, and hides them again", async () => {
+  open(<EntryList ctx={ctxOf()} month="2027-01" version={0} onChanged={vi.fn()} />, { [LIST]: () => page([]) });
+  const user = userEvent.setup();
+  const filter = await screen.findByRole("button", { name: "Filter" });
+  expect(filter).toHaveAttribute("aria-expanded", "false");
+  await user.click(filter);
+  expect(filter).toHaveAttribute("aria-expanded", "true");
+  await user.click(filter);
+  expect(filter).toHaveAttribute("aria-expanded", "false");
 });

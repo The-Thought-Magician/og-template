@@ -44,7 +44,7 @@ export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm;
   }
 
   return (
-    <li className="panel flex flex-col gap-2 p-4 text-sm">
+    <li className="flex flex-col gap-2 p-3 text-sm">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
         <span className="font-medium text-foreground">{WORDS[entry.kind]}</span>
         <Time at={entry.at} />

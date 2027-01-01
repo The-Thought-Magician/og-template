@@ -3,8 +3,7 @@
 import { useId, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Talk } from "@/components/talk";
-import type { EntryFilter } from "@/lib/money";
-import type { Ctx } from "@/lib/money";
+import { payerName, type Ctx, type EntryFilter } from "@/lib/money";
 
 /**
  * The filters of the list: a search box, and three compact selects beside it (category, who paid, kind). Each change is one filter.
@@ -50,7 +49,7 @@ export function EntryFilters({ ctx, filter, onChange }: { ctx: Ctx; filter: Entr
           <option value="">Everyone</option>
           {ctx.people.map((person) => (
             <option key={person.user_id} value={person.user_id}>
-              {person.name ?? "Team member"}
+              {payerName(ctx.people, person.user_id, ctx.me)}
             </option>
           ))}
         </select>

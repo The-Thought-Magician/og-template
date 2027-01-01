@@ -13,7 +13,6 @@ import { NewDeal } from "@/components/crm/new-deal";
 import { CrmSettings } from "@/components/crm/settings";
 import { Numbers } from "@/components/crm/numbers";
 import { Pipeline } from "@/components/crm/pipeline";
-import { ReadNote } from "@/components/crm/read-note";
 import { Today } from "@/components/crm/today";
 import { type ApiError, type Crm, crmApi } from "@/lib/api";
 
@@ -25,12 +24,7 @@ const SECTIONS: { key: string; title: string; view: (crm: Crm, deals: Deals) => 
   {
     key: "today",
     title: "Today",
-    view: (crm) => (
-      <>
-        <Today crm={crm} />
-        <ReadNote crm={crm} />
-      </>
-    ),
+    view: (crm) => <Today crm={crm} />,
   },
   {
     key: "pipeline",

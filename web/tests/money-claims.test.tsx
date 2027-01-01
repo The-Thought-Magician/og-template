@@ -18,7 +18,7 @@ describe("the claims by state", () => {
   test("the waiting claims are listed by default, with what they ask for", async () => {
     open(<Claims ctx={ctxOf()} />, { [WAITING]: () => list([claim]) });
     expect(await screen.findByText(/^1 claim waiting\. .*12\.50 in total\.$/)).toBeInTheDocument();
-    expect(screen.getByText(/Claimed by Team member/)).toBeInTheDocument();
+    expect(screen.getByText(/Claimed by bo@example.com/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Waiting" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -90,7 +90,7 @@ describe("what an owner does", () => {
 
   test("an owner of an archived ledger sees the claims and decides none", async () => {
     open(<Claims ctx={ctxOf({ ledger: { ...ledgerOut, archived: true }, writable: false })} />, { [WAITING]: () => list([claim]) });
-    expect(await screen.findByText(/Claimed by Team member/)).toBeInTheDocument();
+    expect(await screen.findByText(/Claimed by bo@example.com/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve Tea" })).not.toBeInTheDocument();
   });
 
@@ -141,7 +141,7 @@ describe("what an owner does", () => {
 
   test("nobody approves their own claim while there is another owner", async () => {
     open(<Claims ctx={ctxOf({ people: twoOwners })} />, { [WAITING]: () => list([entryOf({ id: "m", what: "Mine", state: "waiting", claimed_by: "u1" })]) });
-    expect(await screen.findByText(/Claimed by Ada/)).toBeInTheDocument();
+    expect(await screen.findByText(/Claimed by You/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve Mine" })).not.toBeInTheDocument();
   });
 
@@ -152,7 +152,7 @@ describe("what an owner does", () => {
 
   test("a viewer or a member reads the claims and decides none", async () => {
     open(<Claims ctx={viewerCtx()} />, { [WAITING]: () => list([claim]) });
-    expect(await screen.findByText(/Claimed by Team member/)).toBeInTheDocument();
+    expect(await screen.findByText(/Claimed by bo@example.com/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve Tea" })).not.toBeInTheDocument();
   });
 });

@@ -14,8 +14,13 @@ export function Contacts({ crm, kind }: { crm: Crm; kind: "people" | "companies"
   const failed = missing ? "The book of this CRM is not there." : error;
 
   return (
-    <section aria-labelledby="contacts-title" className="flex flex-col gap-6">
-      <h2 id="contacts-title">{heading}</h2>
+    <section aria-labelledby="contacts-title" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="contacts-title" className="text-base">
+          {heading}
+        </h2>
+        {book && table && crm.role !== "viewer" && <ContactsImport crm={crm} kind={kind} table={table} act={act} />}
+      </div>
       {news && <p role="status">{news}</p>}
       {failed && <p role="alert">{failed}</p>}
       {!book && !failed && <p role="status">Loading</p>}
@@ -24,7 +29,6 @@ export function Contacts({ crm, kind }: { crm: Crm; kind: "people" | "companies"
         <>
           <ViewShell book={book} table={table} view={table.views[0]} act={act} version={version} record={(row) => `/crm/${crm.id}/${row}`} />
           <Duplicates crm={crm} kind={kind} book={book} table={table} act={act} version={version} />
-          {crm.role !== "viewer" && <ContactsImport crm={crm} kind={kind} table={table} act={act} />}
         </>
       )}
     </section>

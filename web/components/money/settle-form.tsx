@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "@/components/session";
 import { settleUp } from "@/lib/api";
-import { amountText, parseAmount, todayText, type Ctx } from "@/lib/money";
+import { amountText, parseAmount, payerName, todayText, type Ctx } from "@/lib/money";
 
 export type Start = { from_user: string; to_user: string; amount: number };
 
@@ -45,17 +45,14 @@ export function SettleForm({ ctx, start, onDone }: { ctx: Ctx; start: Start; onD
     }
   }
 
-  const name = (id: string) => ctx.people.find((person) => person.user_id === id)?.name ?? "Team member";
-
   return (
-    <form className="panel mt-6 flex max-w-md flex-col gap-4" onSubmit={settle} aria-label="Settle up">
-      <h3 className="text-base">Settle up</h3>
+    <form className="flex flex-col gap-4" onSubmit={settle} aria-label="Settle up">
       <label className="flex flex-col gap-1">
         From
         <select ref={first} className="input" disabled={busy} value={from} onChange={(event) => setFrom(event.target.value)}>
           {ctx.people.map((person) => (
             <option key={person.user_id} value={person.user_id}>
-              {name(person.user_id)}
+              {payerName(ctx.people, person.user_id, ctx.me)}
             </option>
           ))}
         </select>
@@ -65,7 +62,7 @@ export function SettleForm({ ctx, start, onDone }: { ctx: Ctx; start: Start; onD
         <select className="input" disabled={busy} value={to} onChange={(event) => setTo(event.target.value)}>
           {ctx.people.map((person) => (
             <option key={person.user_id} value={person.user_id}>
-              {name(person.user_id)}
+              {payerName(ctx.people, person.user_id, ctx.me)}
             </option>
           ))}
         </select>

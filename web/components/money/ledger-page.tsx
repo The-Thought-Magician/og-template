@@ -53,7 +53,7 @@ export function LedgerPage({ id }: { id: string }) {
 
   if (failure)
     return (
-      <Page title="Money">
+      <Page title="Money" wide>
         <p role="alert" className="mt-4">
           {failure}
         </p>
@@ -61,13 +61,13 @@ export function LedgerPage({ id }: { id: string }) {
     );
   if (found === "missing")
     return (
-      <Page title="Money">
+      <Page title="Money" wide>
         <p className="mt-4">This ledger is not there, or you cannot see it.</p>
       </Page>
     );
   if (!found || !user)
     return (
-      <Page title="Money">
+      <Page title="Money" wide>
         <p role="status" className="mt-4">
           Loading
         </p>

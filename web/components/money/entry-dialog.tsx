@@ -1,21 +1,18 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { askPayBack, deleteEntry, receiptLink, type Entry } from "@/lib/api";
 import { dayWords, moneyWords, payerName, safeLink, type Ctx } from "@/lib/money";
 import { EntryEdit } from "./entry-edit";
 
 const STATE_WORDS: Record<Entry["state"], string> = { ok: "Not claimed", waiting: "Waiting for approval", approved: "Approved, not paid yet", refused: "Refused", paid: "Paid back" };
 
-/** One entry in a dialog: what it says, the receipt, "Pay me back", the change and the delete. Focus goes back when it closes. */
+/** One entry in a side panel: what it says, the receipt, "Pay me back", the change and the delete. Focus goes back when it closes. */
 export function EntryDialog({ ctx, entry, onClose, onChanged, onDeleted }: { ctx: Ctx; entry: Entry; onClose: () => void; onChanged: () => void; onDeleted: () => void }) {
   const { fail } = useSession();
-  const shell = useRef<HTMLDialogElement>(null);
-  // Set when the entry is deleted: then focus goes to the list, not back to the row that is gone.
-  const gone = useRef(false);
-  const titleId = useId();
   const [busy, setBusy] = useState(false);
   const [news, setNews] = useState("");
   const [error, setError] = useState("");
@@ -25,14 +22,6 @@ export function EntryDialog({ ctx, entry, onClose, onChanged, onDeleted }: { ctx
   const canChange = ctx.writable && (ctx.owner || !locked);
   const canDelete = canChange;
   const canPayBack = ctx.writable && entry.kind === "spending" && (entry.state === "ok" || entry.state === "refused") && entry.shares.length === 0 && (entry.paid_by ?? entry.made_by) === ctx.me;
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    shell.current!.showModal();
-    return () => {
-      if (!gone.current) opener?.focus();
-    };
-  }, []);
 
   // Runs one change of the entry. Buttons are off while it runs; a failure keeps the dialog open and says why.
   async function run(change: () => Promise<unknown>, done: string, after: () => void = onChanged) {
@@ -71,9 +60,8 @@ export function EntryDialog({ ctx, entry, onClose, onChanged, onDeleted }: { ctx
   }
 
   return (
-    <dialog ref={shell} aria-labelledby={titleId} className="panel m-auto max-w-xl" onClose={onClose}>
-      <h2 id={titleId}>{entry.what}</h2>
-      <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
+    <SidePanel title={entry.what} open onClose={onClose}>
+      <dl className="grid grid-cols-2 gap-2">
         <dt className="text-muted">Category</dt>
         <dd>{category?.title ?? ""}</dd>
         <dt className="text-muted">Day</dt>
@@ -81,9 +69,9 @@ export function EntryDialog({ ctx, entry, onClose, onChanged, onDeleted }: { ctx
         <dt className="text-muted">{entry.kind === "spending" ? "Money out" : "Money in"}</dt>
         <dd>{money(entry.amount)}</dd>
         <dt className="text-muted">Who paid</dt>
-        <dd>{payerName(ctx.people, entry.paid_by)}</dd>
+        <dd>{payerName(ctx.people, entry.paid_by, ctx.me)}</dd>
         <dt className="text-muted">Made by</dt>
-        <dd>{payerName(ctx.people, entry.made_by)}</dd>
+        <dd>{payerName(ctx.people, entry.made_by, ctx.me)}</dd>
         <dt className="text-muted">Claim</dt>
         <dd>{STATE_WORDS[entry.state]}</dd>
         {entry.shares.length > 0 && (
@@ -93,7 +81,7 @@ export function EntryDialog({ ctx, entry, onClose, onChanged, onDeleted }: { ctx
               <ul>
                 {entry.shares.map((share, index) => (
                   <li key={index}>
-                    {share.user_id === null ? "Someone who left" : payerName(ctx.people, share.user_id)}: {money(share.amount)}
+                    {share.user_id === null ? "Someone who left" : payerName(ctx.people, share.user_id, ctx.me)}: {money(share.amount)}
                   </li>
                 ))}
               </ul>
@@ -150,16 +138,10 @@ export function EntryDialog({ ctx, entry, onClose, onChanged, onDeleted }: { ctx
             yes="Delete it"
             no="Keep it"
             disabled={busy}
-            onYes={() => run(() => deleteEntry(entry.id), "Deleted the entry.", () => {
-              gone.current = true;
-              onDeleted();
-            })}
+            onYes={() => run(() => deleteEntry(entry.id), "Deleted the entry.", onDeleted)}
           />
         </div>
       )}
-      <button type="button" className="button-quiet mt-6" onClick={() => shell.current!.close()}>
-        Close
-      </button>
-    </dialog>
+    </SidePanel>
   );
 }

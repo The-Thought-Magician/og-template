@@ -1,6 +1,8 @@
 "use client";
 
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
+import { SidePanel } from "@/components/side-panel";
 import { useSession } from "@/components/session";
 import { api, type ApiError, type Board, type Rule, type RuleAction, type RuleTrigger } from "@/lib/api";
 import { personName } from "@/lib/boards";
@@ -132,6 +134,8 @@ export function Rules({ board, version, act }: { board: Board; version: number; 
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  // The form for a new rule is in a panel, so that the list of rules is what the page shows.
+  const [making, setMaking] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -159,9 +163,17 @@ export function Rules({ board, version, act }: { board: Board; version: number; 
   const editable = canChange(board);
   return (
     <section aria-label="Rules" className="flex flex-col gap-4">
-      <h2 ref={heading} tabIndex={-1} className="text-lg font-medium">
-        Rules
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 ref={heading} tabIndex={-1} className="text-base font-medium">
+          Rules
+        </h2>
+        {editable && (
+          <button type="button" className="button" onClick={() => setMaking(true)}>
+            <Icon name="plus" />
+            New rule
+          </button>
+        )}
+      </div>
       <p className="text-sm text-muted">A rule never starts another rule.</p>
       {error && <p role="alert">{error}</p>}
       {!rules && !error && <p>Loading</p>}
@@ -169,11 +181,11 @@ export function Rules({ board, version, act }: { board: Board; version: number; 
         (rules.length === 0 ? (
           <p>No rules yet.</p>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul className="list">
             {rules.map((rule) => {
               const sentence = ruleSentence(rule, board);
               return (
-                <li key={rule.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <li key={rule.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
                   <span>{sentence}</span>
                   {editable && (
                     <button type="button" className="button-quiet" aria-label={`Delete rule: ${sentence}`} onClick={() => remove(rule)}>
@@ -185,12 +197,16 @@ export function Rules({ board, version, act }: { board: Board; version: number; 
             })}
           </ul>
         ))}
-      {editable && <RuleForm board={board} act={act} />}
+      {editable && (
+        <SidePanel title="New rule" open={making} onClose={() => setMaking(false)}>
+          <RuleForm board={board} act={act} onDone={() => setMaking(false)} />
+        </SidePanel>
+      )}
     </section>
   );
 }
 
-function RuleForm({ board, act }: { board: Board; act: Act }) {
+function RuleForm({ board, act, onDone }: { board: Board; act: Act; onDone: () => void }) {
   const [form, setForm] = useState<Form>(blank);
   const daysId = useId();
   const [sending, setSending] = useState(false);
@@ -209,13 +225,15 @@ function RuleForm({ board, act }: { board: Board; act: Act }) {
     setSending(true);
     const worked = await act(() => api("POST", `/api/boards/${board.id}/rules`, body!), "Made the rule.");
     setSending(false);
-    // The form is emptied only when the rule was made, so a failure keeps the choices.
-    if (worked) setForm(blank);
+    // The form is emptied and its panel shut only when the rule was made, so a failure keeps the choices.
+    if (worked) {
+      setForm(blank);
+      onDone();
+    }
   }
 
   return (
-    <form onSubmit={make} className="flex flex-col gap-4 border-t border-border pt-5" aria-label="Make a rule">
-      <h3 className="text-base font-medium">Make a rule</h3>
+    <form onSubmit={make} className="flex flex-col gap-4" aria-label="Make a rule">
       <div className="flex flex-wrap items-end gap-4">
         <Pick label="When" value={form.when} blank="Choose" options={whens} onChange={(value) => set({ when: value as Form["when"] })} />
         {(form.when === "created" || form.when === "moved") && <Pick label="List" value={form.list} blank="Choose a list" options={lists} onChange={(list) => set({ list })} />}

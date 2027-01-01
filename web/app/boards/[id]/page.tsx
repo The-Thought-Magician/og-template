@@ -1,9 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Page } from "@/components/page";
+import { Tabs } from "@/components/tabs";
 import { Archive } from "@/components/boards/archive";
+import { Swatch } from "@/components/boards/swatch";
 import { Automations } from "@/components/automations/automations";
 import { CalendarView } from "@/components/boards/calendar";
 import { CardDialog } from "@/components/boards/card-dialog";
@@ -11,7 +13,6 @@ import { empty, type Filter, FilterBar, isSet, matches } from "@/components/boar
 import { Lists } from "@/components/boards/lists";
 import { Rules } from "@/components/boards/rules";
 import { Settings } from "@/components/boards/settings";
-import { Swatch } from "@/components/boards/swatch";
 import { TableView } from "@/components/boards/table";
 import { useBoard } from "@/components/boards/use-board";
 import { Here, PresenceProvider, usePresence } from "@/components/presence";
@@ -94,34 +95,29 @@ function Detail({ id }: { id: string }) {
     router.replace(address(query));
   }
 
+  const tabs = offered.map((name) => ({ key: name, title: names[name], href: name === "lists" ? `/boards/${id}` : `/boards/${id}?view=${name}` }));
+
   return (
-    <div className="px-4 py-10">
-      <title>{`${board ? board.title : "Board"} · ${config.app_name}`}</title>
+    <Page
+      wide
+      title={board ? board.title : "Board"}
+      actions={board && <Swatch colour={board.colour} large />}
+      tabs={<Tabs label="Views" items={tabs} current={view} />}
+    >
       <div className="sticky top-0 z-10 bg-background">
-        <p role="status" className="mt-4 empty:hidden">
+        <p role="status" className="empty:hidden">
           {news}
         </p>
         {error && (
-          <p role="alert" className="mt-4">
+          <p role="alert" className="mt-2">
             {error}
           </p>
         )}
       </div>
-      <h1 tabIndex={-1} className="flex items-center gap-3">
-        {board && <Swatch colour={board.colour} large />}
-        {board ? board.title : "Board"}
-      </h1>
-      {board?.archived && <p className="mt-2 text-muted">This board is archived.</p>}
-      {board?.template && <p className="mt-2 text-muted">This board is a template. New boards can start from it.</p>}
-      <div className="mt-4 flex flex-col gap-4">
+      {board?.archived && <p className="text-muted">This board is archived.</p>}
+      {board?.template && <p className="text-muted">This board is a template. New boards can start from it.</p>}
+      <div className="mt-3 flex flex-col gap-3">
         {board && <Here words={(person) => boardWords(person, Object.fromEntries(board.cards.map((card) => [card.id, card.title])))} />}
-        <nav aria-label="Views" className="flex flex-wrap gap-4">
-          {offered.map((name) => (
-            <Link key={name} href={name === "lists" ? `/boards/${id}` : `/boards/${id}?view=${name}`} className="link aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:no-underline" aria-current={view === name ? "page" : undefined}>
-              {names[name]}
-            </Link>
-          ))}
-        </nav>
         {board && filtering && <FilterBar board={board} filter={filter} onChange={setFilter} />}
         {!board && !error && <p>Loading</p>}
         {board && shown && view === "lists" && <Lists board={shown} whole={board} act={act} move={move} onOpen={open} filtered={isSet(filter)} />}
@@ -133,6 +129,6 @@ function Detail({ id }: { id: string }) {
         {board && view === "settings" && <Settings board={board} act={act} />}
       </div>
       {board && cardId && <CardDialog board={board} cardId={cardId} version={version} act={act} move={move} onClose={close} />}
-    </div>
+    </Page>
   );
 }

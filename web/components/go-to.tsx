@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Icon } from "./icon";
+import { Talk } from "./talk";
 import { useModalDialog } from "./side-panel";
 import type { NavItem } from "@/lib/nav";
 
@@ -68,6 +69,7 @@ export function GoTo({ items, onClose }: { items: NavItem[]; onClose: () => void
         onKeyDown={onKeyDown}
         className="input"
       />
+      <Talk />
       <ul id={listId} role="listbox" aria-label="Pages" className="mt-2 max-h-80 overflow-y-auto">
         {found.map((item, i) => (
           <li

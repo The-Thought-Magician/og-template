@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { Ask } from "@/components/ask";
 import { Here, usePresence } from "@/components/presence";
+import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
 import { api, type Book, type BookTable, type TableColumn, type TableRow, type TableView } from "@/lib/api";
 import { editorOf, gridWords } from "@/lib/presence";
@@ -268,18 +269,19 @@ export function Grid(props: GridProps) {
   return (
     <div className="flex flex-col gap-3">
       <Here words={(person) => gridWords(person, rows.map((item) => item.id), Object.fromEntries(columns.map((column) => [column.id, column.title])))} />
-      <div className="relative overflow-x-auto rounded-lg border border-border">
+      {/* The grid scrolls inside its own frame, so the head and the first column stay in view while the rows move. */}
+      <div className="relative max-h-[calc(100dvh-13rem)] min-h-48 overflow-auto rounded-lg border border-border">
         <table role="grid" aria-rowcount={total + 1} aria-colcount={cols} className="w-max min-w-full border-collapse text-left" onKeyDown={onKeyDown} onCopy={onCopy} onPaste={(event) => void onPaste(event)}>
           <thead>
             <tr role="row" aria-rowindex={1}>
-              <th role="columnheader" className="sm:sticky sm:left-0 bg-surface px-2 py-2 font-medium">
+              <th role="columnheader" className="sticky top-0 left-0 z-20 bg-surface px-2 py-2 font-medium">
                 <span className="sr-only">Select rows</span>
               </th>
               {columns.map((column) => (
                 <th
                   key={column.id}
                   role="columnheader"
-                  className="relative bg-surface px-2 py-2 font-medium"
+                  className="sticky top-0 z-10 bg-surface px-2 py-2 font-medium"
                   style={{ width: widthOf(view, column.id), minWidth: widthOf(view, column.id), maxWidth: widthOf(view, column.id) }}
                   aria-sort={sortOf(column) === undefined ? undefined : sortOf(column) === "desc" ? "descending" : "ascending"}
                 >
@@ -303,30 +305,34 @@ export function Grid(props: GridProps) {
               const index = first + offset;
               return (
                 <tr key={row.id} role="row" aria-rowindex={index + 2} aria-selected={picked.has(row.id)} style={{ height }} className="border-t border-border">
-                  <td role="gridcell" className="sm:sticky sm:left-0 bg-background px-2">
-                    <span className="flex items-center gap-2 whitespace-nowrap">
+                  <td role="gridcell" className="sticky left-0 z-[1] bg-background px-2">
+                    <span className="flex items-center gap-1 whitespace-nowrap">
                       {row.sample && <span className="text-xs text-muted">Sample</span>}
                       {member && (
-                        <span className="flex items-center gap-2">
+                        <span className="flex items-center gap-1">
                           <input type="checkbox" aria-label={`Select row ${index + 1}`} className="size-5 accent-accent" checked={picked.has(row.id)} onChange={(event) => {
                             const next = new Set(picked);
                             if (event.target.checked) next.add(row.id);
                             else next.delete(row.id);
                             setPicked(next);
                           }} />
-                          <select aria-label={`Move row ${index + 1}`} className="w-20 rounded border border-control bg-surface text-sm" value="" onChange={(event) => {
-                            const target = event.target.value;
-                            if (target === "top") void move(row.id, rows[0].id);
-                            else if (target === "up") void move(row.id, rows[index - 1].id);
-                            else if (target === "down") void move(row.id, rows[index + 2]?.id ?? null);
-                            else void move(row.id, null);
-                          }}>
-                            <option value="">Move</option>
-                            {index > 0 && <option value="top">To the top</option>}
-                            {index > 0 && <option value="up">Up</option>}
-                            {index < rows.length - 1 && <option value="down">Down</option>}
-                            {index < rows.length - 1 && <option value="bottom">To the bottom</option>}
-                          </select>
+                          {/* The rare move is a native list laid over a more icon, so a row shows few controls. */}
+                          <span className="icon-button relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+                            <Icon name="ellipsis" />
+                            <select aria-label={`Move row ${index + 1}`} className="absolute inset-0 size-full cursor-pointer opacity-0" value="" onChange={(event) => {
+                              const target = event.target.value;
+                              if (target === "top") void move(row.id, rows[0].id);
+                              else if (target === "up") void move(row.id, rows[index - 1].id);
+                              else if (target === "down") void move(row.id, rows[index + 2]?.id ?? null);
+                              else void move(row.id, null);
+                            }}>
+                              <option value="">Move</option>
+                              {index > 0 && <option value="top">To the top</option>}
+                              {index > 0 && <option value="up">Up</option>}
+                              {index < rows.length - 1 && <option value="down">Down</option>}
+                              {index < rows.length - 1 && <option value="bottom">To the bottom</option>}
+                            </select>
+                          </span>
                         </span>
                       )}
                       {record && (

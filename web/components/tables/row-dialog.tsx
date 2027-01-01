@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { nameOf } from "@/components/boards/card-parts";
 import { Ask } from "@/components/ask";
+import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
 import { Time } from "@/components/time";
 import { api, type ApiError, type Book, type BookTable, type Comment, type HistoryCell, type HistoryChange, type ShownRow, type TableColumn, type TableKind } from "@/lib/api";
@@ -154,7 +155,7 @@ export function RowDialog({ book, table, ctx, rowId, ids, version, act, onRow }:
     <dialog
       ref={shell}
       aria-labelledby={titleId}
-      className="panel m-auto max-h-[90vh] w-[min(48rem,calc(100%-2rem))] overflow-y-auto p-0 backdrop:bg-black/50"
+      className="fixed inset-y-0 right-0 left-auto m-0 hidden h-dvh max-h-dvh w-[44rem] max-w-full flex-col overflow-y-auto border-l border-border bg-surface p-0 text-foreground open:flex backdrop:bg-black/30"
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -164,23 +165,24 @@ export function RowDialog({ book, table, ctx, rowId, ids, version, act, onRow }:
         if (event.target === event.currentTarget) close();
       }}
     >
-      <div className="flex flex-col gap-6 p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <h2 id={titleId} className="text-xl font-medium">
-            {title}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="button-quiet" disabled={!before} onClick={() => leave(() => onRow(before!))}>
-              Previous row
-            </button>
-            <button type="button" className="button-quiet" disabled={!after} onClick={() => leave(() => onRow(after!))}>
-              Next row
-            </button>
-            <button type="button" className="button-quiet" onClick={close}>
-              Close
-            </button>
-          </div>
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <h2 id={titleId} className="min-w-0 truncate text-base">
+          {title}
+        </h2>
+        {/* The row's neighbours are arrows, each named in words; the close cross is the one sign everyone knows. */}
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" className="icon-button" aria-label="Previous row" disabled={!before} onClick={() => leave(() => onRow(before!))}>
+            <Icon name="chevron-left" />
+          </button>
+          <button type="button" className="icon-button" aria-label="Next row" disabled={!after} onClick={() => leave(() => onRow(after!))}>
+            <Icon name="chevron-right" />
+          </button>
+          <button type="button" className="icon-button" aria-label="Close" onClick={close}>
+            <Icon name="x" />
+          </button>
         </div>
+      </div>
+      <div className="flex flex-col gap-5 p-4 text-sm">
         <p role="status" className="empty:hidden">
           {news}
         </p>
@@ -248,7 +250,7 @@ export function RowDialog({ book, table, ctx, rowId, ids, version, act, onRow }:
               })}
             </ul>
             <section aria-labelledby={commentsId} className="flex flex-col gap-4 border-t border-border pt-5">
-              <h3 id={commentsId} className="text-lg font-medium">
+              <h3 id={commentsId} className="text-base font-medium">
                 Comments
               </h3>
               {data.comments.length === 0 && <p>No comments yet.</p>}
@@ -313,7 +315,7 @@ export function RowDialog({ book, table, ctx, rowId, ids, version, act, onRow }:
               )}
             </section>
             <section aria-labelledby={historyId} className="flex flex-col gap-3 border-t border-border pt-5">
-              <h3 id={historyId} className="text-lg font-medium">
+              <h3 id={historyId} className="text-base font-medium">
                 History
               </h3>
               {data.history.length === 0 && <p>No changes yet.</p>}

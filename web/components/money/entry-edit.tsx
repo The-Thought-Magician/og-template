@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Talk } from "@/components/talk";
 import { useSession } from "@/components/session";
 import { changeEntry, type Entry, type EntryIn } from "@/lib/api";
-import { changesOf, entryIn, formEntry, formOf, kindOf, leftToShare, parseAmount, sharingWords, type Ctx, type EntryForm } from "@/lib/money";
+import { changesOf, entryIn, formEntry, formOf, kindOf, leftToShare, parseAmount, payerName, sharingWords, type Ctx, type EntryForm } from "@/lib/money";
 import { ReceiptField } from "./receipt-field";
 import { SplitFields } from "./split-fields";
 
@@ -94,7 +94,7 @@ export function EntryEdit({ ctx, entry, busy, onBusy, onSaved }: { ctx: Ctx; ent
           <option value="">Nobody recorded</option>
           {ctx.people.map((person) => (
             <option key={person.user_id} value={person.user_id}>
-              {person.name ?? "Team member"}
+              {payerName(ctx.people, person.user_id, ctx.me)}
             </option>
           ))}
         </select>

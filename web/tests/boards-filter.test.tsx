@@ -71,11 +71,11 @@ async function openFilters() {
   await userEvent.click(await screen.findByRole("button", { name: /^Filters/ }));
 }
 
-test("the panel is less high, and the count sits on the line of the search box and the buttons", async () => {
+test("the count sits in the same row as the search box and the buttons", async () => {
   open(<Bar />);
   const count = await screen.findByText(/^Showing /);
-  expect(document.querySelector(".panel")).toHaveClass("p-3");
-  expect(count).toHaveClass("min-h-11", "items-center");
+  expect(count.parentElement).toContainElement(screen.getByRole("searchbox", { name: "Search titles" }));
+  expect(count.parentElement).toContainElement(screen.getByRole("button", { name: /^Filters/ }));
 });
 
 test("shows how many cards show, and Clear shows them all again", async () => {

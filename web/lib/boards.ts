@@ -69,3 +69,8 @@ export function moved(board: Board, cardId: string, listId: string, before: stri
     cards: board.lists.flatMap((list) => (list.id === listId ? next : others.filter((item) => item.list_id === list.id))),
   };
 }
+
+/** A date short enough for a card: "5 Jan". */
+export function shortDay(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}

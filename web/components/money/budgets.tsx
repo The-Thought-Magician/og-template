@@ -55,7 +55,7 @@ function BudgetList({ ctx, month }: { ctx: Ctx; month: string }) {
       )}
       {rows && rows.length === 0 && <p className="mt-4">No spending categories yet. Add one in Settings.</p>}
       {rows && rows.length > 0 && (
-        <ul className="mt-4 divide-y divide-border">
+        <ul className="list mt-4">
           {rows.map((row) => (
             <BudgetLine key={row.category_id} ctx={ctx} month={month} row={row} onSaved={load} />
           ))}

@@ -10,6 +10,9 @@ import { moneyWords, type Ctx } from "@/lib/money";
 // The most categories the side lists. The full list is in Charts.
 const SPENDING_SHOWN = 6;
 
+// A budget row for a category that has a budget this month.
+type Budgeted = BudgetRow & { budget: number };
+
 const LINK = "inline-flex min-h-9 items-center text-sm text-muted underline decoration-1 underline-offset-4 hover:text-foreground pointer-coarse:min-h-11";
 
 /** The side of the month: its budgets, and where its money went. Each has a link to its full section. Read again after each change. */
@@ -25,7 +28,7 @@ export function MonthSide({ ctx, month, version }: { ctx: Ctx; month: string; ve
 /** The categories with a budget this month: what is spent of it, and a bar that turns red when it is over. */
 function SideBudgets({ ctx, month, version }: { ctx: Ctx; month: string; version: number }) {
   const { fail } = useSession();
-  const [rows, setRows] = useState<BudgetRow[] | null>(null);
+  const [rows, setRows] = useState<Budgeted[] | null>(null);
   const [error, setError] = useState("");
   const money = (units: number) => moneyWords(units, ctx.ledger.currency, ctx.ledger.decimals);
 
@@ -33,7 +36,7 @@ function SideBudgets({ ctx, month, version }: { ctx: Ctx; month: string; version
     monthBudgets(ctx.ledger.id, month).then(
       (answer) => {
         setError("");
-        setRows(answer.rows.filter((row) => row.budget !== null && !row.archived));
+        setRows(answer.rows.filter((row): row is Budgeted => row.budget !== null && !row.archived));
       },
       (failure: ApiError) => setError(fail(failure)),
     );
@@ -63,15 +66,16 @@ function SideBudgets({ ctx, month, version }: { ctx: Ctx; month: string; version
       {rows && rows.length > 0 && (
         <ul className="mt-3 flex flex-col gap-3">
           {rows.map((row) => {
-            const available = (row.budget ?? 0) + row.carried;
-            const over = row.left !== null && row.left < 0;
+            const available = row.budget + row.carried;
+            // How far over the budget the category is, or 0 when it is not over.
+            const overBy = row.left !== null && row.left < 0 ? -row.left : 0;
             const percent = available > 0 ? Math.min(100, Math.round((row.spent * 100) / available)) : row.spent > 0 ? 100 : 0;
             return (
               <li key={row.category_id}>
                 <div className="flex items-baseline justify-between gap-2 text-sm">
                   <span className="min-w-0 truncate">{row.title}</span>
-                  {over ? (
-                    <span className="shrink-0 text-danger">{money(-(row.left ?? 0))} over</span>
+                  {overBy > 0 ? (
+                    <span className="shrink-0 text-danger">{money(overBy)} over</span>
                   ) : (
                     <span className="shrink-0 text-muted">
                       {money(row.spent)} of {money(available)}
@@ -79,7 +83,7 @@ function SideBudgets({ ctx, month, version }: { ctx: Ctx; month: string; version
                   )}
                 </div>
                 <div aria-hidden="true" className="mt-1.5 h-1 overflow-hidden rounded-full bg-border">
-                  <div className={`h-full ${over ? "bg-danger" : "bg-accent"}`} style={{ width: `${percent}%` }} />
+                  <div className={`h-full ${overBy > 0 ? "bg-danger" : "bg-accent"}`} style={{ width: `${percent}%` }} />
                 </div>
               </li>
             );

@@ -77,7 +77,7 @@ export function CalendarView({ board, onOpen }: { board: Board; onOpen: (cardId:
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-medium">{name}</h2>
+        <h2 className="text-base font-medium">{name}</h2>
         <div className="flex gap-2">
           <button type="button" className="button-quiet" onClick={() => setShown(new Date(shown.getFullYear(), shown.getMonth() - 1, 1))}>
             Previous

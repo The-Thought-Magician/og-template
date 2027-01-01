@@ -135,12 +135,18 @@ export function totalsOf(entries: Entry[]): { out: number; in: number } {
   return { out, in: incoming };
 }
 
-/** Who paid, in words. Nobody recorded is "Not recorded"; someone no longer in the team is "Someone who left". */
-export function payerName(people: Person[], id: string | null): string {
+/** What a person is called on the screen: the name, else the email. */
+export function personName(person: Pick<Person, "name" | "email">): string {
+  return person.name ?? person.email;
+}
+
+/** Who paid or made an entry, as words. Nobody recorded is "Not recorded"; the reader is "You"; someone no longer in the team is "Someone who left". */
+export function payerName(people: Person[], id: string | null, me?: string): string {
   if (id === null) return "Not recorded";
+  if (id === me) return "You";
   const person = people.find((item) => item.user_id === id);
   if (!person) return "Someone who left";
-  return person.name ?? "Team member";
+  return personName(person);
 }
 
 /** A category's kind, from the ledger's categories. Null when the category is not there. */
@@ -180,8 +186,9 @@ export function safeLink(address: string): string | null {
 }
 
 /** A blank entry form for a day and a category. */
-export function emptyForm(day: string, category: string): EntryForm {
-  return { amount: "", what: "", category, day, paidBy: "", note: "", split: null, receipt: "" };
+/** A blank entry. `paidBy` is the reader, so a new entry is paid by them unless it is changed. */
+export function emptyForm(day: string, category: string, paidBy = ""): EntryForm {
+  return { amount: "", what: "", category, day, paidBy, note: "", split: null, receipt: "" };
 }
 
 /** The form as the API takes it, or the sentence that says what is wrong. Kind comes from the category. */

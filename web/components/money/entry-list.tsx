@@ -59,26 +59,33 @@ export function EntryList({ ctx, month, version, onChanged }: { ctx: Ctx; month:
     ).finally(() => setLoading(false));
   }
 
+  // Focus goes to the heading once an entry is deleted. It is moved after the panel has closed, which would
+  // otherwise send focus back to the deleted row.
+  const deleted = useRef(false);
+  useEffect(() => {
+    if (openId !== null || !deleted.current) return;
+    deleted.current = false;
+    heading.current?.focus();
+  }, [openId]);
+
   const shown = page?.entries.find((entry) => entry.id === openId);
   const filtered = Object.values(filter).some((value) => value);
   const money = (units: number) => moneyWords(units, ctx.ledger.currency, ctx.ledger.decimals);
 
   return (
     <section aria-labelledby="entries-heading" className="min-w-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <h2 id="entries-heading" ref={heading} tabIndex={-1} className="text-base">
-          Entries
-        </h2>
+      <h2 id="entries-heading" ref={heading} tabIndex={-1} className="text-base">
+        Entries
+      </h2>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <EntryFilters ctx={ctx} filter={filter} onChange={setFilter} />
+        </div>
         {page && (
           <p className="text-xs text-muted">
             {page.count} {page.count === 1 ? "entry" : "entries"}. Money out {money(page.totals.spending)}. Money in {money(page.totals.income)}.
           </p>
         )}
-      </div>
-      <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <EntryFilters ctx={ctx} filter={filter} onChange={setFilter} />
-        </div>
       </div>
       {error && (
         <p role="alert" className="mt-4">
@@ -104,10 +111,10 @@ export function EntryList({ ctx, month, version, onChanged }: { ctx: Ctx; month:
                     {totals.in > 0 ? `, in ${money(totals.in)}` : ""}
                   </span>
                 </h3>
-                <ul className="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border">
+                <ul className="list mt-2">
                   {group.entries.map((entry) => {
                     const category = ctx.ledger.categories.find((item) => item.id === entry.category_id);
-                    const words = [category?.title, payerName(ctx.people, entry.paid_by), STATE_WORDS[entry.state]].filter(Boolean).join(" · ");
+                    const words = [category?.title, payerName(ctx.people, entry.paid_by, ctx.me), STATE_WORDS[entry.state]].filter(Boolean).join(" · ");
                     return (
                       <li key={entry.id}>
                         <button
@@ -155,8 +162,8 @@ export function EntryList({ ctx, month, version, onChanged }: { ctx: Ctx; month:
           onClose={() => setOpenId(null)}
           onChanged={onChanged}
           onDeleted={() => {
+            deleted.current = true;
             setOpenId(null);
-            heading.current?.focus();
             onChanged();
           }}
         />

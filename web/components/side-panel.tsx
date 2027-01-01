@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { Icon } from "./icon";
 
 /**
  * Opens a dialog as a modal when it mounts, and gives focus back to whatever had it when it goes.
- * The dialog must be mounted only while it is open.
+ * The dialog must be mounted only while it is open. It opens in a layout effect, so a field in it can take
+ * focus in its own effect afterwards; the dialog would otherwise move focus to its close button.
  */
 export function useModalDialog() {
   const shell = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     shell.current?.showModal();
     return () => opener?.focus();
