@@ -18,7 +18,7 @@ from app.auth import CurrentUser
 from app.boards.access import find
 from app.config import AppSettings
 from app.db import Session
-from app.forms_app.design import Design, shown
+from app.forms_app.design import FormDesign, shown
 from app.forms_app.placing import check_gates, place_design
 from app.forms_app.state import ANSWER, answers_total, closed_reason, now
 from app.forms_app.templates import TEMPLATES, template_named
@@ -57,7 +57,7 @@ class AppIn(BaseModel):
     title: Title
     # One of our templates, by its key; or a design of its own. Nothing when the form starts empty.
     template: str | None = None
-    design: Design | None = None
+    design: FormDesign | None = None
 
     @model_validator(mode="after")
     def one_way(self) -> "AppIn":
@@ -66,23 +66,23 @@ class AppIn(BaseModel):
         return self
 
 
-class TemplateOut(BaseModel):
+class FormTemplate(BaseModel):
     key: str
     title: str
     about: str
 
 
-def chosen_design(body: AppIn) -> Design:
+def chosen_design(body: AppIn) -> FormDesign:
     """The design a new form app starts with: one of ours, the one given, or an empty one."""
     if body.template is None:
-        return body.design or Design.model_validate(EMPTY_DESIGN)
+        return body.design or FormDesign.model_validate(EMPTY_DESIGN)
     template = template_named(body.template)
     if template is None:
         raise HTTPException(422, NO_TEMPLATE)
-    return Design.model_validate(template["design"])
+    return FormDesign.model_validate(template["design"])
 
 
-class AppSummary(BaseModel):
+class FormAppSummary(BaseModel):
     id: UUID
     table_id: UUID
     # The book the form app's table is in, and the caller's role in its team.
@@ -97,7 +97,7 @@ class AppSummary(BaseModel):
     role: Role
 
 
-class AppOut(AppSummary):
+class FormApp(FormAppSummary):
     design: dict[str, Any]
 
 
@@ -108,12 +108,12 @@ def summary(
     answers: int,
     last: datetime | None,
     taken: int,
-) -> AppSummary:
+) -> FormAppSummary:
     """`taken` is the answers in all, counted by the day, which the limit of answers is set on."""
     reason: Literal["hand", "time", "number"] | None = (
         "hand" if not form.open else closed_reason(form.design, taken, now())
     )
-    return AppSummary(
+    return FormAppSummary(
         id=form.id,
         table_id=form.table_id,
         book_id=book_id,
@@ -173,7 +173,7 @@ async def form_book(session: AsyncSession, team_id: UUID) -> Book:
 
 
 @router.get("/teams/{team_id}/form-apps")
-async def list_apps(team_id: UUID, user: CurrentUser, session: Session) -> list[AppSummary]:
+async def list_apps(team_id: UUID, user: CurrentUser, session: Session) -> list[FormAppSummary]:
     _, role = await find_team(session, team_id, user.id, "viewer")
     counted = (
         select(
@@ -221,10 +221,10 @@ async def list_apps(team_id: UUID, user: CurrentUser, session: Session) -> list[
 
 
 @router.get("/teams/{team_id}/form-app-templates")
-async def list_templates(team_id: UUID, user: CurrentUser, session: Session) -> list[TemplateOut]:
+async def list_templates(team_id: UUID, user: CurrentUser, session: Session) -> list[FormTemplate]:
     await find_team(session, team_id, user.id, "viewer")
     return [
-        TemplateOut(key=template["key"], title=template["title"], about=template["about"])
+        FormTemplate(key=template["key"], title=template["title"], about=template["about"])
         for template in TEMPLATES
     ]
 
@@ -238,7 +238,7 @@ async def make_app(
     session: Session,
     settings: AppSettings,
     tell: BookTeller,
-) -> AppSummary:
+) -> FormAppSummary:
     _, role = await find_team(session, team_id, user.id, "member", lock=True)
     design = chosen_design(body)
     check_gates(request, settings, design)
@@ -282,14 +282,14 @@ async def make_app(
 
 
 @router.get("/form-apps/{app_id}")
-async def show_app(app_id: UUID, user: CurrentUser, session: Session) -> AppOut:
+async def show_app(app_id: UUID, user: CurrentUser, session: Session) -> FormApp:
     form, book, role = await app_of(session, app_id, user.id, "viewer")
     answers = await session.scalar(select(func.count()).where(TableRow.table_id == form.table_id))
     last = await session.scalar(
         select(func.max(TableRow.created_at)).where(TableRow.table_id == form.table_id)
     )
     taken = await answers_total(session, form.id)
-    return AppOut(
+    return FormApp(
         **summary(form, book.id, role, answers or 0, last, taken).model_dump(),
         design=await design_out(session, form),
     )
@@ -298,7 +298,7 @@ async def show_app(app_id: UUID, user: CurrentUser, session: Session) -> AppOut:
 @router.post("/form-apps/{app_id}/copy", status_code=201)
 async def copy_app(
     app_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
-) -> AppSummary:
+) -> FormAppSummary:
     """A copy of a form app: its own table with its columns and its design, in the same book. It has
     no answers and no public link."""
     form, book, role = await app_of(session, app_id, user.id, "member", lock=True)
