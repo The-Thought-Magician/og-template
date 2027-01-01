@@ -1023,3 +1023,19 @@ type Briefing = { summary: string }
 - `suggest` reads a pasted signature, email or note, and proposes the people, company, task and stage it names. The text is at most 20,000 characters. An answer that does not fit the shape is asked again once, then 502.
 - `briefing` sums up a row's timeline, with the timeline of the rows it links to, for "What should I know before the call?". It answers 403 "The team's owner has not let the AI read its rows." unless the team's owner has turned on `ai_reads_rows` (`POST /api/teams/{id}/ai-reads-rows`). A row with nothing written on it answers "Nothing is written on this yet." without asking the model.
 - Each request counts against the person's daily AI limit, as every AI route does.
+
+### Numbers
+
+| Route | Who | Answer | Errors |
+|---|---|---|---|
+| `GET /api/crm/{id}/numbers` | viewer | `Numbers` | 401, 404 |
+
+```ts
+type Numbers = { months: { month: string; won: number; lost: number; won_total: string; lost_total: string }[]; share_won: number | null; mean_days_to_win: number | null; by_person: { name: string; won: number; lost: number }[] }
+```
+
+- A deal counts when it is in Won or Lost. Its month is the UTC month of its last stage move, or of the day it was made when it never moved (`month` is `YYYY-MM`).
+- `share_won` is the won deals over the won and lost ones, or `null` when none is decided.
+- `mean_days_to_win` is the mean of the days from when each won deal was made to its win, to one decimal; `null` when none is won.
+- `by_person` counts by each deal's owner, by name ("Team member" when they have none); deals with no owner are "No owner". Nobody's email is shown.
+- Open deals count nowhere.
