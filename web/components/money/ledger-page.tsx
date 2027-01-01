@@ -97,7 +97,7 @@ export function LedgerPage({ id }: { id: string }) {
         <ul className="flex flex-wrap gap-x-4 gap-y-2">
           {(Object.keys(SECTIONS) as Key[]).map((item) => (
             <li key={item}>
-              <Link href={`/money/${id}?show=${item}`} className="link" aria-current={item === key ? "page" : undefined}>
+              <Link href={`/money/${id}?show=${item}`} className="link aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:no-underline" aria-current={item === key ? "page" : undefined}>
                 {SECTIONS[item].name}
               </Link>
             </li>

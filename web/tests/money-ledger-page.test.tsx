@@ -58,6 +58,8 @@ describe("the ledger page", () => {
     const nav = await screen.findByRole("navigation", { name: "Ledger sections" });
     expect(nav.querySelectorAll("a")).toHaveLength(8);
     expect(screen.getByRole("link", { name: "This month" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "This month" })).toHaveClass("aria-[current=page]:text-foreground");
+    expect(screen.getByRole("link", { name: "Budgets" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: "Budgets" })).toHaveAttribute("href", "/money/l1?show=budgets");
   });
 
