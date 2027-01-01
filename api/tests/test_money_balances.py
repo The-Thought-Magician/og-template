@@ -8,11 +8,11 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from test_teams import Join, add, make_team
 
 from app.config import Settings
-from app.models import TeamMember
+from app.models import TeamMember, User
 from app.money.balances import LEFT, names_of, payments_for
 
 
@@ -241,11 +241,14 @@ async def test_a_person_who_left_keeps_their_lines_under_someone_who_left(
 
 
 async def test_a_payment_by_someone_who_left_is_shown_as_theirs(app: FastAPI, join: Join) -> None:
-    ada, _, _, _, ledger, _ = await ledger_with_dinner(app, join)
+    """A split needs its payer, so the dinner is paid by Bob, who then leaves the team."""
+    ada, _, _, _, ledger, people = await ledger_with_dinner(app, join)
     entry = (await ada.get(f"/api/ledgers/{ledger}/entries")).json()["entries"][0]
-    await ada.post(f"/api/entries/{entry['id']}", json={"paid_by": None})
+    await ada.post(f"/api/entries/{entry['id']}", json={"paid_by": people["bob"]})
+    async with app.state.sessions.begin() as session:
+        await session.execute(delete(TeamMember).where(TeamMember.user_id == UUID(people["bob"])))
     shown = (await ada.get(f"/api/ledgers/{ledger}/balances")).json()
-    assert {p["user_id"] for p in shown["people"] if p["name"] == LEFT} == {None}
+    assert [p["net"] for p in shown["people"] if p["name"] == LEFT] == [60000]
     assert sum(p["net"] for p in shown["people"]) == 0
 
 
@@ -276,3 +279,63 @@ async def test_an_entry_paid_by_nobody_owes_nothing_if_it_is_not_split(
 async def test_nobody_has_no_name_to_look_up(app: FastAPI) -> None:
     async with app.state.sessions() as session:
         assert await names_of(session, set()) == {}
+
+
+async def settle_up(client: AsyncClient, ledger: str, payer: str, receiver: str, day: str) -> str:
+    response = await client.post(
+        f"/api/ledgers/{ledger}/settle",
+        json={"from_user": payer, "to_user": receiver, "amount": 10000, "day": day},
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+async def test_settlements_are_listed_newest_first_with_names(app: FastAPI, join: Join) -> None:
+    ada, bob, _, _, ledger, people = await ledger_with_dinner(app, join)
+    async with app.state.sessions.begin() as session:
+        await session.execute(update(User).where(User.id == UUID(people["bob"])).values(name="Bob"))
+    older = await settle_up(bob, ledger, people["bob"], people["ada"], "2027-01-06")
+    newer = await settle_up(bob, ledger, people["bob"], people["ada"], "2027-01-07")
+    listed = (await ada.get(f"/api/ledgers/{ledger}/settlements")).json()
+    assert [item["id"] for item in listed] == [newer, older]
+    assert listed[0]["from_name"] == "Bob"
+    assert listed[0]["to_user"] == people["ada"]
+    assert listed[0]["made_by"] == people["bob"]
+    assert (await ada.get(f"/api/ledgers/{ledger}/settlements")).status_code == 200
+
+
+async def test_a_payment_of_someone_who_left_is_listed_under_someone_who_left(
+    app: FastAPI, join: Join
+) -> None:
+    ada, bob, _, team, ledger, people = await ledger_with_dinner(app, join)
+    await settle_up(bob, ledger, people["bob"], people["ada"], "2027-01-06")
+    async with app.state.sessions.begin() as session:
+        await session.execute(delete(TeamMember).where(TeamMember.user_id == UUID(people["bob"])))
+    listed = (await ada.get(f"/api/ledgers/{ledger}/settlements")).json()
+    assert [(item["from_name"], item["to_name"]) for item in listed] == [(LEFT, "Team member")]
+
+
+async def test_a_settlement_is_removed_by_its_maker_or_an_owner_only(
+    app: FastAPI, join: Join
+) -> None:
+    ada, bob, carol, _, ledger, people = await ledger_with_dinner(app, join)
+    by_bob = await settle_up(bob, ledger, people["bob"], people["ada"], "2027-01-06")
+    by_ada = await settle_up(ada, ledger, people["carol"], people["ada"], "2027-01-06")
+    assert (await carol.delete(f"/api/settlements/{by_bob}")).status_code == 403
+    assert (await ada.delete(f"/api/settlements/{by_bob}")).status_code == 204
+    assert (await bob.delete(f"/api/settlements/{by_ada}")).status_code == 403
+    assert (await bob.delete(f"/api/settlements/{by_ada}")).status_code == 403
+    assert (await bob.delete(f"/api/settlements/{by_bob}")).status_code == 404
+    assert [
+        item["id"] for item in (await ada.get(f"/api/ledgers/{ledger}/settlements")).json()
+    ] == [by_ada]
+    assert (await bob.delete(f"/api/settlements/{uuid4()}")).status_code == 404
+
+
+async def test_a_settlement_is_not_removed_from_an_archived_ledger(
+    app: FastAPI, join: Join
+) -> None:
+    ada, bob, _, _, ledger, people = await ledger_with_dinner(app, join)
+    made = await settle_up(bob, ledger, people["bob"], people["ada"], "2027-01-06")
+    assert (await ada.post(f"/api/ledgers/{ledger}", json={"archived": True})).status_code == 200
+    assert (await bob.delete(f"/api/settlements/{made}")).status_code == 409

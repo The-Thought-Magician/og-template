@@ -22,7 +22,7 @@ from app.db import Session
 from app.models import MoneyEntry, MoneyLedger, MoneySettlement, MoneyShare, TeamMember, User
 from app.money.amounts import MAX_MINOR
 from app.money.categories import check_open
-from app.teams import NO_PERSON
+from app.teams import NO_PERSON, NOT_ALLOWED
 
 router = APIRouter(prefix="/api")
 
@@ -41,10 +41,14 @@ class SettleIn(BaseModel):
 
 class Settlement(BaseModel):
     id: UUID
-    from_user: UUID
-    to_user: UUID
+    # None when the account is gone.
+    from_user: UUID | None
+    from_name: str
+    to_user: UUID | None
+    to_name: str
     amount: int
     day: date
+    made_by: UUID | None
 
 
 class Person(BaseModel):
@@ -200,6 +204,45 @@ async def show_balances(ledger_id: UUID, user: CurrentUser, session: Session) ->
     return await balances_of(session, ledger.id, ledger.team_id)
 
 
+async def settlements_out(
+    session: AsyncSession, team_id: UUID, found: list[MoneySettlement]
+) -> list[Settlement]:
+    """Settlements with the names of their people. Someone who is no longer in the team is shown
+    as "Someone who left"."""
+    members = await members_of(session, team_id)
+    names = await names_of(session, members)
+
+    def shown(user_id: UUID | None) -> UUID | None:
+        return user_id if user_id in members else None
+
+    return [
+        Settlement(
+            id=row.id,
+            from_user=row.from_user,
+            from_name=label(shown(row.from_user), names),
+            to_user=row.to_user,
+            to_name=label(shown(row.to_user), names),
+            amount=row.amount,
+            day=row.day,
+            made_by=row.made_by,
+        )
+        for row in found
+    ]
+
+
+@router.get("/ledgers/{ledger_id}/settlements")
+async def list_settlements(
+    ledger_id: UUID, user: CurrentUser, session: Session
+) -> list[Settlement]:
+    ledger, _, _ = await find(session, MoneyLedger, ledger_id, user.id, "viewer")
+    found = await session.scalars(
+        select(MoneySettlement)
+        .where(MoneySettlement.ledger_id == ledger.id)
+        .order_by(MoneySettlement.day.desc(), MoneySettlement.created_at.desc(), MoneySettlement.id)
+    )
+    return await settlements_out(session, ledger.team_id, list(found))
+
+
 @router.post("/ledgers/{ledger_id}/settle", status_code=201)
 async def settle(
     ledger_id: UUID, body: SettleIn, user: CurrentUser, session: Session
@@ -222,11 +265,19 @@ async def settle(
         made_by=user.id,
     )
     session.add(made)
+    shown = (await settlements_out(session, ledger.team_id, [made]))[0]
     await session.commit()
-    return Settlement(
-        id=made.id,
-        from_user=body.from_user,
-        to_user=body.to_user,
-        amount=body.amount,
-        day=body.day,
+    return shown
+
+
+@router.delete("/settlements/{settlement_id}", status_code=204)
+async def remove_settlement(settlement_id: UUID, user: CurrentUser, session: Session) -> None:
+    """Removes a payment recorded by mistake. Its maker or an owner may."""
+    made, ledger, role = await find(
+        session, MoneySettlement, settlement_id, user.id, "member", lock=True
     )
+    check_open(ledger)
+    if made.made_by != user.id and role != "owner":
+        raise HTTPException(403, NOT_ALLOWED)
+    await session.delete(made)
+    await session.commit()
