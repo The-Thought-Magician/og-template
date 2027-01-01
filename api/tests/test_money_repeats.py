@@ -1,7 +1,7 @@
 """Repeating entries: the days a rule falls on, the entries made on the day and when a month is
 opened, the daily job, the limit, and rules that end, are deleted or sit in an archived ledger."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -15,7 +15,7 @@ from app.config import Settings
 from app.jobs import Services
 from app.models import MoneyEntry, MoneyRepeat
 from app.money import due, repeats
-from app.money.due import make_due, occurrence, occurrences
+from app.money.due import make_due, occurrence, occurrences, today
 from app.money.repeats import make_repeats
 
 
@@ -335,3 +335,7 @@ async def test_a_call_with_nothing_due_makes_nothing(app: FastAPI, join: Join) -
     async with app.state.sessions() as session:
         assert await make_due(session, UUID(ledger), date(2027, 2, 2), date(2027, 2, 1)) == 0
         assert await make_due(session, UUID(ledger), date(2027, 2, 2), date(2027, 2, 3)) == 0
+
+
+def test_today_is_the_utc_day() -> None:
+    assert today() == datetime.now(UTC).date()

@@ -274,13 +274,16 @@ def guess(sheet: Sheet) -> Plan | None:
     return Plan(day=day, text=text, amount=number, order=order)
 
 
-def plan_from(plan: str | None, sheet: Sheet) -> Plan | None:
-    if plan is None:
-        return guess(sheet)
+def read_plan(text: str) -> Plan:
     try:
-        return Plan.model_validate_json(plan)
+        return Plan.model_validate_json(text)
     except ValidationError:
         raise HTTPException(422, NOT_A_PLAN) from None
+
+
+def plan_from(plan: str | None, sheet: Sheet) -> Plan | None:
+    """The plan sent, or the one guessed for the file when none is sent."""
+    return guess(sheet) if plan is None else read_plan(plan)
 
 
 async def open_kinds(session: AsyncSession, ledger_id: UUID) -> dict[UUID, str]:
@@ -446,9 +449,7 @@ async def import_bank(
     await session.rollback()
     raw = await body_of(request)
     sheet = await asyncio.to_thread(read_sheet, raw)
-    chosen = plan_from(plan, sheet)
-    if chosen is None:
-        raise HTTPException(422, NO_PLAN_FIELDS)
+    chosen = read_plan(plan)
     check_plan(chosen, sheet)
     ledger, _, _ = await find(session, MoneyLedger, key, user_id, "member", lock=True)
     check_open(ledger)

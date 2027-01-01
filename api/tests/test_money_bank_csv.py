@@ -82,6 +82,7 @@ def test_a_file_guesses_its_columns_and_refuses_what_it_cannot_read() -> None:
     assert guess(read_sheet(b"Name,Note\nAda,hi\n")) is None
     assert guess(read_sheet(b"Day,Text\n2027-01-05,hi\n")) is None
     assert guess(read_sheet(b"Day,Text,Other\n2027-01-05,hi,x\n")) is None
+    assert guess(read_sheet(b"Day,Amount\n2027-01-05,-5\n")) is None
     assert guess(read_sheet(b"Day,Text,Paid in\n2027-01-05,hi,5\n")) == Plan(
         day=0, text=1, amount=2, order=None
     )
@@ -403,3 +404,52 @@ async def test_a_viewer_looks_nowhere_and_an_outsider_sees_nothing(
         await imports(bob, ledger, STATEMENT, {"day": 0, "text": 1, "amount": 2})
     ).status_code == 403
     assert (await look(ada, str(uuid4()), STATEMENT)).status_code == 404
+
+
+async def test_the_category_a_text_was_filed_under_most_is_proposed(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    categories = await categories_of(ada, ledger)
+    for day, title in (
+        ("2027-01-01", "Food"),
+        ("2027-01-02", "Food"),
+        ("2027-01-03", "Fun"),
+        ("2027-01-04", "Food"),
+        ("2027-01-05", "Transport"),
+    ):
+        await ada.post(
+            f"/api/ledgers/{ledger}/entries",
+            json={
+                "kind": "spending",
+                "amount": 100,
+                "day": day,
+                "category": categories[title],
+                "what": "Coffee",
+            },
+        )
+    raw = b"Date,Text,Amount\n2027-02-01,Coffee,-1\n"
+    looked = (await look(ada, ledger, raw)).json()
+    assert looked["lines"][0]["category"] == categories["Food"]
+
+
+async def test_a_proposal_in_an_archived_category_is_not_made(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    categories = await categories_of(ada, ledger)
+    await ada.post(
+        f"/api/ledgers/{ledger}/entries",
+        json={
+            "kind": "spending",
+            "amount": 100,
+            "day": "2027-01-01",
+            "category": categories["Fun"],
+            "what": "Coffee",
+        },
+    )
+    await ada.post(f"/api/categories/{categories['Fun']}", json={"archived": True})
+    looked = (await look(ada, ledger, b"Date,Text,Amount\n2027-02-01,Coffee,-1\n")).json()
+    assert looked["lines"][0]["category"] is None

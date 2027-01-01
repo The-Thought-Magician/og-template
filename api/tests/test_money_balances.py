@@ -13,7 +13,7 @@ from test_teams import Join, add, make_team
 
 from app.config import Settings
 from app.models import TeamMember
-from app.money.balances import LEFT, payments_for
+from app.money.balances import LEFT, names_of, payments_for
 
 
 @pytest.fixture
@@ -271,3 +271,8 @@ async def test_an_entry_paid_by_nobody_owes_nothing_if_it_is_not_split(
     )
     shown: dict[str, Any] = (await ada.get(f"/api/ledgers/{ledger}/balances")).json()
     assert shown == {"people": [], "payments": []}
+
+
+async def test_nobody_has_no_name_to_look_up(app: FastAPI) -> None:
+    async with app.state.sessions() as session:
+        assert await names_of(session, set()) == {}
