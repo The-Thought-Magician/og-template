@@ -978,3 +978,5 @@ type FormTemplate = { key: string; title: string; about: string }
 ```ts
 type FormDraft = { title: string; design: FormDesign }
 ```
+- `embed_sites` lists the https sites that may show the form in a frame: each is `https://name` or `https://name:port`, with no path, user, query or fragment (422 otherwise), at most 20. A form app's `show` answers `frame_ancestors`, the policy those sites make (`frame-ancestors https://a.example ...`), or `frame-ancestors 'none'` when none are listed. A plain form's `show` has no `frame_ancestors`.
+- The public page `/form` is a web page and takes its headers from the web app. Its token is in the fragment, which no server sees, so a per-form header on that page needs a web change that this API does not make.

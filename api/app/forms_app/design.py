@@ -57,6 +57,8 @@ ROWS_NEEDED = "A matrix needs at least one row."
 ROWS_ONLY = "Only a matrix has rows."
 SECTION_ASKS = "A section asks nothing, so it cannot be required."
 HTTPS_ONLY = "Use a web address that starts with https:// and has a name."
+SITE_ONLY = "Use a site as https://name, with no path, user or password."
+EMBED_SITES = 20
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")]
 Label = Annotated[
@@ -250,6 +252,8 @@ class Design(Strict):
     # A quiz scores each right answer. quiz_answers shows the right answers at the end too.
     quiz: bool = False
     quiz_answers: bool = False
+    # The https sites that may show the form in a frame. None listed: the form cannot be framed.
+    embed_sites: list[Address] = Field(default_factory=list, max_length=EMBED_SITES)
 
     @model_validator(mode="after")
     def shape(self) -> "Design":
@@ -268,6 +272,8 @@ class Design(Strict):
             raise ValueError(CLOSES_AFTER)
         if self.quiz_answers and not self.quiz:
             raise ValueError(QUIZ_ON)
+        if any(not https_site(site) for site in self.embed_sites):
+            raise ValueError(SITE_ONLY)
         if self.one_answer_an_email and not any(
             question.kind == "email" for page in self.pages for question in page.questions
         ):
@@ -314,6 +320,26 @@ class Placed:
 def moment(text: str | None) -> datetime | None:
     """A stored moment, or None when none is set."""
     return None if text is None else datetime.fromisoformat(text)
+
+
+def https_site(text: str) -> bool:
+    """A site as https://name or https://name:port, and nothing else."""
+    parts = urlsplit(text)
+    return (
+        parts.scheme == "https"
+        and bool(parts.hostname)
+        and "@" not in parts.netloc
+        and parts.path in ("", "/")
+        and not parts.query
+        and not parts.fragment
+    )
+
+
+def frame_ancestors(sites: list[str]) -> str:
+    """The frame-ancestors policy of a form: the listed sites, or none at all."""
+    if not sites:
+        return "frame-ancestors 'none'"
+    return "frame-ancestors " + " ".join(f"https://{urlsplit(site).netloc}" for site in sites)
 
 
 def https_address(text: str) -> bool:

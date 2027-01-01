@@ -28,7 +28,7 @@ from app.config import AppSettings, Settings
 from app.db import Session
 from app.forms_app.answer import checked_answers, quiz_result
 from app.forms_app.apps import design_out, is_app
-from app.forms_app.design import for_visitors
+from app.forms_app.design import for_visitors, frame_ancestors
 from app.forms_app.pending import hold
 from app.forms_app.state import ANSWER, answers_total, closed_word, count_up
 from app.inputs import TEXT_LENGTH
@@ -69,6 +69,8 @@ class PublicForm(BaseModel):
     design: dict[str, Any] | None = None
     # What a visitor reads when a form app takes no answers now. None while it takes them.
     closed: str | None = None
+    # The policy for a page that frames the form, from the sites the maker listed. Form apps only.
+    frame_ancestors: str | None = None
 
 
 class Answer(BaseModel):
@@ -207,16 +209,19 @@ async def show_form(body: Opening, response: Response, session: Session) -> Publ
     columns = {str(column.id): column for column in await columns_of(session, form.table_id)}
     design = None
     closed = None
+    frame = None
     if is_app(form):
         design = for_visitors(await design_out(session, form))
         total = await answers_total(session, form.id)
         closed = closed_word(form.design, total, datetime.now(UTC))
+        frame = frame_ancestors(form.design["embed_sites"])
     return PublicForm(
         title=form.title,
         about=form.about,
         fields=[public_field(columns[field["column"]], field) for field in form.fields],
         design=design,
         closed=closed,
+        frame_ancestors=frame,
     )
 
 
