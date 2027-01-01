@@ -189,7 +189,16 @@ export function VisitQuestion({
               <li key={file.id} className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 break-words">{file.name}</span>
                 <span>Attached</span>
-                <button type="button" className="button-quiet" disabled={busy} aria-label={`Remove ${file.name}`} onClick={() => onRemove(file.id)}>
+                <button
+                  type="button"
+                  className="button-quiet"
+                  disabled={busy}
+                  aria-label={`Remove ${file.name}`}
+                  onClick={() => {
+                    focusAfter("file", "question");
+                    onRemove(file.id);
+                  }}
+                >
                   Remove
                 </button>
               </li>
@@ -205,6 +214,7 @@ export function VisitQuestion({
         <input
           id={id}
           type="file"
+          data-focus="file"
           className="input"
           disabled={busy || full}
           aria-describedby={described}

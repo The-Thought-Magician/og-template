@@ -333,6 +333,7 @@ describe("a file in a form app", () => {
     await user_.click(screen.getByRole("button", { name: "Remove part-2.pdf" }));
     expect(screen.queryByText("part-2.pdf")).not.toBeInTheDocument();
     expect(input).toBeEnabled();
+    expect(input).toHaveFocus();
     await user_.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-cv": [{ id: "f1", secret: "s1" }, { id: "f3", secret: "s3" }, { id: "f4", secret: "s4" }, { id: "f5", secret: "s5" }] } }));
   });
