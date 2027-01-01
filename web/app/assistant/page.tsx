@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import type { Act } from "@/components/assistant/act";
 import { Approvals } from "@/components/assistant/approvals";
+import { Google } from "@/components/assistant/google";
 import { AssistantChat } from "@/components/assistant/chat";
 import { History } from "@/components/assistant/history";
 import { Notes } from "@/components/assistant/notes";
@@ -100,6 +101,10 @@ function Desk() {
           )}
           <AssistantChat messages={data.messages} stopped={data.stopped} voiceSeconds={data.voice_seconds} reload={load} />
           <Schedule reminders={data.reminders} events={data.events} busy={busy} act={act} />
+          {/* The Google part reads the address, which needs a boundary. */}
+          <Suspense fallback={null}>
+            <Google />
+          </Suspense>
           <Notes notes={data.notes} busy={busy} act={act} />
           <History notices={data.notices} activity={data.activity} busy={busy} act={act} />
           <Telegram telegram={data.telegram} busy={busy} act={act} />
