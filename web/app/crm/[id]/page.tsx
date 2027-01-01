@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { Contacts } from "@/components/crm/contacts";
+import { CrmSettings } from "@/components/crm/settings";
+import { Numbers } from "@/components/crm/numbers";
 import { Pipeline } from "@/components/crm/pipeline";
 import { ReadNote } from "@/components/crm/read-note";
 import { Today } from "@/components/crm/today";
@@ -17,6 +19,8 @@ const SECTIONS = [
   { key: "pipeline", title: "Pipeline" },
   { key: "people", title: "People" },
   { key: "companies", title: "Companies" },
+  { key: "numbers", title: "Numbers" },
+  { key: "settings", title: "Settings" },
 ];
 
 export default function CrmPage() {
@@ -77,6 +81,8 @@ function Detail() {
           {shown.key === "pipeline" && <Pipeline crm={crm} />}
           {shown.key === "people" && <Contacts crm={crm} kind="people" />}
           {shown.key === "companies" && <Contacts crm={crm} kind="companies" />}
+          {shown.key === "numbers" && <Numbers crm={crm} />}
+          {shown.key === "settings" && <CrmSettings crm={crm} />}
         </div>
       )}
     </Page>
