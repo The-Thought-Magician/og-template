@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { listEntries, type ApiError, type Entry, type EntryPage } from "@/lib/api";
-import { dayWords, entriesQuery, moneyWords, type Ctx } from "@/lib/money";
+import { entriesQuery, moneyWords, type Ctx } from "@/lib/money";
 import { ClaimRow } from "./claim-row";
 
 type State = Exclude<Entry["state"], "ok">;
