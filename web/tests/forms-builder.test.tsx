@@ -2,9 +2,9 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import FormPageRoute from "@/app/forms/[id]/page";
-import { type FormDesign, type FormQuestion } from "@/lib/api";
+import { type FormDesign, type FormQuestion, type Role } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
-import { Boundary, config, inTeam, json, notFoundDigest, open, user } from "./server";
+import { Boundary, config, json, notFoundDigest, open, user } from "./server";
 import { router, url } from "./navigation";
 
 const on = { "GET /api/config": () => json({ ...config, forms_app: true }), "GET /api/auth/me": () => json(user) };
@@ -20,15 +20,17 @@ const question = (key: string, label: string, kind: FormQuestion["kind"] = "text
   show_when: null,
   logic: [],
 });
-const formWith = (design: FormDesign) => ({
+const formWith = (design: FormDesign, role: Role = "owner") => ({
   id: "f1",
   table_id: "k1",
+  book_id: "b1",
   title: "Contact",
   open: true,
   closed_by: null,
   shared: false,
   answers: 0,
   last_answer: null,
+  role,
   design,
 });
 const twoPages = (): FormDesign => ({
@@ -39,9 +41,9 @@ const twoPages = (): FormDesign => ({
   ],
 });
 
-function builder(design: FormDesign = twoPages(), routes: Parameters<typeof open>[1] = {}) {
+function builder(design: FormDesign = twoPages(), routes: Parameters<typeof open>[1] = {}, role: Role = "owner") {
   Object.assign(url, { id: "f1" });
-  return open(<FormPageRoute />, { ...on, ...inTeam(), "GET /api/form-apps/f1": () => json(formWith(design)), ...routes });
+  return open(<FormPageRoute />, { ...on, "GET /api/form-apps/f1": () => json(formWith(design, role)), ...routes });
 }
 
 const rows = () => screen.getAllByRole("listitem").filter((item) => item.querySelector("button[aria-label^='Change']"));
@@ -59,13 +61,13 @@ describe("the builder of a form", () => {
 
   test("says why a form cannot be read", async () => {
     Object.assign(url, { id: "f1" });
-    open(<FormPageRoute />, { ...on, ...inTeam(), "GET /api/form-apps/f1": () => json({ detail: "Not found." }, 404) });
+    open(<FormPageRoute />, { ...on, "GET /api/form-apps/f1": () => json({ detail: "Not found." }, 404) });
     expect(await screen.findByRole("alert")).toHaveTextContent("Not found.");
   });
 
   test("shows a loading line until the form comes", async () => {
     Object.assign(url, { id: "f1" });
-    open(<FormPageRoute />, { ...on, ...inTeam(), "GET /api/form-apps/f1": () => new Promise<Response>(() => {}) });
+    open(<FormPageRoute />, { ...on, "GET /api/form-apps/f1": () => new Promise<Response>(() => {}) });
     expect(await screen.findByRole("status")).toHaveTextContent("Loading");
   });
 
@@ -74,6 +76,12 @@ describe("the builder of a form", () => {
     expect(await screen.findByRole("heading", { name: "Questions" })).toBeInTheDocument();
     expect(screen.getAllByText("Your name").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Email").length).toBeGreaterThan(0);
+  });
+
+  test("each question's words take a full line, and its buttons come below them", async () => {
+    builder();
+    const item = (await screen.findByRole("button", { name: "Change Your name" })).closest("li") as HTMLElement;
+    expect(within(item).getByText("Your name").parentElement).toHaveClass("basis-full");
   });
 
   test("an empty page says what to do next", async () => {
@@ -161,6 +169,7 @@ describe("the builder of a form", () => {
     builder();
     await user_.click(await screen.findByRole("button", { name: "Change Your name" }));
     const dialog = screen.getByRole("dialog", { name: "Change the question" });
+    expect(dialog).toHaveClass("m-auto");
     await user_.clear(within(dialog).getByLabelText("Question"));
     await user_.type(within(dialog).getByLabelText("Question"), "Full name");
     await user_.click(within(dialog).getByLabelText("Required"));
@@ -360,6 +369,9 @@ describe("the preview", () => {
     expect(screen.getByText("Help")).toBeInTheDocument();
     expect(screen.getAllByText("Alpha").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    const how = screen.getByRole("region", { name: "How it looks" });
+    expect(within(how).getByRole("radio", { name: "10" })).toBeDisabled();
+    expect(within(how).getAllByRole("radio", { name: "5" })).toHaveLength(2);
   });
 });
 
@@ -433,7 +445,7 @@ describe("the focus and the drag of the builder", () => {
 
 describe("a viewer and a member of the team", () => {
   test("a viewer reads the questions but sees no control to change them", async () => {
-    builder(twoPages(), inTeam("viewer"));
+    builder(twoPages(), {}, "viewer");
     expect(await screen.findByText("Only a member of the team can change the questions.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add question" })).not.toBeInTheDocument();
@@ -445,7 +457,7 @@ describe("a viewer and a member of the team", () => {
     const design = twoPages();
     design.pages[0].text = "Start here";
     design.pages[0].questions = [{ ...question("sec", "About you", "section") }, { ...question("req", "Needed", "text"), required: true }];
-    builder(design, inTeam("viewer"));
+    builder(design, {}, "viewer");
     expect(await screen.findByText("Start here")).toBeInTheDocument();
     expect(screen.getByText("Section: About you (Section title)")).toBeInTheDocument();
     expect(screen.getByText(/Needed \(Short text, required\)/)).toBeInTheDocument();
@@ -453,7 +465,7 @@ describe("a viewer and a member of the team", () => {
 
   test("a member changes the questions, but only the owner may share", async () => {
     Object.assign(url, { id: "f1", search: "?show=share" });
-    builder(twoPages(), inTeam("member"));
+    builder(twoPages(), {}, "member");
     expect(await screen.findByText("Only the owner of the team can share the form.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Make the link" })).not.toBeInTheDocument();
     Object.assign(url, { search: "" });
@@ -461,12 +473,12 @@ describe("a viewer and a member of the team", () => {
 
   test("a viewer is told that settings are for members, and the owner sees the share", async () => {
     Object.assign(url, { id: "f1", search: "?show=settings" });
-    builder(twoPages(), inTeam("viewer"));
+    builder(twoPages(), {}, "viewer");
     expect(await screen.findByText("Only a member of the team can change the settings.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
     Object.assign(url, { search: "?show=share" });
     cleanup();
-    builder(twoPages(), inTeam("owner"));
+    builder(twoPages(), {}, "owner");
     expect(await screen.findByRole("button", { name: "Make the link" })).toBeInTheDocument();
     Object.assign(url, { search: "" });
   });
@@ -484,5 +496,40 @@ describe("a viewer and a member of the team", () => {
     expect(await screen.findByRole("button", { name: "Leave without saving" })).toBeInTheDocument();
     await user_.click(screen.getByRole("button", { name: "Leave without saving" }));
     expect(router.push).toHaveBeenLastCalledWith("/account");
+  });
+});
+
+describe("changes that were not saved when the page was left", () => {
+  const withoutName = (): FormDesign => ({ ...twoPages(), pages: [{ ...twoPages().pages[0], questions: [question("mail", "Your email", "email")] }, twoPages().pages[1]] });
+
+  test("are offered on opening, and can be brought back", async () => {
+    const user_ = userEvent.setup();
+    window.sessionStorage.setItem("form-unsaved-f1", JSON.stringify(withoutName()));
+    builder(twoPages());
+    expect(await screen.findByText("You have changes that are not saved.")).toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Bring them back" }));
+    expect(screen.getByRole("status")).toHaveTextContent("You have changes that are not saved.");
+    expect(screen.queryByRole("button", { name: "Remove Your name" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save the form" })).toBeEnabled();
+  });
+
+  test("can be thrown away, and the form is then shown as saved", async () => {
+    const user_ = userEvent.setup();
+    window.sessionStorage.setItem("form-unsaved-f1", JSON.stringify(withoutName()));
+    builder(twoPages());
+    await user_.click(await screen.findByRole("button", { name: "Throw them away" }));
+    expect(await screen.findByRole("button", { name: "Remove Your name" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save the form" })).toBeDisabled();
+    expect(window.sessionStorage.getItem("form-unsaved-f1")).toBeNull();
+  });
+
+  test("a change is kept under the form's id until it is saved", async () => {
+    const user_ = userEvent.setup();
+    builder(twoPages(), { "POST /api/form-apps/f1/design": () => new Response(null, { status: 204 }) });
+    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    expect(window.sessionStorage.getItem("form-unsaved-f1")).toContain('"key":"mail"');
+    await user_.click(screen.getByRole("button", { name: "Save the form" }));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("form-unsaved-f1")).toBeNull();
   });
 });

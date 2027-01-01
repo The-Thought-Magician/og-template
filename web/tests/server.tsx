@@ -49,11 +49,6 @@ export function open(page: ReactNode, routes: Record<string, Answer | Answer[]> 
 export const signedOut = () => json({ detail: "Log in first." }, 401);
 
 /** The caller is in one team, which holds the form app f1 and gives the caller this role. */
-export const inTeam = (role: "owner" | "member" | "viewer" = "owner") => ({
-  "GET /api/teams": () => json([{ id: "t1", name: "Home", role, pro: false }]),
-  "GET /api/teams/t1/form-apps": () => json([{ id: "f1", table_id: "k1", title: "Contact", open: true, closed_by: null, shared: false, answers: 0, last_answer: null }]),
-});
-
 export class Boundary extends Component<{ children: ReactNode }, { digest?: string }> {
   state: { digest?: string } = {};
   static getDerivedStateFromError(error: { digest?: string }) {

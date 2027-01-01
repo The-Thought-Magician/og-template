@@ -14,7 +14,7 @@ from test_tables_books import ok
 from test_teams import Join, make_team
 
 from app.config import Settings
-from app.forms_app.design import Design
+from app.forms_app.design import FormDesign
 from app.forms_app.templates import TEMPLATES
 from app.models import TableColumn, TableForm
 from app.tables.form_rules import THANKS
@@ -92,7 +92,7 @@ def quiz_design(quiz_answers: bool) -> dict[str, Any]:
 def test_each_template_is_a_valid_design() -> None:
     assert [template["key"] for template in TEMPLATES] == KEYS
     for template in TEMPLATES:
-        design = Design.model_validate(template["design"])
+        design = FormDesign.model_validate(template["design"])
         assert design.pages[0].questions
 
 

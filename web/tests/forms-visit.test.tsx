@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import Form from "@/app/form/page";
 import type { FormDesign, FormQuestion, PublicForm } from "@/lib/api";
+import { put } from "@/lib/files";
 import { blankDesign } from "@/lib/form-design";
 import { config, json, open } from "./server";
 
@@ -262,6 +263,34 @@ describe("a form app, answered one question at a time", () => {
     expect(screen.getByLabelText("1. Beta")).not.toBeChecked();
   });
 
+  test("a scale is a row of boxes from 0 to 10, a rating one from 1 to 5, and a click or a number key picks one", async () => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.step = "page";
+    design.pages[0].questions = [q("score", "scale", { label: "Score", column: "c-score" }), q("stars", "rating", { label: "Stars", column: "c-stars" })];
+    const calls = open(<Form />, routes(pub(design), { "POST /api/forms/send": () => thanked() }));
+    const score = await screen.findByRole("group", { name: "Score" });
+    const stars = screen.getByRole("group", { name: "Stars" });
+    expect(within(score).getAllByRole("radio")).toHaveLength(11);
+    expect(within(stars).getAllByRole("radio")).toHaveLength(5);
+    await user_.click(within(score).getByRole("radio", { name: "7" }));
+    expect(within(score).getByRole("radio", { name: "7" })).toBeChecked();
+    await user_.keyboard("0");
+    expect(within(score).getByRole("radio", { name: "0" })).toBeChecked();
+    await user_.click(within(score).getByRole("radio", { name: "0" }));
+    await user_.keyboard("3");
+    expect(within(score).getByRole("radio", { name: "3" })).toBeChecked();
+    await user_.click(within(stars).getByRole("radio", { name: "2" }));
+    await user_.keyboard("0");
+    expect(within(stars).getByRole("radio", { name: "2" })).toBeChecked();
+    await user_.keyboard("5");
+    expect(within(stars).getByRole("radio", { name: "5" })).toBeChecked();
+    await user_.click(screen.getByRole("button", { name: design.button }));
+    await screen.findByRole("status");
+    const sent = calls.find((call) => call.route === "POST /api/forms/send")?.body as { cells: Record<string, unknown> };
+    expect(sent.cells).toEqual({ "c-score": 3, "c-stars": 5 });
+  });
+
   test("a number key picks the choice with that number, but not while a number is typed", async () => {
     const user_ = userEvent.setup();
     const design = two();
@@ -300,11 +329,55 @@ describe("a file in a form app", () => {
     );
     const input = await screen.findByLabelText("Your CV");
     await user_.upload(input, new File(["hello"], "cv.pdf", { type: "application/pdf" }));
-    expect(await screen.findByText("A file is attached. Choose another file to replace it.")).toBeInTheDocument();
+    expect(await screen.findByText("Attached")).toBeInTheDocument();
+    expect(screen.getByText("cv.pdf")).toBeInTheDocument();
     expect(calls.find((call) => call.route === "POST /api/forms/file")?.body).toMatchObject({ question: "cv", name: "cv.pdf", size: 5, type: "application/pdf" });
     expect(calls.find((call) => call.route === "POST /api/forms/file/finish")?.body).toEqual({ token: "abc", id: "f1", secret: "s1" });
     await user_.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-cv": { id: "f1", secret: "s1" } } }));
+    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-cv": [{ id: "f1", secret: "s1" }] } }));
+  });
+
+  test("a question takes up to five files, each with its name and a way to remove it", async () => {
+    const user_ = userEvent.setup();
+    let made = 0;
+    const calls = open(
+      <Form />,
+      routes(pub(withFile()), {
+        "POST /api/forms/file": () => {
+          made += 1;
+          return json({ id: `f${made}`, secret: `s${made}`, upload: { url: "https://store.example/put", headers: {} } }, 201);
+        },
+        "POST /api/forms/file/finish": () => new Response(null, { status: 204 }),
+        "POST /api/forms/send": () => thanked(),
+      }),
+    );
+    const input = await screen.findByLabelText("Your CV");
+    for (let at = 1; at <= 5; at += 1) {
+      await user_.upload(input, new File(["hello"], `part-${at}.pdf`, { type: "application/pdf" }));
+      expect(await screen.findByText(`part-${at}.pdf`)).toBeInTheDocument();
+    }
+    expect(input).toBeDisabled();
+    expect(screen.getByText("A question takes at most 5 files. Remove one to add another.")).toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Remove part-2.pdf" }));
+    expect(screen.queryByText("part-2.pdf")).not.toBeInTheDocument();
+    expect(input).toBeEnabled();
+    expect(input).toHaveFocus();
+    await user_.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-cv": [{ id: "f1", secret: "s1" }, { id: "f3", secret: "s3" }, { id: "f4", secret: "s4" }, { id: "f5", secret: "s5" }] } }));
+  });
+
+  test("a file on its way shows its name and the words of its progress", async () => {
+    const user_ = userEvent.setup();
+    vi.mocked(put).mockImplementationOnce(() => new Promise<void>(() => {}));
+    open(
+      <Form />,
+      routes(pub(withFile()), {
+        "POST /api/forms/file": () => json({ id: "f1", secret: "s1", upload: { url: "https://store.example/put", headers: {} } }, 201),
+      }),
+    );
+    await user_.upload(await screen.findByLabelText("Your CV"), new File(["hello"], "cv.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText("Sending the file...")).toBeInTheDocument();
+    expect(screen.getByText("cv.pdf")).toBeInTheDocument();
   });
 
   test("a file picker with no file chosen changes nothing", async () => {
@@ -340,8 +413,8 @@ describe("a form app, answered one page at a time", () => {
     await user_.type(screen.getByLabelText("Site"), "https://example.com");
     await user_.type(screen.getByLabelText("Tel"), "123");
     fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2027-01-02" } });
-    await user_.type(screen.getByLabelText("Score"), "7");
-    await user_.selectOptions(screen.getByLabelText("Stars"), "4");
+    await user_.click(within(screen.getByRole("group", { name: "Score" })).getByRole("radio", { name: "7" }));
+    await user_.click(within(screen.getByRole("group", { name: "Stars" })).getByRole("radio", { name: "4" }));
     await user_.type(screen.getByLabelText("Count"), "3");
     await user_.type(screen.getByLabelText("Notes"), "Hi");
     await user_.click(screen.getByRole("button", { name: "Next" }));
@@ -378,6 +451,30 @@ describe("the edges of a form app", () => {
     expect(calls.some((call) => call.route === "POST /api/forms/progress" && (call.body as { event: string }).event === "left")).toBe(false);
   });
 
+  test("a thank-you page with no words of its own says only that the answer is in", async () => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.pages[0].questions = [q("name", "text", { label: "Name" })];
+    open(<Form />, routes(pub(design), { "POST /api/forms/send": () => json({ thanks: "Thank you. Your answer is in." }, 201) }));
+    await user_.click(await screen.findByRole("button", { name: design.button }));
+    expect(await screen.findByRole("heading", { name: "Thank you" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Your answer is in\.$/);
+  });
+
+  test.each([
+    { end: { title: "Thank you", text: "Bye" }, thanks: "Thank you. Your answer is in." },
+    { end: { title: "Well done", text: "" }, thanks: "Thank you. Your answer is in." },
+    { end: { title: "Thank you", text: "" }, thanks: "Thank you, Ada." },
+  ])("the end page shows the server's words when the page has words of its own, or another title, or other words: $end.title", async ({ end, thanks }) => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.pages[0].questions = [q("name", "text", { label: "Name" })];
+    design.end = end;
+    open(<Form />, routes(pub(design), { "POST /api/forms/send": () => json({ thanks }, 201) }));
+    await user_.click(await screen.findByRole("button", { name: design.button }));
+    expect(await screen.findByRole("status")).toHaveTextContent(thanks);
+  });
+
   test("a choice without an id is not offered", async () => {
     const design = two();
     design.pages[0].questions = [q("pick", "choice", { label: "Plan", choices: [{ name: "Basic", colour: "blue" }, { id: "s2", name: "Pro", colour: "blue" }] })];
@@ -403,13 +500,11 @@ describe("the edges of a form app", () => {
     };
     open(<Form />, routes(pub(design)));
     expect(await screen.findByText("Welcome")).toBeInTheDocument();
-    await user_.selectOptions(screen.getByLabelText("Stars (required)"), "3");
-    await user_.selectOptions(screen.getByLabelText("Stars (required)"), "");
     expect(screen.getByText("Full name")).toBeInTheDocument();
     await user_.click(screen.getByRole("button", { name: design.button }));
     expect(await screen.findByText("Notes is required.")).toBeInTheDocument();
     expect(screen.getByLabelText("Notes (required)")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByLabelText("Stars (required)")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("group", { name: "Stars (required)" })).toHaveAccessibleDescription("Stars is required.");
     expect(screen.getByLabelText("Name (required)")).toHaveAttribute("aria-invalid", "true");
   });
 

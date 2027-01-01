@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import FormPageRoute from "@/app/forms/[id]/page";
 import { type FormDesign } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
-import { config, inTeam, json, open, user } from "./server";
+import { config, json, open, user } from "./server";
 import { url } from "./navigation";
 
 const link = "https://app.example/form#token=tok123";
@@ -15,8 +15,7 @@ function share(design: FormDesign = blankDesign(), shared = false, routes: Param
   return open(<FormPageRoute />, {
     "GET /api/config": () => json({ ...config, forms_app: true }),
     "GET /api/auth/me": () => json(user),
-    ...inTeam(),
-    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", title, open: true, closed_by: null, shared, answers: 0, last_answer: null, design }),
+    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "owner", title, open: true, closed_by: null, shared, answers: 0, last_answer: null, design }),
     ...routes,
   });
 }
@@ -27,6 +26,7 @@ describe("sharing a form", () => {
   test("a form with no link offers to make one", async () => {
     share();
     expect(await screen.findByText("The form has no public link yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Make the link" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Take the link away" })).not.toBeInTheDocument();
   });

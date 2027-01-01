@@ -13,7 +13,7 @@ export default function Embed() {
   return (
     <>
       <title>{`Form · ${config.app_name}`}</title>
-      {ready && <Answer />}
+      <div className="p-2">{ready && <Answer />}</div>
     </>
   );
 }

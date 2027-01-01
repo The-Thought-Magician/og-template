@@ -151,7 +151,7 @@ class MatrixRow(Strict):
     column: UUID | None = None
 
 
-class Question(Strict):
+class FormQuestion(Strict):
     key: Key
     kind: QuestionKind
     label: Label
@@ -166,7 +166,7 @@ class Question(Strict):
     correct: str | None = None
 
     @model_validator(mode="after")
-    def parts_fit_kind(self) -> "Question":
+    def parts_fit_kind(self) -> "FormQuestion":
         if self.kind in MAKER_CHOICES and not self.choices:
             raise ValueError(CHOICES_NEEDED)
         if self.kind not in MAKER_CHOICES and self.choices:
@@ -217,7 +217,7 @@ class Page(Strict):
     key: Key
     title: Words = ""
     text: Description = ""
-    questions: list[Question] = Field(default_factory=list, max_length=QUESTIONS)
+    questions: list[FormQuestion] = Field(default_factory=list, max_length=QUESTIONS)
 
 
 class End(Strict):
@@ -225,7 +225,7 @@ class End(Strict):
     text: Description = ""
 
 
-class Design(Strict):
+class FormDesign(Strict):
     pages: list[Page] = Field(min_length=1, max_length=PAGES)
     # Shown one question at a time, or one page at a time.
     step: Literal["question", "page"] = "question"
@@ -250,7 +250,7 @@ class Design(Strict):
     embed_sites: list[Address] = Field(default_factory=list, max_length=EMBED_SITES)
 
     @model_validator(mode="after")
-    def shape(self) -> "Design":
+    def shape(self) -> "FormDesign":
         keys = [page.key for page in self.pages] + [
             question.key for page in self.pages for question in page.questions
         ]
@@ -279,7 +279,7 @@ class Design(Strict):
         """A show rule names an earlier question; a logic rule is on a question with one answer and
         goes forward. Values must fit the question they are on."""
         page_of = {page.key: index for index, page in enumerate(self.pages)}
-        earlier: dict[str, Question] = {}
+        earlier: dict[str, FormQuestion] = {}
         for index, page in enumerate(self.pages):
             for question in page.questions:
                 if question.show_when is not None:
@@ -343,7 +343,7 @@ def columns_of_question(question: dict[str, Any]) -> list[str]:
     return [question["column"]] if question["column"] else []
 
 
-def canonical(design: Design, placed: dict[str, Placed]) -> dict[str, Any]:
+def canonical(design: FormDesign, placed: dict[str, Placed]) -> dict[str, Any]:
     """The design as it is stored: each question names its columns, and choices are not kept."""
     stored = design.model_dump(mode="json")
     for page in stored["pages"]:
@@ -358,7 +358,7 @@ def canonical(design: Design, placed: dict[str, Placed]) -> dict[str, Any]:
     return stored
 
 
-def unbound(design: Design) -> Design:
+def unbound(design: FormDesign) -> FormDesign:
     """The design with every id taken out: a draft names no column and no choice id."""
     pages = [
         page.model_copy(

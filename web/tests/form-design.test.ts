@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { FormDesign } from "@/lib/api";
-import { addPage, addQuestion, blankDesign, editPage, isoTime, isSite, keyOf, keysTaken, localTime, moveQuestion, moveQuestionToPage, placeQuestion, newQuestion, problemWith, removePage, removeQuestion, replaceQuestion, settingsProblem, stateWords } from "@/lib/form-design";
+import { addPage, addQuestion, blankDesign, dropUnsaved, editPage, isoTime, isSite, keepUnsaved, keyOf, keysTaken, localTime, moveQuestion, moveQuestionToPage, placeQuestion, newQuestion, problemWith, removePage, removeQuestion, replaceQuestion, settingsProblem, stateWords, unsavedDesign } from "@/lib/form-design";
 
 describe("form words", () => {
   test("an open form says so, and a closed one says why", () => {
@@ -148,5 +148,45 @@ describe("the times and the settings of a form", () => {
     expect(settingsProblem({ ...base, most_answers: 0 })).toBe("Most answers is a number from 1 to 1,000,000.");
     expect(settingsProblem({ ...base, embed_sites: ["http://a.example"] })).toBe("Each site must look like https://example.com.");
     expect(settingsProblem({ ...base, go_to: "https://next.example", opens_at: "2027-01-01T00:00:00Z", closes_at: "2027-02-01T00:00:00Z", most_answers: 5, embed_sites: ["https://a.example"] })).toBeNull();
+  });
+});
+
+describe("the changes of a form that are not saved", () => {
+  const saved = blankDesign();
+  const changed = { ...blankDesign(), button: "Go on" };
+
+  test("a kept design comes back only when it is not the saved one", () => {
+    expect(unsavedDesign("f1", saved)).toBeNull();
+    keepUnsaved("f1", changed);
+    expect(unsavedDesign("f1", saved)).toEqual(changed);
+    expect(unsavedDesign("f2", saved)).toBeNull();
+    keepUnsaved("f1", saved);
+    expect(unsavedDesign("f1", saved)).toBeNull();
+  });
+
+  test("a kept design that cannot be read is not offered", () => {
+    window.sessionStorage.setItem("form-unsaved-f1", "{not a design");
+    expect(unsavedDesign("f1", saved)).toBeNull();
+  });
+
+  test("a kept design is forgotten when it is dropped", () => {
+    keepUnsaved("f1", changed);
+    dropUnsaved("f1");
+    expect(unsavedDesign("f1", saved)).toBeNull();
+  });
+
+  test("a browser that refuses the session keeps nothing, and does not fail", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("refused");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("refused");
+    });
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("refused");
+    });
+    expect(unsavedDesign("f1", saved)).toBeNull();
+    expect(() => keepUnsaved("f1", changed)).not.toThrow();
+    expect(() => dropUnsaved("f1")).not.toThrow();
   });
 });

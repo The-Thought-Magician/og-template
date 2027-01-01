@@ -49,7 +49,7 @@ class QuestionOut(BaseModel):
     groups: list[GroupOut]
 
 
-class ResultsOut(BaseModel):
+class FormResults(BaseModel):
     counts: Counts
     days: list[DayOut]
     questions: list[QuestionOut]
@@ -60,7 +60,7 @@ def empty_day(day: date) -> DayOut:
 
 
 @router.get("/form-apps/{app_id}/results")
-async def show_results(app_id: UUID, user: CurrentUser, session: Session) -> ResultsOut:
+async def show_results(app_id: UUID, user: CurrentUser, session: Session) -> FormResults:
     form, book, _ = await app_of(session, app_id, user.id, "viewer")
     rows = await session.execute(
         select(FormCount.day, FormCount.event, FormCount.question, FormCount.count).where(
@@ -113,7 +113,7 @@ async def show_results(app_id: UUID, user: CurrentUser, session: Session) -> Res
                     groups=groups,
                 )
             )
-    return ResultsOut(
+    return FormResults(
         counts=Counts(
             started=totals["start"],
             finished=totals["finish"],

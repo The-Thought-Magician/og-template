@@ -1,4 +1,18 @@
-import { type FormDesign, request } from "./api";
+import { type FormDesign, type FormQuestionKind, request } from "./api";
+
+// The visitors' own words and the files are counted, never charted: a chart of them says nothing about them.
+const COUNTED_ONLY: ReadonlySet<FormQuestionKind> = new Set<FormQuestionKind>(["text", "long_text", "url", "email", "phone", "file"]);
+
+/** True for a kind whose answers are only counted. */
+export function countedOnly(kind: FormQuestionKind): boolean {
+  return COUNTED_ONLY.has(kind);
+}
+
+/** The count of a question whose answers are only counted: the number, and where to read them. */
+export function countedWords(answered: number): string {
+  if (answered === 0) return "No answers yet.";
+  return answered === 1 ? "1 answer. Read it below." : `${answered} answers. Read them below.`;
+}
 
 /** The words for one group of answers: a choice by its name, an empty cell in words, anything else as it is. */
 export function groupWords(key: unknown, names: Record<string, string>): string {

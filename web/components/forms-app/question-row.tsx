@@ -59,7 +59,7 @@ export function QuestionRow({
       }}
       className="panel flex flex-wrap items-center gap-2"
     >
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 basis-full">
         <p className="font-medium break-words">{words}</p>
         <p className="text-muted">
           {KIND_WORDS[question.kind]}

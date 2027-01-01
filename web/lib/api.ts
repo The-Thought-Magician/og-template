@@ -8,6 +8,8 @@ export type Config = {
   automation_email?: boolean;
   /** Whether form apps are on here. Absent or false: their routes are not there. */
   forms_app?: boolean;
+  /** Whether an email provider is set here. Absent or false: one answer an email is off. */
+  email?: boolean;
   /** Whether the expenses app and the CRM are on here. Absent or false: their routes are not there. */
   money?: boolean; crm?: boolean };
 /** What is left of a day's AI requests, for a team or for the person. */
@@ -347,7 +349,7 @@ export type FormPage = { key: string; title: string; text: string; questions: Fo
 export type FormDesign = { pages: FormPage[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null; opens_at: string | null; closes_at: string | null; most_answers: number | null; one_answer_an_email: boolean; closed_text: string; quiz: boolean; quiz_answers: boolean; embed_sites: string[] };
 /** Why a form app takes no answers now; null while it takes them. */
 export type FormClosedBy = "hand" | "time" | "number";
-export type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; closed_by: FormClosedBy | null; shared: boolean; answers: number; last_answer: string | null };
+export type FormAppSummary = { id: string; table_id: string; book_id: string; title: string; open: boolean; closed_by: FormClosedBy | null; shared: boolean; answers: number; last_answer: string | null; role: Role };
 export type FormApp = FormAppSummary & { design: FormDesign };
 /** A visitor's file: its id and its secret, shown once, and where to send the bytes. */
 export type FormFileSent = { id: string; secret: string; upload: { url: string; headers: Record<string, string> } };

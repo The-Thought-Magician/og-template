@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import FormPageRoute from "@/app/forms/[id]/page";
 import { type FormDesign, type FormQuestion, type FormQuestionKind } from "@/lib/api";
 import { blankDesign, newQuestion } from "@/lib/form-design";
-import { config, inTeam, json, open, user } from "./server";
+import { config, json, open, user } from "./server";
 import { url } from "./navigation";
 
 const q = (kind: FormQuestionKind, label: string, extra: Partial<FormQuestion> = {}): FormQuestion => ({ ...newQuestion(kind, label, []), ...extra });
@@ -31,8 +31,7 @@ function editor(made: FormDesign = design()) {
   return open(<FormPageRoute />, {
     "GET /api/config": () => json({ ...config, forms_app: true }),
     "GET /api/auth/me": () => json(user),
-    ...inTeam(),
-    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", title: "Contact", open: true, closed_by: null, shared: false, answers: 0, last_answer: null, design: made }),
+    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "owner", title: "Contact", open: true, closed_by: null, shared: false, answers: 0, last_answer: null, design: made }),
     "POST /api/form-apps/f1/design": () => new Response(null, { status: 204 }),
   });
 }

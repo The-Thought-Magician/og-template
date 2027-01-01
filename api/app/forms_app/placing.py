@@ -22,9 +22,9 @@ from app.forms_app.design import (
     OPTION_KINDS,
     RULE_VALUE,
     YES_NO,
-    Design,
+    FormDesign,
+    FormQuestion,
     Placed,
-    Question,
     canonical,
     columns_of_question,
     questions_of,
@@ -62,7 +62,7 @@ class Saved:
     gone: list[UUID]
 
 
-def specs_for(question: Question) -> list[Spec]:
+def specs_for(question: FormQuestion) -> list[Spec]:
     """The columns a question needs, in order, with the kind and options each one is made with."""
     kind = COLUMN_KIND.get(question.kind, question.kind)
     if question.kind == "matrix":
@@ -200,7 +200,7 @@ async def place(
     session: AsyncSession,
     table_id: UUID,
     columns: dict[UUID, TableColumn],
-    question: Question,
+    question: FormQuestion,
     stored: dict[str, Any] | None,
 ) -> Placed:
     """Where a question's answer goes: the columns it had, unless it names others."""
@@ -226,7 +226,7 @@ async def place(
     return Placed(column.id, [])
 
 
-def fields_of(asked: list[Question], placed: dict[str, Placed]) -> list[dict[str, Any]]:
+def fields_of(asked: list[FormQuestion], placed: dict[str, Placed]) -> list[dict[str, Any]]:
     """What a form asks, one field for each column: a matrix has one for each row."""
     fields: list[dict[str, Any]] = []
     for question in asked:
@@ -259,7 +259,7 @@ def stored_columns(stored: dict[str, Any]) -> list[UUID]:
 async def place_design(
     session: AsyncSession,
     table_id: UUID,
-    design: Design,
+    design: FormDesign,
     stored: dict[str, dict[str, Any]],
     columns: dict[UUID, TableColumn],
 ) -> Saved:
@@ -293,7 +293,7 @@ async def place_design(
     return Saved(saved, fields_of(asked, placed), gone)
 
 
-def check_gates(request: Request, settings: Settings, design: Design) -> None:
+def check_gates(request: Request, settings: Settings, design: FormDesign) -> None:
     """Refuses a design that needs a feature that is off here: files, or email for one answer an
     email."""
     asked = [question for page in design.pages for question in page.questions]

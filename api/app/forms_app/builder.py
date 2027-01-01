@@ -9,7 +9,7 @@ from app.auth import CurrentUser
 from app.config import AppSettings
 from app.db import Session
 from app.forms_app.apps import app_of
-from app.forms_app.design import Design, Strict
+from app.forms_app.design import FormDesign, Strict
 from app.forms_app.placing import answers_in, check_gates, place_design, questions_by_key
 from app.live_changes import BookTeller
 from app.tables.columns import drop_column
@@ -24,7 +24,7 @@ NEEDS_CONFIRM = (
 
 
 class DesignChange(Strict):
-    design: Design
+    design: FormDesign
     confirm: bool = False
     delete_columns: bool = False
 

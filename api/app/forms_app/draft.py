@@ -12,7 +12,7 @@ from app.ai import ai_for, as_content
 from app.auth import CurrentUser
 from app.config import AppSettings
 from app.db import Session
-from app.forms_app.design import Design, unbound
+from app.forms_app.design import FormDesign, unbound
 from app.forms_app.placing import check_gates
 from app.inputs import Title
 from app.teams import find_team
@@ -41,12 +41,12 @@ class DescribeIn(BaseModel):
 
 class Draft(BaseModel):
     title: Title
-    design: Design
+    design: FormDesign
 
 
 class FormDraft(BaseModel):
     title: str
-    design: Design
+    design: FormDesign
 
 
 @router.post("/teams/{team_id}/form-apps/describe", status_code=201)
