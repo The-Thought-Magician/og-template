@@ -240,12 +240,15 @@ class Assistant:
                 counted = (await self.client.messages.count_tokens(**request)).input_tokens
                 if counted > CHAT_LIMIT:
                     raise Unavailable("This chat is too long. Start a new chat.")
+                async with self.sessions() as session:
+                    cap = await budget.allowance(session, self.settings, owner)
                 held = await budget.reserve(
                     self.sessions,
                     self.settings,
                     owner,
                     budget.worst(model, counted, MAX_TOKENS),
                     datetime.now(UTC),
+                    cap,
                 )
             except APIError as error:
                 raise Unavailable(str(service_error(error))) from error

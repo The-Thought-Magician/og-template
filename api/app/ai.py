@@ -17,10 +17,11 @@ from sqlalchemy import ColumnElement, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import ai_limits
 from app.auth import CurrentUser
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.models import AiRequests, User
+from app.models import AiPersonRequests, AiRequests, User
 from app.platforms import PlatformError
 from app.platforms.ai_text import Message, Prompt, Reply, Writer
 from app.teams import find_team, is_pro
@@ -35,6 +36,7 @@ RULES = (
 )
 NOT_SET = "AI is not set up here."
 OWNER_ONLY = "AI is set up for its owner only here."
+PERSONAL = "Your own limit of {} AI requests a day is used up. Try again tomorrow."
 UNAVAILABLE = "The AI service did not answer. Try again."
 UNUSABLE = "The AI did not give an answer the app can use. Try again."
 
@@ -70,7 +72,7 @@ async def _used(session: AsyncSession, team_id: UUID | None, user_id: UUID, day:
     return used or 0
 
 
-async def _take(
+async def _take_scope(
     session: AsyncSession, limit: int, team_id: UUID | None, user_id: UUID, day: date
 ) -> bool:
     # The conflict clause cannot stop the first request of the day, so a limit of 0 stops here.
@@ -98,8 +100,52 @@ async def _take(
         )
         .returning(AiRequests.used)
     )
-    await session.commit()
     return taken is not None
+
+
+async def _take(
+    session: AsyncSession,
+    limit: int,
+    own: int | None,
+    team_id: UUID | None,
+    user_id: UUID,
+    day: date,
+) -> str | None:
+    """Takes one request. None when it is taken, else the sentence that names the limit which
+    stopped it. The person's own count moves first, and is given back when the team's stops it."""
+    if own == 0:
+        return PERSONAL.format(own)
+    person = await session.scalar(
+        insert(AiPersonRequests)
+        .values(user_id=user_id, day=day, used=1)
+        .on_conflict_do_update(
+            index_elements=[AiPersonRequests.user_id, AiPersonRequests.day],
+            set_={"used": AiPersonRequests.used + 1},
+            where=None if own is None else AiPersonRequests.used < own,
+        )
+        .returning(AiPersonRequests.used)
+    )
+    if person is None:
+        await session.commit()
+        return PERSONAL.format(own)
+    if not await _take_scope(session, limit, team_id, user_id, day):
+        await _give_back_person(session, user_id, day)
+        return f"The AI limit of {limit} requests a day is used up. Try again tomorrow."
+    await session.commit()
+    return None
+
+
+async def _give_back_person(session: AsyncSession, user_id: UUID, day: date) -> None:
+    await session.execute(
+        update(AiPersonRequests)
+        .where(
+            AiPersonRequests.user_id == user_id,
+            AiPersonRequests.day == day,
+            AiPersonRequests.used > 0,
+        )
+        .values(used=AiPersonRequests.used - 1)
+    )
+    await session.commit()
 
 
 async def _give_back(session: AsyncSession, team_id: UUID | None, user_id: UUID, day: date) -> None:
@@ -108,7 +154,7 @@ async def _give_back(session: AsyncSession, team_id: UUID | None, user_id: UUID,
         .where(_scope(team_id, user_id), AiRequests.day == day, AiRequests.used > 0)
         .values(used=AiRequests.used - 1)
     )
-    await session.commit()
+    await _give_back_person(session, user_id, day)
 
 
 def _problem(error: ValidationError) -> str:
@@ -196,7 +242,7 @@ async def take(
     """Checks who may ask, then takes one of the day's requests. Used by routes and jobs alike.
 
     Raises 404 when AI is off, 403 for anyone but the owner when claude_cli is the platform, and
-    429 when the day is used up.
+    429 when the day is used up, either the team's or the person's own limit.
     """
     if writer is None:
         raise HTTPException(404, NOT_SET)
@@ -204,10 +250,10 @@ async def take(
         raise HTTPException(403, OWNER_ONLY)
     day = today()
     limit = await _limit(session, settings, user, team_id)
-    if not await _take(session, limit, team_id, user.id, day):
-        raise HTTPException(
-            429, f"The AI limit of {limit} requests a day is used up. Try again tomorrow."
-        )
+    own = await ai_limits.requests_a_day(session, user.id)
+    problem = await _take(session, limit, own, team_id, user.id, day)
+    if problem is not None:
+        raise HTTPException(429, problem)
     return Ai(session, writer, team_id, user.id, day)
 
 
@@ -230,4 +276,9 @@ async def usage(
         await find_team(session, team, user.id, "viewer")
     limit = await _limit(session, settings, user, team)
     used = await _used(session, team, user.id, today())
-    return AiLeft(limit=limit, left=max(limit - used, 0))
+    left = max(limit - used, 0)
+    own = await ai_limits.requests_a_day(session, user.id)
+    if own is not None:
+        person = await ai_limits.used_today(session, user.id, today())
+        left = min(left, max(own - person, 0))
+    return AiLeft(limit=limit, left=left)

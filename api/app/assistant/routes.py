@@ -199,7 +199,7 @@ async def overview(user: Owner, request: Request, session: Session) -> Overview:
         ),
         budget=Budget(
             spent_usd=await budget.spent(session, settings, user.id, now) / 1_000_000_000,
-            limit_usd=float(settings.assistant_daily_limit_usd),
+            limit_usd=await budget.allowance(session, settings, user.id) / 1_000_000_000,
             timezone=settings.assistant_timezone,
         ),
         messages=shown,

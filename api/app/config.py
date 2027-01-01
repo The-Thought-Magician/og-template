@@ -125,6 +125,8 @@ class Settings(BaseSettings):
     assistant_owner_email: str | None = None
     assistant_model: str = "claude-haiku-5-5"
     assistant_daily_limit_usd: Decimal = Field(default=Decimal(1), ge=0)
+    # The most any person may set their own daily limit to. Unset, there is no cap.
+    assistant_max_limit_usd: Decimal | None = Field(default=None, ge=0)
     assistant_timezone: Annotated[str, AfterValidator(_zone)] = "Asia/Kolkata"
     telegram_bot_token: SecretStr | None = None
     # Voice notes are heard only when this names a file in app/platforms/transcribe.

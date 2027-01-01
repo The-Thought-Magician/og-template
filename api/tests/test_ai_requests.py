@@ -15,6 +15,7 @@ from starlette.requests import Request
 from app.ai import (
     NOT_SET,
     OWNER_ONLY,
+    PERSONAL,
     UNAVAILABLE,
     UNUSABLE,
     Ai,
@@ -24,7 +25,7 @@ from app.ai import (
 )
 from app.config import Settings
 from app.main import create_app
-from app.models import User
+from app.models import AiLimits, AiPersonRequests, AiRequests, User
 from app.platforms import PlatformError
 from app.platforms.ai_text import Message, Prompt, Reply, Tokens
 
@@ -307,3 +308,93 @@ def test_the_usage_route_is_there_only_with_a_provider(settings: Settings) -> No
 
 async def test_the_config_says_that_ai_is_on(client: AsyncClient) -> None:
     assert (await client.get("/api/config")).json()["ai"] is True
+
+
+async def own_limit(app: FastAPI, name: str, requests: int) -> None:
+    async with app.state.sessions.begin() as session:
+        user_id = await session.scalar(select(User.id).where(User.email == f"{name}@example.com"))
+        session.add(AiLimits(user_id=user_id, requests_a_day=requests))
+
+
+async def person_used(app: FastAPI, name: str) -> int:
+    async with app.state.sessions() as session:
+        user_id = await session.scalar(select(User.id).where(User.email == f"{name}@example.com"))
+        used = await session.scalar(
+            select(AiPersonRequests.used).where(AiPersonRequests.user_id == user_id)
+        )
+        return used or 0
+
+
+async def team_used(app: FastAPI, team: UUID) -> int:
+    async with app.state.sessions() as session:
+        used = await session.scalar(select(AiRequests.used).where(AiRequests.team_id == team))
+        return used or 0
+
+
+async def test_a_persons_own_limit_stops_them_outside_a_team(app: FastAPI, join: Join) -> None:
+    client = await join("owner")
+    await own_limit(app, "owner", 1)
+    app.state.writer = Scripted()
+    async with ai_as(app, "owner"):
+        pass
+    with pytest.raises(HTTPException) as caught:
+        async with ai_as(app, "owner"):
+            pass
+    assert caught.value.status_code == 429
+    assert caught.value.detail == PERSONAL.format(1)
+    assert await left(client) == {"limit": 2, "left": 0}
+
+
+async def test_the_team_limit_stops_first_and_the_refused_request_is_not_counted(
+    app: FastAPI, join: Join
+) -> None:
+    client = await join("owner")
+    team = await make_team(client)
+    await own_limit(app, "owner", 5)
+    app.state.writer = Scripted()
+    for _ in range(2):
+        async with ai_as(app, "owner", team):
+            pass
+    with pytest.raises(HTTPException) as caught:
+        async with ai_as(app, "owner", team):
+            pass
+    assert caught.value.detail == "The AI limit of 2 requests a day is used up. Try again tomorrow."
+    assert await person_used(app, "owner") == 2
+    assert await team_used(app, team) == 2
+
+
+async def test_the_persons_own_limit_is_named_inside_a_team(app: FastAPI, join: Join) -> None:
+    client = await join("owner")
+    team = await make_team(client)
+    await own_limit(app, "owner", 1)
+    app.state.writer = Scripted()
+    async with ai_as(app, "owner", team):
+        pass
+    with pytest.raises(HTTPException) as caught:
+        async with ai_as(app, "owner", team):
+            pass
+    assert caught.value.detail == PERSONAL.format(1)
+    assert await team_used(app, team) == 1
+
+
+async def test_a_persons_own_limit_of_zero_stops_the_first_request(
+    app: FastAPI, join: Join
+) -> None:
+    await join("owner")
+    await own_limit(app, "owner", 0)
+    app.state.writer = Scripted()
+    with pytest.raises(HTTPException) as caught:
+        async with ai_as(app, "owner"):
+            pass
+    assert caught.value.detail == PERSONAL.format(0)
+    assert await person_used(app, "owner") == 0
+
+
+async def test_a_failed_platform_gives_the_persons_request_back(app: FastAPI, join: Join) -> None:
+    await join("owner")
+    await own_limit(app, "owner", 5)
+    app.state.writer = Scripted(PlatformError(CLAUDE, code="timeout"))
+    async with ai_as(app, "owner") as ai:
+        with pytest.raises(HTTPException):
+            await ai.answer(PROMPT)
+    assert await person_used(app, "owner") == 0

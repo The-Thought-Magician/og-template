@@ -1,0 +1,41 @@
+"""each person's own AI limits, and their AI requests on each day
+
+Revision ID: e4daf6b80c35
+Revises: a3e9d2b7c4f1
+Create Date: 2027-01-01
+
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+
+revision: str = "e4daf6b80c35"
+down_revision: str | Sequence[str] | None = "a3e9d2b7c4f1"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def upgrade() -> None:
+    op.create_table(
+        "ai_limits",
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("requests_a_day", sa.Integer(), nullable=True),
+        sa.Column("dollars_a_day", sa.BigInteger(), nullable=True),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("user_id"),
+    )
+    op.create_table(
+        "ai_person_requests",
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("day", sa.Date(), nullable=False),
+        sa.Column("used", sa.Integer(), nullable=False),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("user_id", "day"),
+    )
+
+
+def downgrade() -> None:
+    op.drop_table("ai_person_requests")
+    op.drop_table("ai_limits")
