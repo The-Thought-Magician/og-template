@@ -39,6 +39,12 @@ class Grant(BaseModel):
     gone: bool
 
 
+class Status(BaseModel):
+    # Connecting is offered only when the client and the key are set.
+    ready: bool
+    grants: list[Grant]
+
+
 def _google(request: Request, settings: Settings) -> Google:
     return Google(request.app.state.http, request.app.state.sessions, settings)
 
@@ -56,10 +62,10 @@ def _done(settings: Settings, outcome: str) -> RedirectResponse:
 
 
 @router.get("")
-async def status(owner: Owner, session: Session) -> list[Grant]:
+async def status(owner: Owner, session: Session, settings: AppSettings) -> Status:
     rows = await session.scalars(select(AssistantGrant).where(AssistantGrant.user_id == owner.id))
     found = {row.service: row for row in rows}
-    return [
+    grants = [
         Grant(
             service=service,
             connected=service in found,
@@ -67,6 +73,12 @@ async def status(owner: Owner, session: Session) -> list[Grant]:
         )
         for service in SERVICES
     ]
+    ready = bool(
+        settings.assistant_google_client_id
+        and settings.assistant_google_client_secret is not None
+        and settings.assistant_key.get_secret_value()
+    )
+    return Status(ready=ready, grants=grants)
 
 
 @router.get("/start", status_code=303)

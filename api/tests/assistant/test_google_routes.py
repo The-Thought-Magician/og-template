@@ -196,7 +196,8 @@ async def test_a_connected_grant_is_sealed_and_shown_as_connected(
     assert row.service == "mail" and row.gone is False
     assert FAKE_REFRESH not in row.sealed
     status = await client.get(BASE)
-    assert {item["service"]: item["connected"] for item in status.json()} == {
+    assert status.json()["ready"] is True
+    assert {item["service"]: item["connected"] for item in status.json()["grants"]} == {
         "mail": True,
         "calendar": False,
     }
@@ -274,3 +275,27 @@ async def test_the_service_must_be_mail_or_calendar(app: FastAPI, client: AsyncC
     await signed_in(app, client)
     assert (await client.delete(f"{BASE}/drive")).status_code == 422
     assert (await client.get(f"{BASE}/start", params={"service": "drive"})).status_code == 422
+
+
+async def test_status_says_when_google_is_not_ready(
+    app: FastAPI, client: AsyncClient, settings: Settings
+) -> None:
+    await signed_in(app, client)
+    settings.assistant_key = SecretStr("")
+    body = (await client.get(BASE)).json()
+    assert body == {
+        "ready": False,
+        "grants": [
+            {"service": "mail", "connected": False, "gone": False},
+            {"service": "calendar", "connected": False, "gone": False},
+        ],
+    }
+
+
+async def test_a_callback_for_a_service_that_does_not_exist_fails(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    await signed_in(app, client)
+    client.cookies.set(COOKIE, "drive.same.verifier")
+    response = await client.get(f"{BASE}/callback", params={"state": "same", "code": "c"})
+    assert response.headers["location"] == "/assistant?google=failed"

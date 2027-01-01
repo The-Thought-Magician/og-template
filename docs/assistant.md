@@ -28,12 +28,35 @@ It answers 404 to everyone except the owner's account with a confirmed email.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ASSISTANT_DAILY_LIMIT_USD` | `1` | The most the AI may cost in one day, in US dollars |
+| `ASSISTANT_DAILY_LIMIT_USD` | `1` | The start value of each person's daily limit, in US dollars |
+| `ASSISTANT_MAX_LIMIT_USD` | none | Nobody may set a daily limit above this |
+| `ASSISTANT_KEY` | none | Seals the Google grants; needed before Google can be connected |
+| `ASSISTANT_GOOGLE_CLIENT_ID` and `_SECRET` | none | Turn on Google mail and calendar, see below |
 | `ASSISTANT_TIMEZONE` | `Asia/Kolkata` | Where your day starts, and how times without a zone are read |
 | `ASSISTANT_MODEL` | `claude-haiku-5-5` | Only models with a price in `app/assistant/budget.py` are called |
 | `TELEGRAM_BOT_TOKEN` | none | Turns Telegram on |
 
 It reads the mail that `app.mail` collects, see [mail.md](mail.md).
+
+### Google mail and calendar
+
+These let the assistant read and write the owner's Gmail and Google Calendar.
+Nothing here was tried with a real account; the tests use fakes that answer as Google's documented examples.
+
+1. In Google Cloud, make a project and turn on the Gmail API and the Google Calendar API.
+2. Set the OAuth consent screen to an external user type.
+   While its publishing status is "Testing", Google gives refresh tokens that expire after 7 days, so a connection must be made again each week.
+   Publishing the app removes that limit but needs Google's review.
+3. Make an OAuth client of the type "Web application".
+   Its redirect URI is your web origin, `WEB_ORIGIN`, followed by `/api/assistant/google/callback`.
+4. Put the client ID and secret in `ASSISTANT_GOOGLE_CLIENT_ID` and `ASSISTANT_GOOGLE_CLIENT_SECRET`.
+5. Make `ASSISTANT_KEY` a long random text, for example with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
+   It seals the refresh tokens in the database; losing it means connecting again.
+6. Restart the API, then connect mail or calendar on the Assistant page.
+
+Mail asks for `https://www.googleapis.com/auth/gmail.modify`, which reads, writes drafts and labels, and moves to the bin, but never deletes for good.
+Calendar asks for `https://www.googleapis.com/auth/calendar.events`.
+Each is asked for only when you turn it on, and "Disconnect" revokes it at Google and deletes it here.
 
 ### Telegram
 
@@ -116,6 +139,8 @@ None of these has been tried with a real account.
 | List and create reminders | Delete a reminder |
 | List, save and change notes and memory | Delete a note |
 | Tell the time | Create a reminder or scheduled prompt after reading text from others |
+| Search and read Gmail, make and change drafts, change labels | Send a draft or move a thread to the bin |
+| List Google Calendar events, busy times, create and change events | Create or change an event with guests; delete an event |
 
 An approval shows the exact recipient, subject and text, built by the program and not by the AI.
 Only your press of Approve, on the page or in Telegram, runs it, and it runs exactly what was shown, once.
@@ -124,6 +149,10 @@ An approval expires after a day.
 
 Small actions have an Undo button in the activity list.
 Undo does not work after the thing has changed again.
+Google Calendar changes have no Undo; change or delete the event in Google Calendar.
+Gmail label changes can be undone, and a draft is never sent without your approval.
+Once the chat has read text from others, label changes and Google Calendar creates or changes ask too.
+Drafts do not ask, because nothing is sent.
 
 ### Text from other people
 
@@ -196,6 +225,13 @@ Approvals still waiting can be decided as before.
 
 To upgrade, run `uv run alembic upgrade head`, then restart both the API and `app.assistant`, so that they agree.
 
+## Your own daily limit
+
+Each person sets their own limit on the account page, and it works at the next call.
+A request limit counts every AI request you make, in a team or outside one; the lower of your limit and the team's stops a call, and the sentence says which.
+The assistant's dollar limit is yours too; it starts at `ASSISTANT_DAILY_LIMIT_USD`, and it never goes above `ASSISTANT_MAX_LIMIT_USD` when that is set.
+0 means no use today.
+
 ## Spending
 
 Before each AI call its worst possible cost is set aside, and the real cost replaces it afterwards.
@@ -233,7 +269,8 @@ Held reminders are sent late after you turn it on again.
 
 ## Not built yet
 
-Gmail, Google Calendar, a browser, spoken replies, SMS, phone calls and payments.
+A browser, spoken replies, SMS, phone calls and payments.
+Calendar sync and invitations sent without the owner's approval.
 
 ## For developers
 

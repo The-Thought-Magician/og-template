@@ -727,6 +727,13 @@ Every route answers 404 to anyone but that account with a confirmed email; `user
 | `POST /api/assistant/notes/{id}/delete`, also `events` and `reminders` | | 204 | 404 |
 | `POST /api/assistant/telegram/code` | | `{code}`, valid for 10 minutes | |
 | `POST /api/assistant/telegram/unlink` | | 204 | |
+| `GET /api/assistant/google` | | `AssistantGoogle`: `{ready, grants: [{service, connected, gone}]}`, for `mail` and `calendar`; `ready` when the client and `ASSISTANT_KEY` are set | 404 |
+| `GET /api/assistant/google/start?service=mail` or `calendar` | | 303 to Google, with a cookie of 10 minutes that holds the state and the PKCE verifier | 404 no client set, 409 no `ASSISTANT_KEY`, 422 service |
+| `GET /api/assistant/google/callback` | Google's `code` and `state` | 303 to `/assistant?google=mail-connected`, `calendar-connected`, `cancelled` or `failed` | |
+| `DELETE /api/assistant/google/{service}` | | `AssistantGoogle`, not connected, after revoking the grant at Google when it answers | 404, 422 service |
+
+The refresh token is sealed with `ASSISTANT_KEY` and is never logged or sent to the model.
+Google's refusal of a grant marks it `gone`; the tools then say to connect again.
 
 ## Insights feature
 
@@ -808,11 +815,24 @@ Every AI route calls `ai_for`. AI is on only while `AI_TEXT_PROVIDER` names a pl
 
 | Route | Body | Success | Errors |
 |---|---|---|---|
-| `GET /api/ai/usage?team={id}` | | `AiLeft` for the team, or for the person without `team` | 401, 404 unknown team or not a member |
+| `GET /api/ai/usage?team={id}` | | `AiLeft` for the team, or for the person without `team`; `left` is the lower of the team's and the person's own | 401, 404 unknown team or not a member |
+| `GET /api/account/ai-limits` | | `AiStatus` | 401 |
+| `POST /api/account/ai-limits` | `AiLimits`; a field left out goes back to its default | `AiStatus` | 401, 422 a value out of range or an unknown field |
+
+Mounted when `AI_TEXT_PROVIDER` or the assistant is on.
 
 ```ts
 type AiLeft = { limit: number; left: number }
+type AiLimits = { requests_a_day: number | null; dollars_a_day: string | null }
+type AiStatus = AiLimits & {
+  requests_used_today: number;
+  dollars_used_today: string;
+  dollars_allowed_today: string;
+};
 ```
+
+- Requests: a person's own `requests_a_day` counts every AI request they make, in a team too, and the lower of their cap and the team's stops a call. Null means no cap of their own.
+- Dollars are decimal strings with up to 9 places; they are stored in billionths of a US dollar. `dollars_allowed_today` is what the assistant may spend today after `ASSISTANT_MAX_LIMIT_USD`.
 
 - `claude_cli` runs `claude -p` on this computer and is for the owner only. `CLAUDE_CLI_OWNER_EMAIL` is required with it (a blank one stops the server from starting), it counts only as the account's present email, and any other user gets 403 "AI is set up for its owner only here." The check is in `ai_for`, so no route can skip it. Other platforms have no such check.
 - A request is counted per team, or per person outside any team: 10 a day free and 200 pro (`FREE_TEAM_AI_REQUESTS`, `PRO_TEAM_AI_REQUESTS`). A team is pro while one of its owners is. Days are UTC.
