@@ -275,7 +275,7 @@ export type PresencePlace = { kind: "book" | "board"; id: string; row?: string; 
 // Money: see docs/contract.md "Money". Amounts are whole numbers in the smallest unit of the currency.
 export type LedgerSummary = { id: string; title: string; currency: string; decimals: number; archived: boolean };
 export type Category = { id: string; title: string; colour: BoardColour; kind: "spending" | "income"; archived: boolean };
-export type LedgerOut = LedgerSummary & { has_entries: boolean; categories: Category[] };
+export type LedgerOut = LedgerSummary & { has_entries: boolean; categories: Category[]; team_id: string; role: Role };
 export const makeLedger = (team: string, body: { title: string; currency: string }) => api<LedgerSummary>("POST", `/api/teams/${team}/ledgers`, body);
 export const listLedgers = (team: string) => api<LedgerSummary[]>("GET", `/api/teams/${team}/ledgers`);
 export const showLedger = (id: string) => api<LedgerOut>("GET", `/api/ledgers/${id}`);

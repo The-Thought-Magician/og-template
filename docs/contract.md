@@ -926,7 +926,7 @@ Only when `MONEY_ENABLED=true`; it uses teams, so `config.money` is then true an
 
 ```ts
 type LedgerSummary = { id: string; title: string; currency: string; decimals: number; archived: boolean }
-type LedgerOut = LedgerSummary & { has_entries: boolean }
+type LedgerOut = LedgerSummary & { has_entries: boolean; team_id: string; role: Role }
 ```
 
 - `currency` is three capital letters (ISO 4217), such as `INR`. It cannot change once the ledger has an entry (409); the same currency sent again is no change.

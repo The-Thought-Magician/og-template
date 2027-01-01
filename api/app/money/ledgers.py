@@ -21,7 +21,7 @@ from app.inputs import Colour, Title
 from app.models import MoneyCategory, MoneyEntry, MoneyLedger
 from app.money.amounts import decimals_of
 from app.money.categories import CategoryOut, categories_of
-from app.teams import find_team, is_pro
+from app.teams import Role, find_team, is_pro
 
 router = APIRouter(prefix="/api")
 
@@ -65,6 +65,9 @@ class LedgerOut(LedgerSummary):
     # Once true, the currency is fixed.
     has_entries: bool
     categories: list[CategoryOut]
+    team_id: UUID
+    # The asking person's role in the ledger's team.
+    role: Role
 
 
 def summary(ledger: MoneyLedger) -> LedgerSummary:
@@ -135,25 +138,27 @@ async def list_ledgers(team_id: UUID, user: CurrentUser, session: Session) -> li
     return [summary(ledger) for ledger in ledgers]
 
 
-async def out(session: AsyncSession, ledger: MoneyLedger) -> LedgerOut:
+async def out(session: AsyncSession, ledger: MoneyLedger, role: Role) -> LedgerOut:
     return LedgerOut(
         **summary(ledger).model_dump(),
         has_entries=await has_entries(session, ledger.id),
         categories=await categories_of(session, ledger.id),
+        team_id=ledger.team_id,
+        role=role,
     )
 
 
 @router.get("/ledgers/{ledger_id}")
 async def show_ledger(ledger_id: UUID, user: CurrentUser, session: Session) -> LedgerOut:
-    ledger, _, _ = await find(session, MoneyLedger, ledger_id, user.id, "viewer")
-    return await out(session, ledger)
+    ledger, _, role = await find(session, MoneyLedger, ledger_id, user.id, "viewer")
+    return await out(session, ledger, role)
 
 
 @router.post("/ledgers/{ledger_id}")
 async def change_ledger(
     ledger_id: UUID, body: LedgerChange, user: CurrentUser, session: Session, settings: AppSettings
 ) -> LedgerOut:
-    ledger, _, _ = await find(session, MoneyLedger, ledger_id, user.id, "member", lock=True)
+    ledger, _, role = await find(session, MoneyLedger, ledger_id, user.id, "member", lock=True)
     if body.archived is False and ledger.archived_at is not None:
         await check_ledger_room(session, ledger.team_id, settings)
         ledger.archived_at = None
@@ -168,7 +173,7 @@ async def change_ledger(
             raise HTTPException(409, CURRENCY_FIXED)
         ledger.currency = body.currency
     await session.commit()
-    return await out(session, ledger)
+    return await out(session, ledger, role)
 
 
 @router.delete("/ledgers/{ledger_id}", status_code=204)

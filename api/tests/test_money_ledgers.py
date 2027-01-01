@@ -246,3 +246,20 @@ async def test_a_member_turned_into_a_viewer_cannot_change_the_ledger(
     assert (await bob.post(f"/api/ledgers/{ledger}", json={"title": "x"})).status_code == 403
     assert (await bob.get(f"/api/ledgers/{ledger}")).status_code == 200
     assert await count(app, MoneyCategory, ledger) == len(DEFAULT_CATEGORIES)
+
+
+async def test_a_ledger_names_its_team_and_the_readers_role(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    bob = await join("bob")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    await add(app, team, "bob", "member")
+    assert (await ada.get(f"/api/ledgers/{ledger}")).json()["role"] == "owner"
+    shown = (await bob.get(f"/api/ledgers/{ledger}")).json()
+    assert shown["team_id"] == team
+    assert shown["role"] == "member"
+    await set_role(app, team, "bob", "viewer")
+    assert (await bob.get(f"/api/ledgers/{ledger}")).json()["role"] == "viewer"
+    changed = await ada.post(f"/api/ledgers/{ledger}", json={"title": "Flat"})
+    assert changed.json()["team_id"] == team
+    assert changed.json()["role"] == "owner"
