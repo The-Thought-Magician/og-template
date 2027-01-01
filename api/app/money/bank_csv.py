@@ -344,7 +344,12 @@ async def proposals(
     if not texts:
         return {}
     found = await session.execute(
-        select(func.lower(MoneyEntry.what), MoneyEntry.kind, MoneyEntry.category_id, func.count())
+        select(
+            func.lower(MoneyEntry.what).label("text"),
+            MoneyEntry.kind,
+            MoneyEntry.category_id,
+            func.count().label("times"),
+        )
         .join(MoneyCategory, MoneyCategory.id == MoneyEntry.category_id)
         .where(
             MoneyEntry.ledger_id == ledger_id,
@@ -353,12 +358,12 @@ async def proposals(
         )
         .group_by(func.lower(MoneyEntry.what), MoneyEntry.kind, MoneyEntry.category_id)
     )
-    best: dict[tuple[str, str], tuple[int, str, UUID]] = {}
-    for text, kind, category, count in found:
-        rank = (count, str(category), category)
-        if (text, kind) not in best or rank[:2] > best[(text, kind)][:2]:
-            best[(text, kind)] = rank
-    return {key: category for key, (_, _, category) in best.items()}
+    # Sorted by count, then by id, so the last one written for a text and kind is the one to keep.
+    best: dict[tuple[str, str], UUID] = {}
+    ordered = sorted(found, key=lambda row: (row.times, str(row.category_id)))
+    for row in ordered:
+        best[(row.text, row.kind)] = row.category_id
+    return best
 
 
 Key = tuple[date, str, int, str]

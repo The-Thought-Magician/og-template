@@ -480,6 +480,9 @@ async def test_a_body_is_a_plan_and_a_file_and_a_broken_one_is_refused(
         assert response.json()["detail"] == "The plan is not readable."
         imported = await ada.post(f"/api/ledgers/{ledger}/csv/import", content=body)
         assert imported.status_code == 422, body
+    no_plan = await ada.post(f"/api/ledgers/{ledger}/csv/import", content=framed(b"", STATEMENT))
+    assert no_plan.status_code == 422
+    assert no_plan.json()["detail"] == "The plan is not readable."
 
 
 async def test_a_line_with_no_proposal_takes_the_other_or_income_category(
