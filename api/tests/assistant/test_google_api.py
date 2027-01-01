@@ -1,6 +1,7 @@
 """The Google client: the grant, its access token, the calls and how they fail. Google is a fake
 that answers as its documented examples do, and no request leaves the test."""
 
+import logging
 from collections.abc import Callable
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
@@ -274,3 +275,31 @@ async def test_an_answer_with_no_body_is_none(
     await store(app, owner, google, "calendar")
     async with app.state.sessions() as session:
         assert await google.call(session, owner, "calendar", "DELETE", "x") is None
+
+
+def test_the_consent_address_holds_the_client_id_and_never_the_secret(
+    app: FastAPI, google_settings: Settings
+) -> None:
+    google = fake(app, google_settings, scripted()[0])
+    url = google.authorize_url("mail", "the state", "the challenge", "https://x.example/cb")
+    query = {key: values[0] for key, values in parse_qs(urlsplit(url).query).items()}
+    assert query["client_id"] == "test-client"
+    assert "client_secret" not in query
+    assert "test-secret" not in url
+
+
+async def test_the_secret_is_in_no_log_or_error(
+    app: FastAPI, owner: UUID, google_settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    refused = httpx.Response(500, json={"error": "server_error"})
+    google = fake(app, google_settings, scripted(token=refused)[0])
+    assert await google.exchange("code", "verifier", "https://x.example/cb") is None
+    handler, _ = scripted(httpx.Response(403))
+    google = fake(app, google_settings, handler)
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        with pytest.raises(Failed) as caught:
+            await google.call(session, owner, "mail", "GET", "threads")
+    assert "test-secret" not in caplog.text
+    assert "test-secret" not in str(caught.value)

@@ -57,8 +57,9 @@ class Google:
     def authorize_url(self, service: Service, state: str, challenge: str, redirect: str) -> str:
         """Only the one scope of this service is asked for. `prompt=consent` makes Google give a
         refresh token every time."""
+        # The secret is sent only to Google's token address, never in a browser address.
         params = {
-            **self._client(),
+            "client_id": self.settings.assistant_google_client_id or "",
             "redirect_uri": redirect,
             "response_type": "code",
             "scope": SCOPES[service],
