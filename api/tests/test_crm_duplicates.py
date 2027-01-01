@@ -15,7 +15,7 @@ from test_tables_books import column_named, ok
 from test_teams import Join, add
 
 from app.config import Settings
-from app.models import File, RowFile
+from app.models import File, RowFile, RowLink
 
 
 @pytest.fixture
@@ -394,3 +394,19 @@ async def test_a_join_of_the_same_values_writes_no_lost_value(join: Join, app: F
     assert response.status_code == 204
     texts = [entry["text"] for entry in await timeline(ada, crm["id"], keep)]
     assert texts == ["Joined with Ana"]
+
+
+async def test_a_link_between_the_two_joined_rows_is_gone(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    people = crm["roles"]["people"]
+    # A person without a name is matched by the email alone.
+    keep = await person(app, ada, crm, {"Email": "bo@acme.com"})
+    drop = await person(app, ada, crm, {"Name": "Bo", "Email": "bo@acme.com"})
+    assert await found(ada, crm["id"]) == [("Same email", frozenset({keep, drop}))]
+    knows = {"title": "Knows", "kind": "link", "options": {"table": people}}
+    made = (await ok(ada.post(f"/api/tables/{people}/columns", json=knows))).json()["id"]
+    body = {"rows": [{"id": drop, "cells": {made: [keep]}}]}
+    await ok(ada.post(f"/api/tables/{people}/rows/change", json=body))
+    await ok(ada.post(f"/api/crm/{crm['id']}/merge", json={"keep": keep, "drop": drop}))
+    async with app.state.sessions() as session:
+        assert await session.scalar(select(func.count()).select_from(RowLink)) == 0

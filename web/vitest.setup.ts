@@ -31,7 +31,8 @@ if (typeof HTMLDialogElement !== "undefined") {
 
 afterEach(() => {
   cleanup();
-  window.sessionStorage.clear();
+  // Tests that run without jsdom have no window.
+  if (typeof window !== "undefined") window.sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.restoreAllMocks();

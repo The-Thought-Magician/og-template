@@ -55,6 +55,7 @@ function show(routes: Parameters<typeof open>[1] = {}, data: object = overview) 
   return open(<Assistant />, {
     "GET /api/auth/me": () => json({ ...user, assistant: true }),
     "GET /api/assistant": () => json(data),
+    "GET /api/assistant/google": () => json({ ready: false, grants: [] }),
     [VOICE]: heard,
     [SAY]: answered,
     ...routes,

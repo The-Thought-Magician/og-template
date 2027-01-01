@@ -50,8 +50,7 @@ async def roles_of(session: AsyncSession, book_id: UUID) -> dict[str, str]:
     )
     roles: dict[str, str] = {}
     for table_title, table_id, column_title, column_id in found.all():
-        if table_title in TABLE_ROLES:
-            roles[TABLE_ROLES[table_title]] = str(table_id)
+        roles[TABLE_ROLES[table_title]] = str(table_id)
         if column_title is not None and (table_title, column_title) in COLUMN_ROLES:
             roles[COLUMN_ROLES[(table_title, column_title)]] = str(column_id)
     return roles
