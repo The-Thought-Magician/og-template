@@ -6,12 +6,28 @@ const NOTHING: Chosen = { platforms: {}, settings: {}, connect_sites: [] };
 
 let kept: { until: number; csp: string; blog: boolean; teams: boolean } | undefined;
 
+const api = () => process.env.API_URL ?? "http://127.0.0.1:8000";
+
+const FRAMED = /^\/form\/embed\/([0-9a-f-]{36})$/i;
+// What the API may answer: nobody, or https sites only. Anything else would end the directive or let everyone in.
+const SITES = /^frame-ancestors ('none'|https:\/\/[a-z0-9.-]+(:\d+)?( https:\/\/[a-z0-9.-]+(:\d+)?)*)$/i;
+
+/** The sites that may show this form in a frame, as its maker listed them. Nobody while that is unknown. */
+async function framers(form: string) {
+  try {
+    const response = await fetch(`${api()}/api/forms/${form}/frame`, { signal: AbortSignal.timeout(2000) });
+    const sites = response.ok ? (await response.text()).trim() : "";
+    return SITES.test(sites) ? sites : "frame-ancestors 'none'";
+  } catch {
+    return "frame-ancestors 'none'";
+  }
+}
+
 async function current() {
   if (kept && Date.now() < kept.until) return kept;
   const development = process.env.NODE_ENV === "development";
   try {
-    const api = process.env.API_URL ?? "http://127.0.0.1:8000";
-    const response = await fetch(`${api}/api/config`, { signal: AbortSignal.timeout(2000) });
+    const response = await fetch(`${api()}/api/config`, { signal: AbortSignal.timeout(2000) });
     if (!response.ok) throw new Error(`The API answered ${response.status}.`);
     const chosen = (await response.json()) as Chosen & { teams?: boolean };
     kept = { until: Date.now() + KEPT_FOR_MS, csp: await policy(chosen, development), blog: !!chosen.platforms.content, teams: !!chosen.teams };
@@ -34,7 +50,8 @@ export async function proxy(request: NextRequest) {
   const gone = (!blog && /^\/blog(\/|$)/.test(path)) || (!teams && /^\/(teams|invite)(\/|$)/.test(path));
   // Nothing is at this address, so Next.js answers 404 with its not found page.
   const response = gone ? NextResponse.rewrite(new URL("/blog-is-off", request.url)) : NextResponse.next();
-  response.headers.set("Content-Security-Policy", csp);
+  const form = FRAMED.exec(path)?.[1];
+  response.headers.set("Content-Security-Policy", form ? csp.replace("frame-ancestors 'none'", await framers(form)) : csp);
   return response;
 }
 

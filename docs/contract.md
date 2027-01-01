@@ -1360,7 +1360,7 @@ type Logged = { people: Named[] }
 - `rows` (at most 100 people of this CRM) names the people for a pasted text with no headers; then no address is needed. Each row must be a person of this CRM (422 otherwise).
 - The entry is dated by the email's Date header, and by now when that is missing, unreadable or in the future.
 - The text of an HTML email is read as the assistant reads mail (`app/html_text.py`): hidden parts and scripts are left out.
-- Nothing is read from a mailbox. The date of the email is not used: the entry is dated when it is logged.
+- Nothing is read from a mailbox.
 
 ### AI
 

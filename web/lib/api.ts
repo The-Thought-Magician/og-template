@@ -7,7 +7,9 @@ export type Config = {
   /** Whether automations may send email here. Absent or false: the page says email is off. */
   automation_email?: boolean;
   /** Whether form apps are on here. Absent or false: their routes are not there. */
-  forms_app?: boolean };
+  forms_app?: boolean;
+  /** Whether the expenses app and the CRM are on here. Absent or false: their routes are not there. */
+  money?: boolean; crm?: boolean };
 /** What is left of a day's AI requests, for a team or for the person. */
 export type AiLeft = { limit: number; left: number };
 /** What Talk heard: the words said, and the tidy words (the same as the words when tidying did not run). */
@@ -224,7 +226,7 @@ export type CrmRowPage = { id: string; table: "people" | "companies" | "deals"; 
 export type CrmImported = { imported: CsvImported; duplicates: CrmDuplicates };
 export type CrmChange = { text?: string; when?: string };
 
-/** Calls to the CRM routes. Raw-body routes (an .eml file, a CSV file) are not here. */
+/** Calls to the CRM routes. A file is sent as the raw body, with its own type. */
 export const crmApi = {
   make: (team: string, title: string, currency: string) => api<Crm>("POST", `/api/teams/${team}/crm`, { title, currency }),
   list: (team: string) => api<Crm[]>("GET", `/api/teams/${team}/crm`),
@@ -244,6 +246,9 @@ export const crmApi = {
   duplicates: (crm: string, table: "people" | "companies" = "people") => api<CrmDuplicates>("GET", `/api/crm/${crm}/duplicates?table=${table}`),
   merge: (crm: string, body: { keep: string; drop: string; take?: Record<string, "keep" | "drop"> }) => api<void>("POST", `/api/crm/${crm}/merge`, body),
   pasteEmail: (crm: string, body: { text: string; rows?: string[] }) => api<{ people: CrmNamed[] }>("POST", `/api/crm/${crm}/emails`, body),
+  sendEmailFile: (crm: string, file: Blob) => api<{ people: CrmNamed[] }>("POST", `/api/crm/${crm}/emails/eml`, file),
+  /** `into` is what the CSV import of tables takes: the table, and the column of each title. */
+  importCsv: (crm: string, into: object, file: Blob) => api<CrmImported>("POST", `/api/crm/${crm}/import?into=${encodeURIComponent(JSON.stringify(into))}`, file),
   suggest: (crm: string, text: string) => api<CrmProposal>("POST", `/api/crm/${crm}/suggest`, { text }),
   numbers: (crm: string) => api<CrmNumbers>("GET", `/api/crm/${crm}/numbers`),
 };
