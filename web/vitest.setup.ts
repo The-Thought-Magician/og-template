@@ -11,7 +11,7 @@ vi.mock("next/navigation", async (original) => {
   return {
     ...(await original<typeof import("next/navigation")>()),
     useRouter: () => router,
-    useParams: () => ({ id: url.id }),
+    useParams: () => ({ id: url.id, row: url.row }),
     usePathname: () => url.pathname,
     useSearchParams: () => new URLSearchParams(url.search),
   };
