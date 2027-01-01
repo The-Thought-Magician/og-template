@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
 import { removeSettlement, showBalances, listSettlements, type ApiError, type Balances, type Settlement } from "@/lib/api";
-import { dayWords, moneyWords, todayText, type Ctx } from "@/lib/money";
+import { dayWords, moneyWords, type Ctx } from "@/lib/money";
 import { SettleForm, type Start } from "./settle-form";
 
 /** Who is owed and who owes, the payments that settle it, "Settle up" with the amount filled in, and the past payments. */
