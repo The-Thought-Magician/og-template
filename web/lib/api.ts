@@ -5,7 +5,9 @@ export type Config = {
   /** The chosen browser platform of each feature, their public settings, and where uploads and live updates go. */
   platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[];
   /** Whether automations may send email here. Absent or false: the page says email is off. */
-  automation_email?: boolean };
+  automation_email?: boolean;
+  /** Whether form apps are on here. Absent or false: their routes are not there. */
+  forms_app?: boolean };
 /** What is left of a day's AI requests, for a team or for the person. */
 export type AiLeft = { limit: number; left: number };
 /** What Talk heard: the words said, and the tidy words (the same as the words when tidying did not run). */
@@ -172,8 +174,8 @@ export type FormField = { column: string; label: string; help: string; required:
 export type TableForm = { id: string; title: string; about: string; thanks: string; open: boolean; daily_limit: number; shared: boolean; fields: FormField[] };
 export type FormLink = { link: string };
 export type PublicFormField = { id: string; kind: TableKind; label: string; help: string; required: boolean; choices: { id: string; name: string }[] };
-export type PublicForm = { title: string; about: string; fields: PublicFormField[] };
-export type FormThanks = { thanks: string };
+export type PublicForm = { title: string; about: string; fields: PublicFormField[]; design?: FormDesign; closed?: string; frame_ancestors?: string };
+export type FormThanks = { thanks: string; score?: number; out_of?: number; right?: Record<string, string> };
 export type HistoryCell = { column_id: string; title: string; kind: string; old: unknown; new: unknown };
 export type HistoryChange = { id: string; who: string; at: string; cells: HistoryCell[] };
 export type SearchHit = { table_id: string; row_id: string; name: string; column_id: string; text: string };
@@ -201,3 +203,33 @@ export type AutomationRun = { id: string; state: "queued" | "running" | "done" |
 export type AutomationNotice = { id: string; team_id: string | null; text: string; read_at: string | null; created_at: string };
 /** Where a person is, sent to `POST /api/presence`. Only ids: never a value of a cell or card. */
 export type PresencePlace = { kind: "book" | "board"; id: string; row?: string; column?: string; card?: string; editing?: boolean };
+
+export type FormQuestionKind = "text" | "long_text" | "url" | "email" | "phone" | "number" | "checkbox" | "date" | "choice" | "choices" | "rating" | "yes_no" | "scale" | "ranking" | "matrix" | "section" | "file";
+export type FormRuleOp = "is" | "is_not" | "contains" | "more" | "less";
+export type FormRuleValue = string | number | boolean;
+export type FormQuestion = { key: string; kind: FormQuestionKind; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[]; rows: { label: string; column?: string | null }[]; show_when: { question: string; op: FormRuleOp; value: FormRuleValue } | null; logic: { op: FormRuleOp; value: FormRuleValue; goto: string }[]; correct?: string | null };
+export type FormPage = { key: string; title: string; text: string; questions: FormQuestion[] };
+export type FormDesign = { pages: FormPage[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null; opens_at: string | null; closes_at: string | null; most_answers: number | null; one_answer_an_email: boolean; closed_text: string; quiz: boolean; quiz_answers: boolean; embed_sites: string[] };
+export type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; shared: boolean; answers: number; last_answer: string | null };
+export type FormApp = FormAppSummary & { design: FormDesign };
+export type FormTemplate = { key: string; title: string; about: string };
+export type FormDraft = { title: string; design: FormDesign };
+export type FormDayCount = { day: string; started: number; finished: number; answers: number; left: Record<string, number> };
+export type FormResults = { counts: { started: number; finished: number; answers: number; left: Record<string, number> }; days: FormDayCount[]; questions: { key: string; label: string; kind: FormQuestionKind; column: string; answered: number; groups: { key: unknown; split: unknown; values: unknown[]; count: number }[] }[] };
+
+/** Form apps: the team's list, making and changing them, and the visitor's steps. */
+export const formApps = {
+  list: (team: string) => api<FormAppSummary[]>("GET", `/api/teams/${team}/form-apps`),
+  templates: (team: string) => api<FormTemplate[]>("GET", `/api/teams/${team}/form-app-templates`),
+  make: (team: string, body: { title: string; template?: string; design?: FormDesign }) => api<FormAppSummary>("POST", `/api/teams/${team}/form-apps`, body),
+  describe: (team: string, text: string) => api<FormDraft>("POST", `/api/teams/${team}/form-apps/describe`, { text }),
+  show: (id: string) => api<FormApp>("GET", `/api/form-apps/${id}`),
+  saveDesign: (id: string, body: { design: FormDesign; confirm?: boolean; delete_columns?: boolean }) => api<void>("POST", `/api/form-apps/${id}/design`, body),
+  results: (id: string) => api<FormResults>("GET", `/api/form-apps/${id}/results`),
+};
+
+/** A visitor's steps on a form app: how far they got, and the answer confirmed from an email. */
+export const formVisit = {
+  progress: (body: { token: string; event: "start" | "finish" | "left"; question?: string }) => api<void>("POST", "/api/forms/progress", body),
+  confirm: (token: string) => api<FormThanks>("POST", "/api/forms/confirm", { token }),
+};
