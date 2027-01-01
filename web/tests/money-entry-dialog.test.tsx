@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { EntryDialog } from "@/components/money/entry-dialog";
 import * as files from "@/lib/files";
-import { dayWords, type Ctx } from "@/lib/money";
+import { dayWords, moneyWords, type Ctx } from "@/lib/money";
 import { config, json, open } from "./server";
 import { ctxOf, entryOf, ledgerOut, viewerCtx } from "./money-fixtures";
 
@@ -229,6 +229,53 @@ describe("the change and the delete", () => {
     await user.click(screen.getByRole("button", { name: "Save the changes" }));
     expect(screen.getByRole("button", { name: "Save the changes" })).toBeDisabled();
     expect(what).toBeDisabled();
+  });
+});
+
+describe("a split by exact amounts", () => {
+  const exact = entryOf({ amount: 125000, shares: [{ user_id: "u1", amount: 70000 }, { user_id: "u2", amount: 55000 }] });
+
+  test("the shares show what is left to share, and nothing is sent until they add up", async () => {
+    const { calls } = show(ctxOf(), exact, { [ENTRY]: () => json(exact) });
+    const user = userEvent.setup();
+    const amount = await screen.findByRole("textbox", { name: "Amount" });
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    expect(screen.getByText(`${moneyWords(5000, "INR", 2)} still to share.`)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save the changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Make the shares add up to the whole amount first.");
+    expect(calls.some((call) => call.route === ENTRY)).toBe(false);
+    const second = screen.getByRole("textbox", { name: "Amount for Team member" });
+    await user.clear(second);
+    await user.type(second, "600");
+    expect(screen.getByText("The shares add up to the whole amount.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save the changes" }));
+    await screen.findByRole("status");
+    expect(calls.find((call) => call.route === ENTRY)?.body).toEqual({
+      amount: 130000,
+      split: { mode: "exact", people: [{ user: "u1", value: 70000 }, { user: "u2", value: 60000 }] },
+    });
+  });
+
+  test("a share more than the amount is said as too many, and nothing is sent", async () => {
+    const { calls } = show(ctxOf(), exact, { [ENTRY]: () => json(exact) });
+    const user = userEvent.setup();
+    const amount = await screen.findByRole("textbox", { name: "Amount" });
+    await user.clear(amount);
+    await user.type(amount, "1100");
+    expect(screen.getByText(`${moneyWords(15000, "INR", 2)} too many to share.`)).toBeInTheDocument();
+    expect(calls.some((call) => call.route === ENTRY)).toBe(false);
+  });
+
+  test("an amount change of an entry that is not split sends only the amount", async () => {
+    const { calls } = show(ctxOf(), entryOf(), { [ENTRY]: () => json(entryOf()) });
+    const user = userEvent.setup();
+    const amount = await screen.findByRole("textbox", { name: "Amount" });
+    await user.clear(amount);
+    await user.type(amount, "13");
+    await user.click(screen.getByRole("button", { name: "Save the changes" }));
+    await screen.findByRole("status");
+    expect(calls.find((call) => call.route === ENTRY)?.body).toEqual({ amount: 1300 });
   });
 });
 

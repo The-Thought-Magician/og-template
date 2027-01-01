@@ -5,7 +5,9 @@ import {
   amountText,
   budgetNote,
   budgetWords,
+  leftToShare,
   removeBudgetQuestion,
+  sharingWords,
   changesOf,
   currencyCode,
   draftPatch,
@@ -176,6 +178,15 @@ describe("budgets in words", () => {
 
   test("carried money is part of what is available", () => {
     expect(budgetWords({ ...row, carried: 500, spent: 2300, left: 200 }, "JPY", 0)).toMatch(/2,300 of .*2,500, .*200 left/);
+  });
+
+  test("what is left to share is worked out for exact amounts only", () => {
+    expect(leftToShare(null, 100)).toBeNull();
+    expect(leftToShare({ mode: "equal", people: [{ user: "u1" }] }, 100)).toBeNull();
+    expect(leftToShare({ mode: "exact", people: [{ user: "u1", value: 70 }, { user: "u2", value: null }] }, 100)).toBe(30);
+    expect(sharingWords(30, "INR", 2)).toBe(`${moneyWords(30, "INR", 2)} still to share.`);
+    expect(sharingWords(-30, "INR", 2)).toBe(`${moneyWords(30, "INR", 2)} too many to share.`);
+    expect(sharingWords(0, "INR", 2)).toBe("The shares add up to the whole amount.");
   });
 
   test("removing a budget says since when it holds when it was set for an earlier month", () => {

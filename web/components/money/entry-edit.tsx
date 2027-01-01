@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Talk } from "@/components/talk";
 import { useSession } from "@/components/session";
 import { changeEntry, type Entry, type EntryIn } from "@/lib/api";
-import { changesOf, entryIn, formEntry, formOf, kindOf, type Ctx, type EntryForm } from "@/lib/money";
+import { changesOf, entryIn, formEntry, formOf, kindOf, leftToShare, parseAmount, sharingWords, type Ctx, type EntryForm } from "@/lib/money";
 import { ReceiptField } from "./receipt-field";
 import { SplitFields } from "./split-fields";
 
@@ -22,6 +22,8 @@ export function EntryEdit({ ctx, entry, busy, onBusy, onSaved }: { ctx: Ctx; ent
   const splitOpen = !payerLocked;
 
   const set = (patch: Partial<EntryForm>) => setForm((current) => ({ ...current, ...patch }));
+  const typedUnits = parseAmount(form.amount, ctx.ledger.decimals);
+  const left = typedUnits === null ? null : leftToShare(form.split, typedUnits);
 
   async function apply(changes: Partial<EntryIn>, done: string) {
     onBusy(true);
@@ -40,7 +42,13 @@ export function EntryEdit({ ctx, entry, busy, onBusy, onSaved }: { ctx: Ctx; ent
       setError(made.problem);
       return;
     }
+    if (left !== null && left !== 0) {
+      setError("Make the shares add up to the whole amount first.");
+      return;
+    }
+    // The shares must add up to the amount, so an amount change sends the split with it.
     const changes = changesOf(entryIn(entry), made.entry);
+    if ("amount" in changes && form.split !== null) changes.split = form.split;
     if (Object.keys(changes).length === 0) {
       setError("");
       onSaved("Nothing has changed.");
@@ -97,7 +105,10 @@ export function EntryEdit({ ctx, entry, busy, onBusy, onSaved }: { ctx: Ctx; ent
         <Talk />
       </label>
       {splitOpen ? (
-        <SplitFields value={form.split} onChange={(split) => set({ split })} people={ctx.people} decimals={ctx.ledger.decimals} disabled={busy} />
+        <>
+          <SplitFields value={form.split} onChange={(split) => set({ split })} people={ctx.people} decimals={ctx.ledger.decimals} disabled={busy} />
+          {left !== null && <p className="text-sm">{sharingWords(left, ctx.ledger.currency, ctx.ledger.decimals)}</p>}
+        </>
       ) : (
         <p className="text-sm text-muted">The split cannot be changed while the entry is waiting, approved or paid.</p>
       )}

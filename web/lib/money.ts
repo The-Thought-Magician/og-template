@@ -220,6 +220,19 @@ export function splitOf(shares: { user_id: string | null; amount: number }[]): S
   return { mode: "exact", people: shares.map((share) => ({ user: share.user_id!, value: share.amount })) };
 }
 
+/** What is left to share of an amount, for a split by exact amounts: the amount less the shares. Null when the split is not exact. */
+export function leftToShare(split: Split | null, units: number): number | null {
+  if (split === null || split.mode !== "exact") return null;
+  return units - split.people.reduce((sum, person) => sum + (person.value ?? 0), 0);
+}
+
+/** What is left to share in words, such as "₹50.00 still to share.", or that the shares add up. */
+export function sharingWords(left: number, currency: string, decimals: number): string {
+  if (left === 0) return "The shares add up to the whole amount.";
+  if (left > 0) return `${moneyWords(left, currency, decimals)} still to share.`;
+  return `${moneyWords(-left, currency, decimals)} too many to share.`;
+}
+
 /** An entry as the form starts from it. The receipt is kept unless the person attaches another one. */
 export function formOf(entry: Entry, decimals: number): EntryForm {
   return { amount: amountText(entry.amount, decimals), what: entry.what, category: entry.category_id, day: entry.day, paidBy: entry.paid_by ?? "", note: entry.note ?? "", split: splitOf(entry.shares), receipt: entry.receipt_id ?? "" };
