@@ -1,6 +1,9 @@
 import type { CrmStage, TableRow } from "./api";
 import { moneyText } from "./crm";
 
+/** The id of the first column of the pipeline, for the deals with no stage. It is not a stage id. */
+export const NO_STAGE = "no-stage";
+
 /** The stage a deal is in: its stage cell when it names a stage of the pipeline, else null. */
 export function stageOf(row: TableRow, column: string, stages: CrmStage[]): string | null {
   const value = row.cells[column];

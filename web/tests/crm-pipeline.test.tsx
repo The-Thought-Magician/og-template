@@ -98,9 +98,19 @@ describe("the board", () => {
     expect(screen.getByText("Bo deal, 20 days")).toBeInTheDocument();
   });
 
-  test("a deal with no stage is counted in words, as in no column", async () => {
+  test("a deal with no stage is in the first column, which says so and counts it", async () => {
     open(<CrmPage />, routes({ "POST /api/tables/t2/query": query([...deals, { id: "d8", cells: { a1: "Dee deal", a2: null, a3: null } }]) }));
-    expect(await screen.findByText(/1 deal has no stage, so they are in no column/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No stage" })).toBeInTheDocument();
+    const column = screen.getByRole("region", { name: "Stages" }).querySelector("[data-list-id='no-stage']") as HTMLElement;
+    expect(within(column).getByText("1 deal with no stage yet. Move one to a stage to count it.")).toBeInTheDocument();
+    expect(within(column).getByRole("link", { name: "Dee deal" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Move Dee deal to" })).toHaveValue("");
+  });
+
+  test("a board with every deal staged has no No stage column", async () => {
+    open(<CrmPage />, routes());
+    expect(await screen.findByRole("link", { name: "Cy deal" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "No stage" })).toBeNull();
   });
 
   test("two deals with no stage are counted as deals, and a deal with no title moves as the deal", async () => {
@@ -113,7 +123,7 @@ describe("the board", () => {
         "POST /api/tables/t2/rows/change": () => json([moved("d7", { a2: "s2" })]),
       }),
     );
-    expect(await screen.findByText(/2 deals have no stage/)).toBeInTheDocument();
+    expect(await screen.findByText(/2 deals with no stage yet/)).toBeInTheDocument();
     await user.selectOptions(screen.getByRole("combobox", { name: "Move Untitled deal to" }), "s2");
     expect(await screen.findByRole("status")).toHaveTextContent("Moved the deal.");
   });
@@ -347,5 +357,45 @@ describe("the chances", () => {
   test("a stage with no chance yet shows none, as zero", async () => {
     open(<CrmPage />, routes({ "GET /api/crm/c1/pipeline": () => json(pipeline({ stages: [...stages, stage("s6", "Later")], chances: { s1: 10 } })) }));
     expect(await screen.findByRole("textbox", { name: "Chance of Later, per cent" })).toHaveValue("0");
+  });
+});
+
+describe("a deal with no stage", () => {
+  const withDee = [...deals, { id: "d8", cells: { a1: "Dee deal", a2: null, a3: null } }];
+  const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top, toJSON: () => ({}) }) as DOMRect;
+
+  test("a choice of a stage moves it out of the first column", async () => {
+    const user = userEvent.setup();
+    const calls = open(<CrmPage />, routes({ "POST /api/tables/t2/query": query(withDee), "POST /api/tables/t2/rows/change": () => json([moved("d8", { a2: "s2" })]) }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Dee deal to" }), "s2");
+    expect(await screen.findByRole("status")).toHaveTextContent("Moved Dee deal.");
+    expect(calls.find((call) => call.route === "POST /api/tables/t2/rows/change")?.body).toEqual({ rows: [{ id: "d8", cells: { a2: "s2" } }] });
+  });
+
+  test("a move out that fails keeps the deal in the first column and says why", async () => {
+    const user = userEvent.setup();
+    open(<CrmPage />, routes({ "POST /api/tables/t2/query": query(withDee), "POST /api/tables/t2/rows/change": () => json({ detail: "Changed meanwhile." }, 409) }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Dee deal to" }), "s2");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Changed meanwhile.");
+    expect(screen.getByRole("combobox", { name: "Move Dee deal to" })).toHaveValue("");
+  });
+
+  test("a deal dragged into the first column moves nothing", async () => {
+    const layout = new Map<string, DOMRect>();
+    layout.set("s1", box(140, 0, 260, 400));
+    layout.set("no-stage", box(0, 0, 120, 400));
+    layout.set("d1", box(140, 40, 260, 90));
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return layout.get(this.getAttribute("data-card-id") ?? this.getAttribute("data-list-id") ?? "") ?? box(0, 0, 0, 0);
+    });
+    vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {});
+    const calls = open(<CrmPage />, routes({ "POST /api/tables/t2/query": query(withDee) }));
+    const handle = await screen.findByRole("link", { name: "Ada deal" });
+    fireEvent.pointerDown(handle.closest("li")!, { clientX: 150, clientY: 60, pointerId: 1, pointerType: "mouse", button: 0, isPrimary: true });
+    fireEvent.pointerMove(window, { clientX: 160, clientY: 60, pointerId: 1, pointerType: "mouse" });
+    fireEvent.pointerMove(window, { clientX: 20, clientY: 200, pointerId: 1, pointerType: "mouse" });
+    fireEvent.pointerUp(window, { clientX: 20, clientY: 200, pointerId: 1, pointerType: "mouse" });
+    await new Promise((done) => setTimeout(done, 0));
+    expect(calls.some((call) => call.route === "POST /api/tables/t2/rows/change")).toBe(false);
   });
 });

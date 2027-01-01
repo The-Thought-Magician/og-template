@@ -5,10 +5,11 @@ import { useDrag } from "@/components/boards/use-drag";
 import { useSession } from "@/components/session";
 import { useRows } from "@/components/tables/use-rows";
 import { type ApiError, type BookTable, type Crm, type CrmPipeline, crmApi, api, type TableRow } from "@/lib/api";
-import { dealsIn, stageOf, valueText } from "@/lib/crm-pipeline";
+import { dealsIn, NO_STAGE, stageOf, valueText } from "@/lib/crm-pipeline";
 import { ChancesForm } from "./chances-form";
 import { DealCard } from "./deal-card";
 import { LostDialog } from "./lost-dialog";
+import { NoStageColumn } from "./no-stage-column";
 import { StageColumn } from "./stage-column";
 import { useAct } from "./use-act";
 
@@ -40,6 +41,9 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
     crmApi.pipeline(crm.id).then(setPipeline, (failure: ApiError) => setLoadError(fail(failure)));
   }, [crm.id, changes, fail]);
 
+  // The column a deal is shown in: its stage, or the first column when it has none.
+  const listOf = (row: TableRow) => stageOf(row, stageCol, stages) ?? NO_STAGE;
+
   const titleOf = (row: TableRow) => {
     const title = row.cells[titleCol];
     return typeof title === "string" ? title : "";
@@ -51,7 +55,7 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
     back.current = { id: row.id, stage };
     return act(() => api("POST", `/api/tables/${deals.id}/rows/change`, { rows: [{ id: row.id, cells }] }), `Moved ${titleOf(row) || "the deal"}.`).then(
       (done) => {
-        if (!done) back.current = { id: row.id, stage: String(row.cells[stageCol]) };
+        if (!done) back.current = { id: row.id, stage: listOf(row) };
         return done;
       },
     );
@@ -77,10 +81,27 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
 
   const { drag, start, ghost } = useDrag(area, member && !busy, (cardId, spot) => {
     const row = cards.rows.find((item) => item.id === cardId);
-    if (row && stageOf(row, stageCol, stages) !== spot.listId) choose(row, spot.listId);
+    // Dropping a card in the first column moves nothing: a deal cannot go back to having no stage.
+    if (row && spot.listId !== NO_STAGE && listOf(row) !== spot.listId) choose(row, spot.listId);
   });
   const dragged = drag ? cards.rows.find((row) => row.id === drag.cardId) : undefined;
-  const unstaged = pipeline ? cards.rows.filter((row) => stageOf(row, stageCol, stages) === null).length : 0;
+  const card = (row: TableRow, stageId: string | null) => (
+    <DealCard
+      key={row.id}
+      crm={crm}
+      row={row}
+      title={titleOf(row)}
+      money={valueText(row.cells[valueCol], crm.currency)}
+      stages={stages}
+      stageId={stageId}
+      busy={busy}
+      editable={member}
+      dragging={drag?.cardId === row.id}
+      onStart={(event) => start(event, row.id)}
+      onChoose={(id) => choose(row, id)}
+    />
+  );
+  const unstaged = pipeline ? cards.rows.filter((row) => stageOf(row, stageCol, stages) === null) : [];
   // While the Lost question is open, its own failure is said inside it, where it can be seen.
   const shown = (lost ? "" : error) || loadError || cards.error;
 
@@ -98,33 +119,14 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
         >
           {dragged && titleOf(dragged)}
         </div>
+        {pipeline && unstaged.length > 0 && <NoStageColumn count={unstaged.length}>{unstaged.map((row) => card(row, null))}</NoStageColumn>}
         {pipeline &&
           stages.map((stage) => (
             <StageColumn key={stage.id} stage={stage} currency={crm.currency} staleDays={pipeline.stale_days}>
-              {dealsIn(cards.rows, stageCol, stage.id).map((row) => (
-                <DealCard
-                  key={row.id}
-                  crm={crm}
-                  row={row}
-                  title={titleOf(row)}
-                  money={valueText(row.cells[valueCol], crm.currency)}
-                  stages={stages}
-                  stageId={stage.id}
-                  busy={busy}
-                  editable={member}
-                  dragging={drag?.cardId === row.id}
-                  onStart={(event) => start(event, row.id)}
-                  onChoose={(id) => choose(row, id)}
-                />
-              ))}
+              {dealsIn(cards.rows, stageCol, stage.id).map((row) => card(row, stage.id))}
             </StageColumn>
           ))}
       </div>
-      {pipeline && unstaged > 0 && (
-        <p className="text-sm">
-          {unstaged} {unstaged === 1 ? "deal has" : "deals have"} no stage, so they are in no column. Set the stage in the book.
-        </p>
-      )}
       {cards.hasMore && (
         <button type="button" className="button-quiet self-start" onClick={() => void cards.more()}>
           Show more deals
@@ -139,7 +141,7 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
             if (await move(lost, lostId, reason)) setLost(null);
           }}
           onCancel={() => {
-            back.current = { id: lost.id, stage: String(lost.cells[stageCol]) };
+            back.current = { id: lost.id, stage: listOf(lost) };
             setLost(null);
           }}
         />
