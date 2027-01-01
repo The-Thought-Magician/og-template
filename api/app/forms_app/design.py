@@ -8,6 +8,7 @@ and a rule names a choice by its words.
 
 from copy import deepcopy
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -17,6 +18,8 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
+    StrictInt,
     StringConstraints,
     model_validator,
 )
@@ -28,9 +31,17 @@ from app.tables.kinds import CHOICES, NewChoice
 PAGES = 30
 QUESTIONS = 100
 ROWS = 20
+RULES = 10
+END = "end"
 URL_LIMIT = 2000
 YES_NO = [{"name": "Yes", "colour": "green"}, {"name": "No", "colour": "red"}]
 KEYS_ONCE = "Use each key once: a page or a question has its own key."
+END_KEY = 'A page cannot be called "end": that word sends a visitor to the end.'
+RULE_KIND = "Only a question with one answer can have rules."
+RULE_OP = "Pick a rule that fits this question: {kinds}."
+RULE_VALUE = "Give a value that fits this question: {value}."
+SHOW_EARLIER = "A question can only show when a question before it says so."
+GOTO_LATER = 'Go to a later page, or to "end".'
 TOO_MANY_QUESTIONS = f"A form asks at most {QUESTIONS} questions."
 CHOICES_NEEDED = "A choice question needs at least one choice."
 CHOICES_ONLY = "Only a choice, ranking or matrix question has choices."
@@ -51,6 +62,22 @@ Words = Annotated[
     AfterValidator(storable),
 ]
 Address = Annotated[str, StringConstraints(max_length=URL_LIMIT)]
+Op = Literal["is", "is_not", "contains", "more", "less"]
+Value = StrictBool | StrictInt | str
+EQUALITY = frozenset({"is", "is_not"})
+NUMERIC = frozenset({"is", "is_not", "more", "less"})
+TEXT = frozenset({"is", "is_not", "contains"})
+NUMBER_KINDS = frozenset({"number", "scale", "rating"})
+TEXT_KINDS = frozenset({"text", "long_text", "url", "email", "phone"})
+# The operators each kind of question answers to in a rule. Only these kinds can be rule sources.
+RULE_OPS: dict[str, frozenset[str]] = {
+    "checkbox": frozenset({"is"}),
+    "choice": EQUALITY,
+    "yes_no": EQUALITY,
+    "choices": frozenset({"contains"}),
+    **dict.fromkeys(NUMBER_KINDS, NUMERIC),
+    **dict.fromkeys(TEXT_KINDS, TEXT),
+}
 
 QuestionKind = Literal[
     "text",
@@ -88,6 +115,22 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ShowWhen(Strict):
+    """Shows a question only when an earlier question's answer fits this rule."""
+
+    question: Key
+    op: Op
+    value: Value
+
+
+class Logic(Strict):
+    """After a question, when its answer fits this rule, go to a later page, or to the end."""
+
+    op: Op
+    value: Value
+    goto: Key
+
+
 class MatrixRow(Strict):
     label: Label
     # The row's column, when it is a row that already has one.
@@ -103,6 +146,8 @@ class Question(Strict):
     column: UUID | None = None
     choices: list[NewChoice] = Field(default_factory=list, max_length=CHOICES)
     rows: list[MatrixRow] = Field(default_factory=list, max_length=ROWS)
+    show_when: ShowWhen | None = None
+    logic: list[Logic] = Field(default_factory=list, max_length=RULES)
 
     @model_validator(mode="after")
     def parts_fit_kind(self) -> "Question":
@@ -117,6 +162,44 @@ class Question(Strict):
         if self.kind == "section" and self.required:
             raise ValueError(SECTION_ASKS)
         return self
+
+
+def names_of(question: Question) -> list[str]:
+    """The choice names a question's answer can be: Yes and No for a yes/no question."""
+    if question.kind == "yes_no":
+        return [choice["name"] for choice in YES_NO]
+    return [choice.name for choice in question.choices]
+
+
+def numeric(value: object) -> bool:
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return True
+    if not isinstance(value, str):
+        return False
+    try:
+        return Decimal(value).is_finite()
+    except InvalidOperation:
+        return False
+
+
+def rule_problem(kind: str, names: list[str], op: str, value: object) -> str | None:
+    """Why a rule on a question of this kind cannot hold, or None when it can."""
+    allowed = RULE_OPS.get(kind)
+    if allowed is None:
+        return RULE_KIND
+    if op not in allowed:
+        return RULE_OP.format(kinds=", ".join(sorted(allowed)))
+    if kind == "checkbox":
+        fits = isinstance(value, bool)
+    elif kind in ("choice", "yes_no", "choices"):
+        fits = isinstance(value, str) and value.casefold() in {name.casefold() for name in names}
+    elif kind in NUMBER_KINDS:
+        fits = numeric(value)
+    else:
+        fits = isinstance(value, str)
+    return None if fits else RULE_VALUE.format(value=value)
 
 
 class Page(Strict):
@@ -153,7 +236,37 @@ class Design(Strict):
             raise ValueError(TOO_MANY_QUESTIONS)
         if self.go_to is not None and not https_address(self.go_to):
             raise ValueError(HTTPS_ONLY)
+        if any(page.key == END for page in self.pages):
+            raise ValueError(END_KEY)
+        self.check_rules()
         return self
+
+    def check_rules(self) -> None:
+        """A show rule names an earlier question; a logic rule is on a question with one answer and
+        goes forward. Values must fit the question they are on."""
+        page_of = {page.key: index for index, page in enumerate(self.pages)}
+        earlier: dict[str, Question] = {}
+        for index, page in enumerate(self.pages):
+            for question in page.questions:
+                if question.show_when is not None:
+                    source = earlier.get(question.show_when.question)
+                    if source is None:
+                        raise ValueError(SHOW_EARLIER)
+                    problem = rule_problem(
+                        source.kind,
+                        names_of(source),
+                        question.show_when.op,
+                        question.show_when.value,
+                    )
+                    if problem is not None:
+                        raise ValueError(problem)
+                for rule in question.logic:
+                    problem = rule_problem(question.kind, names_of(question), rule.op, rule.value)
+                    if problem is not None:
+                        raise ValueError(problem)
+                    if rule.goto != END and page_of.get(rule.goto, -1) <= index:
+                        raise ValueError(GOTO_LATER)
+                earlier[question.key] = question
 
 
 @dataclass(frozen=True)

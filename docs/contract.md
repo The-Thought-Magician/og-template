@@ -901,7 +901,7 @@ A form app is a form with pages, questions and settings. Its answers are the row
 type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; shared: boolean; answers: number; last_answer: string | null }
 type FormApp = FormAppSummary & { design: FormDesign }
 type FormDesign = { pages: { key: string; title: string; text: string; questions: FormQuestion[] }[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null }
-type FormQuestion = { key: string; kind: string; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[] }
+type FormQuestion = { key: string; kind: string; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[]; rows: { label: string; column?: string }[]; show_when: { question: string; op: string; value: string | number | boolean } | null; logic: { op: string; value: string | number | boolean; goto: string }[] }
 ```
 
 - A form app is a form whose `design` has pages. A plain form is never listed here, and its id answers 404.
@@ -928,3 +928,17 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 - A removed question's column, or a removed matrix row's column, is asked about like a removed question's: 409 with answers unless `confirm`, and kept unless `delete_columns`.
 - A visitor's answer is checked per column, as a member's cell is. A scale answer is a whole number from 0 to 10; a ranking lists every choice once; a file cannot be sent. An empty required column answers 422 "{title} is required.".
 - `POST /api/forms/show` answers the plain `PublicForm`, plus `design` for a form app (its pages with choices and ids; none for a plain form). `POST /api/forms/send` checks a form app's answer per column.
+- A show rule (`show_when`) names a question before it. A logic rule (`logic`) goes after a question to a later page, or to `end`. Both use `op` and `value`:
+
+| Question kind | Ops | Value |
+|---|---|---|
+| `checkbox` | `is` | true or false |
+| `choice`, `yes_no` | `is`, `is_not` | one of its choice names (Yes or No for yes/no) |
+| `choices` | `contains` | one of its choice names |
+| `scale`, `number`, `rating` | `is`, `is_not`, `more`, `less` | a number |
+| `text`, `long_text`, `url`, `email`, `phone` | `is`, `is_not`, `contains` | text |
+
+- A logic rule is only on a question with one answer (not a date, ranking, matrix, file or section). A page cannot be called `end`, and a logic rule goes to a later page or to `end`; otherwise 422.
+- A rule that cannot hold for its question is refused with 422 when saved, with the sentence that says why.
+- The walk runs in order. A question whose show rule does not hold is not reached, and neither is one whose rule names a question that is not reached. After a question, the first logic rule that holds sends the walk on. Answers to a question not reached are dropped, and a required question that is not reached is not asked.
+- Names match without case. A choice's name is kept in the rule, not its id.

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.forms_app.design import columns_of_question, questions_of
+from app.forms_app.logic import reached_keys
 from app.tables.kinds import Scope, check
 from app.tables.shape import columns_of
 
@@ -46,9 +47,18 @@ async def checked_answers(
     asked = {column_id for question in questions for column_id in columns_of_question(question)}
     if any(key not in asked for key in cells):
         raise HTTPException(422, UNKNOWN_FIELD)
+    names = {
+        column_id: {
+            str(choice["id"]): choice["name"] for choice in column.options.get("choices", [])
+        }
+        for column_id, column in columns.items()
+    }
+    reached = reached_keys(design, cells, names)
     kept: dict[str, object] = {}
     address: str | None = None
     for question in questions:
+        if question["key"] not in reached:
+            continue
         for column_id in columns_of_question(question):
             column = columns[column_id]
             try:
