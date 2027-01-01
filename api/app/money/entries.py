@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,9 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.db import Session
-from app.files import own_file
+from app.files import ATTACHED, DOWNLOAD_LIFETIME, Download, ask, own_file, storage_of
 from app.inputs import Description, Title
-from app.models import MoneyCategory, MoneyEntry, MoneyLedger, TeamMember, User
+from app.models import File, MoneyCategory, MoneyEntry, MoneyLedger, TeamMember, User
 from app.money.amounts import MAX_MINOR
 from app.money.categories import OTHER_KIND, check_open
 from app.money.limits import MAX_ENTRIES
@@ -363,6 +363,21 @@ async def change_entry(
     await session.commit()
     split = await shares_of(session, [entry.id])
     return out(entry, split.get(entry.id, []))
+
+
+@router.get("/entries/{entry_id}/receipt/download")
+async def download_receipt(
+    entry_id: UUID, request: Request, user: CurrentUser, session: Session
+) -> Download:
+    """A download address for the entry's receipt, for anyone who reads the ledger."""
+    entry, _, _ = await find(session, MoneyEntry, entry_id, user.id, "viewer")
+    file = None
+    if entry.receipt_file_id is not None:
+        file = await session.scalar(select(File).where(File.id == entry.receipt_file_id, ATTACHED))
+    if file is None:
+        raise HTTPException(404, NOT_FILE)
+    url = await ask(storage_of(request).download_address(file.key, file.name, DOWNLOAD_LIFETIME))
+    return Download(url=url)
 
 
 @router.delete("/entries/{entry_id}", status_code=204)

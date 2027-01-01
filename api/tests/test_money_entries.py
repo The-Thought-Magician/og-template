@@ -9,6 +9,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from sqlalchemy import select, update
+from test_files import FakeStorage
 from test_teams import Join, add, make_team
 
 from app.config import Settings
@@ -429,3 +430,33 @@ async def test_the_payer_of_an_open_claim_cannot_change(app: FastAPI, join: Join
         response = await ada.post(f"/api/entries/{made_entry['id']}", json={"paid_by": mine})
         assert response.status_code == 409, state
         assert response.json()["detail"] == "The payer of a claim cannot change while it is open."
+
+
+async def test_a_receipt_downloads_for_anyone_who_reads_the_ledger(
+    app: FastAPI, join: Join
+) -> None:
+    app.state.storage = FakeStorage()
+    ada = await join("ada")
+    bob = await join("bob")
+    eve = await join("eve")
+    team = await make_team(ada)
+    await add(app, team, "bob", "viewer")
+    ledger = await ledger_of(ada, team)
+    own = await file_of(app, "ada")
+    with_receipt = await made(ada, ledger, receipt=own)
+    url = f"/api/entries/{with_receipt['id']}/receipt/download"
+    link = await bob.get(url)
+    assert link.status_code == 200
+    assert link.json()["url"].startswith("https://storage.test/k/")
+    assert (await eve.get(url)).status_code == 404
+    without = await made(ada, ledger)
+    assert (await bob.get(f"/api/entries/{without['id']}/receipt/download")).status_code == 404
+    pending = await file_of(app, "ada", state="pending")
+    await ada.post(f"/api/entries/{without['id']}", json={"receipt": None})
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(MoneyEntry)
+            .where(MoneyEntry.id == UUID(without["id"]))
+            .values(receipt_file_id=UUID(pending))
+        )
+    assert (await bob.get(f"/api/entries/{without['id']}/receipt/download")).status_code == 404
