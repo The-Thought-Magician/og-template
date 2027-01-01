@@ -936,7 +936,7 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 | `ranking` | `choices` | needs `choices`; an answer puts each choice in order, once each |
 | `matrix` | one `choice` column per row, titled "label: row" | needs `choices` and `rows` (1 to 20); a row keeps its column when its label stays |
 | `section` | none | title in `label`, text in `help`; cannot be required |
-| `file` | `file` | only with `STORAGE_PROVIDER`, else 422 "Files are off, so there are no file questions."; a visitor cannot send a file yet |
+| `file` | `file` | only with `STORAGE_PROVIDER`, else 422 "Files are off, so there are no file questions."; a visitor sends a file with the file routes, and names it in the answer |
 
 - Only a choice, ranking or matrix question has choices, and only a matrix has rows. A section is never required.
 - A removed question's column, or a removed matrix row's column, is asked about like a removed question's: 409 with answers unless `confirm`, and kept unless `delete_columns`.

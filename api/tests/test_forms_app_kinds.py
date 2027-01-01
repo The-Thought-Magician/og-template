@@ -266,7 +266,7 @@ def uuid_of() -> UUID:
     return UUID("00000000-0000-0000-0000-000000000001")
 
 
-async def test_a_visitor_cannot_send_a_file_yet(
+async def test_a_visitor_sends_a_file_with_the_file_routes_only(
     join: Join, app: FastAPI, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     use_rustfs(monkeypatch)
@@ -278,4 +278,4 @@ async def test_a_visitor_cannot_send_a_file_yet(
     column = str((await columns_by_title(app, table))["Docs"].id)
     response = await send(ada, token, {column: "report.pdf"})
     assert response.status_code == 422
-    assert response.json()["detail"] == "Docs: Files are added with the file routes."
+    assert response.json()["detail"] == "Docs: Send each file with its id and its secret."

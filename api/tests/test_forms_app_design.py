@@ -227,6 +227,16 @@ async def test_a_long_taken_title_is_cut_to_fit_its_number(join: Join, app: Fast
     assert "x" * 198 + " 2" in titles
 
 
+async def test_a_question_cannot_name_a_column_of_another_kind(join: Join, app: FastAPI) -> None:
+    ada, _, made = await setup(join, app)
+    await ok(change(ada, made["id"], design_of(question("score", "number", "Score"))))
+    score = (await column_ids(app, made["table_id"]))["Score"]
+    named = {**question("words", "text", "Words"), "column": str(score)}
+    response = await change(ada, made["id"], design_of(named))
+    assert response.status_code == 422
+    assert "keeps its kind" in response.json()["detail"]
+
+
 async def test_a_table_holds_a_limited_number_of_columns(join: Join, app: FastAPI) -> None:
     ada, _, made = await setup(join, app)
     async with app.state.sessions.begin() as session:

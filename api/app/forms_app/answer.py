@@ -2,7 +2,7 @@
 a ranking and a matrix have their own rules on top of that."""
 
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
 
@@ -39,11 +39,8 @@ def choice_ids_of(columns: dict[str, TableColumn]) -> dict[str, set[str]]:
 
 
 def scale_ok(stored: object) -> None:
-    """A scale answer is a whole number from 0 to 10."""
-    try:
-        number = Decimal(str(stored))
-    except InvalidOperation:
-        raise ValueError(SCALE) from None
+    """A scale answer is a whole number from 0 to 10. A number column holds a number."""
+    number = Decimal(str(stored))
     if number != number.to_integral_value() or not 0 <= number <= 10:
         raise ValueError(SCALE)
 

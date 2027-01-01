@@ -305,6 +305,15 @@ async def test_a_finished_upload_is_finished_again_without_a_change(
     assert (await finish(form, made)).status_code == 204
 
 
+async def test_a_finish_needs_a_link_that_is_open(
+    join: Join, app: FastAPI, storage: FakeStorage, served: Served
+) -> None:
+    form = await setup(join, app, design_with(DOCS))
+    made = await sent_file(form, app, storage)
+    unknown = Form(form.client, form.app_id, form.table, "not-a-link")
+    assert (await finish(unknown, made)).status_code == 404
+
+
 async def test_a_finish_needs_the_secret_the_upload_gave(
     join: Join, app: FastAPI, storage: FakeStorage, served: Served
 ) -> None:

@@ -11,10 +11,12 @@ from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from pydantic import SecretStr
 from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_tables_books import ok
 from test_teams import Join, make_team
 
 from app.config import Settings
+from app.forms_app import confirm
 from app.forms_app.design import moment
 from app.forms_app.pending import CHECK_MAIL, EMAIL_NEEDED, EMAIL_OFF, NOT_SENT
 from app.forms_app.state import answers_total, closed_word, count_up, email_key
@@ -447,3 +449,25 @@ async def test_an_address_waits_for_at_most_ten_links_over_all_forms(
     assert len(app.state.email.sent) - mails == 10
     async with app.state.sessions() as session:
         assert await session.scalar(select(func.count()).select_from(FormPending)) == 10
+
+
+async def test_a_link_gone_while_the_team_was_locked_is_not_valid(
+    join: Join, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada, _, made, table = await setup(join)
+    await ok(change(ada, made, design_with(EMAIL, one_answer_an_email=True)))
+    token = await token_of(ada, made)
+    mail = await column_of(app, table, "Mail")
+    await ok(send(ada, token, {mail: "ada@example.com"}))
+    link = last_link(app)
+    seen: list[str] = []
+    waiting = confirm.pending_of
+
+    async def gone_after_the_lock(session: AsyncSession, token_text: str) -> FormPending | None:
+        seen.append(token_text)
+        return None if len(seen) == 2 else await waiting(session, token_text)
+
+    monkeypatch.setattr(confirm, "pending_of", gone_after_the_lock)
+    response = await ada.post("/api/forms/confirm", json={"token": link})
+    assert response.status_code == 404
+    assert len(seen) == 2

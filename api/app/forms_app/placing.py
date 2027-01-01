@@ -64,8 +64,6 @@ class Saved:
 
 def specs_for(question: Question) -> list[Spec]:
     """The columns a question needs, in order, with the kind and options each one is made with."""
-    if question.kind == "section":
-        return []
     kind = COLUMN_KIND.get(question.kind, question.kind)
     if question.kind == "matrix":
         options = {"choices": [choice.model_dump(mode="json") for choice in question.choices]}

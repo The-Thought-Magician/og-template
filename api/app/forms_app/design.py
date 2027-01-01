@@ -183,14 +183,13 @@ class Question(Strict):
 
 
 def numeric(value: object) -> bool:
+    """A number, as a number or as text. A true or false is not one."""
     if isinstance(value, bool):
         return False
     if isinstance(value, int):
         return True
-    if not isinstance(value, str):
-        return False
     try:
-        return Decimal(value).is_finite()
+        return Decimal(str(value)).is_finite()
     except InvalidOperation:
         return False
 

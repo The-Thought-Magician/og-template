@@ -242,6 +242,20 @@ async def send(client: AsyncClient, token: str, cells: dict[str, object]) -> Res
                     page(
                         "a",
                         question(
+                            "s", "scale", "S", logic=[{"op": "more", "value": True, "goto": "b"}]
+                        ),
+                    ),
+                    page("b", question("x", "text", "X")),
+                ]
+            },
+            "Give a value that fits this question",
+        ),
+        (
+            {
+                "pages": [
+                    page(
+                        "a",
+                        question(
                             "t", "text", "T", logic=[{"op": "contains", "value": 4, "goto": "b"}]
                         ),
                     ),
