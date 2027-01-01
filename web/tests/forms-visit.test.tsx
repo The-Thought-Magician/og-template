@@ -423,6 +423,30 @@ describe("the edges of a form app", () => {
     expect(calls.some((call) => call.route === "POST /api/forms/progress" && (call.body as { event: string }).event === "left")).toBe(false);
   });
 
+  test("a thank-you page with no words of its own says only that the answer is in", async () => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.pages[0].questions = [q("name", "text", { label: "Name" })];
+    open(<Form />, routes(pub(design), { "POST /api/forms/send": () => json({ thanks: "Thank you. Your answer is in." }, 201) }));
+    await user_.click(await screen.findByRole("button", { name: design.button }));
+    expect(await screen.findByRole("heading", { name: "Thank you" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Your answer is in\.$/);
+  });
+
+  test.each([
+    { end: { title: "Thank you", text: "Bye" }, thanks: "Thank you. Your answer is in." },
+    { end: { title: "Well done", text: "" }, thanks: "Thank you. Your answer is in." },
+    { end: { title: "Thank you", text: "" }, thanks: "Thank you, Ada." },
+  ])("the end page shows the server's words when the page has words of its own, or another title, or other words: $end.title", async ({ end, thanks }) => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.pages[0].questions = [q("name", "text", { label: "Name" })];
+    design.end = end;
+    open(<Form />, routes(pub(design), { "POST /api/forms/send": () => json({ thanks }, 201) }));
+    await user_.click(await screen.findByRole("button", { name: design.button }));
+    expect(await screen.findByRole("status")).toHaveTextContent(thanks);
+  });
+
   test("a choice without an id is not offered", async () => {
     const design = two();
     design.pages[0].questions = [q("pick", "choice", { label: "Plan", choices: [{ name: "Basic", colour: "blue" }, { id: "s2", name: "Pro", colour: "blue" }] })];

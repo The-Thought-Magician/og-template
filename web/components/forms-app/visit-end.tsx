@@ -5,6 +5,8 @@ import { leaveTo } from "@/lib/form-visit";
 import type { FormDesign, FormQuestion, FormThanks } from "@/lib/api";
 
 const WAIT_MS = 3000;
+// The server's sentence after a form is sent. A thank-you page with no words of its own does not say thank you twice.
+const SENT = "Thank you. Your answer is in.";
 
 /** The end page: its title and text, the score and the right answers when sent, and the address to go to. */
 export function VisitEnd({ design, thanks, questions }: { design: FormDesign; thanks: FormThanks; questions: FormQuestion[] }) {
@@ -22,6 +24,8 @@ export function VisitEnd({ design, thanks, questions }: { design: FormDesign; th
     return () => clearTimeout(timer);
   }, [goTo]);
 
+  const status = thanks.thanks === SENT && design.end.title === "Thank you" && !design.end.text ? "Your answer is in." : thanks.thanks;
+
   return (
     <>
       <h1 tabIndex={-1} ref={heading}>
@@ -29,7 +33,7 @@ export function VisitEnd({ design, thanks, questions }: { design: FormDesign; th
       </h1>
       {design.end.text && <p className="mt-4 whitespace-pre-line">{design.end.text}</p>}
       <p role="status" className="mt-6">
-        {thanks.thanks}
+        {status}
       </p>
       {thanks.score !== undefined && (
         <p className="mt-4">
