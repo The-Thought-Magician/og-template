@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.assistant.access import Owner
-from app.assistant.google_api import SERVICES, Google, Service, service_named
+from app.assistant.google_api import SCOPES, SERVICES, Google, Service, service_named
 from app.auth import cookie_is_secure
 from app.config import AppSettings, Settings
 from app.db import Session
@@ -133,11 +133,14 @@ async def callback(
         return _done(settings, "failed")
     google = _google(request, settings)
     try:
-        refresh = await google.exchange(code, verifier, _redirect(settings))
+        granted = await google.exchange(code, verifier, _redirect(settings))
     except httpx.HTTPError:
-        refresh = None
-    if refresh is None:
+        granted = None
+    if granted is None:
         return _done(settings, "failed")
+    refresh, scope = granted
+    if SCOPES[service] not in scope.split():
+        return _done(settings, f"{service}-not-ticked")
     sealed = google.seal_token(refresh, service)
     upsert = insert(AssistantGrant).values(user_id=owner.id, service=service, sealed=sealed)
     await session.execute(

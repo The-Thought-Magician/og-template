@@ -11,13 +11,14 @@ from sqlalchemy import select
 from world import OWNER, add_user, sign_in
 
 from app.assistant import google_api
-from app.assistant.google_api import Google, Service
+from app.assistant.google_api import SCOPES, Google, Service
 from app.assistant.google_routes import COOKIE, NEEDS_KEY, NOT_SET_UP
 from app.config import Settings
 from app.models import AssistantGrant
 
 BASE = "/api/assistant/google"
 FAKE_REFRESH = "test-refresh"
+SCOPE_ALL = " ".join(SCOPES.values())
 
 
 @pytest.fixture
@@ -35,7 +36,7 @@ def revokes() -> list[str]:
 
 @pytest.fixture
 def token_reply() -> list[httpx.Response | Exception]:
-    return [httpx.Response(200, json={"refresh_token": FAKE_REFRESH})]
+    return [httpx.Response(200, json={"refresh_token": FAKE_REFRESH, "scope": SCOPE_ALL})]
 
 
 @pytest.fixture
@@ -309,3 +310,17 @@ async def test_disconnect_drops_the_token_kept_for_the_person(
     google_api._tokens[(owner, "mail")] = ("sealed", "test-access", float("inf"))
     await client.delete(f"{BASE}/mail")
     assert (owner, "mail") not in google_api._tokens
+
+
+async def test_a_grant_without_the_scope_asked_for_is_not_saved(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    owner = await signed_in(app, client)
+    start = await client.get(f"{BASE}/start", params={"service": "mail"})
+    state = start.cookies[COOKIE].split(".")[1]
+    client.cookies.set(COOKIE, start.cookies[COOKIE])
+    given = httpx.Response(200, json={"refresh_token": FAKE_REFRESH, "scope": SCOPES["calendar"]})
+    app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: given))
+    response = await client.get(f"{BASE}/callback", params={"state": state, "code": "c"})
+    assert response.headers["location"] == "/assistant?google=mail-not-ticked"
+    assert await grants(app, owner) == []

@@ -107,12 +107,13 @@ def test_a_token_opens_only_for_the_service_it_was_sealed_for(
         google.open_token(sealed, "calendar")
 
 
-async def test_a_code_gives_a_refresh_token_or_none(
+async def test_a_code_gives_a_refresh_token_with_its_scopes_or_none(
     app: FastAPI, google_settings: Settings
 ) -> None:
-    given = httpx.Response(200, json={"refresh_token": "test-refresh"})
+    given = httpx.Response(200, json={"refresh_token": "test-refresh", "scope": SCOPES["mail"]})
     google = fake(app, google_settings, scripted(token=given)[0])
-    assert await google.exchange("code", "verifier", "https://x.example/cb") == "test-refresh"
+    granted = await google.exchange("code", "verifier", "https://x.example/cb")
+    assert granted == ("test-refresh", SCOPES["mail"])
     no_token = httpx.Response(200, json={"access_token": "test-access"})
     google = fake(app, google_settings, scripted(token=no_token)[0])
     assert await google.exchange("code", "verifier", "https://x.example/cb") is None

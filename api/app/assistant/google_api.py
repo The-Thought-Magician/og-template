@@ -86,8 +86,8 @@ class Google:
         key = self.settings.assistant_key.get_secret_value()
         return sealing.unseal(key, _purpose(service), sealed)
 
-    async def exchange(self, code: str, verifier: str, redirect: str) -> str | None:
-        """The refresh token for a code, or None when Google does not give one."""
+    async def exchange(self, code: str, verifier: str, redirect: str) -> tuple[str, str] | None:
+        """The refresh token for a code and the scopes Google says were given; None without one."""
         response = await self.http.post(
             TOKEN,
             data={
@@ -99,8 +99,15 @@ class Google:
             },
             timeout=TIMEOUT,
         )
-        token = response.json().get("refresh_token") if response.status_code == 200 else None
-        return token if isinstance(token, str) else None
+        body = _body(response)
+        refresh, scope = body.get("refresh_token"), body.get("scope", "")
+        if (
+            response.status_code != 200
+            or not isinstance(refresh, str)
+            or not isinstance(scope, str)
+        ):
+            return None
+        return refresh, scope
 
     async def revoke(self, refresh_token: str) -> None:
         """Asks Google to end the grant. Best effort: a failure here must not keep it deleted."""
