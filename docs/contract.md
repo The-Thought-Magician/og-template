@@ -1054,3 +1054,18 @@ type BankImported = { imported: number; left_out: { already_here: number; invali
 - A category is proposed from how the same text (in any case) was filed before, for the same kind, in an open category. Otherwise the row needs one in `categories` (row to category id); without it the import is 422 for that row. A category must be of the line's kind and open.
 - `look` writes nothing and shows the first 200 lines, with the counts over all of them. With no `plan`, the plan is guessed: the first column of days, the first text column after it, the in and out columns by their titles (`in`, `credit`, `deposit`; `out`, `debit`, `withdrawal`) or else the first number column. No guess is `plan: null`.
 - `import` makes one entry per line taken, with source `csv`, in one transaction, and the person as its maker. It is refused (409) when it would pass 100,000 entries in the ledger, or when the ledger is archived.
+
+### Summary and export
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/ledgers/{id}/summary` | viewer | query: `from`, `to` (`YYYY-MM`), `category`, `person`, `text`, `kind`, `state` | `Summary` | 401, 404, 422 |
+| `POST /api/ledgers/{id}/export` | viewer | `{from?, to?, category?, person?, text?, kind?, state?}` | `text/csv`, with a byte order mark | 401, 404, 422 |
+
+```ts
+type Summary = { by_month: { month: string; income: number; spending: number }[]; by_category: { category_id: string; title: string; colour: string; kind: "spending" | "income"; total: number }[]; by_person: { user_id: string | null; name: string; income: number; spending: number }[] };
+```
+
+- Both count over the same filter as the entries list, with `from` and `to` as months (the first day of `from` to the last day of `to`; 422 when `to` is before `from`).
+- `by_month` is in month order, `by_category` from the largest total, `by_person` by name. A person is a member by name; `Not recorded` is an entry with nobody paying; `Someone who left` is a payer who is no longer in the team.
+- The export has the columns Day, Kind, Category, What, Note, Amount (in the ledger's places), Paid by, Made by, State, and is named after the ledger's title. Text that starts with `=`, `+`, `-`, `@`, a tab or a line break is written with an apostrophe in front, as in the table export. At most 100,000 rows.

@@ -249,3 +249,8 @@ export type BankImported = { imported: number; left_out: { already_here: number;
 /** The file as the raw body. `plan` is JSON, sent in the query. */
 export const lookBank = (ledger: string, file: Blob, plan?: BankPlan) => api<BankLook>("POST", `/api/ledgers/${ledger}/csv/look${plan ? `?plan=${encodeURIComponent(JSON.stringify(plan))}` : ""}`, file);
 export const importBank = (ledger: string, file: Blob, plan: BankPlan) => api<BankImported>("POST", `/api/ledgers/${ledger}/csv/import?plan=${encodeURIComponent(JSON.stringify(plan))}`, file);
+export type Summary = { by_month: { month: string; income: number; spending: number }[]; by_category: { category_id: string; title: string; colour: string; kind: "spending" | "income"; total: number }[]; by_person: { user_id: string | null; name: string; income: number; spending: number }[] };
+/** `query` is the URL query without the "?", such as "from=2027-01&to=2027-03". */
+export const ledgerSummary = (ledger: string, query: string) => api<Summary>("GET", `/api/ledgers/${ledger}/summary?${query}`);
+/** The CSV file, as a response to read with blob(). */
+export const exportLedger = (ledger: string, body: { from?: string; to?: string; category?: string; person?: string; text?: string; kind?: "spending" | "income"; state?: "ok" | "waiting" | "approved" | "refused" | "paid" }) => request("POST", `/api/ledgers/${ledger}/export`, body);
