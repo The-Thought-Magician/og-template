@@ -43,8 +43,10 @@ function swallowClick() {
     event.preventDefault();
     event.stopPropagation();
   };
-  window.addEventListener("click", stop, { capture: true, once: true });
-  window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), SWALLOW);
+  // The window is kept here, since a test page can be gone before the timer ends.
+  const page = window;
+  page.addEventListener("click", stop, { capture: true, once: true });
+  page.setTimeout(() => page.removeEventListener("click", stop, { capture: true }), SWALLOW);
 }
 
 /**

@@ -25,7 +25,8 @@ P
 
 pids=()
 for i in 1 2 3; do
-  psql -q "$admin" -c "CREATE DATABASE test_$i"
+  # A test database may lose its last writes in a crash, so a commit does not wait for the disk.
+  psql -q "$admin" -c "CREATE DATABASE test_$i" -c "ALTER DATABASE test_$i SET synchronous_commit = off"
   read -ra files < <(sed -n "${i}p" "$work/list")
   COVERAGE_FILE=$work/.coverage.$i TEST_DATABASE_URL=$base/test_$i \
     uv run pytest -q --cov --cov-fail-under=0 --cov-report= --basetemp="$work/tmp$i" \
