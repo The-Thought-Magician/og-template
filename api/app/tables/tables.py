@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
 from app.boards.access import find
+from app.crm.guard import refuse_table_in_crm
 from app.db import Session
 from app.inputs import Title
 from app.live_changes import BookTeller
@@ -112,6 +113,7 @@ async def move_table(
 async def drop_table(session: AsyncSession, team_id: UUID, table: BookTable) -> None:
     """Removes a table with its columns, and the partners of its links, after every check. Does
     not commit."""
+    await refuse_table_in_crm(session, table.id)
     ends = await link_ends(session, table.id)
     ctx = await context_for(session, table.id)
     own = [column.id for column in ctx.columns.values() if column.table_id == table.id]

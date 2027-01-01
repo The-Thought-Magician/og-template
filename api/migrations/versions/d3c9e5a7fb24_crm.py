@@ -1,0 +1,53 @@
+"""CRMs: books with People, Companies and Deals, their roles, chances and stale days
+
+Revision ID: d3c9e5a7fb24
+Revises: a3e9d2b7c4f1
+Create Date: 2027-01-01
+
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+from sqlalchemy.dialects import postgresql
+
+revision: str = "d3c9e5a7fb24"
+down_revision: str | Sequence[str] | None = "a3e9d2b7c4f1"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def upgrade() -> None:
+    op.create_table(
+        "crm_books",
+        sa.Column("id", sa.UUID(), nullable=False),
+        sa.Column("book_id", sa.UUID(), nullable=False),
+        sa.Column("currency", sa.String(length=3), nullable=False),
+        sa.Column(
+            "roles",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
+        ),
+        sa.Column(
+            "chances",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
+        ),
+        sa.Column("stale_days", sa.Integer(), server_default=sa.text("14"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(["book_id"], ["books.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("book_id"),
+    )
+
+
+def downgrade() -> None:
+    op.drop_table("crm_books")

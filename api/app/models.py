@@ -1224,3 +1224,20 @@ class Notice(Base):
     text: Mapped[str]
     read_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CrmBook(Base):
+    """A CRM: a book with the tables People, Companies and Deals. `roles` holds the ids of the
+    tables and columns that have a meaning, by name: "people", "deals.stage" and so on."""
+
+    __tablename__ = "crm_books"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), unique=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    roles: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    # The chance of each stage, in per cent, set by an owner.
+    chances: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    # A deal standing longer than this many days in one open stage is marked.
+    stale_days: Mapped[int] = mapped_column(default=14, server_default=text("14"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

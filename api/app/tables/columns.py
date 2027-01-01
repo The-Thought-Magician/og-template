@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.config import AppSettings
+from app.crm.guard import refuse_column_in_crm
 from app.db import Session
 from app.inputs import Title
 from app.live_changes import BookTeller
@@ -431,6 +432,8 @@ async def change_kind(
     if kind != column.kind and kind not in FORM_KINDS:
         await refuse_on_form(session, column.table_id, column.id)
     lost, changes = 0, []
+    if kind != column.kind:
+        await refuse_column_in_crm(session, column, kind=True)
     if kind != column.kind or options != column.options:
         changed = TableColumn(
             id=column.id,
@@ -515,6 +518,7 @@ async def move_column(
 
 async def drop_column(session: AsyncSession, team_id: UUID, column: TableColumn) -> None:
     """Removes a column, its partner link and its values, after every check. Does not commit."""
+    await refuse_column_in_crm(session, column, kind=False)
     head = await first_column(session, column.table_id)
     if head is not None and head.id == column.id:
         raise HTTPException(422, NAME_GONE)

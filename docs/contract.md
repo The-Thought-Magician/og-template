@@ -884,3 +884,25 @@ The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTr
 - Email: from `EMAIL_FROM`, the subject starts with the team's name, the text names the automation and the team, and it ends with a link `WEB_ORIGIN/stop#token=...`. It is plain text only: there is no html part. The link posts to `POST /api/automation-stops`, which stops that automation's emails to that address. The address is kept as a keyed hash.
 - Web address: https, no user or password, port 443 only. The name is resolved once and every address it gives must be public (no private, loopback, link-local, multicast, reserved, or cloud metadata address, IPv4 inside IPv6 included). The request goes to the checked address with the name as host and certificate, with no redirect and no proxy from the environment, 10 seconds for the whole call, at most 64 KB sent. The body of the answer is not read; only its status is kept. It is signed: `X-Signature` is HMAC-SHA256 over `X-Timestamp`, a dot and the body. Only the chosen columns are sent, by column id.
 - `describe` drafts an automation from a sentence. The model may name only the ids listed for the book or board, and the draft gets the same checks as a body.
+
+## CRM
+
+Only when `CRM_ENABLED=true`, which needs `TABLES_ENABLED=true` (the server does not start without it); `config.crm` is then true.
+A CRM is a book with three tables, People, Companies and Deals, made by the code of our templates, so its views, filters, CSV, history and automations work on them.
+Its roles name the tables and columns that have a meaning. They are stored with the CRM and answered as `roles`, by name: `people`, `companies`, `deals`, `people.name`, `people.email`, `people.phone`, `people.company`, `people.owner`, `companies.name`, `companies.site`, `companies.owner`, `deals.title`, `deals.company`, `deals.people`, `deals.stage`, `deals.value`, `deals.close_day`, `deals.owner` and `deals.lost_because`.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/crm` | member | `{title, currency}` | 201 `Crm` | 401, 403, 404, 409 a team holds 100 books, 422 |
+| `GET /api/teams/{id}/crm` | viewer | | `Crm[]`, oldest first | 401, 404 |
+| `GET /api/crm/{id}` | viewer | | `Crm` | 401, 404 |
+
+```ts
+type Crm = { id: string; book_id: string; team_id: string; title: string; currency: string; role: Role; roles: Record<string, string>; chances: Record<string, number>; stale_days: number }
+```
+
+- `currency` is a three letter code in capitals (422 otherwise). It sets the decimals and the sign of `deals.value`: JPY has 0 decimals, KWD 3, any other 2; USD shows `$`, EUR `€`, GBP `£` and INR `₹`.
+- The book has the stages New, Talking, Offer, Won and Lost. `chances` starts at New 10, Talking 30, Offer 60, Won 100 and Lost 0 (per cent), and `stale_days` at 14.
+- A CRM is deleted with its book (`DELETE /api/books/{id}`, owner).
+- A table or column with a role cannot be removed, and a role column cannot change its kind (409 with a sentence, dry runs too). It can be renamed. Its partner column, the other side of a link, is kept the same way.
+- Without `CRM_ENABLED` the routes do not exist (404), and `/api/config` says `crm: false`.

@@ -31,6 +31,7 @@ from app.automations import run as automation_run
 from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
+from app.crm import books as crm_books
 from app.insights import routes as insights
 from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
@@ -92,6 +93,7 @@ class Config(BaseModel):
     ai: bool
     boards: bool
     tables: bool
+    crm: bool
     meetings: bool
     talk: bool
     automations: bool
@@ -289,6 +291,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(ask.router)
         if settings.storage_provider:
             app.include_router(row_files.files_router)
+    if settings.crm_enabled:
+        app.include_router(crm_books.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.meetings_enabled:
@@ -320,6 +324,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ai=settings.ai_text_provider is not None,
             boards=settings.boards_enabled,
             tables=settings.tables_enabled,
+            crm=settings.crm_enabled,
             meetings=settings.meetings_enabled,
             talk=settings.talk_enabled and app.state.transcriber is not None,
             automations=settings.automations_enabled,
