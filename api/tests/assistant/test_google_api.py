@@ -1,0 +1,276 @@
+"""The Google client: the grant, its access token, the calls and how they fail. Google is a fake
+that answers as its documented examples do, and no request leaves the test."""
+
+from collections.abc import Callable
+from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
+
+import httpx
+import pytest
+from cryptography.fernet import InvalidToken
+from fastapi import FastAPI
+from pydantic import SecretStr
+from sqlalchemy import select
+
+from app.assistant import google_api
+from app.assistant.gate import Failed
+from app.assistant.google_api import GONE, NOT_CONNECTED, SCOPES, Google, Service
+from app.config import Settings
+from app.models import AssistantGrant
+
+Handler = Callable[[httpx.Request], httpx.Response]
+TOKEN_OK = httpx.Response(200, json={"access_token": "test-access"})
+
+
+@pytest.fixture
+def google_settings(settings: Settings) -> Settings:
+    settings.assistant_google_client_id = "test-client"
+    settings.assistant_google_client_secret = SecretStr("test-secret")
+    settings.assistant_key = SecretStr("a test key for the assistant")
+    return settings
+
+
+def fake(app: FastAPI, settings: Settings, handler: Handler) -> Google:
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return Google(http, app.state.sessions, settings)
+
+
+def scripted(
+    *replies: httpx.Response | Exception, token: httpx.Response = TOKEN_OK
+) -> tuple[Handler, list[httpx.Request]]:
+    """The token endpoint answers `token`. The API answers the replies in order, and each is
+    recorded, so a test can count the tries."""
+    seen: list[httpx.Request] = []
+    queue = list(replies)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url).startswith(google_api.TOKEN):
+            return token
+        seen.append(request)
+        reply = queue.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    return handler, seen
+
+
+async def store(
+    app: FastAPI,
+    owner: UUID,
+    google: Google,
+    service: Service,
+    refresh: str = "test-refresh",
+    gone: bool = False,
+) -> None:
+    async with app.state.sessions.begin() as session:
+        sealed = google.seal_token(refresh, service)
+        session.add(AssistantGrant(user_id=owner, service=service, sealed=sealed, gone=gone))
+
+
+async def grant_of(app: FastAPI, owner: UUID, service: Service) -> AssistantGrant | None:
+    async with app.state.sessions() as session:
+        return await session.scalar(
+            select(AssistantGrant).where(
+                AssistantGrant.user_id == owner, AssistantGrant.service == service
+            )
+        )
+
+
+def test_the_consent_asks_for_one_scope_with_pkce_and_offline_access(
+    app: FastAPI, google_settings: Settings
+) -> None:
+    google = fake(app, google_settings, scripted()[0])
+    url = google.authorize_url("calendar", "the state", "the challenge", "https://x.example/cb")
+    assert url.startswith(google_api.AUTHORIZE + "?")
+    query = {key: values[0] for key, values in parse_qs(urlsplit(url).query).items()}
+    assert query["scope"] == SCOPES["calendar"]
+    assert query["client_id"] == "test-client"
+    assert query["state"] == "the state"
+    assert query["code_challenge"] == "the challenge"
+    assert query["code_challenge_method"] == "S256"
+    assert query["access_type"] == "offline"
+    assert query["prompt"] == "consent"
+    assert "include_granted_scopes" not in query
+
+
+def test_a_token_opens_only_for_the_service_it_was_sealed_for(
+    app: FastAPI, google_settings: Settings
+) -> None:
+    google = fake(app, google_settings, scripted()[0])
+    sealed = google.seal_token("the refresh token", "mail")
+    assert "the refresh token" not in sealed
+    assert google.open_token(sealed, "mail") == "the refresh token"
+    with pytest.raises(InvalidToken):
+        google.open_token(sealed, "calendar")
+
+
+async def test_a_code_gives_a_refresh_token_or_none(
+    app: FastAPI, google_settings: Settings
+) -> None:
+    given = httpx.Response(200, json={"refresh_token": "test-refresh"})
+    google = fake(app, google_settings, scripted(token=given)[0])
+    assert await google.exchange("code", "verifier", "https://x.example/cb") == "test-refresh"
+    no_token = httpx.Response(200, json={"access_token": "test-access"})
+    google = fake(app, google_settings, scripted(token=no_token)[0])
+    assert await google.exchange("code", "verifier", "https://x.example/cb") is None
+    refused = httpx.Response(400, json={"error": "invalid_grant"})
+    google = fake(app, google_settings, scripted(token=refused)[0])
+    assert await google.exchange("code", "verifier", "https://x.example/cb") is None
+
+
+async def test_a_revoke_that_fails_does_not_raise(app: FastAPI, google_settings: Settings) -> None:
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no answer")
+
+    await fake(app, google_settings, down).revoke("test-refresh")
+    answered = fake(app, google_settings, lambda request: httpx.Response(200))
+    await answered.revoke("test-refresh")
+
+
+async def test_a_missing_grant_says_to_connect(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    google = fake(app, google_settings, scripted()[0])
+    async with app.state.sessions() as session:
+        with pytest.raises(Failed) as caught:
+            await google.access(session, owner, "mail")
+    assert str(caught.value) == NOT_CONNECTED
+
+
+async def test_a_grant_google_no_longer_accepts_says_connect_again(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    google = fake(app, google_settings, scripted()[0])
+    await store(app, owner, google, "mail", gone=True)
+    async with app.state.sessions() as session:
+        with pytest.raises(Failed) as caught:
+            await google.access(session, owner, "mail")
+    assert str(caught.value) == GONE
+
+
+async def test_a_grant_sealed_with_another_key_says_connect_again(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    other_key = google_settings.model_copy(update={"assistant_key": SecretStr("another key")})
+    await store(app, owner, fake(app, other_key, scripted()[0]), "mail")
+    google = fake(app, google_settings, scripted()[0])
+    async with app.state.sessions() as session:
+        with pytest.raises(Failed) as caught:
+            await google.access(session, owner, "mail")
+    assert str(caught.value) == GONE
+
+
+async def test_google_refusing_the_grant_marks_it_gone(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    refused = httpx.Response(400, json={"error": "invalid_grant"})
+    google = fake(app, google_settings, scripted(token=refused)[0])
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        with pytest.raises(Failed) as caught:
+            await google.access(session, owner, "mail")
+    assert str(caught.value) == GONE
+    row = await grant_of(app, owner, "mail")
+    assert row is not None and row.gone is True
+
+
+async def test_another_token_error_is_not_taken_for_a_refusal(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    down = httpx.Response(500, json={})
+    google = fake(app, google_settings, scripted(token=down)[0])
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        with pytest.raises(httpx.HTTPStatusError):
+            await google.access(session, owner, "mail")
+    row = await grant_of(app, owner, "mail")
+    assert row is not None and row.gone is False
+
+
+async def test_a_read_is_tried_again_once(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    handler, seen = scripted(httpx.Response(500), httpx.Response(200, json={"ok": True}))
+    google = fake(app, google_settings, handler)
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        answer = await google.call(session, owner, "mail", "GET", "users/me/profile")
+    assert answer == {"ok": True}
+    assert len(seen) == 2
+
+
+async def test_a_read_that_fails_twice_raises(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    handler, seen = scripted(httpx.Response(500), httpx.Response(503))
+    google = fake(app, google_settings, handler)
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        with pytest.raises(httpx.HTTPStatusError):
+            await google.call(session, owner, "mail", "GET", "users/me/profile")
+    assert len(seen) == 2
+
+
+async def test_a_read_that_cannot_connect_is_tried_again_and_then_raises(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    timeout = httpx.ConnectTimeout("slow")
+    handler, seen = scripted(httpx.ConnectError("down"), timeout)
+    google = fake(app, google_settings, handler)
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        with pytest.raises(httpx.ConnectTimeout):
+            await google.call(session, owner, "mail", "GET", "users/me/profile")
+    assert len(seen) == 2
+
+
+async def test_a_read_that_cannot_connect_once_is_answered_the_second_time(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    handler, _ = scripted(httpx.ConnectError("down"), httpx.Response(200, json={"n": 1}))
+    google = fake(app, google_settings, handler)
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        assert await google.call(session, owner, "mail", "GET", "x") == {"n": 1}
+
+
+async def test_a_write_is_never_repeated(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    handler, seen = scripted(httpx.Response(500))
+    google = fake(app, google_settings, handler)
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        with pytest.raises(httpx.HTTPStatusError):
+            await google.call(session, owner, "mail", "POST", "drafts", json={})
+    assert len(seen) == 1
+    handler, seen = scripted(httpx.ConnectError("down"))
+    google = fake(app, google_settings, handler)
+    async with app.state.sessions() as session:
+        with pytest.raises(httpx.ConnectError):
+            await google.call(session, owner, "mail", "POST", "drafts", json={})
+    assert len(seen) == 1
+
+
+async def test_a_refusal_is_a_failure_and_is_not_repeated(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    handler, seen = scripted(httpx.Response(403))
+    google = fake(app, google_settings, handler)
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        with pytest.raises(Failed) as caught:
+            await google.call(session, owner, "mail", "GET", "x")
+    assert str(caught.value) == "Google refused it, status 403."
+    assert len(seen) == 1
+
+
+async def test_an_answer_with_no_body_is_none(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    handler, _ = scripted(httpx.Response(204))
+    google = fake(app, google_settings, handler)
+    await store(app, owner, google, "calendar")
+    async with app.state.sessions() as session:
+        assert await google.call(session, owner, "calendar", "DELETE", "x") is None

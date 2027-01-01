@@ -28,6 +28,7 @@ from app.assistant import budget, reactions, voice
 from app.assistant.access import find_owner
 from app.assistant.channel import Channel, Event, Pressed, Said, Voice
 from app.assistant.gate import Gate, Refused
+from app.assistant.google_api import Google
 from app.assistant.loop import Assistant, Halted, Unavailable
 from app.assistant.telegram import Telegram
 from app.assistant.text import visible
@@ -613,7 +614,10 @@ async def run(
                     api_key=settings.anthropic_api_key, timeout=120, max_retries=1
                 )
             updates = live.configured(settings.realtime_provider, http)
-            gate = Gate(sessions, settings, toolbox(), email_sender(settings, http), updates)
+            google = Google(http, sessions, settings)
+            gate = Gate(
+                sessions, settings, toolbox(), email_sender(settings, http), updates, google
+            )
             name = settings.transcribe_provider
             ears = connect("transcribe", name, http, Transcriber) if name else None
             worker = Worker(Assistant(gate, client), channel, ears)

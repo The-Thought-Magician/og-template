@@ -1,4 +1,4 @@
-"""each person's own AI limits, and their AI requests on each day
+"""each person's own AI limits and AI requests on each day, and the assistant's Google grants
 
 Revision ID: e4daf6b80c35
 Revises: a3e9d2b7c4f1
@@ -35,7 +35,18 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("user_id", "day"),
     )
 
+    op.create_table(
+        "assistant_grants",
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("service", sa.String(), nullable=False),
+        sa.Column("sealed", sa.String(), nullable=False),
+        sa.Column("gone", sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("user_id", "service"),
+    )
+
 
 def downgrade() -> None:
+    op.drop_table("assistant_grants")
     op.drop_table("ai_person_requests")
     op.drop_table("ai_limits")

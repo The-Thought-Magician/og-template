@@ -127,6 +127,11 @@ class Settings(BaseSettings):
     assistant_daily_limit_usd: Decimal = Field(default=Decimal(1), ge=0)
     # The most any person may set their own daily limit to. Unset, there is no cap.
     assistant_max_limit_usd: Decimal | None = Field(default=None, ge=0)
+    # Google for the assistant: its mail and calendar grants. Connecting needs both client values
+    # and ASSISTANT_KEY, which seals the refresh tokens in the database.
+    assistant_google_client_id: str | None = None
+    assistant_google_client_secret: SecretStr | None = None
+    assistant_key: SecretStr = SecretStr("")
     assistant_timezone: Annotated[str, AfterValidator(_zone)] = "Asia/Kolkata"
     telegram_bot_token: SecretStr | None = None
     # Voice notes are heard only when this names a file in app/platforms/transcribe.

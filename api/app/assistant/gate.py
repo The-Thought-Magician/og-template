@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
@@ -29,6 +29,9 @@ from app.models import (
     AssistantState,
 )
 from app.platforms.email import Sender
+
+if TYPE_CHECKING:
+    from app.assistant.google_api import Google
 
 log = logging.getLogger("app.assistant")
 APPROVAL_LASTS = timedelta(days=1)
@@ -62,6 +65,7 @@ class Context:
     owner: UUID
     settings: Settings
     email: Sender | None
+    google: "Google | None"
     tainted: bool
     now: datetime
 
@@ -132,6 +136,7 @@ class Gate:
     registry: Registry
     email: Sender | None
     live: Live = Live()
+    google: "Google | None" = None
 
     async def changed(self, owner: UUID, id: UUID | None = None) -> None:
         """Tells the owner's open page to read again. Only after the change is committed."""
@@ -155,7 +160,9 @@ class Gate:
             return bool(await session.scalar(query))
 
     def _context(self, session: AsyncSession, owner: UUID, tainted: bool) -> Context:
-        return Context(session, owner, self.settings, self.email, tainted, datetime.now(UTC))
+        return Context(
+            session, owner, self.settings, self.email, self.google, tainted, datetime.now(UTC)
+        )
 
     async def call(
         self, owner: UUID, conversation_id: UUID, name: str, arguments: dict[str, Any]
@@ -326,7 +333,13 @@ class Gate:
             action = await session.get(AssistantAction, action_id, with_for_update=True)
             if action is None or action.user_id != owner or action.status != "done":
                 raise Refused("There is nothing to undo.")
-            if action.undo is None or not await revert(session, owner, action.undo):
+            try:
+                reverted = action.undo is not None and await revert(
+                    session, owner, action.undo, self.google
+                )
+            except Failed as error:
+                raise Refused(str(error)) from None
+            if not reverted:
                 raise Refused("This cannot be undone, or it has changed since.")
             action.status = "undone"
         await self.changed(owner, action_id)

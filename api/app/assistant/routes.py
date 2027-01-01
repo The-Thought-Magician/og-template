@@ -17,6 +17,7 @@ from app.assistant import budget, voice
 from app.assistant.access import Owner
 from app.assistant.arguments import Body
 from app.assistant.gate import Gate, Refused
+from app.assistant.google_api import Google
 from app.assistant.loop import UPDATED, Assistant, Unavailable
 from app.assistant.notes import Kind
 from app.assistant.text import clean
@@ -121,7 +122,8 @@ class Overview(BaseModel):
 
 def _assistant(request: Request) -> Assistant:
     state = request.app.state
-    gate = Gate(state.sessions, state.settings, toolbox(), state.email, state.live)
+    google = Google(state.http, state.sessions, state.settings)
+    gate = Gate(state.sessions, state.settings, toolbox(), state.email, state.live, google)
     return Assistant(gate, state.ai)
 
 

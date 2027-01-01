@@ -6,7 +6,6 @@ cannot send the data somewhere else.
 """
 
 import asyncio
-import base64
 import hashlib
 import hmac
 import ipaddress
@@ -15,8 +14,8 @@ import time
 from urllib.parse import urlsplit
 
 import httpx
-from cryptography.fernet import Fernet
 
+from app import seal as sealing
 from app.config import Settings
 
 MAX_BYTES = 64 * 1024
@@ -101,17 +100,15 @@ async def resolve(host: str) -> str:
     return addresses[0]
 
 
-def _key(settings: Settings) -> Fernet:
-    digest = hashlib.sha256(b"automation secret:" + settings.form_key.get_secret_value().encode())
-    return Fernet(base64.urlsafe_b64encode(digest.digest()))
+PURPOSE = "automation secret"
 
 
 def seal(settings: Settings, secret: str) -> str:
-    return _key(settings).encrypt(secret.encode()).decode()
+    return sealing.seal(settings.form_key.get_secret_value(), PURPOSE, secret)
 
 
 def unseal(settings: Settings, sealed: str) -> str:
-    return _key(settings).decrypt(sealed.encode()).decode()
+    return sealing.unseal(settings.form_key.get_secret_value(), PURPOSE, sealed)
 
 
 def signature(secret: str, stamp: str, body: bytes) -> str:

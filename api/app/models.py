@@ -771,6 +771,20 @@ class AiPersonRequests(Base):
     used: Mapped[int]
 
 
+class AssistantGrant(Base):
+    """A person's Google grant for the assistant, one for mail and one for calendar. The refresh
+    token is sealed. `gone` means Google no longer accepts it, so the person must connect again."""
+
+    __tablename__ = "assistant_grants"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    service: Mapped[str] = mapped_column(primary_key=True)
+    sealed: Mapped[str]
+    gone: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+
+
 class AssistantSpend(Base):
     """One day's spending in billionths of a US dollar, open reservations included."""
 
