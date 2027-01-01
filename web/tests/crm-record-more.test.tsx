@@ -128,6 +128,67 @@ describe("logging an email", () => {
     expect(await within(form).findByText("Only the first 200 people are listed.")).toBeInTheDocument();
   });
 
+  test("a search box finds the people past the first 200, and an empty search lists everybody again", async () => {
+    const user = userEvent.setup();
+    const big = { rows: people.rows, total: 300, next: { sort: [], position: 0, id: "x" } };
+    const bo = { rows: [{ id: "p2", cells: { cn: "Bo" } }], total: 1, next: null };
+    const calls = open(<RecordPage />, routes({ "POST /api/tables/tp/query": [() => json(big), () => json(bo), () => json(big)] }));
+    const form = await screen.findByRole("form", { name: "Log an email" });
+    await within(form).findByText("Only the first 200 people are listed.");
+    const search = within(form).getByRole("searchbox", { name: "Find a person" });
+    await user.type(search, "Bo");
+    await user.click(within(form).getByRole("button", { name: "Find" }));
+    expect(await within(form).findByRole("checkbox", { name: "Bo" })).toBeInTheDocument();
+    expect(within(form).queryByRole("checkbox", { name: "Ada" })).toBeNull();
+    expect(within(form).queryByText(/Only the first 200/)).toBeNull();
+    await user.clear(search);
+    await user.click(within(form).getByRole("button", { name: "Find" }));
+    expect(await within(form).findByRole("checkbox", { name: "Ada" })).toBeInTheDocument();
+    const queries = calls.filter((call) => call.route === "POST /api/tables/tp/query").map((call) => (call.body as { search?: string }).search);
+    expect(queries).toEqual([undefined, "Bo", undefined]);
+  });
+
+  test("Enter in the search box finds people and does not send the email", async () => {
+    const user = userEvent.setup();
+    const big = { rows: people.rows, total: 300, next: { sort: [], position: 0, id: "x" } };
+    const calls = open(<RecordPage />, routes({ "POST /api/tables/tp/query": [() => json(big), () => json({ rows: [], total: 0, next: null })] }));
+    const form = await screen.findByRole("form", { name: "Log an email" });
+    const search = await within(form).findByRole("searchbox", { name: "Find a person" });
+    await user.type(search, "Zz{Enter}");
+    expect(await within(form).findByText('No person matches "Zz".')).toBeInTheDocument();
+    expect(calls.some((call) => call.route === "POST /api/crm/c1/emails")).toBe(false);
+  });
+
+  test("a failed search is said, and the ticks already made stay", async () => {
+    const user = userEvent.setup();
+    const big = { rows: people.rows, total: 300, next: { sort: [], position: 0, id: "x" } };
+    open(<RecordPage />, routes({ "POST /api/tables/tp/query": [() => json(big), () => json({ detail: "Search is down." }, 500)] }));
+    const form = await screen.findByRole("form", { name: "Log an email" });
+    await user.click(await within(form).findByRole("checkbox", { name: "Bo" }));
+    await user.type(within(form).getByRole("searchbox", { name: "Find a person" }), "Bo");
+    await user.click(within(form).getByRole("button", { name: "Find" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Search is down.");
+    expect(within(form).getByRole("checkbox", { name: "Bo" })).toBeChecked();
+  });
+
+  test("a search that finds more than 200 says so", async () => {
+    const user = userEvent.setup();
+    const big = { rows: people.rows, total: 300, next: { sort: [], position: 0, id: "x" } };
+    open(<RecordPage />, routes({ "POST /api/tables/tp/query": [() => json(big), () => json(big)] }));
+    const form = await screen.findByRole("form", { name: "Log an email" });
+    await within(form).findByText("Only the first 200 people are listed.");
+    await user.type(within(form).getByRole("searchbox", { name: "Find a person" }), "A");
+    await user.click(within(form).getByRole("button", { name: "Find" }));
+    expect(await within(form).findByText("Only the first 200 matches are listed.")).toBeInTheDocument();
+  });
+
+  test("a CRM of 200 people or fewer has no search box", async () => {
+    open(<RecordPage />, routes());
+    const form = await screen.findByRole("form", { name: "Log an email" });
+    await within(form).findByRole("checkbox", { name: "Ada" });
+    expect(within(form).queryByRole("searchbox", { name: "Find a person" })).toBeNull();
+  });
+
   test("an .eml file is sent as it is, and the text is set aside", async () => {
     const user = userEvent.setup();
     const calls = open(<RecordPage />, routes({ "POST /api/crm/c1/emails/eml": () => json({ people: [] }, 201) }));
