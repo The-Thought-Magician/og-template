@@ -322,6 +322,20 @@ async def test_the_writer_or_an_owner_corrects_and_removes_a_note_call_email_or_
     assert await timeline(ada, crm["id"], ana) == []
 
 
+async def test_a_line_can_be_moved_in_time_alone(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    people = await people_and_deals(app, ada, crm)
+    line = await note(ada, crm["id"], people["ana"], "Later")
+    moved = await ok(
+        ada.post(
+            f"/api/crm/{crm['id']}/entries/{line['id']}",
+            json={"when": "2026-03-04T08:00:00Z"},
+        )
+    )
+    assert moved.json()["text"] == "Later"
+    assert moved.json()["at"].startswith("2026-03-04T08:00:00")
+
+
 async def test_stage_and_joined_lines_cannot_be_changed_or_removed(
     join: Join, app: FastAPI
 ) -> None:

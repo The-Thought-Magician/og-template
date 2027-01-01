@@ -384,3 +384,13 @@ async def test_a_file_both_rows_had_in_one_cell_is_kept_once(join: Join, app: Fa
     async with app.state.sessions() as session:
         held = await session.scalar(select(func.count()).where(RowFile.row_id == UUID(pair.keep)))
     assert held == 1
+
+
+async def test_a_join_of_the_same_values_writes_no_lost_value(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    keep = await person(app, ada, crm, {"Name": "Ana"})
+    drop = await person(app, ada, crm, {"Name": "Ana"})
+    response = await ada.post(f"/api/crm/{crm['id']}/merge", json={"keep": keep, "drop": drop})
+    assert response.status_code == 204
+    texts = [entry["text"] for entry in await timeline(ada, crm["id"], keep)]
+    assert texts == ["Joined with Ana"]

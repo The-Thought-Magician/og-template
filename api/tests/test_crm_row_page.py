@@ -10,6 +10,7 @@ from test_crm_books import crm_with_roles
 from test_crm_tasks import task
 from test_crm_timeline import people_and_deals
 from test_tables_books import ok
+from test_tables_rows import new_table
 from test_teams import Join, add
 
 from app.config import Settings
@@ -76,3 +77,13 @@ async def test_viewers_read_the_page_and_outsiders_and_other_rows_do_not(
     assert (await oli.get(f"/api/crm/{crm['id']}/rows/{people['ana']}")).status_code == 404
     unknown_table = await ada.get(f"/api/crm/{crm['id']}/rows/{crm['roles']['people']}")
     assert unknown_table.status_code == 422
+
+
+async def test_a_link_to_a_table_outside_the_crm_is_not_listed(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    people = await people_and_deals(app, ada, crm)
+    outside = await new_table(ada, crm["book_id"], "Outside")
+    body = {"title": "Outside", "kind": "link", "options": {"table": outside}}
+    await ok(ada.post(f"/api/tables/{crm['roles']['people']}/columns", json=body))
+    listed = await page(ada, crm["id"], people["ana"])
+    assert sorted(link["table"] for link in listed["links"]) == ["companies", "deals"]
