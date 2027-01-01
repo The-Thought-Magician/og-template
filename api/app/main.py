@@ -41,6 +41,7 @@ from app.money import budgets as money_budgets
 from app.money import categories as money_categories
 from app.money import entries as money_entries
 from app.money import ledgers as money_ledgers
+from app.money import repeats as money_repeats
 from app.platforms import connect, payments
 from app.platforms.ai_text import Writer
 from app.platforms.alerts import Alert
@@ -315,6 +316,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(money_entries.router)
         app.include_router(money_budgets.router)
         app.include_router(money_balances.router)
+        app.include_router(money_repeats.router)
     if settings.realtime_provider:
         app.include_router(live.router)
         app.include_router(presence.router)

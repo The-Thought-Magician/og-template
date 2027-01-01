@@ -1000,3 +1000,21 @@ type Settlement = { id: string; from_user: string; to_user: string; amount: numb
 - `payments` settle everything. They are the fewest that can do it: up to 12 people with a balance are split into the largest groups that each add up to nothing, and a group is settled by matching largest debts with largest credits. With more people, the whole balance is settled that way, which may take one payment more than the fewest.
 - A name is the person's name, or `Team member` when they have none. Everyone who is not in the team any more, and a payer who left, is `Someone who left` with `user_id` `null`.
 - A settlement is a payment between two different members (422). It is not spending and not an entry; it changes the balances only.
+
+### Repeating entries
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/repeats` | member | `{every, from, until?, kind, amount, category, what, note?, paid_by?, split?}` | 201 `Repeat` | 401, 403, 404, 409 archived, 422 |
+| `GET /api/ledgers/{id}/repeats` | viewer | | `Repeat[]`, oldest first | 401, 404 |
+| `DELETE /api/repeats/{id}` | member | | 204 | 401, 403, 404, 409 archived |
+
+```ts
+type Repeat = { id: string; every: "week" | "month" | "year"; from: string; until: string | null; kind: "spending" | "income"; amount: number; category_id: string; what: string; note: string | null; paid_by: string | null; split: Split | null };
+```
+
+- `every` is `week`, `month` or `year`. `from` is the first day and `until`, when set, the last day, both included (422 when `until` is before `from`). The other fields are checked as an entry's are, and `split` as an entry's split (its shares are checked when the rule is made; an exact split must add up to `amount`).
+- A rule makes its entry (`source` `repeat`) on its day, by the daily job at 00:07 UTC, and also when its month is opened (`GET` of the entries or of the budgets with `month`). Only days up to today (UTC) are made, and each day of a rule is made once.
+- A monthly rule from the 31st falls on the last day of a short month; a yearly rule from 29 February falls on 28 February in other years.
+- A rule makes nothing in an archived ledger. Deleting a rule keeps the entries it made; it makes no more.
+- A ledger holds 100,000 entries. Past that, a rule's days are not made, even when there is room later.

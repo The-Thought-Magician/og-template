@@ -82,13 +82,18 @@ async def check_people(session: AsyncSession, team_id: UUID, users: list[UUID]) 
         raise HTTPException(422, NO_PERSON)
 
 
+def add_shares(session: AsyncSession, entry_id: UUID, shares: list[tuple[UUID, int]]) -> None:
+    """Adds the shares of an entry that has none yet. The entry must be in the database."""
+    for position, (user, amount) in enumerate(shares):
+        session.add(MoneyShare(entry_id=entry_id, position=position, user_id=user, amount=amount))
+
+
 async def save_shares(
     session: AsyncSession, entry_id: UUID, shares: list[tuple[UUID, int]]
 ) -> None:
     """Replaces the shares of an entry. An empty list takes the split away."""
     await session.execute(delete(MoneyShare).where(MoneyShare.entry_id == entry_id))
-    for position, (user, amount) in enumerate(shares):
-        session.add(MoneyShare(entry_id=entry_id, position=position, user_id=user, amount=amount))
+    add_shares(session, entry_id, shares)
 
 
 async def shares_of(session: AsyncSession, entry_ids: list[UUID]) -> dict[UUID, list[ShareOut]]:

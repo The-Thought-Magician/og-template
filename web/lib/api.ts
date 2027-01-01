@@ -236,3 +236,8 @@ export type Balances = { people: { user_id: string | null; name: string; net: nu
 export type Settlement = { id: string; from_user: string; to_user: string; amount: number; day: string };
 export const showBalances = (ledger: string) => api<Balances>("GET", `/api/ledgers/${ledger}/balances`);
 export const settleUp = (ledger: string, body: { from_user: string; to_user: string; amount: number; day: string }) => api<Settlement>("POST", `/api/ledgers/${ledger}/settle`, body);
+export type Repeat = { id: string; every: "week" | "month" | "year"; from: string; until: string | null; kind: "spending" | "income"; amount: number; category_id: string; what: string; note: string | null; paid_by: string | null; split: Split | null };
+export type RepeatIn = { every: "week" | "month" | "year"; from: string; until?: string | null; kind: "spending" | "income"; amount: number; category: string; what: string; note?: string | null; paid_by?: string | null; split?: Split | null };
+export const addRepeat = (ledger: string, body: RepeatIn) => api<Repeat>("POST", `/api/ledgers/${ledger}/repeats`, body);
+export const listRepeats = (ledger: string) => api<Repeat[]>("GET", `/api/ledgers/${ledger}/repeats`);
+export const deleteRepeat = (id: string) => api<void>("DELETE", `/api/repeats/${id}`);

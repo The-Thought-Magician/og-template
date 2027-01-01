@@ -21,6 +21,8 @@ from app.inputs import Description, Title
 from app.models import MoneyCategory, MoneyEntry, MoneyLedger, MoneyShare, TeamMember, User
 from app.money.amounts import MAX_MINOR
 from app.money.categories import OTHER_KIND, check_open
+from app.money.due import make_due, today
+from app.money.limits import MAX_ENTRIES
 from app.money.shares import (
     RESEND,
     ShareOut,
@@ -34,7 +36,6 @@ from app.teams import NO_PERSON, NOT_ALLOWED
 
 router = APIRouter(prefix="/api")
 
-MAX_ENTRIES = 100_000
 FULL = "A ledger holds {limit} entries. Export or remove some first."
 NOT_FILE = "That file does not exist."
 NOT_EMPTY = "That cannot be empty."
@@ -264,6 +265,8 @@ async def list_entries(
 ) -> EntryPage:
     ledger, _, _ = await find(session, MoneyLedger, ledger_id, user.id, "viewer")
     start, end = month_span(month) if month else (None, None)
+    if start is not None and end is not None:
+        await make_due(session, ledger.id, start, min(end, today()))
     where = Filter(
         start=start, end=end, category=category, person=person, text=text, kind=kind
     ).where(ledger.id)

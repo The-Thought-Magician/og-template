@@ -24,6 +24,7 @@ from app.config import Settings
 from app.jobs import JOBS, Services, message
 from app.meetings.jobs import CLEAN_AUDIO
 from app.models import JobOutbox
+from app.money.repeats import REPEAT
 from app.platforms import PlatformError, connect
 from app.platforms.alerts import Alert
 from app.platforms.queue import Queue, Received
@@ -154,6 +155,8 @@ async def schedule(services: Services) -> None:
         wanted.append((CHECK, "*/5 * * * *"))
     if settings.automations_enabled:
         wanted.append((TICK, "*/5 * * * *"))
+    if settings.money_enabled:
+        wanted.append((REPEAT, "7 0 * * *"))
     if not (settings.schedule_provider and wanted):
         return
     scheduler = connect("schedule", settings.schedule_provider, services.http, Scheduler)
