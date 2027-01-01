@@ -989,3 +989,19 @@ type Duplicates = { groups: { why: string; rows: Row[] }[]; more: number }
 - `take` names, for a column that is not a link, `keep` (the default) or `drop`: the value of that cell is the dropped row's, or empty when it has none. Links are always joined: every link of both rows stays, once each.
 - The kept row gets every link, file, comment, timeline line and task of the dropped row, and a timeline line "Joined with {name}". Its history gets the cells that changed. The dropped row is then deleted, in one transaction, under the book's lock.
 - A pair of one row is 422. Rows of two tables are 422. A link column in `take` is 422 "Pick a column that is not a link, to keep its value.".
+
+### Email log
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/emails` | member | `{text}`, a pasted email | 201 `{people}` | 401, 403, 404, 413, 422 |
+| `POST /api/crm/{id}/emails/eml` | member | the .eml file, as the raw body | 201 `{people}` | 401, 403, 404, 413, 422 |
+
+```ts
+type Logged = { people: Named[] }
+```
+
+- The email goes on the timeline of each person whose address is in its From, To or Cc (`kind` `email`), in any letter case. Nothing else is kept: no attachment, and no address of anyone else.
+- The text is the subject, a blank line, then the plain text of the email, or else its HTML read as text without scripts and styles. It is kept up to 20,000 characters. An email with neither is kept as "Email with no text".
+- An email of more than 5 MB answers 413. An email with no address of a person in this CRM answers 422 "No person in this CRM has an address in this email.". A file that cannot be read answers 422 "That email cannot be read.".
+- Nothing is read from a mailbox. The date of the email is not used: the entry is dated when it is logged.
