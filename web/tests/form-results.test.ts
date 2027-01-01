@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { answerColumns, answerWords, choiceNames, downloadAnswers, groupWords, percentOf } from "@/lib/form-results";
+import { answerColumns, answerWords, choiceNames, countedOnly, countedWords, downloadAnswers, groupWords, percentOf } from "@/lib/form-results";
 import { blankDesign, newQuestion } from "@/lib/form-design";
 
 afterEach(() => {
@@ -32,6 +32,19 @@ describe("the words of the results", () => {
   test("a share is a whole percentage, and nothing answered is 0", () => {
     expect(percentOf(1, 3)).toBe(33);
     expect(percentOf(0, 0)).toBe(0);
+  });
+});
+
+describe("the answers that are only counted", () => {
+  test("the visitors' words and the files are counted, and the other kinds are charted", () => {
+    for (const kind of ["text", "long_text", "url", "email", "phone", "file"] as const) expect(countedOnly(kind)).toBe(true);
+    for (const kind of ["number", "checkbox", "date", "choice", "choices", "rating", "yes_no", "scale", "ranking", "matrix"] as const) expect(countedOnly(kind)).toBe(false);
+  });
+
+  test("the count says how many and where to read them, and nothing is said of none", () => {
+    expect(countedWords(0)).toBe("No answers yet.");
+    expect(countedWords(1)).toBe("1 answer. Read it below.");
+    expect(countedWords(12)).toBe("12 answers. Read them below.");
   });
 });
 

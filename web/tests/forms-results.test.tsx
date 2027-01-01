@@ -63,14 +63,47 @@ describe("the results of a form", () => {
   });
 
   test("empty results say so in words", async () => {
+    const none = { key: "x", column: "c", groups: [] };
     page({
       "GET /api/form-apps/f1/results": () =>
-        json({ counts: { started: 0, finished: 0, answers: 0, left: {} }, days: [], questions: [{ key: "x", label: "Why", kind: "text", column: "c", answered: 1, groups: [] }] }),
+        json({
+          counts: { started: 0, finished: 0, answers: 0, left: {} },
+          days: [],
+          questions: [
+            { ...none, label: "Why", kind: "text", answered: 1 },
+            { ...none, label: "Pick", kind: "choice", answered: 1 },
+            { ...none, label: "Size", kind: "number", answered: 3 },
+          ],
+        }),
     });
     expect(await screen.findByText("Nobody has left at a question.")).toBeInTheDocument();
     expect(screen.getByText("Nothing in the last 90 days.")).toBeInTheDocument();
+    expect(screen.getByText("1 answer. Read it below.")).toBeInTheDocument();
     expect(screen.getByText("1 answer")).toBeInTheDocument();
-    expect(screen.getByText("No answers yet.")).toBeInTheDocument();
+    expect(screen.getByText("3 answers")).toBeInTheDocument();
+    expect(screen.getAllByText("No answers yet.")).toHaveLength(2);
+  });
+
+  test("the visitors' words and the files are counted and never charted, whatever groups come", async () => {
+    const kinds = ["text", "long_text", "url", "email", "phone", "file", "number", "choice"] as const;
+    page({
+      "GET /api/form-apps/f1/results": () =>
+        json({
+          ...results,
+          questions: kinds.map((kind) => ({ key: kind, label: `Question ${kind}`, kind, column: "c", answered: 12, groups: [{ key: "typed words", split: null, values: [], count: 12 }] })),
+        }),
+    });
+    expect(await screen.findAllByText("12 answers. Read them below.")).toHaveLength(6);
+    expect(screen.getAllByText("12 answers")).toHaveLength(2);
+    expect(screen.queryByRole("table", { name: "Answers to Question text" })).not.toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Answers to Question choice" })).toBeInTheDocument();
+  });
+
+  test("a counted question with no answer says so", async () => {
+    page({
+      "GET /api/form-apps/f1/results": () => json({ ...results, questions: [{ key: "w", label: "Why", kind: "long_text", column: "c", answered: 0, groups: [] }] }),
+    });
+    expect(await screen.findByText("No answers yet.")).toBeInTheDocument();
   });
 
   test("no question with answers says so", async () => {
