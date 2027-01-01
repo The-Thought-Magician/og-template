@@ -1032,7 +1032,7 @@ type Briefing = { summary: string }
 ```
 
 - `suggest` reads a pasted signature, email or note, and proposes the people, company, task and stage it names. The text is at most 20,000 characters. An answer that does not fit the shape is asked again once, then 502.
-- `briefing` sums up a row's timeline, with the timeline of the rows it links to, for "What should I know before the call?". It answers 403 "The team's owner has not let the AI read its rows." unless the team's owner has turned on `ai_reads_rows` (`POST /api/teams/{id}/ai-reads-rows`). A row with nothing written on it answers "Nothing is written on this yet." without asking the model.
+- `briefing` sums up a row's timeline, with the timeline of the rows it links to, for "What should I know before the call?". It answers 403 "The team's owner has not let the AI read its rows." unless the team's owner has turned on `ai_reads_rows` (`POST /api/teams/{id}/ai-reads-rows`). A row with nothing written on it answers "Nothing is written on this yet." without asking the model. At most the newest 60,000 characters of the timeline go to the model; the older lines are left out.
 - Each request counts against the person's daily AI limit, as every AI route does.
 
 ### Numbers

@@ -149,3 +149,23 @@ async def test_a_briefing_is_for_a_row_of_this_crm(join: Join, app: FastAPI) -> 
     await switch(ada, team, True)
     response = await ada.post(f"/api/crm/{crm['id']}/rows/{uuid4()}/briefing")
     assert response.status_code == 422
+
+
+async def test_a_briefing_sends_at_most_the_newest_60000_characters_of_the_timeline(
+    join: Join, app: FastAPI
+) -> None:
+    ada, team, crm = await crm_with_roles(join, app)
+    ana = await add_row(app, ada, crm["roles"]["people"], "Name", "Ana")
+    await note(ada, crm["id"], ana, "OLDEST " + "x" * 19_990)
+    for _ in range(3):
+        await note(ada, crm["id"], ana, "y" * 19_990)
+    await note(ada, crm["id"], ana, "NEWEST " + "z" * 19_990)
+    await switch(ada, team, True)
+    app.state.writer = Scripted(json.dumps({"summary": "Ana."}))
+    assert (await ada.post(f"/api/crm/{crm['id']}/rows/{ana}/briefing")).status_code == 200
+    [prompt] = app.state.writer.prompts
+    content = prompt.messages[0].content
+    sent = content.split('<content label="timeline">')[1].split("</content>")[0]
+    assert len(sent) <= 60_000
+    assert "NEWEST" in sent
+    assert "OLDEST" not in sent

@@ -34,6 +34,8 @@ BRIEF = (
 )
 OFF = "The team's owner has not let the AI read its rows."
 EMPTY = "Nothing is written on this yet."
+# The newest lines of a timeline that go to the model, in characters.
+TIMELINE_LIMIT = 60_000
 
 Stage = Literal["New", "Talking", "Offer", "Won", "Lost"]
 
@@ -86,6 +88,18 @@ async def suggest(
     return await ai.ask_json(Proposal, f"{SUGGEST}\n\n{as_content('text', body.text)}")
 
 
+def newest_within(lines: list[str], limit: int) -> list[str]:
+    """The newest lines that fit in `limit` characters with their line breaks, oldest first."""
+    kept: list[str] = []
+    size = 0
+    for line in reversed(lines):
+        size += len(line) + 1
+        if size > limit:
+            break
+        kept.append(line)
+    return list(reversed(kept))
+
+
 async def briefing_prompt(session: AsyncSession, crm: CrmBook, row: TableRow) -> str | None:
     """The prompt for a briefing, or None when nothing is written on the row or its links yet."""
     entries = list(reversed(await timeline_of(session, crm, row)))
@@ -94,7 +108,7 @@ async def briefing_prompt(session: AsyncSession, crm: CrmBook, row: TableRow) ->
     ids = list({row.id, *(entry.row_id for entry in entries)})
     rows = list(await session.scalars(select(TableRow).where(TableRow.id.in_(ids))))
     names = await names_of(session, rows)
-    lines = "\n".join(line_of(entry, names) for entry in entries)
+    lines = "\n".join(newest_within([line_of(entry, names) for entry in entries], TIMELINE_LIMIT))
     name = names.get(row.id, NO_NAME)
     return f"{BRIEF}\n\n{as_content('name', name)}\n\n{as_content('timeline', lines)}"
 
