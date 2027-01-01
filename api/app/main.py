@@ -43,6 +43,7 @@ from app.money import categories as money_categories
 from app.money import claims as money_claims
 from app.money import entries as money_entries
 from app.money import ledgers as money_ledgers
+from app.money import read as money_read
 from app.money import repeats as money_repeats
 from app.money import summary as money_summary
 from app.platforms import connect, payments
@@ -323,6 +324,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(money_claims.router)
         app.include_router(money_bank_csv.router)
         app.include_router(money_summary.router)
+        app.include_router(money_read.router)
     if settings.realtime_provider:
         app.include_router(live.router)
         app.include_router(presence.router)

@@ -1069,3 +1069,18 @@ type Summary = { by_month: { month: string; income: number; spending: number }[]
 - Both count over the same filter as the entries list, with `from` and `to` as months (the first day of `from` to the last day of `to`; 422 when `to` is before `from`).
 - `by_month` is in month order, `by_category` from the largest total, `by_person` by name. A person is a member by name; `Not recorded` is an entry with nobody paying; `Someone who left` is a payer who is no longer in the team.
 - The export has the columns Day, Kind, Category, What, Note, Amount (in the ledger's places), Paid by, Made by, State, and is named after the ledger's title. Text that starts with `=`, `+`, `-`, `@`, a tab or a line break is written with an apostrophe in front, as in the table export. At most 100,000 rows.
+
+### Reading a note
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/read` | member | `{text}`, 1 to 2,000 characters | 200 `Draft` | 401, 403, 404 (AI off, or not in the team), 409 archived, 422, 429 the AI limit, 502 |
+
+```ts
+type Draft = { kind: "spending" | "income"; amount: number | null; day: string | null; category: string | null; what: string; paid_by: string | null; split: Split | null };
+```
+
+- Nothing is saved. The person looks at the draft and sends it to `POST /api/ledgers/{id}/entries`.
+- The model is given the open categories and the team's people, as id, kind and title, and the note as content, with today's date so that "yesterday" can be worked out.
+- It may name only the ids listed. An id it did not list, a category of the other kind, or a person not in the team is dropped (`null`). An amount that is not a number with the ledger's places, or a day that is not `YYYY-MM-DD`, is `null`. `split` is an equal split between the people it names (or `null`).
+- The AI limit is the same as for the other AI routes, counted for the team.

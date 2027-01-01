@@ -254,3 +254,6 @@ export type Summary = { by_month: { month: string; income: number; spending: num
 export const ledgerSummary = (ledger: string, query: string) => api<Summary>("GET", `/api/ledgers/${ledger}/summary?${query}`);
 /** The CSV file, as a response to read with blob(). */
 export const exportLedger = (ledger: string, body: { from?: string; to?: string; category?: string; person?: string; text?: string; kind?: "spending" | "income"; state?: "ok" | "waiting" | "approved" | "refused" | "paid" }) => request("POST", `/api/ledgers/${ledger}/export`, body);
+export type Draft = { kind: "spending" | "income"; amount: number | null; day: string | null; category: string | null; what: string; paid_by: string | null; split: Split | null };
+/** A note read into a draft. Nothing is saved until the person sends the draft as an entry. */
+export const readNote = (ledger: string, text: string) => api<Draft>("POST", `/api/ledgers/${ledger}/read`, { text });
