@@ -894,12 +894,22 @@ A form app is a form with pages, questions and settings. Its answers are the row
 |---|---|---|---|---|
 | `GET /api/teams/{id}/form-apps` | viewer | | `FormAppSummary[]`, oldest first | 401, 404 |
 | `POST /api/teams/{id}/form-apps` | member | `{title}` | 201 `FormAppSummary` | 401, 403, 404, 409 100 books or 50 tables in the book, 422 |
-| `GET /api/form-apps/{id}` | viewer | | `FormAppSummary` | 401, 403, 404 |
+| `GET /api/form-apps/{id}` | viewer | | `FormApp` | 401, 403, 404 |
+| `POST /api/form-apps/{id}/design` | member | `{design, confirm?, delete_columns?}` | 204 | 401, 403, 404, 409 a removed question has answers, or 100 columns, or the title is taken, 422 |
 
 ```ts
 type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; shared: boolean; answers: number; last_answer: string | null }
+type FormApp = FormAppSummary & { design: FormDesign }
+type FormDesign = { pages: { key: string; title: string; text: string; questions: FormQuestion[] }[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null }
+type FormQuestion = { key: string; kind: string; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[] }
 ```
 
 - A form app is a form whose `design` has pages. A plain form is never listed here, and its id answers 404.
 - Each form app makes its own table, with one first column "Name" that is not asked, in the team's book "Form answers". The book is made when it is missing and counts as a book.
 - `answers` counts the rows of the table, and `last_answer` is the newest one's time.
+- A design has 1 to 30 pages and at most 100 questions. Each page and question has a key of 1 to 40 characters: lower case letters, digits and hyphens, starting with a letter or digit. A key is used once. `go_to` is an https address with a name and no user or password.
+- The design's `step` is `question` (one question at a time) or `page`. `colour` is a board colour. `button` is 1 to 200 characters, and `end` has the title and text of the last page.
+- Only a choice question has choices, and it needs at least one. Choice names are unique whatever the case, and a choice keeps its id when it is sent with its id.
+- Each question has a column. A new question makes a column titled with its label. A question whose key is already in the design keeps its column. Changing its words changes only the label. Its kind does not change (422). Each column is asked once (422). A column of another table answers 422.
+- A removed question that has answers answers 409 `The question "{label}" has {n} answers. ...` unless `confirm` is true. Its column and its answers stay unless `delete_columns` is true.
+- `GET /api/form-apps/{id}` lists the choices of each choice question with their ids, from its column.

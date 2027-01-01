@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.db import Session
+from app.forms_app.design import shown
 from app.inputs import Colour, Title
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn, TableForm, TableRow
@@ -24,6 +25,7 @@ from app.order import end_of
 from app.tables.books import BOOKS_PER_TEAM, books_held
 from app.tables.form_rules import DAILY_LIMIT, THANKS
 from app.tables.kinds import settle
+from app.tables.shape import columns_of
 from app.tables.tables import TABLES_PER_BOOK
 from app.tables.views_use import grid_view
 from app.teams import Role, find_team
@@ -54,6 +56,10 @@ class AppSummary(BaseModel):
     last_answer: datetime | None
 
 
+class AppOut(AppSummary):
+    design: dict[str, Any]
+
+
 def summary(form: TableForm, answers: int, last: datetime | None) -> AppSummary:
     return AppSummary(
         id=form.id,
@@ -72,12 +78,20 @@ def is_app(form: TableForm) -> bool:
 
 async def app_of(
     session: AsyncSession, app_id: UUID, user_id: UUID, needed: Role, *, lock: bool = False
-) -> TableForm:
-    """A form app the person may reach as `needed`. A plain form answers the same 404."""
-    form, _, _ = await find(session, TableForm, app_id, user_id, needed, lock=lock)
+) -> tuple[TableForm, Book, Role]:
+    """A form app the person may reach as `needed`, its book and their role. A plain form answers
+    the same 404."""
+    form, book, role = await find(session, TableForm, app_id, user_id, needed, lock=lock)
     if not is_app(form):
         raise HTTPException(404, NO_APP)
-    return form
+    return form, book, role
+
+
+async def design_out(session: AsyncSession, form: TableForm) -> dict[str, Any]:
+    """The design to show: each choice question with the choices of its column, with their ids."""
+    columns = await columns_of(session, form.table_id)
+    choices = {str(column.id): column.options.get("choices", []) for column in columns}
+    return shown(form.design, choices)
 
 
 async def form_book(session: AsyncSession, team_id: UUID) -> Book:
@@ -167,10 +181,12 @@ async def make_app(
 
 
 @router.get("/form-apps/{app_id}")
-async def show_app(app_id: UUID, user: CurrentUser, session: Session) -> AppSummary:
-    form = await app_of(session, app_id, user.id, "viewer")
+async def show_app(app_id: UUID, user: CurrentUser, session: Session) -> AppOut:
+    form, _, _ = await app_of(session, app_id, user.id, "viewer")
     answers = await session.scalar(select(func.count()).where(TableRow.table_id == form.table_id))
     last = await session.scalar(
         select(func.max(TableRow.created_at)).where(TableRow.table_id == form.table_id)
     )
-    return summary(form, answers or 0, last)
+    return AppOut(
+        **summary(form, answers or 0, last).model_dump(), design=await design_out(session, form)
+    )

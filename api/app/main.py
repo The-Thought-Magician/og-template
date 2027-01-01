@@ -32,6 +32,7 @@ from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.forms_app import apps as form_apps
+from app.forms_app import builder as form_builder
 from app.insights import routes as insights
 from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
@@ -293,6 +294,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.include_router(row_files.files_router)
     if settings.forms_enabled:
         app.include_router(form_apps.router)
+        app.include_router(form_builder.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.meetings_enabled:
