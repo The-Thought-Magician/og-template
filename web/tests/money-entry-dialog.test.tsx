@@ -22,6 +22,12 @@ afterEach(() => {
 });
 
 describe("what an entry says", () => {
+  test("the dialog is centred in the window, not in the corner", async () => {
+    show(ctxOf());
+    await screen.findByRole("heading", { name: "Tea" });
+    expect(document.querySelector("dialog")).toHaveClass("m-auto");
+  });
+
   test("its details are said in words, with the shares and the note", async () => {
     show(ctxOf(), entryOf({ note: "Hot", shares: [{ user_id: "u1", amount: 700 }, { user_id: null, amount: 550 }], claim_reason: null }));
     expect(await screen.findByRole("heading", { name: "Tea" })).toBeInTheDocument();

@@ -71,7 +71,7 @@ export function EntryDialog({ ctx, entry, onClose, onChanged, onDeleted }: { ctx
   }
 
   return (
-    <dialog ref={shell} aria-labelledby={titleId} className="panel max-w-xl" onClose={onClose}>
+    <dialog ref={shell} aria-labelledby={titleId} className="panel m-auto max-w-xl" onClose={onClose}>
       <h2 id={titleId}>{entry.what}</h2>
       <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
         <dt className="text-muted">Category</dt>
