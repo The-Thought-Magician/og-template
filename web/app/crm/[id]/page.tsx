@@ -7,6 +7,7 @@ import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
 import { Contacts } from "@/components/crm/contacts";
 import { Pipeline } from "@/components/crm/pipeline";
+import { ReadNote } from "@/components/crm/read-note";
 import { Today } from "@/components/crm/today";
 import { type ApiError, type Crm, crmApi } from "@/lib/api";
 
@@ -25,7 +26,7 @@ export default function CrmPage() {
 }
 
 function Detail() {
-  const { fail } = useSession();
+  const { config, fail } = useSession();
   const { id } = useParams<{ id: string }>();
   const params = useSearchParams();
   const [crm, setCrm] = useState<Crm | null>(null);
@@ -72,6 +73,7 @@ function Detail() {
             ))}
           </nav>
           {shown.key === "today" && <Today crm={crm} />}
+          {shown.key === "today" && config.ai && crm.role !== "viewer" && <ReadNote crm={crm} />}
           {shown.key === "pipeline" && <Pipeline crm={crm} />}
           {shown.key === "people" && <Contacts crm={crm} kind="people" />}
           {shown.key === "companies" && <Contacts crm={crm} kind="companies" />}
