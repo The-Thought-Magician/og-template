@@ -57,6 +57,8 @@ Nothing here was tried with a real account; the tests use fakes that answer as G
 Mail asks for `https://www.googleapis.com/auth/gmail.modify`, which reads, writes drafts and labels, and moves to the bin, but never deletes for good.
 Calendar asks for `https://www.googleapis.com/auth/calendar.events`.
 Each is asked for only when you turn it on, and "Disconnect" revokes it at Google and deletes it here.
+If Google does not give the permission asked for, nothing is saved and the page says which one was not ticked.
+Access tokens are kept in memory until a minute before they end.
 
 ### Telegram
 
@@ -139,7 +141,7 @@ None of these has been tried with a real account.
 | List and create reminders | Delete a reminder |
 | List, save and change notes and memory | Delete a note |
 | Tell the time | Create a reminder or scheduled prompt after reading text from others |
-| Search and read Gmail, make and change drafts, change labels | Send a draft or move a thread to the bin |
+| Search and read Gmail, list labels, make drafts, change labels | Send a draft or move a thread to the bin |
 | List Google Calendar events, busy times, create and change events | Create or change an event with guests; delete an event |
 
 An approval shows the exact recipient, subject and text, built by the program and not by the AI.
@@ -150,9 +152,22 @@ An approval expires after a day.
 Small actions have an Undo button in the activity list.
 Undo does not work after the thing has changed again.
 Google Calendar changes have no Undo; change or delete the event in Google Calendar.
-Gmail label changes can be undone, and a draft is never sent without your approval.
-Once the chat has read text from others, label changes and Google Calendar creates or changes ask too.
-Drafts do not ask, because nothing is sent.
+Gmail label changes and draft changes can be undone, and a draft is never sent without your approval.
+Once the chat has read text from others, label changes, draft changes and Google Calendar creates or changes ask too.
+Making a draft does not ask, because nothing is sent.
+
+Gmail's own labels that bin or hide mail are refused: TRASH, SPAM, and every system label except INBOX, STARRED, IMPORTANT and UNREAD.
+An approval to send shows To, Cc, Bcc, Reply-To, each attachment's name and size, the message id, and, when there is an HTML part, its text.
+Gmail gives a draft a new message id at each edit, so a draft changed after it was shown is not sent.
+A draft with copies, files or an HTML part cannot be changed here; change it in Gmail.
+A draft that answers a thread keeps its reply headers, and so does a change to it.
+Moving a thread to the bin shows how many messages it has, and is refused if that has changed.
+
+An id with a day after an underscore, such as `abc_20270101T090000Z`, changes or deletes only that day of a repeating event.
+Moving only the start of an event keeps its length.
+Giving a time to a whole-day event makes it a timed one.
+A change is not made when the event has changed since it was asked, for example when guests were added.
+A list with more events than one page says so.
 
 ### Text from other people
 
