@@ -35,6 +35,7 @@ from app.forms_app import apps as form_apps
 from app.forms_app import builder as form_builder
 from app.forms_app import confirm as form_confirm
 from app.forms_app import draft as form_draft
+from app.forms_app import embed as form_embed
 from app.forms_app import progress as form_progress
 from app.forms_app import results as form_results
 from app.forms_app import uploads as form_uploads
@@ -289,6 +290,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.forms_enabled:
             app.include_router(form_confirm.router)
             app.include_router(form_progress.router)
+            app.include_router(form_embed.router)
             if settings.storage_provider:
                 app.include_router(form_uploads.router)
         app.include_router(forms.router)

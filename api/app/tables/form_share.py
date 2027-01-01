@@ -23,6 +23,8 @@ router = APIRouter(prefix="/api")
 
 class FormLink(BaseModel):
     link: str
+    # The address a page frames the form at: a form app only.
+    embed: str | None = None
 
 
 @router.post("/forms/{form_id}/share", status_code=201)
@@ -34,7 +36,8 @@ async def make_link(
     form.token_hash = digest(token)
     await session.commit()
     tell(book.team_id, book.id)
-    return FormLink(link=f"{settings.web_origin}/form#token={token}")
+    embed = f"{settings.web_origin}/form/embed/{form.id}" if "pages" in form.design else None
+    return FormLink(link=f"{settings.web_origin}/form#token={token}", embed=embed)
 
 
 @router.delete("/forms/{form_id}/share", status_code=204)

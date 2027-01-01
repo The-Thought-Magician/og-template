@@ -558,13 +558,14 @@ A form adds rows to its table. Set `FORM_KEY` when `TABLES_ENABLED` is true; the
 | `POST /api/forms/send` | nobody (no account) | `{token, cells, trap?}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 and 429 "This form takes no more answers today.", 422 |
 | `POST /api/forms/confirm` | nobody (no account) | `{token}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 the form's closed word, 422 |
 | `POST /api/forms/progress` | nobody (no account) | `{token, event, question?}` | 204, `Cache-Control: no-store` | 404, 422 |
+| `GET /api/forms/{id}/frame` | nobody (no account) | | 200 the frame policy as text, also in `Content-Security-Policy`, `Cache-Control: no-store`; only for a form app with an open link | 404 |
 | `POST /api/forms/file` | nobody (no account) | `{token, question, name, size, type}` | 201 `{id, secret, upload}`, `Cache-Control: no-store`; only with `STORAGE_PROVIDER` and a form app | 404, 422, 429, 409 the form takes no more files |
 | `POST /api/forms/file/finish` | nobody (no account) | `{token, id, secret}` | 204, `Cache-Control: no-store` | 400 not the file sent or not its kind (removed), 404, 409 not arrived, 502 |
 
 ```ts
 type FormField = { column: string; label: string; help: string; required: boolean }
 type TableForm = { id: string; title: string; about: string; thanks: string; open: boolean; daily_limit: number; shared: boolean; fields: FormField[] }
-type FormLink = { link: string }
+type FormLink = { link: string; embed: string | null }
 type PublicForm = { title: string; about: string; fields: { id: string; kind: TableKind; label: string; help: string; required: boolean; choices: { id: string; name: string }[] }[] }
 ```
 
@@ -958,6 +959,7 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 - Names match without case. A choice's name is kept in the rule, not its id.
 - Opening and closing: `opens_at` and `closes_at` are times (with a zone); `closes_at` must be after `opens_at` (422). `most_answers` caps the answers of the whole form (1 to 1,000,000; none when null). `closed_text` is what a visitor reads when the form is not open: before it opens, once it is closed, or once `most_answers` is reached. Answers in all are counted a day at a time, for form apps only.
 - `POST /api/forms/show` of a form that takes no answers now answers 200 with `closed` set to that word; a form that is open has no `closed`. `POST /api/forms/send` of such a form answers 409 with the word.
+- A form app's `FormLink.embed` is `{web origin}/form/embed/{form id}`, the address a page frames the form at; a plain form's is null. `GET /api/forms/{id}/frame` answers the form's `frame-ancestors` policy (its listed https sites, or `'none'`) only for an open form app with a link; the web proxy calls it for `/form/embed/{id}`.
 - A visitor's file: `POST /api/forms/file` gives an upload address (`upload`, as a member's upload does) and a `secret`, shown once. The file is sent to it as the bytes of its type, then `POST /api/forms/file/finish` checks its size and type against the upload and its first bytes against its kind. A file is one of pdf, png, jpg, webp, txt, csv, docx or xlsx (by its type), at most 10 MB; never html or svg. Its first bytes must fit its kind, else it is removed (400).
 - The files count toward the storage limit of the team's oldest owner (409 "This form takes no more files." when full). A form takes 200 uploads a day (409), and each address 10 uploads a minute (429). Each question takes at most 5 files.
 - An answer names a file as `{id, secret}` in a file question's cell. Each must be a finished upload of this question of this form, with its secret, and not taken by another answer (422); the cell then holds the file ids, and members download them through the route of Tables, always as an attachment. A file that no answer takes is removed a day after it was sent, by the clean-up of files.
