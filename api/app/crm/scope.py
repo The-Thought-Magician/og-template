@@ -75,7 +75,8 @@ async def neighbours(session: AsyncSession, row: TableRow) -> list[UUID]:
 
 
 async def names_of(session: AsyncSession, rows: list[TableRow]) -> dict[UUID, str]:
-    """The name of each row: the text of its first column, as the table shows it."""
+    """The name of each row: the text of the first column of its table that is not a link. The
+    partner of a link can sit before the table's own columns, so a link is never the name."""
     firsts: dict[UUID, str] = {}
     names: dict[UUID, str] = {}
     for row in rows:
@@ -83,7 +84,7 @@ async def names_of(session: AsyncSession, rows: list[TableRow]) -> dict[UUID, st
             # Not app.tables.columns: that module imports this one through the guard.
             first = await session.scalar(
                 select(TableColumn.id)
-                .where(TableColumn.table_id == row.table_id)
+                .where(TableColumn.table_id == row.table_id, TableColumn.kind != "link")
                 .order_by(TableColumn.position)
                 .limit(1)
             )

@@ -1059,3 +1059,19 @@ type Numbers = { months: { month: string; won: number; lost: number; won_total: 
 
 - `into` is the Tables import's `existing` form (`{"into":"existing","table":"<id>","columns":[{"from":"Name","to":"<column id>"}]}`), and its `table` must be the People or the Companies table of this CRM (422 otherwise, as for a file of another kind). The rules, limits and answers are those of `POST /api/teams/{id}/import/csv`, and `imported` is its answer.
 - `duplicates` is the listing of `GET /api/crm/{id}/duplicates` for that table, taken after the import. Nothing is joined by the import.
+
+### Row page
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/crm/{id}/rows/{row_id}` | viewer | | `RowPage` | 401, 404, 422 |
+
+```ts
+type CellOut = { column_id: string; title: string; kind: string; meaning: string | null; value: unknown }
+type Linked = { id: string; name: string; table: "people" | "companies" | "deals" }
+type RowPage = { id: string; table: "people" | "companies" | "deals"; name: string; cells: CellOut[]; links: Linked[]; tasks: Task[] }
+```
+
+- `row_id` is a person, company or deal of this CRM (422 otherwise). `cells` has every column of its table in order, with its value as the table gives it and `meaning` as the role name of the column (`people.email`, `deals.stage` and so on), or null.
+- `links` are the people, companies and deals it links to, in either direction, with their names. `tasks` are its open tasks, in day order, as `GET .../tasks` gives them.
+- A row's name is the text of the first column of its table that is not a link.

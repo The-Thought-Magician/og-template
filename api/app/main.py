@@ -38,6 +38,7 @@ from app.crm import emails as crm_emails
 from app.crm import imports as crm_imports
 from app.crm import numbers as crm_numbers
 from app.crm import pipeline as crm_pipeline
+from app.crm import row_page as crm_row_page
 from app.crm import tasks as crm_tasks
 from app.crm import timeline as crm_timeline
 from app.insights import routes as insights
@@ -307,6 +308,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(crm_duplicates.router)
         app.include_router(crm_emails.router)
         app.include_router(crm_assist.router)
+        app.include_router(crm_row_page.router)
         app.include_router(crm_numbers.router)
         app.include_router(crm_imports.router)
     if settings.storage_provider:
