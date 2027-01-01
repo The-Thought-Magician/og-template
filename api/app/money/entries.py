@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import ColumnElement, and_, func, select
+from sqlalchemy import ColumnElement, and_, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
@@ -18,9 +18,18 @@ from app.boards.access import find
 from app.db import Session
 from app.files import own_file
 from app.inputs import Description, Title
-from app.models import MoneyCategory, MoneyEntry, MoneyLedger, TeamMember, User
+from app.models import MoneyCategory, MoneyEntry, MoneyLedger, MoneyShare, TeamMember, User
 from app.money.amounts import MAX_MINOR
 from app.money.categories import OTHER_KIND, check_open
+from app.money.shares import (
+    RESEND,
+    ShareOut,
+    Split,
+    amounts_of,
+    check_people,
+    save_shares,
+    shares_of,
+)
 from app.teams import NO_PERSON, NOT_ALLOWED
 
 router = APIRouter(prefix="/api")
@@ -46,6 +55,7 @@ class EntryIn(BaseModel):
     note: Description | None = None
     paid_by: UUID | None = None
     receipt: UUID | None = None
+    split: Split | None = None
 
 
 class EntryChange(BaseModel):
@@ -57,6 +67,7 @@ class EntryChange(BaseModel):
     note: Description | None = None
     paid_by: UUID | None = None
     receipt: UUID | None = None
+    split: Split | None = None
 
 
 class EntryOut(BaseModel):
@@ -73,6 +84,8 @@ class EntryOut(BaseModel):
     source: str
     state: str
     claim_reason: str | None
+    # Who owes what of this entry. Empty when it is not split.
+    shares: list[ShareOut]
 
 
 class Totals(BaseModel):
@@ -87,7 +100,7 @@ class EntryPage(BaseModel):
     totals: Totals
 
 
-def out(entry: MoneyEntry) -> EntryOut:
+def out(entry: MoneyEntry, shares: list[ShareOut]) -> EntryOut:
     return EntryOut(
         id=entry.id,
         kind=entry.kind,
@@ -102,6 +115,7 @@ def out(entry: MoneyEntry) -> EntryOut:
         source=entry.source,
         state=entry.state,
         claim_reason=entry.claim_reason,
+        shares=shares,
     )
 
 
@@ -212,6 +226,8 @@ async def add_entry(
         await check_person(session, ledger.team_id, body.paid_by)
     if body.receipt is not None:
         await check_receipt(session, user, body.receipt)
+    shares = amounts_of(body.amount, body.split) if body.split is not None else []
+    await check_people(session, ledger.team_id, [user_id for user_id, _ in shares])
     entry = MoneyEntry(
         id=uuid4(),
         ledger_id=ledger.id,
@@ -227,8 +243,10 @@ async def add_entry(
         source="hand",
     )
     session.add(entry)
+    await session.flush()
+    await save_shares(session, entry.id, shares)
     await session.commit()
-    return out(entry)
+    return out(entry, [ShareOut(user_id=who, amount=part) for who, part in shares])
 
 
 @router.get("/ledgers/{ledger_id}/entries")
@@ -254,11 +272,14 @@ async def list_entries(
         select(MoneyEntry.kind, func.sum(MoneyEntry.amount)).where(where).group_by(MoneyEntry.kind)
     )
     totals = {kind_name: int(total) for kind_name, total in sums.all()}
-    found = await session.scalars(
-        select(MoneyEntry).where(where).order_by(*SORT).offset(offset).limit(limit)
+    found = list(
+        await session.scalars(
+            select(MoneyEntry).where(where).order_by(*SORT).offset(offset).limit(limit)
+        )
     )
+    split = await shares_of(session, [entry.id for entry in found])
     return EntryPage(
-        entries=[out(entry) for entry in found],
+        entries=[out(entry, split.get(entry.id, [])) for entry in found],
         count=count or 0,
         totals=Totals(income=totals.get("income", 0), spending=totals.get("spending", 0)),
     )
@@ -281,6 +302,8 @@ async def change_entry(
         await check_person(session, ledger.team_id, changes["paid_by"])
     if changes.get("receipt") is not None:
         await check_receipt(session, user, changes["receipt"])
+    if body.split is not None:
+        await check_people(session, ledger.team_id, [person.user for person in body.split.people])
     for name, column in (
         ("kind", "kind"),
         ("amount", "amount"),
@@ -296,8 +319,16 @@ async def change_entry(
     if entry.state == "approved":
         entry.state = "waiting"
     entry.updated_at = datetime.now(UTC)
+    if "split" in changes:
+        shares = amounts_of(entry.amount, body.split) if body.split is not None else []
+        await save_shares(session, entry.id, shares)
+    elif "amount" in changes and await session.scalar(
+        select(exists().where(MoneyShare.entry_id == entry.id))
+    ):
+        raise HTTPException(422, RESEND)
     await session.commit()
-    return out(entry)
+    split = await shares_of(session, [entry.id])
+    return out(entry, split.get(entry.id, []))
 
 
 @router.delete("/entries/{entry_id}", status_code=204)

@@ -971,3 +971,32 @@ type BudgetMonth = { month: string; rows: BudgetRow[] };
 - `spent` is what was spent in the category in that month. `available` is `budget + carried`, and `left` is `available - spent`.
 - With `carry_over`, `carried` is, for each month from the budget's month up to the month asked (not including it), its amount minus what was spent that month, added up. Money from before the budget's month is not carried. Nothing is stored: it is counted from the entries.
 - `near` means spent is more than 80 per cent of what is available; `over` means spent is more than all of it.
+
+### Shared costs
+
+An entry may carry `split: {mode, people: [{user, value?}]}` (add and change; `null` takes the split away). Each person is a member of the team (422) and is listed once (422), one to 50 people. The entry's `shares` are `{user_id, amount}` in the order listed; they always add up to `amount`.
+
+| `mode` | `value` | Each person's share |
+|---|---|---|
+| `equal` | none | the amount divided by the people; the units left over go to the first people listed |
+| `parts` | at least 1 | in proportion to the parts, rounded down; the units left over go to the first people listed |
+| `exact` | required, at least 0 | the value sent; they must add up to `amount` (422 otherwise) |
+
+- Changing the `amount` of an entry that has shares needs its split sent again in the same change (422 otherwise). A change that sends only other fields keeps the shares.
+- A person who left the team keeps their shares: `user_id` is `null` there.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/ledgers/{id}/balances` | viewer | | `Balances` | 401, 404 |
+| `POST /api/ledgers/{id}/settle` | member | `{from_user, to_user, amount, day}` | 201 `Settlement` | 401, 403, 404, 409 archived, 422 |
+
+```ts
+type Share = { user_id: string | null; amount: number };
+type Balances = { people: { user_id: string | null; name: string; net: number }[]; payments: { from_user: string | null; from_name: string; to_user: string | null; to_name: string; amount: number }[] };
+type Settlement = { id: string; from_user: string; to_user: string; amount: number; day: string };
+```
+
+- `net` is what a person is owed (above zero) or owes (below zero), from the shared entries (what they paid, less their shares) and the settlements. The nets add up to nothing.
+- `payments` settle everything. They are the fewest that can do it: up to 12 people with a balance are split into the largest groups that each add up to nothing, and a group is settled by matching largest debts with largest credits. With more people, the whole balance is settled that way, which may take one payment more than the fewest.
+- A name is the person's name, or `Team member` when they have none. Everyone who is not in the team any more, and a payer who left, is `Someone who left` with `user_id` `null`.
+- A settlement is a payment between two different members (422). It is not spending and not an entry; it changes the balances only.

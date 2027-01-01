@@ -216,8 +216,10 @@ export const changeCategory = (id: string, body: { title?: string; colour?: Boar
 export const placeCategory = (id: string, before: string | null) => api<void>("POST", `/api/categories/${id}/place`, { before });
 export const mergeCategory = (id: string, into: string) => api<void>("POST", `/api/categories/${id}/merge`, { into });
 export const deleteCategory = (id: string) => api<void>("DELETE", `/api/categories/${id}`);
-export type EntryIn = { kind: "spending" | "income"; amount: number; day: string; category: string; what: string; note?: string | null; paid_by?: string | null; receipt?: string | null };
-export type Entry = { id: string; kind: "spending" | "income"; amount: number; day: string; category_id: string; what: string; note: string | null; paid_by: string | null; made_by: string | null; receipt_id: string | null; source: "hand" | "csv" | "repeat"; state: "ok" | "waiting" | "approved" | "refused" | "paid"; claim_reason: string | null };
+export type Split = { mode: "equal" | "exact" | "parts"; people: { user: string; value?: number | null }[] };
+export type Share = { user_id: string | null; amount: number };
+export type EntryIn = { kind: "spending" | "income"; amount: number; day: string; category: string; what: string; note?: string | null; paid_by?: string | null; receipt?: string | null; split?: Split | null };
+export type Entry = { id: string; kind: "spending" | "income"; amount: number; day: string; category_id: string; what: string; note: string | null; paid_by: string | null; made_by: string | null; receipt_id: string | null; source: "hand" | "csv" | "repeat"; state: "ok" | "waiting" | "approved" | "refused" | "paid"; claim_reason: string | null; shares: Share[] };
 export type EntryPage = { entries: Entry[]; count: number; totals: { income: number; spending: number } };
 export const addEntry = (ledger: string, body: EntryIn) => api<Entry>("POST", `/api/ledgers/${ledger}/entries`, body);
 /** `query` is the URL query without the "?", such as "month=2027-01&offset=50". */
@@ -230,3 +232,7 @@ export type BudgetMonth = { month: string; rows: BudgetRow[] };
 export const monthBudgets = (ledger: string, month: string) => api<BudgetMonth>("GET", `/api/ledgers/${ledger}/budgets?month=${month}`);
 export const setBudget = (ledger: string, body: { category: string; month: string; amount: number; carry_over?: boolean }) => api<Budget>("POST", `/api/ledgers/${ledger}/budgets`, body);
 export const deleteBudget = (id: string) => api<void>("DELETE", `/api/budgets/${id}`);
+export type Balances = { people: { user_id: string | null; name: string; net: number }[]; payments: { from_user: string | null; from_name: string; to_user: string | null; to_name: string; amount: number }[] };
+export type Settlement = { id: string; from_user: string; to_user: string; amount: number; day: string };
+export const showBalances = (ledger: string) => api<Balances>("GET", `/api/ledgers/${ledger}/balances`);
+export const settleUp = (ledger: string, body: { from_user: string; to_user: string; amount: number; day: string }) => api<Settlement>("POST", `/api/ledgers/${ledger}/settle`, body);
