@@ -17,6 +17,7 @@ import {
   removeQuestion,
   replaceQuestion,
 } from "@/lib/form-design";
+import { questionsBefore, targetsAfter } from "@/lib/form-logic";
 
 const MAX_PAGES = 30;
 const MAX_QUESTIONS = 100;
@@ -120,6 +121,8 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
       </form>
       <QuestionDialog
         question={editing === null ? null : page.questions[editing]}
+        earlier={questionsBefore(design, index, editing ?? 0)}
+        targets={targetsAfter(design, index)}
         onSave={(changed: FormQuestion) => {
           onDesign(replaceQuestion(design, index, editing as number, changed));
           setEditing(null);

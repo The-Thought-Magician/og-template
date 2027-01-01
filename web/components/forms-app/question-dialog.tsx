@@ -3,21 +3,34 @@
 import { useId, useState } from "react";
 import { Dialog } from "@/components/forms-app/dialog";
 import { ListEditor } from "@/components/forms-app/list-editor";
+import { LogicEditor, type Target } from "@/components/forms-app/logic-editor";
 import type { FormQuestion } from "@/lib/api";
 import { LIST_KINDS, problemWith } from "@/lib/form-design";
 
 const MAX_ROWS = 20;
 
 /** Changes the words, help, required mark, choices and rows of one question. Its kind does not change. */
-export function QuestionDialog({ question, onSave, onClose }: { question: FormQuestion | null; onSave: (question: FormQuestion) => void; onClose: () => void }) {
+export function QuestionDialog({
+  question,
+  earlier,
+  targets,
+  onSave,
+  onClose,
+}: {
+  question: FormQuestion | null;
+  earlier: FormQuestion[];
+  targets: Target[];
+  onSave: (question: FormQuestion) => void;
+  onClose: () => void;
+}) {
   return (
     <Dialog label="Change the question" open={question !== null} onClose={onClose}>
-      {question && <Fields key={question.key} question={question} onSave={onSave} onClose={onClose} />}
+      {question && <Fields key={question.key} question={question} earlier={earlier} targets={targets} onSave={onSave} onClose={onClose} />}
     </Dialog>
   );
 }
 
-function Fields({ question, onSave, onClose }: { question: FormQuestion; onSave: (question: FormQuestion) => void; onClose: () => void }) {
+function Fields({ question, earlier, targets, onSave, onClose }: { question: FormQuestion; earlier: FormQuestion[]; targets: Target[]; onSave: (question: FormQuestion) => void; onClose: () => void }) {
   const id = useId();
   const [draft, setDraft] = useState(question);
   const [error, setError] = useState("");
@@ -52,6 +65,7 @@ function Fields({ question, onSave, onClose }: { question: FormQuestion; onSave:
           Required
         </label>
       )}
+      <LogicEditor question={draft} earlier={earlier} targets={targets} onChange={(changes) => setDraft({ ...draft, ...changes })} />
       {lists && (
         <ListEditor
           legend="Choices"
