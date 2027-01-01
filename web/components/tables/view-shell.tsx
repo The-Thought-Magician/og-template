@@ -15,7 +15,7 @@ import { ViewBody } from "./view-body";
  * The open view, whatever its kind: the filter bar, the rows and the export. The filter and sort the person works on, and
  * the search, are kept here, so every kind of view reads them. They stay until the view is saved; the search is never saved.
  */
-export function ViewShell({ book, table, view, act, version }: { book: Book; table: BookTable; view: TableView; act: BookAct; version: number }) {
+export function ViewShell({ book, table, view, act, version, record }: { book: Book; table: BookTable; view: TableView; act: BookAct; version: number; record?: (id: string) => string }) {
   const member = book.role !== "viewer";
   const params = useSearchParams();
   // An answer's link opens the table with its filter and sort, not saved.
@@ -32,7 +32,7 @@ export function ViewShell({ book, table, view, act, version }: { book: Book; tab
     <div className="flex flex-col gap-4">
       <FilterBar book={book} table={table} view={view} ctx={ctx} member={member} draft={draft} onDraft={setDraft} search={search} onSearch={setSearch} onSave={save} />
       {view.kind === "grid" ? (
-        <TableBody book={book} table={table} view={view} act={act} version={version} draft={draft} search={search} />
+        <TableBody book={book} table={table} view={view} act={act} version={version} draft={draft} search={search} record={record} />
       ) : (
         <ViewBody book={book} table={table} view={view} act={act} version={version} draft={draft} search={search} />
       )}
