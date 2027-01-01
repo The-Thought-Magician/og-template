@@ -248,7 +248,7 @@ async def test_a_choice_question_keeps_the_ids_of_its_choices(join: Join, app: F
         ([question("x", "choice")], "A choice question needs at least one choice."),
         (
             [question("x", choices=[{"name": "Yes", "colour": "red"}])],
-            "Only a choice question has choices.",
+            "Only a choice, ranking or matrix question has choices.",
         ),
         (
             [

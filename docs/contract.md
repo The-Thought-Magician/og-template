@@ -913,3 +913,18 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 - Each question has a column. A new question makes a column titled with its label. A question whose key is already in the design keeps its column. Changing its words changes only the label. Its kind does not change (422). Each column is asked once (422). A column of another table answers 422.
 - A removed question that has answers answers 409 `The question "{label}" has {n} answers. ...` unless `confirm` is true. Its column and its answers stay unless `delete_columns` is true.
 - `GET /api/form-apps/{id}` lists the choices of each choice question with their ids, from its column.
+- Question kinds: `text`, `long_text`, `url`, `email`, `phone`, `number`, `checkbox`, `date`, `choice`, `choices`, `rating` (as a form asks them), and `yes_no`, `scale`, `ranking`, `matrix`, `section`, `file`. Each is stored as follows:
+
+| Kind | Column | Notes |
+|---|---|---|
+| `yes_no` | `choice` with choices Yes and No | takes no `choices` |
+| `scale` | `number` | a whole number from 0 to 10 |
+| `ranking` | `choices` | needs `choices`; an answer puts each choice in order, once each |
+| `matrix` | one `choice` column per row, titled "label: row" | needs `choices` and `rows` (1 to 20); a row keeps its column when its label stays |
+| `section` | none | title in `label`, text in `help`; cannot be required |
+| `file` | `file` | only with `STORAGE_PROVIDER`, else 422 "Files are off, so there are no file questions."; a visitor cannot send a file yet |
+
+- Only a choice, ranking or matrix question has choices, and only a matrix has rows. A section is never required.
+- A removed question's column, or a removed matrix row's column, is asked about like a removed question's: 409 with answers unless `confirm`, and kept unless `delete_columns`.
+- A visitor's answer is checked per column, as a member's cell is. A scale answer is a whole number from 0 to 10; a ranking lists every choice once; a file cannot be sent. An empty required column answers 422 "{title} is required.".
+- `POST /api/forms/show` answers the plain `PublicForm`, plus `design` for a form app (its pages with choices and ids; none for a plain form). `POST /api/forms/send` checks a form app's answer per column.

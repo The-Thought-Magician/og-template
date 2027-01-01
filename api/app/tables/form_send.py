@@ -25,6 +25,8 @@ from app.automations import hooks
 from app.boards.share import NO_STORE, Opening, Token, digest
 from app.config import AppSettings, Settings
 from app.db import Session
+from app.forms_app.answer import checked_answers
+from app.forms_app.apps import design_out, is_app
 from app.inputs import TEXT_LENGTH
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, FormSend, TableColumn, TableForm, TableRow, Team
@@ -59,6 +61,8 @@ class PublicForm(BaseModel):
     title: str
     about: str
     fields: list[PublicField]
+    # A form app's pages, questions and settings as a visitor sees them. None for a plain form.
+    design: dict[str, Any] | None = None
 
 
 class Answer(BaseModel):
@@ -179,7 +183,7 @@ async def room_for_one(
         raise HTTPException(409, FULL) from None
 
 
-@router.post("/forms/show")
+@router.post("/forms/show", response_model_exclude_none=True)
 async def show_form(body: Opening, response: Response, session: Session) -> PublicForm:
     response.headers.update(NO_STORE)
     found = await reach(session, body.token)
@@ -191,6 +195,7 @@ async def show_form(body: Opening, response: Response, session: Session) -> Publ
         title=form.title,
         about=form.about,
         fields=[public_field(columns[field["column"]], field) for field in form.fields],
+        design=await design_out(session, form) if is_app(form) else None,
     )
 
 
@@ -217,7 +222,12 @@ async def send_answer(
     if found is None:
         raise HTTPException(404, NO_FORM, headers=NO_STORE)
     form, book_id, team_id = found
-    kept, address = await checked_answer(session, form, body.cells, Scope(session, team_id))
+    if is_app(form):
+        kept, address = await checked_answers(
+            session, form.design, form.table_id, body.cells, Scope(session, team_id)
+        )
+    else:
+        kept, address = await checked_answer(session, form, body.cells, Scope(session, team_id))
     day = today()
     bucket = address_hash(settings, day, address)
     await refuse_when_full(session, form, settings, day, bucket, address)
