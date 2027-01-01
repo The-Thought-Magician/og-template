@@ -13,9 +13,7 @@ const ONE = "GET /api/ledgers/l1";
 const TEAM = "GET /api/teams/t1";
 const routes = (role: "owner" | "viewer" = "owner", ledger = ledgerOut) => ({
   "GET /api/config": () => json({ ...config, money: true }),
-  [TEAMS]: () => json([{ ...team, role }]),
-  [LEDGERS]: () => json([{ id: "l1", title: ledger.title, currency: ledger.currency, decimals: ledger.decimals, archived: ledger.archived }]),
-  [ONE]: () => json(ledger),
+  [ONE]: () => json({ ...ledger, role }),
   [TEAM]: () => json({ ...team, role, people, limits: null, invites: [], ai_reads_rows: false }),
   "POST /api/teams/t1/ledgers": () => json({}),
 });
@@ -35,6 +33,16 @@ describe("the ledger route", () => {
       { "GET /api/config": () => json(config) },
     );
     expect(await screen.findByText(notFoundDigest)).toBeInTheDocument();
+  });
+
+  test("the page reads the ledger alone, not the ledgers of every team", async () => {
+    url.id = "l1";
+    const calls = open(<LedgerRoute />, routes());
+    expect(await screen.findByRole("heading", { name: "Flat" })).toBeInTheDocument();
+    const routesCalled = calls.map((call) => call.route);
+    expect(routesCalled).toContain(ONE);
+    expect(routesCalled).not.toContain(TEAMS);
+    expect(routesCalled).not.toContain(LEDGERS);
   });
 
   test("a signed in person sees the ledger's page", async () => {
@@ -77,18 +85,18 @@ describe("the ledger page", () => {
   });
 
   test("a ledger the person cannot see is said to be not there", async () => {
-    open(<LedgerPage id="l9" />, routes());
+    open(<LedgerPage id="l9" />, { ...routes(), "GET /api/ledgers/l9": () => json({ detail: "Not found." }, 404) });
     expect(await screen.findByText("This ledger is not there, or you cannot see it.")).toBeInTheDocument();
   });
 
   test("the page says Loading while it is read", async () => {
-    open(<LedgerPage id="l1" />, { [TEAMS]: () => new Promise<Response>(() => {}) });
+    open(<LedgerPage id="l1" />, { [ONE]: () => new Promise<Response>(() => {}) });
     expect(await screen.findByRole("status")).toHaveTextContent("Loading");
   });
 
   test("a failure to read the ledger is said", async () => {
-    open(<LedgerPage id="l1" />, { [TEAMS]: () => json({ detail: "The teams are not there." }, 500) });
-    expect(await screen.findByRole("alert")).toHaveTextContent("The teams are not there.");
+    open(<LedgerPage id="l1" />, { [ONE]: () => json({ detail: "The ledger is not there." }, 500) });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The ledger is not there.");
   });
 
   test("a visitor whose sign in is gone sees Loading, not the ledger", async () => {

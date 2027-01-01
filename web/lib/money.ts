@@ -1,4 +1,4 @@
-import { api, listLedgers, request, showLedger, type BankPlan, type BudgetRow, type Draft, type Entry, type EntryIn, type LedgerOut, type Person, type Split, type Team, type TeamSummary } from "./api";
+import { api, ApiError, request, showLedger, type BankPlan, type BudgetRow, type Draft, type Entry, type EntryIn, type LedgerOut, type Person, type Split, type Team, type TeamSummary } from "./api";
 import { put } from "./files";
 
 /** What a ledger page knows: the ledger, the team it belongs to, its people, and what the person may do. */
@@ -260,14 +260,15 @@ export function planOf(mapping: BankMapping): { plan: BankPlan } | { problem: st
   return { plan };
 }
 
-/** The ledgers of a team list, with the team of one ledger and its people, or null when the person cannot see it. */
+/** The ledger with its team and the team's people, or null when the person cannot see the ledger. */
 export async function ledgerContext(id: string): Promise<{ ledger: LedgerOut; team: TeamSummary; people: Person[] } | null> {
-  const teams = await api<TeamSummary[]>("GET", "/api/teams");
-  const found = await Promise.all(teams.map(async (team) => ((await listLedgers(team.id)).some((item) => item.id === id) ? team : null)));
-  const team = found.find((item) => item !== null);
-  if (!team) return null;
-  const [ledger, full] = await Promise.all([showLedger(id), api<Team>("GET", `/api/teams/${team.id}`)]);
-  return { ledger, team, people: full.people };
+  const ledger = await showLedger(id).catch((failure: unknown) => {
+    if (failure instanceof ApiError && failure.status === 404) return null;
+    throw failure;
+  });
+  if (!ledger) return null;
+  const team = await api<Team>("GET", `/api/teams/${ledger.team_id}`);
+  return { ledger, team, people: team.people };
 }
 
 /** Uploads a receipt: the file is sent, then finished. Returns the ready file's id, which a change of an entry takes. */

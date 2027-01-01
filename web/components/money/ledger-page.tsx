@@ -74,12 +74,12 @@ export function LedgerPage({ id }: { id: string }) {
       </Page>
     );
 
-  const member = found.team.role !== "viewer";
+  const member = found.ledger.role !== "viewer";
   const ctx: Ctx = {
     ...found,
     me: user.id,
     member,
-    owner: found.team.role === "owner",
+    owner: found.ledger.role === "owner",
     writable: member && !found.ledger.archived,
     ai: config.ai,
     reload: load,

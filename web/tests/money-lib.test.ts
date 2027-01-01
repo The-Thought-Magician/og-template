@@ -327,24 +327,24 @@ describe("a bank file's columns", () => {
 
 describe("the ledger and its team", () => {
   test("the ledger's team and its people are found", async () => {
-    serve({
-      "GET /api/teams": () => json([{ id: "t1", name: "Home", role: "owner", pro: false }, { id: "t2", name: "Work", role: "viewer", pro: false }]),
-      "GET /api/teams/t1/ledgers": () => json([{ id: "l1", title: "Flat", currency: "INR", decimals: 2, archived: false }]),
-      "GET /api/teams/t2/ledgers": () => json([]),
-      "GET /api/ledgers/l1": () => json({ id: "l1", title: "Flat", currency: "INR", decimals: 2, archived: false, has_entries: false, categories: [] }),
-      "GET /api/teams/t1": () => json({ id: "t1", name: "Home", role: "owner", pro: false, people: [{ user_id: "u1", name: "Ada", email: "ada@example.com", role: "owner" }] }),
+    const calls = serve({
+      "GET /api/ledgers/l1": () => json({ id: "l1", title: "Flat", currency: "INR", decimals: 2, archived: false, has_entries: false, categories: [], team_id: "t1", role: "member" }),
+      "GET /api/teams/t1": () => json({ id: "t1", name: "Home", role: "member", pro: false, people: [{ user_id: "u1", name: "Ada", email: "ada@example.com", role: "owner" }] }),
     });
     const found = await ledgerContext("l1");
     expect(found?.team.id).toBe("t1");
     expect(found?.people[0].name).toBe("Ada");
     expect(found?.ledger.title).toBe("Flat");
+    expect(calls.map((call) => call.route)).toEqual(["GET /api/ledgers/l1", "GET /api/teams/t1"]);
   });
 
   test("a ledger the person cannot see is not found", async () => {
-    serve({
-      "GET /api/teams": () => json([{ id: "t2", name: "Work", role: "viewer", pro: false }]),
-      "GET /api/teams/t2/ledgers": () => json([]),
-    });
+    serve({ "GET /api/ledgers/l1": () => json({ detail: "Not found." }, 404) });
     expect(await ledgerContext("l1")).toBeNull();
+  });
+
+  test("a failure other than not found is thrown", async () => {
+    serve({ "GET /api/ledgers/l1": () => json({ detail: "The server is busy." }, 500) });
+    await expect(ledgerContext("l1")).rejects.toMatchObject({ status: 500 });
   });
 });

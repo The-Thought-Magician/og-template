@@ -8,7 +8,7 @@ export const categories: Category[] = [
   { id: "c3", title: "Pay", colour: "yellow", kind: "income", archived: false },
   { id: "c4", title: "Old", colour: "grey", kind: "spending", archived: true },
 ];
-export const ledgerOut: LedgerOut = { id: "l1", title: "Flat", currency: "INR", decimals: 2, archived: false, has_entries: true, categories };
+export const ledgerOut: LedgerOut = { id: "l1", title: "Flat", currency: "INR", decimals: 2, archived: false, has_entries: true, categories, team_id: "t1", role: "owner" };
 export const people: Person[] = [
   { user_id: "u1", name: "Ada", email: "ada@example.com", role: "owner" },
   { user_id: "u2", name: null, email: "bo@example.com", role: "member" },
