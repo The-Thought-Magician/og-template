@@ -84,12 +84,13 @@ async def show_results(app_id: UUID, user: CurrentUser, session: Session) -> Res
             shown.started += count
         elif event == "finish":
             shown.finished += count
-        else:
+        elif event == "answer":
             shown.answers += count
     columns = {column.id: column for column in await columns_of(session, form.table_id)}
     questions: list[QuestionOut] = []
     for question in questions_of(form.design):
-        for column_id in columns_of_question(question):
+        column_ids = columns_of_question(question)
+        for position, column_id in enumerate(column_ids):
             # A file cannot be counted by value, so it has no counts.
             if columns[UUID(column_id)].kind == "file":
                 continue
@@ -98,7 +99,10 @@ async def show_results(app_id: UUID, user: CurrentUser, session: Session) -> Res
                 session, book.team_id, form.table_id, list(columns.values()), body, UTC_ZONE
             )
             groups = summary.groups
-            label = columns[UUID(column_id)].title
+            label = question["label"]
+            if question["kind"] == "matrix":
+                row = question["rows"][position]
+                label = f"{question['label']}: {row['label']}"
             questions.append(
                 QuestionOut(
                     key=question["key"],

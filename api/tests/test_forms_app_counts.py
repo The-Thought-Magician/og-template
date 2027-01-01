@@ -237,3 +237,30 @@ async def test_a_file_question_has_no_counts_in_the_results(
     await ok(ada.post(f"/api/form-apps/{made}/design", json={"design": design}))
     shown = await results(ada, made)
     assert [item["label"] for item in shown["questions"]] == ["Name2"]
+
+
+async def test_only_an_answer_counts_as_an_answer(join: Join, app: FastAPI) -> None:
+    ada, _, made, _ = await setup(join, app)
+    async with app.state.sessions.begin() as session:
+        session.add_all(
+            [
+                FormCount(form_id=UUID(made), day=today(), event="confirm", question="", count=5),
+                FormCount(form_id=UUID(made), day=today(), event="answer", question="", count=1),
+            ]
+        )
+    shown = await results(ada, made)
+    assert shown["counts"]["answers"] == 1
+    [day] = shown["days"]
+    assert day["answers"] == 1
+
+
+async def test_results_name_a_question_by_its_present_label(join: Join, app: FastAPI) -> None:
+    ada, _, made, table = await setup(join, app)
+    first = {"key": "mood", "kind": "text", "label": "Mood"}
+    await ok(ada.post(f"/api/form-apps/{made}/design", json={"design": design_of(first)}))
+    renamed = {**first, "label": "How are you?"}
+    await ok(ada.post(f"/api/form-apps/{made}/design", json={"design": design_of(renamed)}))
+    columns = await columns_by_title(app, table)
+    assert "Mood" in columns
+    shown = await results(ada, made)
+    assert [item["label"] for item in shown["questions"]] == ["How are you?"]
