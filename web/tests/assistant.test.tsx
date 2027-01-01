@@ -54,7 +54,7 @@ const get = "GET /api/assistant";
 const said = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 
 function show(routes: Parameters<typeof open>[1] = {}, data: object = full) {
-  return open(<Assistant />, { "GET /api/auth/me": owner, [get]: () => json(data), ...routes });
+  return open(<Assistant />, { "GET /api/auth/me": owner, [get]: () => json(data), "GET /api/assistant/google": () => json({ ready: false, grants: [] }), ...routes });
 }
 
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
@@ -250,4 +250,18 @@ test.each([
   show({ [`POST /api/assistant/approvals/a1/${answer}`]: () => json({ status }) });
   await press(answer === "approve" ? "Approve" : "Refuse");
   expect(await screen.findByText(message)).toHaveAttribute("role", "status");
+});
+
+test("shows the Google connections on the page", async () => {
+  show({ "GET /api/assistant/google": () => json({ ready: false, grants: [] }) });
+  expect(await screen.findByRole("heading", { name: "Google" })).toBeInTheDocument();
+  expect(await screen.findByText(/Google is not set up on this server/)).toBeInTheDocument();
+});
+
+test("keeps every line of a long approval, and breaks a long word instead of cutting it", async () => {
+  const preview = ["Send this email", `To: ${"x".repeat(200)}@example.com`, "", "Line one.", `https://example.com/${"a".repeat(300)}`].join("\n");
+  show({}, { ...full, approvals: [{ id: "a2", preview, expires_at: at }] });
+  const text = await screen.findByText(/Send this email/);
+  expect(text.textContent).toBe(preview);
+  expect(text).toHaveClass("wrap-break-word");
 });

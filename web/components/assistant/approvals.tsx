@@ -9,9 +9,9 @@ export function Approvals({ approvals, busy, act }: { approvals: Approval[]; bus
       {approvals.length === 0 && <p className="mt-2 text-muted">Nothing is waiting.</p>}
       <ul className="mt-3 flex flex-col gap-4">
         {approvals.map((approval) => (
-          <li key={approval.id} className="panel">
+          <li key={approval.id} className="panel min-w-0">
             {/* The server builds this from the exact values that will be used. */}
-            <p id={approval.id} className="whitespace-pre-wrap">
+            <p id={approval.id} className="wrap-break-word whitespace-pre-wrap">
               {approval.preview}
             </p>
             <p className="mt-2 text-sm text-muted">
