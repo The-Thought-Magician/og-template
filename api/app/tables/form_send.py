@@ -26,7 +26,7 @@ from app.automations import hooks
 from app.boards.share import NO_STORE, Opening, Token, digest
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.forms_app.answer import checked_answers, quiz_result
+from app.forms_app.answer import checked_answers, quiz_result, with_answer_cell
 from app.forms_app.apps import design_out, is_app
 from app.forms_app.design import for_visitors, frame_ancestors
 from app.forms_app.pending import hold
@@ -236,6 +236,8 @@ async def write_answer(
 ) -> None:
     """Adds the answer as a row, and counts it toward the form's limits. Call with the team and
     the book locked. The caller commits."""
+    if is_app(form):
+        kept = await with_answer_cell(session, form.table_id, form.design, kept, day)
     now = datetime.now(UTC)
     row = TableRow(
         id=uuid4(),

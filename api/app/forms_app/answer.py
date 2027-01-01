@@ -1,21 +1,27 @@
 """Answers to a form app. Each question's columns are checked as a member's cells are, and a scale,
 a ranking and a matrix have their own rules on top of that."""
 
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.forms_app.apps import NAME
 from app.forms_app.design import columns_of_question, questions_of
 from app.forms_app.logic import normal, reached_keys
+from app.models import TableColumn
 from app.tables.kinds import Scope, check
 from app.tables.shape import columns_of
 
 UNKNOWN_FIELD = "Pick a field of this form."
 SCALE = "Use a whole number from 0 to 10."
 RANKING = "Put each choice in order, once each."
+# The questions whose first answer names a row: a name, an email or a text.
+TEXT_ANSWERS = frozenset({"text", "long_text", "email"})
 
 
 def scale_ok(stored: object) -> None:
@@ -32,6 +38,31 @@ def ranking_ok(stored: object, choices: list[dict[str, str]]) -> None:
     """A ranking puts every choice of its question in an order, each once."""
     if not isinstance(stored, list) or sorted(stored) != sorted(choice["id"] for choice in choices):
         raise ValueError(RANKING)
+
+
+def first_text(design: dict[str, Any], kept: dict[str, object]) -> str | None:
+    """The first text answer of the form, in order, or None when no text question was answered."""
+    for question in questions_of(design):
+        if question["kind"] in TEXT_ANSWERS and question["column"] in kept:
+            return str(kept[question["column"]])
+    return None
+
+
+async def with_answer_cell(
+    session: AsyncSession,
+    table_id: UUID,
+    design: dict[str, Any],
+    kept: dict[str, object],
+    day: date,
+) -> dict[str, object]:
+    """The answers with the Answer column of a form app filled: its first text answer, or else the
+    day, so that the rows can be told apart. Nothing is added when the table has no such column."""
+    column = await session.scalar(
+        select(TableColumn.id).where(TableColumn.table_id == table_id, TableColumn.title == NAME)
+    )
+    if column is None:
+        return kept
+    return {**kept, str(column): first_text(design, kept) or day.isoformat()}
 
 
 async def checked_answers(

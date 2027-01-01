@@ -9,13 +9,14 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from pydantic import SecretStr
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from test_tables_books import ok
 from test_teams import Join, add, make_team
 
 from app.config import Settings
 from app.models import TableColumn, TableForm, TableRow
 from app.tables.form_rules import DAILY_LIMIT, THANKS
+from app.usage import today
 
 
 @pytest.fixture
@@ -78,7 +79,7 @@ async def test_a_design_makes_a_column_for_each_question(join: Join, app: FastAP
     design = design_of(question("full", label="Full name"), question("mail", "email", "Email"))
     await ok(change(ada, made["id"], design))
     columns = await column_ids(app, made["table_id"])
-    assert set(columns) == {"Name", "Full name", "Email"}
+    assert set(columns) == {"Answer", "Full name", "Email"}
     shown = (await ok(ada.get(f"/api/form-apps/{made['id']}"))).json()["design"]
     first = shown["pages"][0]["questions"]
     assert [item["column"] for item in first] == [str(columns["Full name"]), str(columns["Email"])]
@@ -148,8 +149,8 @@ async def test_a_removed_question_without_answers_keeps_its_column(
     await ok(change(ada, made["id"], design_of(question("mail", "email", "Email"))))
     assert "Full name" in await column_ids(app, made["table_id"])
     again = await change(ada, made["id"], design_of(question("full2", label="Full name")))
-    assert again.status_code == 409
-    assert again.json()["detail"] == "A column in this table already has that title."
+    assert again.status_code == 204
+    assert {"Full name", "Full name 2"} <= set(await column_ids(app, made["table_id"]))
 
 
 async def test_a_removed_question_loses_its_column_only_when_told(join: Join, app: FastAPI) -> None:
@@ -202,11 +203,28 @@ async def test_each_column_is_asked_once(join: Join, app: FastAPI) -> None:
     assert response.json()["detail"] == "Ask for each column once."
 
 
-async def test_a_title_taken_by_a_column_is_refused(join: Join, app: FastAPI) -> None:
+async def test_a_taken_title_gets_a_number_and_is_never_refused(join: Join, app: FastAPI) -> None:
     ada, _, made = await setup(join, app)
-    response = await change(ada, made["id"], design_of(question("name", label="name")))
-    assert response.status_code == 409
-    assert response.json()["detail"] == "A column in this table already has that title."
+    design = design_of(question("one", "text", "Answer"), question("two", "text", "answer"))
+    await ok(change(ada, made["id"], design))
+    assert set(await columns_of(app, made["table_id"])) == {"Answer", "Answer 2", "answer 3"}
+    shown = (await ok(ada.get(f"/api/form-apps/{made['id']}"))).json()["design"]
+    assert [item["label"] for item in shown["pages"][0]["questions"]] == ["Answer", "answer"]
+
+
+async def test_a_long_taken_title_is_cut_to_fit_its_number(join: Join, app: FastAPI) -> None:
+    ada, _, made = await setup(join, app)
+    long = "x" * 200
+    await ok(change(ada, made["id"], design_of(question("long", "text", long))))
+    await ok(
+        change(
+            ada,
+            made["id"],
+            design_of(question("long", "text", long), question("again", "text", long)),
+        )
+    )
+    titles = set(await columns_of(app, made["table_id"]))
+    assert "x" * 198 + " 2" in titles
 
 
 async def test_a_table_holds_a_limited_number_of_columns(join: Join, app: FastAPI) -> None:
@@ -323,7 +341,7 @@ async def test_a_change_needs_a_member_and_a_form_app(join: Join, app: FastAPI) 
                 "title": "Plain",
                 "fields": [
                     {
-                        "column": str((await column_ids(app, made["table_id"]))["Name"]),
+                        "column": str((await column_ids(app, made["table_id"]))["Answer"]),
                         "label": "Name",
                     }
                 ],
@@ -341,3 +359,54 @@ async def test_a_design_is_saved_with_the_form_and_the_design_is_copied_unchange
     snapshot = deepcopy(design)
     await ok(change(ada, made["id"], design))
     assert design == snapshot
+
+
+async def rows_of(app: FastAPI, table: str) -> list[dict[str, Any]]:
+    async with app.state.sessions() as session:
+        found = await session.scalars(select(TableRow).where(TableRow.table_id == UUID(table)))
+        return [row.cells for row in found]
+
+
+async def send(client: AsyncClient, app_id: str, cells: dict[str, Any]) -> Response:
+    link = (await ok(client.post(f"/api/forms/{app_id}/share"))).json()["link"]
+    token = link.split("#token=")[1]
+    return await client.post("/api/forms/send", json={"token": token, "cells": cells})
+
+
+async def test_the_answer_column_holds_the_first_text_answer(join: Join, app: FastAPI) -> None:
+    ada, _, made = await setup(join, app)
+    design = design_of(
+        question("score", "number", "Score"),
+        question("unasked", "text", "Unasked"),
+        question("name", "text", "Name"),
+        question("notes", "text", "Notes"),
+    )
+    await ok(change(ada, made["id"], design))
+    columns = await column_ids(app, made["table_id"])
+    sent = await send(ada, made["id"], {str(columns["Score"]): 4, str(columns["Notes"]): "Hi"})
+    assert sent.status_code == 201, sent.text
+    assert await rows_of(app, made["table_id"]) == [
+        {str(columns["Score"]): "4", str(columns["Notes"]): "Hi", str(columns["Answer"]): "Hi"}
+    ]
+
+
+async def test_the_answer_column_holds_the_day_without_a_text_answer(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, made = await setup(join, app)
+    await ok(change(ada, made["id"], design_of(question("score", "number", "Score"))))
+    columns = await column_ids(app, made["table_id"])
+    assert (await send(ada, made["id"], {str(columns["Score"]): 9})).status_code == 201
+    [cells] = await rows_of(app, made["table_id"])
+    assert cells[str(columns["Answer"])] == today().isoformat()
+
+
+async def test_the_answer_column_is_left_out_when_it_is_gone(join: Join, app: FastAPI) -> None:
+    ada, _, made = await setup(join, app)
+    await ok(change(ada, made["id"], design_of(question("score", "number", "Score"))))
+    columns = await column_ids(app, made["table_id"])
+    async with app.state.sessions.begin() as session:
+        await session.execute(delete(TableColumn).where(TableColumn.id == columns["Answer"]))
+    assert (await send(ada, made["id"], {str(columns["Score"]): 9})).status_code == 201
+    [cells] = await rows_of(app, made["table_id"])
+    assert cells == {str(columns["Score"]): "9"}

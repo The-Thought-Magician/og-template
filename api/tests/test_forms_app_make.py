@@ -63,7 +63,7 @@ async def test_a_form_app_is_a_table_and_a_form_in_the_form_answers_book(
     assert table.title == "Sign up"
     assert form is not None and form.table_id == table.id
     assert form.fields == [] and form.daily_limit == DAILY_LIMIT and form.open
-    assert [column.title for column in names] == ["Name"]
+    assert [column.title for column in names] == ["Answer"]
 
 
 async def test_a_second_form_app_goes_into_the_same_book(join: Join) -> None:

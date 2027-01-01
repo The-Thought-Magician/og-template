@@ -28,9 +28,10 @@ from app.forms_app.design import (
     questions_of,
 )
 from app.forms_app.pending import EMAIL_OFF
+from app.inputs import TITLE_LENGTH
 from app.models import TableColumn, TableRow
 from app.order import end_of
-from app.tables.columns import COLUMNS_PER_TABLE, TAKEN, title_taken
+from app.tables.columns import COLUMNS_PER_TABLE, title_taken
 from app.tables.kinds import settle
 
 KIND_KEPT = "A question keeps its kind. Add a new question for another kind."
@@ -75,6 +76,16 @@ def specs_for(question: Question) -> list[Spec]:
     return [Spec(question.label, kind, {})]
 
 
+async def free_title(session: AsyncSession, table_id: UUID, title: str) -> str:
+    """The title, or it with " 2", " 3" and so on after it: the first that no column has."""
+    candidate = title
+    number = 1
+    while await title_taken(session, table_id, candidate):
+        number += 1
+        candidate = f"{title[: TITLE_LENGTH - len(str(number)) - 1]} {number}"
+    return candidate
+
+
 def settled(kind: str, raw: dict[str, Any], current: dict[str, Any] | None) -> dict[str, Any]:
     try:
         return settle(kind, raw, current)
@@ -103,12 +114,10 @@ async def column_at(
         held = await session.scalar(select(func.count()).where(TableColumn.table_id == table_id))
         if (held or 0) >= COLUMNS_PER_TABLE:
             raise HTTPException(409, f"A table holds {COLUMNS_PER_TABLE} columns.")
-        if await title_taken(session, table_id, spec.title):
-            raise HTTPException(409, TAKEN)
         column = TableColumn(
             id=uuid4(),
             table_id=table_id,
-            title=spec.title,
+            title=await free_title(session, table_id, spec.title),
             kind=spec.kind,
             options=settled(spec.kind, spec.options, None),
             position=await end_of(session, TableColumn, TableColumn.table_id == table_id),

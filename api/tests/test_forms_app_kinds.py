@@ -87,7 +87,7 @@ async def test_each_kind_makes_the_column_it_is_stored_in(join: Join, app: FastA
     )
     await ok(change(ada, made, design))
     columns = await columns_by_title(app, table)
-    assert set(columns) == {"Name", "Happy?", "Score", "Order", "Rate: Speed", "Rate: Price"}
+    assert set(columns) == {"Answer", "Happy?", "Score", "Order", "Rate: Speed", "Rate: Price"}
     assert columns["Happy?"].kind == "choice"
     assert [choice["name"] for choice in columns["Happy?"].options["choices"]] == ["Yes", "No"]
     assert columns["Score"].kind == "number"
@@ -104,7 +104,7 @@ async def test_each_kind_makes_the_column_it_is_stored_in(join: Join, app: FastA
 async def test_a_section_makes_no_column_and_no_field(join: Join, app: FastAPI) -> None:
     ada, _, made, table = await setup(join)
     await ok(change(ada, made, design_of(question("about", "section", "About"))))
-    assert set(await columns_by_title(app, table)) == {"Name"}
+    assert set(await columns_by_title(app, table)) == {"Answer"}
     assert (await ok(ada.get(f"/api/form-apps/{made}"))).json()["design"]["pages"][0]["questions"]
 
 

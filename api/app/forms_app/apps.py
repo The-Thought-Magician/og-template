@@ -38,8 +38,9 @@ router = APIRouter(prefix="/api")
 
 FORM_BOOK = "Form answers"
 FORM_BOOK_COLOUR: Colour = "blue"
-# The first column of every form app's table: a name, which is not asked.
-NAME = "Name"
+# The first column of every form app's table: not asked, and filled with the first text answer
+# (or the day), so that the rows can be told apart.
+NAME = "Answer"
 NO_APP = "That form app does not exist."
 EMPTY_DESIGN: dict[str, Any] = {
     "pages": [{"key": "page-1", "title": "", "text": "", "questions": []}]
