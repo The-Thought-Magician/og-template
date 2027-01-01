@@ -906,3 +906,25 @@ type Crm = { id: string; book_id: string; team_id: string; title: string; curren
 - A CRM is deleted with its book (`DELETE /api/books/{id}`, owner).
 - A table or column with a role cannot be removed, and a role column cannot change its kind (409 with a sentence, dry runs too). It can be renamed. Its partner column, the other side of a link, is kept the same way.
 - Without `CRM_ENABLED` the routes do not exist (404), and `/api/config` says `crm: false`.
+
+### Timeline
+
+A timeline is kept on each person, company and deal. Each line is a note, call, email, meeting, a stage move or a joined row (`kind`).
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/rows/{row_id}/entries` | member | `{kind, text?, when?, meeting?}` | 201 `Entry` | 401, 403, 404, 422 |
+| `GET /api/crm/{id}/rows/{row_id}/timeline` | viewer | | `Entry[]`, newest first, at most 200 | 401, 404, 422 |
+
+```ts
+type Named = { id: string; name: string }
+type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage" | "joined"; text: string; days: number | null; at: string; by: string; row: Named; meeting: Named | null }
+```
+
+- `kind` is `note`, `call`, `email` or `meeting` when it is written. `text` is required for the first three (422 "Write what happened."), and `meeting` is required for `meeting` (422). A `meeting` names a meeting of its team (`app/meetings`) that the person can see and that is shared with this CRM's team; another team's answers 422, a meeting the person cannot see 404. Its text is the meeting's title at the time.
+- `when` is a time with a zone, default now (for a meeting, its start). It is stored and answered in UTC.
+- `row` must be a person, company or deal of this CRM (422 "Pick a person, company or deal of this CRM.").
+- A row's timeline holds its own entries and those of the rows it links to through any link column of its table. So a deal shows its people and company, and a person or a company shows the deals it links to.
+- `by` is the person's name, "Team member" when they have none, or "Former member" when they left the team. No email address is ever shown.
+- A move of a deal to another stage writes a `stage` line by itself, in the same change: its text is "Moved to {stage}", and `days` is how many days the deal stood in the stage it left (from its last move, or from when it was made). A change that keeps the stage, or clears it, writes nothing.
+- Stage moves by an automation are written with the automation's maker as `by`.

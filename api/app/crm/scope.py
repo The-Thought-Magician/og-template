@@ -88,7 +88,7 @@ async def names_of(session: AsyncSession, rows: list[TableRow]) -> dict[UUID, st
 
 async def people_names(session: AsyncSession, user_ids: set[UUID]) -> dict[UUID, str]:
     """A person's name as the team sees it. Nobody's email is ever shown."""
-    found = await session.execute(select(User.id, User.name).where(User.id.in_(user_ids)))
+    found = await session.execute(select(User.id, User.name).where(User.id.in_(list(user_ids))))
     return {user: name or NO_PERSON for user, name in found.all()}
 
 

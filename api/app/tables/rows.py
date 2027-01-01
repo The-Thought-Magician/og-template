@@ -18,6 +18,7 @@ from app.auth import CurrentUser
 from app.automations import hooks
 from app.boards.access import find
 from app.config import AppSettings, Settings
+from app.crm import stages as crm_stages
 from app.db import Session
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, RowComment, TableColumn, TableRow
@@ -230,6 +231,7 @@ async def write_changes(
     now = datetime.now(UTC)
     matched = await hooks.matches_before(session, settings, book.team_id, table_id, wanted)
     before = await state_of(session, context, columns, [found[change.id] for change in changes])
+    cells_before = {row.id: dict(row.cells) for row in found.values()}
     changed: list[TableRow] = []
     keys: set[str] = set()
     for number, change in enumerate(changes, 1):
@@ -243,6 +245,7 @@ async def write_changes(
             await store_links(session, column, row.id, edit)
         changed.append(row)
     await session.flush()
+    await crm_stages.after_change(session, table_id, columns, changed, cells_before, user_id, now)
     await record(session, context, columns, changed, before, user_id)
     shown = await shape(session, context, columns, changed)
     await hooks.rows_changed(

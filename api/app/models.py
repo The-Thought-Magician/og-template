@@ -1241,3 +1241,26 @@ class CrmBook(Base):
     # A deal standing longer than this many days in one open stage is marked.
     stale_days: Mapped[int] = mapped_column(default=14, server_default=text("14"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CrmEntry(Base):
+    """One line of a CRM timeline on a person, company or deal: a note, call, email, meeting, a
+    move to another stage (with the days it stood in the last one), or a joined row."""
+
+    __tablename__ = "crm_entries"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    crm_id: Mapped[UUID] = mapped_column(ForeignKey("crm_books.id", ondelete="CASCADE"), index=True)
+    row_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str]
+    text: Mapped[str]
+    days: Mapped[int | None]
+    meeting_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("meetings.id", ondelete="SET NULL"), index=True
+    )
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(server_default=func.now())

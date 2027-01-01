@@ -48,6 +48,31 @@ def upgrade() -> None:
         sa.UniqueConstraint("book_id"),
     )
 
+    op.create_table(
+        "crm_entries",
+        sa.Column("id", sa.UUID(), nullable=False),
+        sa.Column("crm_id", sa.UUID(), nullable=False),
+        sa.Column("row_id", sa.UUID(), nullable=False),
+        sa.Column("kind", sa.String(), nullable=False),
+        sa.Column("text", sa.String(), nullable=False),
+        sa.Column("days", sa.Integer(), nullable=True),
+        sa.Column("meeting_id", sa.UUID(), nullable=True),
+        sa.Column("user_id", sa.UUID(), nullable=True),
+        sa.Column(
+            "at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+        ),
+        sa.ForeignKeyConstraint(["crm_id"], ["crm_books.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["row_id"], ["table_rows.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["meeting_id"], ["meetings.id"], ondelete="SET NULL"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="SET NULL"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_crm_entries_crm_id"), "crm_entries", ["crm_id"])
+    op.create_index(op.f("ix_crm_entries_row_id"), "crm_entries", ["row_id"])
+    op.create_index(op.f("ix_crm_entries_meeting_id"), "crm_entries", ["meeting_id"])
+    op.create_index(op.f("ix_crm_entries_user_id"), "crm_entries", ["user_id"])
+
 
 def downgrade() -> None:
+    op.drop_table("crm_entries")
     op.drop_table("crm_books")

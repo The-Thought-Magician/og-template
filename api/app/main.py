@@ -32,6 +32,7 @@ from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
 from app.crm import books as crm_books
+from app.crm import timeline as crm_timeline
 from app.insights import routes as insights
 from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
@@ -293,6 +294,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.include_router(row_files.files_router)
     if settings.crm_enabled:
         app.include_router(crm_books.router)
+        app.include_router(crm_timeline.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.meetings_enabled:
