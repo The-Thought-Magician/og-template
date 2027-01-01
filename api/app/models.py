@@ -454,6 +454,8 @@ class TableForm(Base):
     open: Mapped[bool]
     # Answers a day to the whole form, unless an owner changes it.
     daily_limit: Mapped[int] = mapped_column(default=200, server_default=text("200"))
+    # A form app's pages, questions and settings (see app/forms_app). Empty for a plain form.
+    design: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -468,6 +470,47 @@ class FormSend(Base):
     day: Mapped[date] = mapped_column(primary_key=True)
     address_hash: Mapped[str] = mapped_column(primary_key=True)
     count: Mapped[int]
+
+
+class FormCount(Base):
+    """How many times a day a form was started, left at a question, finished or answered. No
+    visitor is kept, only counts. `question` is "" unless the event is a leaving at a question."""
+
+    __tablename__ = "form_counts"
+
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+    event: Mapped[str] = mapped_column(primary_key=True)
+    question: Mapped[str] = mapped_column(primary_key=True, server_default=text("''"))
+    count: Mapped[int]
+
+
+class FormAnswerEmail(Base):
+    """An email that has answered a form whose answers are one an email. Kept as a keyed hash."""
+
+    __tablename__ = "form_answer_emails"
+
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), primary_key=True
+    )
+    address_hash: Mapped[str] = mapped_column(primary_key=True)
+
+
+class FormPending(Base):
+    """An answer waiting for its email to be confirmed by the link in it, for a day at most."""
+
+    __tablename__ = "form_pending"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), index=True
+    )
+    address_hash: Mapped[str]
+    cells: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    expires_at: Mapped[datetime]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class RowChange(Base):

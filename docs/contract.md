@@ -884,3 +884,22 @@ The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTr
 - Email: from `EMAIL_FROM`, the subject starts with the team's name, the text names the automation and the team, and it ends with a link `WEB_ORIGIN/stop#token=...`. It is plain text only: there is no html part. The link posts to `POST /api/automation-stops`, which stops that automation's emails to that address. The address is kept as a keyed hash.
 - Web address: https, no user or password, port 443 only. The name is resolved once and every address it gives must be public (no private, loopback, link-local, multicast, reserved, or cloud metadata address, IPv4 inside IPv6 included). The request goes to the checked address with the name as host and certificate, with no redirect and no proxy from the environment, 10 seconds for the whole call, at most 64 KB sent. The body of the answer is not read; only its status is kept. It is signed: `X-Signature` is HMAC-SHA256 over `X-Timestamp`, a dot and the body. Only the chosen columns are sent, by column id.
 - `describe` drafts an automation from a sentence. The model may name only the ids listed for the book or board, and the draft gets the same checks as a body.
+
+## Form apps
+
+Only when `FORMS_ENABLED=true`, and it needs `TABLES_ENABLED`; the server does not start without it. `config.forms_app` is then true.
+A form app is a form with pages, questions and settings. Its answers are the rows of its own table, so filters, charts, CSV, history and automations work on them.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/form-apps` | viewer | | `FormAppSummary[]`, oldest first | 401, 404 |
+| `POST /api/teams/{id}/form-apps` | member | `{title}` | 201 `FormAppSummary` | 401, 403, 404, 409 100 books or 50 tables in the book, 422 |
+| `GET /api/form-apps/{id}` | viewer | | `FormAppSummary` | 401, 403, 404 |
+
+```ts
+type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; shared: boolean; answers: number; last_answer: string | null }
+```
+
+- A form app is a form whose `design` has pages. A plain form is never listed here, and its id answers 404.
+- Each form app makes its own table, with one first column "Name" that is not asked, in the team's book "Form answers". The book is made when it is missing and counts as a book.
+- `answers` counts the rows of the table, and `last_answer` is the newest one's time.
