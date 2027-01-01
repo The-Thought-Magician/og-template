@@ -18,8 +18,8 @@ const cells = [
 ];
 const page = (extra: Record<string, unknown> = {}) => ({ id: "p1", table: "people", name: "Ada", cells, links: [{ id: "c9", name: "Acme", table: "companies" }, { id: "d3", name: "Big deal", table: "deals" }], tasks: [{ id: "t1", text: "Call back", day: "2027-01-03", done: false, row: null, person: null }], ...extra });
 const entries = [
-  { id: "e1", kind: "note", text: "Spoke about price", days: null, at: "2027-01-02T10:00:00Z", by: "Ada", row: { id: "p1", name: "Ada" }, meeting: null },
-  { id: "e2", kind: "stage", text: "Moved to Offer", days: 12, at: "2027-01-03T10:00:00Z", by: "Team member", row: { id: "d3", name: "Big deal" }, meeting: null },
+  { id: "e1", kind: "note", text: "Spoke about price", days: null, at: "2027-01-02T10:00:00Z", by: "Ada", mine: true, row: { id: "p1", name: "Ada" }, meeting: null },
+  { id: "e2", kind: "stage", text: "Moved to Offer", days: 12, at: "2027-01-03T10:00:00Z", by: "Team member", mine: false, row: { id: "d3", name: "Big deal" }, meeting: null },
 ];
 const saved = { ...entries[0], text: "Spoke about the price" };
 
@@ -211,6 +211,22 @@ describe("the timeline", () => {
     open(<RecordPage />, routes());
     await screen.findByText("Spoke about price");
     expect(screen.queryByRole("button", { name: /from Team member/ })).toBeNull();
+  });
+
+  test("a member changes and removes only the lines they wrote", async () => {
+    const theirs = { id: "e3", kind: "call", text: "Rang Bo", days: null, at: "2027-01-04T10:00:00Z", by: "Bo", mine: false, row: { id: "p1", name: "Ada" }, meeting: null };
+    open(<RecordPage />, routes({ "GET /api/crm/c1/rows/p1/timeline": () => json([...entries.slice(0, 1), theirs]) }, "member"));
+    await screen.findByText("Rang Bo");
+    expect(screen.getByRole("button", { name: "Change the line from Ada" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove the line from Ada" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change the line from Bo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove the line from Bo" })).toBeNull();
+  });
+
+  test("an owner changes the lines of others too", async () => {
+    const theirs = { id: "e3", kind: "call", text: "Rang Bo", days: null, at: "2027-01-04T10:00:00Z", by: "Bo", mine: false, row: { id: "p1", name: "Ada" }, meeting: null };
+    open(<RecordPage />, routes({ "GET /api/crm/c1/rows/p1/timeline": () => json([theirs]) }));
+    expect(await screen.findByRole("button", { name: "Change the line from Bo" })).toBeInTheDocument();
   });
 
   test("a viewer reads the timeline and sees no control to change it", async () => {

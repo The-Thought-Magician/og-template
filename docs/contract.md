@@ -1266,7 +1266,7 @@ A timeline is kept on each person, company and deal. Each line is a note, call, 
 
 ```ts
 type Named = { id: string; name: string }
-type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage" | "joined"; text: string; days: number | null; at: string; by: string; row: Named; meeting: Named | null }
+type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage" | "joined"; text: string; days: number | null; at: string; by: string; mine: boolean; row: Named; meeting: Named | null }
 ```
 
 - `kind` is `note`, `call`, `email` or `meeting` when it is written. `text` is required for the first three (422 "Write what happened."), and `meeting` is required for `meeting` (422). A `meeting` names a meeting of its team (`app/meetings`) that the person can see and that is shared with this CRM's team; another team's answers 422, a meeting the person cannot see 404. Its text is the meeting's title at the time.
@@ -1275,6 +1275,7 @@ type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage"
 - A note, call, email or meeting can be corrected (`text`, `when`) and removed by the person who wrote it, or by an owner (403 otherwise). A stage move or a joined line cannot be changed or removed (409 "Only notes, calls, emails and meetings can be changed or removed.").
 - A row's timeline holds its own entries and those of the rows it links to through any link column of its table. So a deal shows its people and company, and a person or a company shows the deals it links to.
 - `by` is the person's name, "Team member" when they have none, or "Former member" when they left the team. No email address is ever shown.
+- `mine` is true when the person asking wrote the line.
 - A move of a deal to another stage writes a `stage` line by itself, in the same change: its text is "Moved to {stage}", and `days` is how many days the deal stood in the stage it left (from its last move, or from when it was made). A change that keeps the stage, or clears it, writes nothing.
 - Stage moves by an automation are written with the automation's maker as `by`.
 
