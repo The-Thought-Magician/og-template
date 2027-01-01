@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.db import Session
+from app.forms_app.apps import is_app
 from app.inputs import TITLE_LENGTH
 from app.live_changes import BookTeller
 from app.models import BookTable, TableForm
@@ -31,6 +32,7 @@ from app.tables.form_rules import (
 router = APIRouter(prefix="/api")
 
 COPY_SUFFIX = " copy"
+APP_FORM = "A form app is changed with its own routes."
 
 
 async def count_forms(session: AsyncSession, table_id: UUID) -> int:
@@ -80,6 +82,8 @@ async def change_form(
     form_id: UUID, body: FormChange, user: CurrentUser, session: Session, tell: BookTeller
 ) -> None:
     form, book, _ = await find(session, TableForm, form_id, user.id, "member", lock=True)
+    if is_app(form):
+        raise HTTPException(409, APP_FORM)
     if body.title is not None:
         form.title = body.title
     if body.about is not None:
@@ -99,6 +103,8 @@ async def copy_form(
     form_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
 ) -> FormOut:
     form, book, _ = await find(session, TableForm, form_id, user.id, "member", lock=True)
+    if is_app(form):
+        raise HTTPException(409, APP_FORM)
     if await count_forms(session, form.table_id) >= FORMS_PER_TABLE:
         raise HTTPException(409, FORMS_LIMIT)
     copy = TableForm(

@@ -548,8 +548,8 @@ A form adds rows to its table. Set `FORM_KEY` when `TABLES_ENABLED` is true; the
 |---|---|---|---|---|
 | `GET /api/tables/{id}/forms` | viewer | | `TableForm[]`, oldest first | 401, 404 |
 | `POST /api/tables/{id}/forms` | member | `{title, about?, thanks?, open?, fields}` | 201 `TableForm` | 401, 403, 404, 409 20 forms, 422 |
-| `POST /api/forms/{id}` | member | `{title?, about?, thanks?, open?, fields?}` | 204 | 401, 403, 404, 409 the form uses a column, 422 |
-| `POST /api/forms/{id}/copy` | member | | 201 `TableForm` | 401, 403, 404, 409 20 forms |
+| `POST /api/forms/{id}` | member | `{title?, about?, thanks?, open?, fields?}` | 204 | 401, 403, 404, 409 the form uses a column or it is a form app, 422 |
+| `POST /api/forms/{id}/copy` | member | | 201 `TableForm` | 401, 403, 404, 409 20 forms or a form app |
 | `DELETE /api/forms/{id}` | member | | 204 | 401, 403, 404 |
 | `POST /api/forms/{id}/limit` | owner | `{daily_limit}` | 204 | 401, 403, 404, 422 |
 | `POST /api/forms/{id}/share` | owner | | 201 `FormLink`, shown once; a new link replaces the old one | 401, 403, 404 |
@@ -901,6 +901,7 @@ A form app is a form with pages, questions and settings. Its answers are the row
 | `POST /api/teams/{id}/form-apps/describe` | member | `{text}` | 201 `FormDraft`, not saved | 401, 403, 404 AI off, 422 the text or the draft's file questions, 429, 502 the draft does not fit after one more try |
 | `POST /api/form-apps/{id}/design` | member | `{design, confirm?, delete_columns?}` | 204 | 401, 403, 404, 409 a removed question has answers, or 100 columns, 422 |
 | `POST /api/form-apps/{id}/open` | member | `{open}` | 204 | 401, 403, 404, 422 |
+| `POST /api/form-apps/{id}/copy` | member | | 201 `FormAppSummary` | 401, 403, 404, 409 50 tables in the book |
 | `GET /api/form-apps/{id}/results` | viewer | | `FormResults` | 401, 403, 404 |
 
 ```ts
@@ -915,6 +916,8 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 - `answers` counts the rows of the table, and `last_answer` is the newest one's time. The list counts only the tables of the team's books that are not archived.
 - `open` is false when a form takes no answers now, and `closed_by` says why: `hand` (closed with the open route), `time` (before `opens_at` or from `closes_at`) or `number` (`most_answers` reached). `closed_by` is null while it is open.
 - `POST /api/form-apps/{id}/open` closes or opens a form app by hand. A closed form takes no answers and its link answers 404.
+- `POST /api/form-apps/{id}/copy` makes a table in the same book, with the columns and the design of the form app (its ids mapped to the copy's). The copy has no answers and no public link. The plain form routes (`POST /api/forms/{id}` and its copy) answer 409 for a form app.
+- A book copy, and a template kept from a book, copy a form app's design with its ids mapped. A template's form apps are not listed as form apps.
 - A design has 1 to 30 pages and at most 100 questions. Each page and question has a key of 1 to 40 characters: lower case letters, digits and hyphens, starting with a letter or digit. A key is used once. `go_to` is an https address with a name and no user or password.
 - The design's `step` is `question` (one question at a time) or `page`. `colour` is a board colour. `button` is 1 to 200 characters, and `end` has the title and text of the last page.
 - Only a choice question has choices, and it needs at least one. Choice names are unique whatever the case, and a choice keeps its id when it is sent with its id.

@@ -9,6 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import func, select, update
 from test_tables_books import first_table, make_book, ok
+from test_tables_templates import keep, make_from
 from test_teams import Join, add, make_team
 
 from app.config import Settings
@@ -273,3 +274,146 @@ async def test_the_list_says_why_a_form_app_is_closed(join: Join, app: FastAPI) 
     shown = (await ok(ada.get(url))).json()
     assert (shown["open"], shown["closed_by"]) == (False, "number")
     assert (await ok(ada.get(f"/api/teams/{team}/form-apps"))).json()[0]["closed_by"] == "number"
+
+
+async def test_the_plain_form_routes_refuse_a_form_app(join: Join, app: FastAPI) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    made = await make_app(ada, team)
+    changed = await ada.post(f"/api/forms/{made['id']}", json={"title": "Plain now"})
+    assert changed.status_code == 409
+    assert changed.json()["detail"] == "A form app is changed with its own routes."
+    copied = await ada.post(f"/api/forms/{made['id']}/copy")
+    assert copied.status_code == 409
+    assert copied.json()["detail"] == "A form app is changed with its own routes."
+
+
+async def stored_form(app: FastAPI, table: str) -> TableForm:
+    async with app.state.sessions() as session:
+        form = await session.scalar(select(TableForm).where(TableForm.table_id == UUID(table)))
+    assert form is not None
+    return form
+
+
+async def test_a_copy_of_a_form_app_has_its_own_table_design_and_no_answers(
+    join: Join, app: FastAPI
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    made = await make_app(ada, team)
+    design = {
+        "pages": [
+            {
+                "key": "first",
+                "title": "",
+                "text": "",
+                "questions": [
+                    {
+                        "key": "colour",
+                        "kind": "choice",
+                        "label": "Colour",
+                        "choices": [{"name": "Red", "colour": "red"}],
+                    },
+                    {
+                        "key": "why",
+                        "kind": "text",
+                        "label": "Why",
+                        "show_when": {"question": "colour", "op": "is", "value": "Red"},
+                    },
+                ],
+            }
+        ]
+    }
+    await ok(ada.post(f"/api/form-apps/{made['id']}/design", json={"design": design}))
+    async with app.state.sessions.begin() as session:
+        session.add(TableRow(table_id=UUID(str(made["table_id"])), cells={}, position=1))
+    copied = (await ok(ada.post(f"/api/form-apps/{made['id']}/copy"))).json()
+    assert copied["table_id"] != made["table_id"]
+    assert (copied["title"], copied["answers"], copied["shared"]) == ("Sign up copy", 0, False)
+    original = await stored_form(app, str(made["table_id"]))
+    copy = await stored_form(app, copied["table_id"])
+    assert copy.id != original.id and copy.token_hash is None
+    async with app.state.sessions() as session:
+        columns = {
+            column.title: column
+            for column in await session.scalars(
+                select(TableColumn).where(TableColumn.table_id == UUID(copied["table_id"]))
+            )
+        }
+    colour = copy.design["pages"][0]["questions"][0]
+    assert colour["column"] == str(columns["Colour"].id)
+    assert colour["column"] != original.design["pages"][0]["questions"][0]["column"]
+    choice = str(columns["Colour"].options["choices"][0]["id"])
+    assert copy.design["pages"][0]["questions"][1]["show_when"]["value"] == choice
+    assert copy.fields[0]["column"] == str(columns["Colour"].id)
+    assert (await ok(ada.get(f"/api/form-apps/{copied['id']}/results"))).json()["counts"][
+        "answers"
+    ] == 0
+
+
+async def test_a_copy_of_a_form_app_needs_room_in_its_book(join: Join, app: FastAPI) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    made = await make_app(ada, team)
+    book = (await books_titled(ada, team, FORM_BOOK))[0]
+    async with app.state.sessions.begin() as session:
+        session.add_all(
+            BookTable(book_id=UUID(str(book["id"])), title=f"Extra {number}", position=number)
+            for number in range(49)
+        )
+    response = await ada.post(f"/api/form-apps/{made['id']}/copy")
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A book holds 50 tables."
+
+
+async def test_a_book_copy_keeps_the_design_of_its_form_apps(join: Join, app: FastAPI) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    made = await make_app(ada, team)
+    design = {
+        "pages": [
+            {
+                "key": "first",
+                "title": "",
+                "text": "",
+                "questions": [
+                    {
+                        "key": "colour",
+                        "kind": "choice",
+                        "label": "Colour",
+                        "choices": [{"name": "Red", "colour": "red"}],
+                    },
+                    {
+                        "key": "why",
+                        "kind": "text",
+                        "label": "Why",
+                        "show_when": {"question": "colour", "op": "is", "value": "Red"},
+                    },
+                ],
+            }
+        ]
+    }
+    await ok(ada.post(f"/api/form-apps/{made['id']}/design", json={"design": design}))
+    form_book = (await books_titled(ada, team, FORM_BOOK))[0]["id"]
+    template = await keep(ada, str(form_book))
+    listed = (await ok(ada.get(f"/api/teams/{team}/form-apps"))).json()
+    assert [item["id"] for item in listed] == [made["id"]]
+    copied = await make_from(ada, team, template, "Copy")
+    async with app.state.sessions() as session:
+        copy = await session.scalar(
+            select(TableForm)
+            .join(BookTable, BookTable.id == TableForm.table_id)
+            .where(BookTable.book_id == UUID(copied["id"]))
+        )
+    assert copy is not None
+    async with app.state.sessions() as session:
+        columns = {
+            column.title: column
+            for column in await session.scalars(
+                select(TableColumn).where(TableColumn.table_id == copy.table_id)
+            )
+        }
+    assert copy.design["pages"][0]["questions"][0]["column"] == str(columns["Colour"].id)
+    assert copy.design["pages"][0]["questions"][1]["show_when"]["value"] == str(
+        columns["Colour"].options["choices"][0]["id"]
+    )

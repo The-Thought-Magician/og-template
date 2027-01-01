@@ -22,10 +22,11 @@ from app.forms_app.design import Design, shown
 from app.forms_app.placing import check_gates, place_design
 from app.forms_app.state import ANSWER, answers_total, closed_reason, now
 from app.forms_app.templates import TEMPLATES, template_named
-from app.inputs import Colour, Title
+from app.inputs import TITLE_LENGTH, Colour, Title
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, FormCount, TableColumn, TableForm, TableRow
 from app.order import end_of
+from app.tables.book_copy import fresh_ids, options_of, remap_dict
 from app.tables.books import BOOKS_PER_TEAM, books_held
 from app.tables.form_rules import DAILY_LIMIT, THANKS
 from app.tables.kinds import settle
@@ -36,6 +37,7 @@ from app.teams import Role, find_team
 
 router = APIRouter(prefix="/api")
 
+COPY_SUFFIX = " copy"
 FORM_BOOK = "Form answers"
 FORM_BOOK_COLOUR: Colour = "blue"
 # The first column of every form app's table: not asked, and filled with the first text answer
@@ -194,6 +196,7 @@ async def list_apps(team_id: UUID, user: CurrentUser, session: Session) -> list[
         .where(
             Book.team_id == team_id,
             Book.archived_at.is_(None),
+            Book.is_template.is_(False),
             TableForm.design.has_key("pages"),
         )
         .order_by(TableForm.created_at, TableForm.id)
@@ -274,6 +277,61 @@ async def show_app(app_id: UUID, user: CurrentUser, session: Session) -> AppOut:
         **summary(form, answers or 0, last, taken).model_dump(),
         design=await design_out(session, form),
     )
+
+
+@router.post("/form-apps/{app_id}/copy", status_code=201)
+async def copy_app(
+    app_id: UUID, user: CurrentUser, session: Session, tell: BookTeller
+) -> AppSummary:
+    """A copy of a form app: its own table with its columns and its design, in the same book. It has
+    no answers and no public link."""
+    form, book, _ = await app_of(session, app_id, user.id, "member", lock=True)
+    held = await session.scalar(select(func.count()).where(BookTable.book_id == book.id))
+    if (held or 0) >= TABLES_PER_BOOK:
+        raise HTTPException(409, f"A book holds {TABLES_PER_BOOK} tables.")
+    table = BookTable(
+        book_id=book.id,
+        title=f"{form.title}{COPY_SUFFIX}"[:TITLE_LENGTH],
+        position=await end_of(session, BookTable, BookTable.book_id == book.id),
+    )
+    session.add(table)
+    await session.flush()
+    columns = list(
+        await session.scalars(
+            select(TableColumn)
+            .where(TableColumn.table_id == form.table_id)
+            .order_by(TableColumn.position, TableColumn.id)
+        )
+    )
+    ids = fresh_ids(columns)
+    session.add_all(
+        TableColumn(
+            id=UUID(ids[str(column.id)]),
+            table_id=table.id,
+            title=column.title,
+            kind=column.kind,
+            options=options_of(column.options, ids),
+            position=column.position,
+        )
+        for column in columns
+    )
+    session.add(grid_view(table.id, 1))
+    copy = TableForm(
+        id=uuid4(),
+        table_id=table.id,
+        title=f"{form.title}{COPY_SUFFIX}"[:TITLE_LENGTH],
+        about=form.about,
+        fields=[remap_dict(field, ids) for field in form.fields],
+        thanks=form.thanks,
+        token_hash=None,
+        open=form.open,
+        daily_limit=form.daily_limit,
+        design=remap_dict(form.design, ids),
+    )
+    session.add(copy)
+    await session.commit()
+    tell(book.team_id, book.id)
+    return summary(copy, 0, None, 0)
 
 
 class OpenIn(BaseModel):
