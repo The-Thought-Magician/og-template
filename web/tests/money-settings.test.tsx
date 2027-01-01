@@ -224,10 +224,12 @@ describe("the categories", () => {
     await user.click(within(food).getByRole("button", { name: "Delete Food" }));
     await user.click(screen.getByRole("button", { name: "Delete it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Food has entries. Archive it or merge it.");
+    expect(screen.getByRole("heading", { name: "Categories" })).not.toHaveFocus();
     const home = screen.getByRole("heading", { name: "Home" }).closest("li")!;
     await user.click(within(home).getByRole("button", { name: "Delete Home" }));
     await user.click(screen.getByRole("button", { name: "Delete it" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Deleted Home.");
+    expect(screen.getByRole("heading", { name: "Categories" })).toHaveFocus();
   });
 
   test("a category that cannot move says so by being off, and a row shows its kind and archive state", async () => {

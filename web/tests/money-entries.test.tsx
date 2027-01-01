@@ -40,7 +40,7 @@ describe("the entries of the month", () => {
       [LIST]: () => page([]),
       "GET /api/ledgers/l1/entries?offset=0&limit=50&text=zz&month=2027-01": () => page([]),
     });
-    expect(await screen.findByText("No entries this month yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No entries this month yet. Add one above.")).toBeInTheDocument();
     await userEvent.setup().type(screen.getByRole("searchbox", { name: "Words in what" }), "zz");
     expect(await screen.findByText("No entries match these filters.")).toBeInTheDocument();
     expect(calls.at(-1)?.route).toBe("GET /api/ledgers/l1/entries?offset=0&limit=50&text=zz&month=2027-01");
@@ -73,7 +73,7 @@ describe("the entries of the month", () => {
       ...Object.fromEntries(routes.map((route) => [route, () => page([])])),
     });
     const user = userEvent.setup();
-    await screen.findByText("No entries this month yet.");
+    await screen.findByText("No entries this month yet. Add one above.");
     await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "c2");
     await user.selectOptions(screen.getByRole("combobox", { name: "Who paid" }), "u1");
     await user.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "income");
@@ -124,7 +124,7 @@ describe("the entries of the month", () => {
     expect(await screen.findByRole("heading", { name: "Tea", level: 2 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete this entry" }));
     await user.click(screen.getByRole("button", { name: "Delete it" }));
-    expect(await screen.findByText("No entries this month yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No entries this month yet. Add one above.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Entries" })).toHaveFocus();
     expect(calls.some((call) => call.route === "DELETE /api/entries/e1")).toBe(true);
   });

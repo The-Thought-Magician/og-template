@@ -43,6 +43,7 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
       await removeSettlement(item.id);
       setNews(`Removed the payment from ${item.from_name} to ${item.to_name}.`);
       await load();
+      document.getElementById("past-heading")!.focus();
     } catch (failure) {
       setError(fail(failure));
     } finally {
@@ -78,7 +79,7 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
         <>
           <h3 className="mt-6 text-base">Who is owed and who owes</h3>
           {balances.people.length === 0 ? (
-            <p className="mt-2">Nobody has a shared cost yet.</p>
+            <p className="mt-2">Nobody has a shared cost yet. Split an entry to see who owes whom.</p>
           ) : (
             <ul className="mt-2 divide-y divide-border">
               {balances.people.map((person, index) => (
@@ -113,7 +114,9 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
             </ul>
           )}
           {start && ctx.writable && <SettleForm key={`${start.from_user}${start.to_user}${start.amount}`} ctx={ctx} start={start} onDone={settled} />}
-          <h3 className="mt-6 text-base">Past payments</h3>
+          <h3 id="past-heading" tabIndex={-1} className="mt-6 text-base">
+            Past payments
+          </h3>
           {past.length === 0 ? (
             <p className="mt-2">No payments yet.</p>
           ) : (

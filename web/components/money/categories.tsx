@@ -40,7 +40,7 @@ export function Categories({ ctx }: { ctx: Ctx }) {
 
   return (
     <section aria-labelledby="categories-heading" className="flex flex-col gap-4">
-      <h3 id="categories-heading" className="text-base">
+      <h3 id="categories-heading" tabIndex={-1} className="text-base">
         Categories
       </h3>
       {news && <p role="status">{news}</p>}

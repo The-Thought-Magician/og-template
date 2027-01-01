@@ -75,7 +75,7 @@ export function EntryList({ ctx, month, version, onChanged }: { ctx: Ctx; month:
           <p className="mt-4">
             {page.count} {page.count === 1 ? "entry" : "entries"}. Money out {money(page.totals.spending)}. Money in {money(page.totals.income)}.
           </p>
-          {page.count === 0 && <p className="mt-4">{filtered ? "No entries match these filters." : "No entries this month yet."}</p>}
+          {page.count === 0 && <p className="mt-4">{filtered ? "No entries match these filters." : "No entries this month yet. Add one above."}</p>}
           {groupByDay(page.entries).map((group) => {
             const totals = totalsOf(group.entries);
             return (

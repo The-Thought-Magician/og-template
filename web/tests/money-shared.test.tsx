@@ -44,7 +44,7 @@ describe("who owes whom", () => {
       [BALANCES]: () => json({ people: [], payments: [] }),
       [PAST]: () => json([]),
     });
-    expect(await screen.findByText("Nobody has a shared cost yet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nobody has a shared cost yet. Split an entry to see who owes whom.")).toBeInTheDocument();
     expect(screen.getByText("Nothing to settle.")).toBeInTheDocument();
     expect(screen.getByText("No payments yet.")).toBeInTheDocument();
   });
@@ -127,6 +127,7 @@ describe("past payments", () => {
     await user.click(screen.getByRole("button", { name: "Remove the payment from Team member to Ada" }));
     await user.click(screen.getByRole("button", { name: "Remove it" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Removed the payment from Team member to Ada.");
+    expect(screen.getByRole("heading", { name: "Past payments" })).toHaveFocus();
   });
 
   test("someone else's payment can be removed only by an owner, and a failure is said", async () => {

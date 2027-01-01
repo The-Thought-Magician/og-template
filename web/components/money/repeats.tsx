@@ -42,6 +42,7 @@ export function Repeats({ ctx }: { ctx: Ctx }) {
       await deleteRepeat(repeat.id);
       setNews(`Removed the repeating entry for ${repeat.what}. The entries it made stay.`);
       await load();
+      document.getElementById("repeats-heading")!.focus();
     } catch (failure) {
       setError(fail(failure));
     } finally {
@@ -51,7 +52,9 @@ export function Repeats({ ctx }: { ctx: Ctx }) {
 
   return (
     <section aria-labelledby="repeats-heading" className="mt-6">
-      <h2 id="repeats-heading">Repeating entries</h2>
+      <h2 id="repeats-heading" tabIndex={-1}>
+        Repeating entries
+      </h2>
       {news && (
         <p role="status" className="mt-4">
           {news}
@@ -67,7 +70,7 @@ export function Repeats({ ctx }: { ctx: Ctx }) {
           Loading
         </p>
       )}
-      {repeats && repeats.length === 0 && <p className="mt-4">No repeating entries yet.</p>}
+      {repeats && repeats.length === 0 && <p className="mt-4">No repeating entries yet. Add one below.</p>}
       {repeats && repeats.length > 0 && (
         <ul className="mt-4 divide-y divide-border">
           {repeats.map((repeat) => (

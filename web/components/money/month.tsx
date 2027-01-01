@@ -48,8 +48,8 @@ function Month({ ctx, month }: { ctx: Ctx; month: string }) {
       {!ready && <p role="status" className="mt-4">Loading</p>}
       {ready && (
         <>
-          <Totals ctx={ctx} month={month} version={version} />
           {ctx.writable && <QuickAdd ctx={ctx} day={day} onAdded={bump} />}
+          <Totals ctx={ctx} month={month} version={version} />
           <EntryList ctx={ctx} month={month} version={version} onChanged={bump} />
         </>
       )}

@@ -23,7 +23,8 @@ describe("the repeating entries", () => {
     await user.click(screen.getByRole("button", { name: "Remove the repeating entry Rent" }));
     await user.click(screen.getByRole("button", { name: "Remove it" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Removed the repeating entry for Rent. The entries it made stay.");
-    expect(await screen.findByText("No repeating entries yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No repeating entries yet. Add one below.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Repeating entries" })).toHaveFocus();
     expect(calls.some((call) => call.route === "DELETE /api/repeats/r1")).toBe(true);
   });
 
@@ -46,7 +47,7 @@ describe("the repeating entries", () => {
 
   test("no rules says so, the list says Loading, and a failure is said", async () => {
     open(<Repeats ctx={ctxOf()} />, { [LIST]: none });
-    expect(await screen.findByText("No repeating entries yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No repeating entries yet. Add one below.")).toBeInTheDocument();
   });
 
   test("the list says Loading while it is read", async () => {
@@ -74,7 +75,7 @@ describe("adding a repeating entry", () => {
       "POST /api/ledgers/l1/repeats": () => json(rent, 201),
     });
     const user = userEvent.setup();
-    await screen.findByText("No repeating entries yet.");
+    await screen.findByText("No repeating entries yet. Add one below.");
     await user.selectOptions(screen.getByRole("combobox", { name: "How often" }), "week");
     fireEvent.change(screen.getByLabelText("Last day (leave empty for none)"), { target: { value: "2027-06-01" } });
     await user.type(screen.getByRole("textbox", { name: "Amount" }), "500");
@@ -99,7 +100,7 @@ describe("adding a repeating entry", () => {
   test("an income category makes an income, and a split is sent", async () => {
     const calls = open(<Repeats ctx={ctxOf()} />, { [LIST]: none, "POST /api/ledgers/l1/repeats": () => json(rent, 201) });
     const user = userEvent.setup();
-    await screen.findByText("No repeating entries yet.");
+    await screen.findByText("No repeating entries yet. Add one below.");
     await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "c3");
     await user.type(screen.getByRole("textbox", { name: "Amount" }), "9");
     await user.type(screen.getByRole("textbox", { name: "What" }), "Pay");
@@ -115,7 +116,7 @@ describe("adding a repeating entry", () => {
   test("a form that is not complete says what to fix, and sends nothing", async () => {
     const calls = open(<Repeats ctx={ctxOf()} />, { [LIST]: none, "POST /api/ledgers/l1/repeats": () => json(rent, 201) });
     const user = userEvent.setup();
-    await screen.findByText("No repeating entries yet.");
+    await screen.findByText("No repeating entries yet. Add one below.");
     await user.type(screen.getByRole("textbox", { name: "Amount" }), "x");
     await user.type(screen.getByRole("textbox", { name: "What" }), "Rent");
     await user.click(screen.getByRole("button", { name: "Add the repeating entry" }));
@@ -141,7 +142,7 @@ describe("adding a repeating entry", () => {
       "POST /api/ledgers/l1/repeats": () => json(rent, 201),
     });
     const user = userEvent.setup();
-    await screen.findByText("No repeating entries yet.");
+    await screen.findByText("No repeating entries yet. Add one below.");
     await user.type(screen.getByRole("textbox", { name: "Amount" }), "5");
     await user.type(screen.getByRole("textbox", { name: "What" }), "Rent");
     await user.click(screen.getByRole("button", { name: "Add the repeating entry" }));
@@ -152,7 +153,7 @@ describe("adding a repeating entry", () => {
   test("a refused rule says why, and the button is off while it is sent", async () => {
     open(<Repeats ctx={ctxOf()} />, { [LIST]: none, "POST /api/ledgers/l1/repeats": () => json({ detail: "The ledger is archived." }, 409) });
     const user = userEvent.setup();
-    await screen.findByText("No repeating entries yet.");
+    await screen.findByText("No repeating entries yet. Add one below.");
     await user.type(screen.getByRole("textbox", { name: "Amount" }), "5");
     await user.type(screen.getByRole("textbox", { name: "What" }), "Rent");
     await user.click(screen.getByRole("button", { name: "Add the repeating entry" }));

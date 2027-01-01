@@ -23,15 +23,18 @@ export function CategoryRow({ ctx, category, up, down, onDone }: { ctx: Ctx; cat
   const [error, setError] = useState("");
   const targets = ctx.ledger.categories.filter((item) => item.id !== category.id && item.kind === category.kind && !item.archived);
 
-  async function act(change: () => Promise<unknown>, done: string) {
+  // Runs one change. True when it worked; a failure stays in this row.
+  async function act(change: () => Promise<unknown>, done: string): Promise<boolean> {
     setBusy(true);
     setError("");
     try {
       await change();
       onDone(done);
       await ctx.reload();
+      return true;
     } catch (failure) {
       setError(fail(failure));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -126,7 +129,10 @@ export function CategoryRow({ ctx, category, up, down, onDone }: { ctx: Ctx; cat
             yes="Delete it"
             no="Keep it"
             disabled={busy}
-            onYes={() => act(() => deleteCategory(category.id), `Deleted ${category.title}.`)}
+            onYes={async () => {
+              // The row goes away with the delete, so focus moves to the list's heading.
+              if (await act(() => deleteCategory(category.id), `Deleted ${category.title}.`)) document.getElementById("categories-heading")!.focus();
+            }}
           />
         </div>
       )}
