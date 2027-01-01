@@ -3,7 +3,7 @@
 The rules are made here; the days they fall on are worked out in `due`.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -27,6 +27,9 @@ router = APIRouter(prefix="/api")
 
 REPEAT = "money-repeat"
 ENDS_BEFORE_START = "The last day comes on or after the first."
+# The daily job makes the entries of the last 31 days, today included, so a run that was missed
+# is caught up. Each entry is made once, so a day made already is left alone.
+MISSED_DAYS = 31
 
 
 class RepeatIn(BaseModel):
@@ -150,21 +153,22 @@ async def remove_repeat(repeat_id: UUID, user: CurrentUser, session: Session) ->
 
 @job(REPEAT)
 async def make_repeats(services: Services, data: dict[str, object]) -> None:
-    """Makes today's entries of every rule that is running today."""
+    """Makes the entries of every rule for the last 31 days, today included, not made yet."""
     if not services.settings.money_enabled:
         return
     now = today()
+    first = now - timedelta(days=MISSED_DAYS - 1)
     async with services.sessions() as session:
         ledgers = list(
             await session.scalars(
                 select(MoneyRepeat.ledger_id)
                 .where(
                     MoneyRepeat.from_day <= now,
-                    or_(MoneyRepeat.until_day.is_(None), MoneyRepeat.until_day >= now),
+                    or_(MoneyRepeat.until_day.is_(None), MoneyRepeat.until_day >= first),
                 )
                 .distinct()
             )
         )
     for ledger_id in ledgers:
         async with services.sessions() as session:
-            await make_due(session, ledger_id, now, now)
+            await make_due(session, ledger_id, first, now)

@@ -218,7 +218,7 @@ async def test_a_monthly_rule_from_the_31st_is_made_on_the_last_day_of_february(
     assert await made_days(app, ledger) == ["2027-02-28", "2027-03-31"]
 
 
-async def test_the_job_makes_todays_entries_only_and_only_once(
+async def test_the_job_makes_the_last_31_days_once_and_no_later_ones(
     app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ada = await join("ada")
@@ -230,7 +230,46 @@ async def test_the_job_makes_todays_entries_only_and_only_once(
     pin(monkeypatch, date(2027, 2, 12))
     await make_repeats(services, {})
     await make_repeats(services, {})
-    assert await made_days(app, ledger) == ["2027-02-12"]
+    assert await made_days(app, ledger) == [
+        "2027-01-15",
+        "2027-01-22",
+        "2027-01-29",
+        "2027-02-05",
+        "2027-02-12",
+    ]
+
+
+async def test_the_job_makes_what_the_last_31_days_missed_and_not_older_days(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    await rule(ada, ledger, **{"from": "2026-11-01"})
+    services = Services(app.state.sessions, None, app.state.settings)  # type: ignore[arg-type]
+    pin(monkeypatch, date(2027, 1, 20))
+    await make_repeats(services, {})
+    # The first day of the 31 is 2026-12-21, today's 2027-01-20, so 2026-12-20 is left out.
+    assert await made_days(app, ledger) == [
+        "2026-12-27",
+        "2027-01-03",
+        "2027-01-10",
+        "2027-01-17",
+    ]
+
+
+async def test_the_job_catches_up_a_rule_that_ended_inside_the_31_days(
+    app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    await rule(ada, ledger, **{"from": "2026-11-01"}, until="2027-01-05")
+    await rule(ada, ledger, **{"from": "2026-11-01"}, until="2026-12-15", what="Ended")
+    services = Services(app.state.sessions, None, app.state.settings)  # type: ignore[arg-type]
+    pin(monkeypatch, date(2027, 1, 20))
+    await make_repeats(services, {})
+    assert await made_days(app, ledger) == ["2026-12-27", "2027-01-03"]
 
 
 async def test_the_job_does_nothing_when_money_is_off(
