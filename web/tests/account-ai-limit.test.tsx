@@ -29,7 +29,7 @@ test("the assistant's owner sees the limit even when AI is off, for the assistan
     "GET /api/account/ai-limits": limits({}),
   });
   expect(await screen.findByRole("heading", { name: "My daily AI limit" })).toBeInTheDocument();
-  expect(screen.getByLabelText("Dollars a day for the assistant")).toBeInTheDocument();
+  expect(await screen.findByLabelText("Dollars a day for the assistant")).toBeInTheDocument();
 });
 
 test("shows what is used today, with the dollars for the assistant's owner", async () => {
