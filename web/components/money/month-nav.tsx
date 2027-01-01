@@ -14,15 +14,15 @@ export function MonthNav({ ledger, show, month }: { ledger: string; show: string
   const router = useRouter();
   const go = (by: number) => router.push(`/money/${ledger}?show=${show}&month=${shiftMonth(month, by)}`);
   return (
-    <div className="mt-6 flex flex-wrap items-center gap-3">
-      <button type="button" className="button-quiet" onClick={() => go(-1)}>
-        Previous month
+    <div className="mt-6 flex items-center gap-3">
+      <button type="button" className="button-quiet shrink-0" aria-label="Previous month" onClick={() => go(-1)}>
+        Previous
       </button>
-      <h2 className="text-lg" aria-live="polite">
+      <h2 className="flex-1 text-center text-lg" aria-live="polite">
         {monthWords(month)}
       </h2>
-      <button type="button" className="button-quiet" onClick={() => go(1)}>
-        Next month
+      <button type="button" className="button-quiet shrink-0" aria-label="Next month" onClick={() => go(1)}>
+        Next
       </button>
     </div>
   );

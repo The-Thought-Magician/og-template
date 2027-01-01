@@ -30,6 +30,21 @@ describe("the month in the address", () => {
     expect(router.push).toHaveBeenLastCalledWith("/money/l1?show=month&month=2026-12");
   });
 
+  test("the arrows are short words in one row, with the full names for a screen reader", async () => {
+    url.search = "show=month&month=2027-01";
+    open(<MonthSection ctx={viewerCtx()} />, { [JANUARY]: () => totals(0, 0), ...listed });
+    const previous = await screen.findByRole("button", { name: "Previous month" });
+    const next = screen.getByRole("button", { name: "Next month" });
+    expect(previous).toHaveTextContent(/^Previous$/);
+    expect(next).toHaveTextContent(/^Next$/);
+    const row = previous.parentElement!;
+    expect(row).toHaveClass("flex");
+    expect(row).not.toHaveClass("flex-wrap");
+    expect(row.children).toHaveLength(3);
+    expect(row.children[1]).toHaveTextContent(monthWords("2027-01"));
+    expect(row.children[2]).toBe(next);
+  });
+
   test("a month long gone is shown as its own month, not as the current one", async () => {
     url.search = "month=1999-05";
     open(<MonthSection ctx={viewerCtx()} />, {
