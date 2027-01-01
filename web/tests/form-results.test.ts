@@ -43,8 +43,8 @@ describe("the answers that are only counted", () => {
 
   test("the count says how many and where to read them, and nothing is said of none", () => {
     expect(countedWords(0)).toBe("No answers yet.");
-    expect(countedWords(1)).toBe("1 answer. Read it below.");
-    expect(countedWords(12)).toBe("12 answers. Read them below.");
+    expect(countedWords(1)).toBe("1 answer. Read it under Single answers.");
+    expect(countedWords(12)).toBe("12 answers. Read them under Single answers.");
   });
 });
 

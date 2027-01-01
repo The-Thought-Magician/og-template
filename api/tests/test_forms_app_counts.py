@@ -223,7 +223,7 @@ async def test_a_results_route_for_a_plain_form_or_a_stranger_is_not_found(
     assert (await ada.get(f"/api/form-apps/{plain.json()['id']}/results")).status_code == 404
 
 
-async def test_a_file_question_has_no_counts_in_the_results(
+async def test_a_file_question_has_its_count_and_no_groups(
     join: Join, app: FastAPI, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     use_rustfs(monkeypatch)
@@ -236,7 +236,57 @@ async def test_a_file_question_has_no_counts_in_the_results(
     )
     await ok(ada.post(f"/api/form-apps/{made}/design", json={"design": design}))
     shown = await results(ada, made)
-    assert [item["label"] for item in shown["questions"]] == ["Name2"]
+    assert [(item["label"], item["answered"], item["groups"]) for item in shown["questions"]] == [
+        ("Docs", 0, []),
+        ("Name2", 0, []),
+    ]
+
+
+async def test_results_work_for_every_kind_of_question(join: Join, app: FastAPI) -> None:
+    ada, _, made, table = await setup(join, app)
+    two = [{"name": "One", "colour": "green"}, {"name": "Two", "colour": "blue"}]
+    plain = ["text", "long_text", "url", "email", "phone", "number", "checkbox", "date"]
+    kinds = [*plain, "rating", "yes_no", "scale", "choice", "choices", "ranking"]
+    questions = [
+        {
+            "key": kind.replace("_", "-"),
+            "kind": kind,
+            "label": kind,
+            **({"choices": two} if kind in ("choice", "choices", "ranking") else {}),
+        }
+        for kind in kinds
+    ]
+    design = {"design": design_of(*questions)}
+    await ok(ada.post(f"/api/form-apps/{made}/design", json=design))
+    columns = await columns_by_title(app, table)
+
+    def picks(kind: str) -> list[str]:
+        return [str(choice["id"]) for choice in columns[kind].options["choices"]]
+
+    values: dict[str, Any] = {
+        "text": "Ada",
+        "long_text": "A long story",
+        "url": "https://a.example",
+        "email": "ada@example.com",
+        "phone": "+91 98450 00000",
+        "number": 4,
+        "checkbox": True,
+        "date": "2027-01-01",
+        "rating": 5,
+        "yes_no": picks("yes_no")[0],
+        "scale": 9,
+        "choice": picks("choice")[0],
+        "choices": picks("choices"),
+        "ranking": picks("ranking"),
+    }
+    token = await token_of(ada, made)
+    cells = {str(columns[kind].id): value for kind, value in values.items()}
+    sent = await ada.post("/api/forms/send", json={"token": token, "cells": cells})
+    assert sent.status_code == 201, sent.text
+    shown = {item["kind"]: item for item in (await results(ada, made))["questions"]}
+    assert {kind: item["answered"] for kind, item in shown.items()} == dict.fromkeys(kinds, 1)
+    assert [kind for kind in kinds if shown[kind]["groups"] == []] == plain[:5]
+    assert shown["date"]["groups"][0]["key"] == "2027-01-01"
 
 
 async def test_only_an_answer_counts_as_an_answer(join: Join, app: FastAPI) -> None:

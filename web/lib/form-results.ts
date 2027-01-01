@@ -11,7 +11,7 @@ export function countedOnly(kind: FormQuestionKind): boolean {
 /** The count of a question whose answers are only counted: the number, and where to read them. */
 export function countedWords(answered: number): string {
   if (answered === 0) return "No answers yet.";
-  return answered === 1 ? "1 answer. Read it below." : `${answered} answers. Read them below.`;
+  return answered === 1 ? "1 answer. Read it under Single answers." : `${answered} answers. Read them under Single answers.`;
 }
 
 /** The words for one group of answers: a choice by its name, an empty cell in words, anything else as it is. */

@@ -22,6 +22,8 @@ from app.usage import today
 router = APIRouter(prefix="/api")
 
 DAYS_SHOWN = 90
+# The visitors' own words and their files are counted, not charted.
+COUNTED_ONLY = frozenset({"text", "long_text", "url", "email", "phone", "file"})
 
 
 class Counts(BaseModel):
@@ -91,14 +93,22 @@ async def show_results(app_id: UUID, user: CurrentUser, session: Session) -> For
     for question in questions_of(form.design):
         column_ids = columns_of_question(question)
         for position, column_id in enumerate(column_ids):
-            # A file cannot be counted by value, so it has no counts.
-            if columns[UUID(column_id)].kind == "file":
-                continue
-            body = SummaryBody(by=UUID(column_id), measures=[MeasureIn(measure="count")])
-            summary = await run_summary(
-                session, book.team_id, form.table_id, list(columns.values()), body, UTC_ZONE
+            column = columns[UUID(column_id)]
+            filled = SummaryBody(measures=[MeasureIn(measure="filled", column=column.id)])
+            counted = await run_summary(
+                session, book.team_id, form.table_id, list(columns.values()), filled, UTC_ZONE
             )
-            groups = summary.groups
+            groups: list[GroupOut] = []
+            if question["kind"] not in COUNTED_ONLY:
+                body = SummaryBody(
+                    by=column.id,
+                    step="day" if column.kind == "date" else None,
+                    measures=[MeasureIn(measure="count")],
+                )
+                summary = await run_summary(
+                    session, book.team_id, form.table_id, list(columns.values()), body, UTC_ZONE
+                )
+                groups = summary.groups
             label = question["label"]
             if question["kind"] == "matrix":
                 row = question["rows"][position]
@@ -108,8 +118,8 @@ async def show_results(app_id: UUID, user: CurrentUser, session: Session) -> For
                     key=question["key"],
                     label=label,
                     kind=question["kind"],
-                    column=UUID(column_id),
-                    answered=sum(group.count for group in groups if group.key is not None),
+                    column=column.id,
+                    answered=sum(group.values[0] for group in counted.groups),
                     groups=groups,
                 )
             )

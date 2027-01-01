@@ -78,7 +78,7 @@ describe("the results of a form", () => {
     });
     expect(await screen.findByText("Nobody has left at a question.")).toBeInTheDocument();
     expect(screen.getByText("Nothing in the last 90 days.")).toBeInTheDocument();
-    expect(screen.getByText("1 answer. Read it below.")).toBeInTheDocument();
+    expect(screen.getByText("1 answer. Read it under Single answers.")).toBeInTheDocument();
     expect(screen.getByText("1 answer")).toBeInTheDocument();
     expect(screen.getByText("3 answers")).toBeInTheDocument();
     expect(screen.getAllByText("No answers yet.")).toHaveLength(2);
@@ -93,7 +93,7 @@ describe("the results of a form", () => {
           questions: kinds.map((kind) => ({ key: kind, label: `Question ${kind}`, kind, column: "c", answered: 12, groups: [{ key: "typed words", split: null, values: [], count: 12 }] })),
         }),
     });
-    expect(await screen.findAllByText("12 answers. Read them below.")).toHaveLength(6);
+    expect(await screen.findAllByText("12 answers. Read them under Single answers.")).toHaveLength(6);
     expect(screen.getAllByText("12 answers")).toHaveLength(2);
     expect(screen.queryByRole("table", { name: "Answers to Question text" })).not.toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Answers to Question choice" })).toBeInTheDocument();

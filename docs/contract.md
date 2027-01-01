@@ -1216,7 +1216,7 @@ type FormResults = { counts: { started: number; finished: number; answers: numbe
 ```
 
 - `counts` are in all. `days` are the last 90 days, oldest first. `left` counts the visitors who left at each question.
-- `questions` has one entry for each column that answers a question (a matrix has one for each row; a section has none). `groups` come from the summary code: the key of a choice question is its choice id, and a group with no key is the cells left empty. `answered` counts the answers that are not empty.
+- `questions` has one entry for each column that answers a question (a matrix has one for each row; a section has none). `groups` come from the summary code: the key of a choice question is its choice id, and a group with no key is the cells left empty. `answered` counts the answers that are not empty. A question whose answers are the visitors' own words or files (`text`, `long_text`, `url`, `email`, `phone`, `file`) has its count and no `groups`. A date is grouped by day.
 - Results show counts only. Answers are read in the table, as any rows are.
 - `template` is one of our keys: `contact`, `event` (sign up for an event), `feedback` (a score from 0 to 10), `job` (job application), `order` and `quiz`. `design` is a design of the team's own, checked as a saved design is. Without either, the form app starts with one empty page.
 - `GET /api/teams/{id}/form-app-templates` lists ours: `{key, title, about}`.
