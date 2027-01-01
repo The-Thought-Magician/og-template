@@ -6,6 +6,7 @@ A call whose cost is unknown, such as a dropped stream, keeps its worst cost.
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -14,9 +15,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
-from app.models import AssistantSpend
+from app.models import AiLimits, AssistantSpend
 
 Sessions = async_sessionmaker[AsyncSession]
+BILLIONTHS = 1_000_000_000
 
 
 @dataclass(frozen=True)
@@ -37,8 +39,16 @@ PRICES = {
 LONG_PROMPT = 100_000
 
 
+DOLLARS_USED_UP = (
+    "The assistant's dollar limit for today is used up. You can change it on the account page."
+)
+
+
 class Spent(Exception):
-    """Today's limit does not allow this call."""
+    """Today's dollar limit does not allow this call. Its text is the sentence the person reads."""
+
+    def __init__(self) -> None:
+        super().__init__(DOLLARS_USED_UP)
 
 
 class Refused(Exception):
@@ -79,12 +89,33 @@ def today(settings: Settings, now: datetime) -> date:
     return now.astimezone(ZoneInfo(settings.assistant_timezone)).date()
 
 
-def limit(settings: Settings) -> int:
-    return int(settings.assistant_daily_limit_usd * 1_000_000_000)
+def _billionths(dollars: Decimal) -> int:
+    return int(dollars * BILLIONTHS)
+
+
+def capped(settings: Settings, value: int) -> int:
+    """A daily amount in billionths, never above ASSISTANT_MAX_LIMIT_USD when that is set."""
+    if settings.assistant_max_limit_usd is not None:
+        return min(value, _billionths(settings.assistant_max_limit_usd))
+    return value
+
+
+def default_allowance(settings: Settings) -> int:
+    """The start value of every person's daily dollars, in billionths, before they set their own."""
+    return capped(settings, _billionths(settings.assistant_daily_limit_usd))
+
+
+async def allowance(session: AsyncSession, settings: Settings, user_id: UUID) -> int:
+    """Most the person may spend today, in billionths. Their own number, or the start value when
+    they have set none; never above ASSISTANT_MAX_LIMIT_USD when that is set."""
+    own = await session.scalar(select(AiLimits.dollars_a_day).where(AiLimits.user_id == user_id))
+    if own is None:
+        return default_allowance(settings)
+    return capped(settings, own)
 
 
 async def reserve(
-    sessions: Sessions, settings: Settings, user_id: UUID, amount: int, now: datetime
+    sessions: Sessions, settings: Settings, user_id: UUID, amount: int, now: datetime, cap: int
 ) -> Held:
     day = today(settings, now)
     # One statement, so that calls at the same time are checked one after another.
@@ -94,12 +125,12 @@ async def reserve(
         .on_conflict_do_update(
             index_elements=["user_id", "day"],
             set_={"spent": AssistantSpend.spent + amount},
-            where=AssistantSpend.spent + amount <= limit(settings),
+            where=AssistantSpend.spent + amount <= cap,
         )
         .returning(AssistantSpend.spent)
     )
     async with sessions.begin() as session:
-        if amount > limit(settings) or await session.scalar(statement) is None:
+        if amount > cap or await session.scalar(statement) is None:
             raise Spent
     return Held(day, amount)
 

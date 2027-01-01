@@ -5,6 +5,7 @@ import json
 import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from app.assistant import budget, voice
 from app.assistant.access import Owner
 from app.assistant.arguments import Body
 from app.assistant.gate import Gate, Refused
+from app.assistant.google_api import Google
 from app.assistant.loop import UPDATED, Assistant, Unavailable
 from app.assistant.notes import Kind
 from app.assistant.text import clean
@@ -42,8 +44,9 @@ UtcTime = Annotated[datetime, AfterValidator(lambda time: time.astimezone(UTC))]
 
 
 class Budget(BaseModel):
-    spent_usd: float
-    limit_usd: float
+    # Decimal text in dollars, made from the billionths without floats.
+    spent_usd: Decimal
+    limit_usd: Decimal
     timezone: str
 
 
@@ -121,7 +124,8 @@ class Overview(BaseModel):
 
 def _assistant(request: Request) -> Assistant:
     state = request.app.state
-    gate = Gate(state.sessions, state.settings, toolbox(), state.email, state.live)
+    google = Google(state.http, state.sessions, state.settings)
+    gate = Gate(state.sessions, state.settings, toolbox(), state.email, state.live, google)
     return Assistant(gate, state.ai)
 
 
@@ -190,6 +194,8 @@ async def overview(user: Owner, request: Request, session: Session) -> Overview:
         .order_by(AssistantNotice.position.desc())
         .limit(10)
     )
+    spent = await budget.spent(session, settings, user.id, now)
+    allowed = await budget.allowance(session, settings, user.id)
     return Overview(
         stopped=state is not None and state.stopped,
         voice_seconds=getattr(request.app.state.transcriber, "max_seconds", None),
@@ -198,8 +204,8 @@ async def overview(user: Owner, request: Request, session: Session) -> Overview:
             linked=state is not None and state.telegram_id is not None,
         ),
         budget=Budget(
-            spent_usd=await budget.spent(session, settings, user.id, now) / 1_000_000_000,
-            limit_usd=float(settings.assistant_daily_limit_usd),
+            spent_usd=Decimal(spent) / budget.BILLIONTHS,
+            limit_usd=Decimal(allowed) / budget.BILLIONTHS,
             timezone=settings.assistant_timezone,
         ),
         messages=shown,
@@ -259,8 +265,8 @@ async def say(body: Question, user: Owner, request: Request) -> StreamingRespons
         try:
             async for piece in assistant.turn(user.id, conversation, body.content):
                 queue.put_nowait(_event("text", {"text": piece}))
-        except budget.Spent:
-            last = _event("error", {"detail": "Today's AI limit is used up."})
+        except budget.Spent as error:
+            last = _event("error", {"detail": str(error)})
         except Unavailable as error:
             last = _event("error", {"detail": str(error)})
         except Exception:

@@ -5,9 +5,11 @@ from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import update
 
 from app.assistant import budget
 from app.config import Settings
+from app.models import AiLimits
 
 HAIKU = "claude-haiku-5-5"
 
@@ -43,12 +45,11 @@ def test_the_day_is_the_owners(settings: Settings) -> None:
 async def test_calls_at_once_never_pass_the_limit(
     app: FastAPI, owner: UUID, settings: Settings
 ) -> None:
-    settings.assistant_daily_limit_usd = Decimal("0.000001")  # 1000 billionths
     now = datetime.now(UTC)
 
     async def one() -> bool:
         try:
-            await budget.reserve(app.state.sessions, settings, owner, 300, now)
+            await budget.reserve(app.state.sessions, settings, owner, 300, now, 1000)
         except budget.Spent:
             return False
         return True
@@ -62,17 +63,50 @@ async def test_calls_at_once_never_pass_the_limit(
 async def test_one_call_dearer_than_the_limit_is_refused(
     app: FastAPI, owner: UUID, settings: Settings
 ) -> None:
-    settings.assistant_daily_limit_usd = Decimal(0)
     with pytest.raises(budget.Spent):
-        await budget.reserve(app.state.sessions, settings, owner, 1, datetime.now(UTC))
+        await budget.reserve(app.state.sessions, settings, owner, 1, datetime.now(UTC), 0)
 
 
 async def test_settling_replaces_the_reservation_on_the_day_it_was_made(
     app: FastAPI, owner: UUID, settings: Settings
 ) -> None:
     made = datetime(2026, 5, 1, 12, tzinfo=UTC)
-    held = await budget.reserve(app.state.sessions, settings, owner, 5000, made)
+    held = await budget.reserve(app.state.sessions, settings, owner, 5000, made, 10_000)
     await budget.settle(app.state.sessions, owner, held, 1200)
     async with app.state.sessions() as session:
         assert await budget.spent(session, settings, owner, made) == 1200
         assert await budget.spent(session, settings, owner, datetime(2026, 5, 3, tzinfo=UTC)) == 0
+
+
+async def test_the_allowance_is_the_start_value_until_the_person_sets_one(
+    app: FastAPI, owner: UUID, settings: Settings
+) -> None:
+    settings.assistant_daily_limit_usd = Decimal("0.25")
+    async with app.state.sessions() as session:
+        assert await budget.allowance(session, settings, owner) == 250_000_000
+
+
+async def test_the_allowance_is_the_persons_own_number(
+    app: FastAPI, owner: UUID, settings: Settings
+) -> None:
+    async with app.state.sessions.begin() as session:
+        session.add(AiLimits(user_id=owner, dollars_a_day=0))
+    async with app.state.sessions() as session:
+        assert await budget.allowance(session, settings, owner) == 0
+
+
+async def test_the_allowance_never_goes_above_the_maximum(
+    app: FastAPI, owner: UUID, settings: Settings
+) -> None:
+    settings.assistant_max_limit_usd = Decimal("0.5")
+    async with app.state.sessions.begin() as session:
+        session.add(AiLimits(user_id=owner, dollars_a_day=2_000_000_000))
+    async with app.state.sessions() as session:
+        assert await budget.allowance(session, settings, owner) == 500_000_000
+    settings.assistant_daily_limit_usd = Decimal("0.1")
+    async with app.state.sessions() as session:
+        assert await budget.allowance(session, settings, owner) == 500_000_000
+    async with app.state.sessions.begin() as session:
+        await session.execute(update(AiLimits).values(dollars_a_day=None))
+    async with app.state.sessions() as session:
+        assert await budget.allowance(session, settings, owner) == 100_000_000

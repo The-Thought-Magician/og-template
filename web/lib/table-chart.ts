@@ -19,8 +19,12 @@ export function slicePath(cx: number, cy: number, radius: number, start: number,
   return `M ${cx} ${cy} L ${point(start)} A ${radius} ${radius} 0 ${wide} 1 ${point(end)} Z`;
 }
 
-/** Five evenly spaced values from `low` up to `high`. When the two are the same, the top is one more than the bottom. */
+/**
+ * Five evenly spaced values from `low` up to `high`. When the two are the same, the top is one more than the bottom.
+ * Whole numbers get whole steps, so that a count is never shown twice on the scale (0.25 rounds to 0, 0.5 to 1).
+ */
 export function ticksOf(low: number, high: number): number[] {
   const top = high > low ? high : low + 1;
-  return [0, 1, 2, 3, 4].map((step) => low + ((top - low) * step) / 4);
+  const step = Number.isInteger(low) && Number.isInteger(top) ? Math.ceil((top - low) / 4) : (top - low) / 4;
+  return [0, 1, 2, 3, 4].map((index) => low + step * index);
 }

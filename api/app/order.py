@@ -12,6 +12,7 @@ from app.models import (
     Card,
     Checklist,
     ChecklistItem,
+    MoneyCategory,
     TableColumn,
     TableRow,
     TableView,
@@ -28,6 +29,7 @@ Ordered = (
     | type[TableColumn]
     | type[TableRow]
     | type[TableView]
+    | type[MoneyCategory]
 )
 
 

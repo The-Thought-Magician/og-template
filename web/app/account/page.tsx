@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AiLeft } from "@/components/ai-left";
+import { AiLimit } from "@/components/assistant/ai-limit";
 import { useLive } from "@/components/live";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
@@ -138,6 +139,8 @@ function Details({ user }: { user: User }) {
         </dd>
       </dl>
       {config.ai && <AiLeft />}
+      {/* The API keeps the limits for the assistant's owner even when AI text is off. */}
+      {(config.ai || user.assistant) && <AiLimit assistant={user.assistant} />}
       <NameForm user={user} busy={busy} press={press} />
       {!user.email_confirmed && (
         <div className="mt-6">

@@ -5,7 +5,6 @@ import re
 from datetime import datetime
 from email import message_from_bytes, policy
 from email.message import EmailMessage
-from html.parser import HTMLParser
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -15,53 +14,13 @@ from sqlalchemy import select
 from app.assistant.arguments import Arguments, Body, ById, Line
 from app.assistant.gate import Context, Done, Failed, Level, Tool
 from app.assistant.text import clean, marked, visible
+from app.html_text import html_text
 from app.models import MailMessage
 from app.platforms import PlatformError
 from app.platforms.email import Email
 
 SEARCHED = 500
 BODY_LIMIT = 6000
-# These have no end tag, so they must not be counted as open.
-VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"}
-UNSEEN = {"script", "style", "head", "title", "template", "noscript"}
-HIDING = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])")
-
-
-class _Text(HTMLParser):
-    """The text a reader would see. Nothing is fetched and comments are dropped."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self.open: list[tuple[str, bool]] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in ("br", "p", "div", "tr", "li"):
-            self.parts.append("\n")
-        if tag in VOID:
-            return
-        found = dict(attrs)
-        hidden = tag in UNSEEN or "hidden" in found or bool(HIDING.search(found.get("style") or ""))
-        self.open.append((tag, hidden))
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in ("p", "div", "tr", "li"):
-            self.parts.append("\n")
-        for index in range(len(self.open) - 1, -1, -1):
-            if self.open[index][0] == tag:
-                del self.open[index:]
-                return
-
-    def handle_data(self, data: str) -> None:
-        if not any(hidden for _, hidden in self.open):
-            self.parts.append(data)
-
-
-def html_text(html: str) -> str:
-    parser = _Text()
-    parser.feed(html)
-    parser.close()
-    return re.sub(r"\n\s*\n+", "\n\n", "".join(parser.parts)).strip()
 
 
 def _parsed(raw: bytes) -> EmailMessage:
@@ -103,14 +62,14 @@ class Search(Arguments):
     limit: int = Field(default=10, ge=1, le=10)
 
 
-def _plain(value: str) -> str:
+def plain(value: str) -> str:
     if not value.isascii():
         raise ValueError("the address must be plain ASCII")
     return value
 
 
 class Send(Arguments):
-    to: Annotated[EmailStr, AfterValidator(_plain)] = Field(description="One address.")
+    to: Annotated[EmailStr, AfterValidator(plain)] = Field(description="One address.")
     subject: Line
     body: Body
     reply_to: UUID | None = Field(default=None, description="The id of the mail being answered.")

@@ -11,7 +11,7 @@ vi.mock("next/navigation", async (original) => {
   return {
     ...(await original<typeof import("next/navigation")>()),
     useRouter: () => router,
-    useParams: () => ({ id: url.id }),
+    useParams: () => ({ id: url.id, row: url.row }),
     usePathname: () => url.pathname,
     useSearchParams: () => new URLSearchParams(url.search),
   };
@@ -31,6 +31,8 @@ if (typeof HTMLDialogElement !== "undefined") {
 
 afterEach(() => {
   cleanup();
+  // Tests that run without jsdom have no window.
+  if (typeof window !== "undefined") window.sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.restoreAllMocks();

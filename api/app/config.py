@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     insights_enabled: bool = True
     boards_enabled: bool = False
     tables_enabled: bool = False
+    # Form apps, see docs/contract.md "Form apps": off until true. They need TABLES_ENABLED.
+    forms_enabled: bool = False
+    # The CRM is a book made with People, Companies and Deals. It needs TABLES_ENABLED.
+    crm_enabled: bool = False
     # Meetings are off until this is true. They also need storage, a queue and TRANSCRIBE_PROVIDER.
     meetings_enabled: bool = False
     # The audio of a meeting is deleted this many days after it was recorded.
@@ -41,6 +45,9 @@ class Settings(BaseSettings):
     free_team_people: PositiveInt = 10
     free_team_boards: PositiveInt = 10
     free_team_rows: PositiveInt = 10_000
+    # Money: ledgers of expenses and income, see docs/contract.md "Money". Off until true.
+    money_enabled: bool = False
+    free_team_ledgers: PositiveInt = 10
     # Keys the hash of the email that answers a form, so that no address can be read back from it.
     # Required when tables are on: see tables_need_a_form_key.
     form_key: SecretStr = SecretStr("")
@@ -125,6 +132,13 @@ class Settings(BaseSettings):
     assistant_owner_email: str | None = None
     assistant_model: str = "claude-haiku-5-5"
     assistant_daily_limit_usd: Decimal = Field(default=Decimal(1), ge=0)
+    # The most any person may set their own daily limit to. Unset, there is no cap.
+    assistant_max_limit_usd: Decimal | None = Field(default=None, ge=0)
+    # Google for the assistant: its mail and calendar grants. Connecting needs both client values
+    # and ASSISTANT_KEY, which seals the refresh tokens in the database.
+    assistant_google_client_id: str | None = None
+    assistant_google_client_secret: SecretStr | None = None
+    assistant_key: SecretStr = SecretStr("")
     assistant_timezone: Annotated[str, AfterValidator(_zone)] = "Asia/Kolkata"
     telegram_bot_token: SecretStr | None = None
     # Voice notes are heard only when this names a file in app/platforms/transcribe.
@@ -149,6 +163,20 @@ class Settings(BaseSettings):
                 "Set FORM_KEY when TABLES_ENABLED is true: a long random text, made with "
                 'python3 -c "import secrets; print(secrets.token_urlsafe(32))".'
             )
+        return self
+
+    @model_validator(mode="after")
+    def forms_need_tables(self) -> Self:
+        if self.forms_enabled and not self.tables_enabled:
+            raise ValueError(
+                "Set TABLES_ENABLED when FORMS_ENABLED is true: a form app is a table."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def crm_needs_tables(self) -> Self:
+        if self.crm_enabled and not self.tables_enabled:
+            raise ValueError("Set TABLES_ENABLED=true when CRM_ENABLED is true: a CRM is a book.")
         return self
 
     @model_validator(mode="after")
@@ -185,7 +213,12 @@ class Settings(BaseSettings):
     @property
     def teams(self) -> bool:
         """On when any feature that uses teams is on."""
-        return self.boards_enabled or self.tables_enabled or self.meetings_enabled
+        return (
+            self.boards_enabled
+            or self.tables_enabled
+            or self.meetings_enabled
+            or self.money_enabled
+        )
 
     @property
     def browser_platforms(self) -> dict[str, str]:

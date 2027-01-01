@@ -129,6 +129,30 @@ test.each([
   for (const path of ["/teams", "/invite"]) expect((await visit(path)).headers.get("x-middleware-rewrite")).toBeNull();
 });
 
+const FORM = "6f1c2f5e-3c1b-4a55-9a44-0d8f0c6c1f10";
+
+test.each([
+  ["the listed sites", () => new Response("frame-ancestors https://a.example https://b.example:8443"), ["https://a.example", "https://b.example:8443"]],
+  ["nobody when no site is listed", () => new Response("frame-ancestors 'none'"), ["'none'"]],
+  ["nobody when the form is not there", () => new Response("no", { status: 404 }), ["'none'"]],
+  ["nobody when the answer is not a list of https sites", () => new Response("frame-ancestors *; script-src *"), ["'none'"]],
+  ["nobody when the API is down", () => Promise.reject(new TypeError("refused")), ["'none'"]],
+])("an embedded form may be framed by %s", async (_, answer, sites) => {
+  const fetch = vi.fn(async (url: string) => (url.endsWith("/frame") ? answer() : Response.json(chosen)));
+  vi.stubGlobal("fetch", fetch);
+  const sent = directives((await visit(`/form/embed/${FORM}`)).headers.get("content-security-policy")!);
+  expect(sent["frame-ancestors"]).toEqual(sites);
+  expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:8000/api/forms/${FORM}/frame`, expect.anything());
+});
+
+test.each(["/form", "/form/embed/nothing", `/form/embed/${FORM}/more`, `/tables/${FORM}`])("nobody may frame %s", async (path) => {
+  const fetch = vi.fn(async () => Response.json(chosen));
+  vi.stubGlobal("fetch", fetch);
+  const sent = directives((await visit(path)).headers.get("content-security-policy")!);
+  expect(sent["frame-ancestors"]).toEqual(["'none'"]);
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
 test("the proxy leaves the API and built files alone", async () => {
   const { config } = await import("@/proxy");
   const matcher = new RegExp(`^${config.matcher[0]}$`);

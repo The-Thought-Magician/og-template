@@ -20,10 +20,14 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "boards": False,
         "teams": False,
         "tables": False,
+        "forms_app": False,
+        "crm": False,
         "meetings": False,
         "talk": False,
         "automations": False,
         "automation_email": False,
+        "email": True,
+        "money": False,
         "files": False,
         "payments": False,
         "invoices": False,
@@ -44,6 +48,15 @@ async def test_config_shows_whether_automation_email_is_on(
 ) -> None:
     settings.automation_email = True
     assert (await client.get("/api/config")).json()["automation_email"] is True
+
+
+async def test_config_shows_whether_an_email_provider_is_set(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    app.state.email = object()
+    assert (await client.get("/api/config")).json()["email"] is True
+    app.state.email = None
+    assert (await client.get("/api/config")).json()["email"] is False
 
 
 async def test_config_shows_pro_price(settings: Settings, client: AsyncClient) -> None:

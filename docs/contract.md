@@ -300,6 +300,7 @@ type Column = { id: string; title: string; kind: Kind; options: Record<string, u
 - Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
 - `GET /api/config` says `tables`.
 - `GET /api/config` says `automation_email`, which is `AUTOMATION_EMAIL`: when false, an email step's run says "Email is off here."
+- `GET /api/config` says `email`: true when an email provider is set. When it is false, the form builder's "one answer an email" is off, with "Email is off here, so this cannot be used.".
 
 ### Rows and queries
 
@@ -548,19 +549,24 @@ A form adds rows to its table. Set `FORM_KEY` when `TABLES_ENABLED` is true; the
 |---|---|---|---|---|
 | `GET /api/tables/{id}/forms` | viewer | | `TableForm[]`, oldest first | 401, 404 |
 | `POST /api/tables/{id}/forms` | member | `{title, about?, thanks?, open?, fields}` | 201 `TableForm` | 401, 403, 404, 409 20 forms, 422 |
-| `POST /api/forms/{id}` | member | `{title?, about?, thanks?, open?, fields?}` | 204 | 401, 403, 404, 409 the form uses a column, 422 |
-| `POST /api/forms/{id}/copy` | member | | 201 `TableForm` | 401, 403, 404, 409 20 forms |
+| `POST /api/forms/{id}` | member | `{title?, about?, thanks?, open?, fields?}` | 204 | 401, 403, 404, 409 the form uses a column or it is a form app, 422 |
+| `POST /api/forms/{id}/copy` | member | | 201 `TableForm` | 401, 403, 404, 409 20 forms or a form app |
 | `DELETE /api/forms/{id}` | member | | 204 | 401, 403, 404 |
 | `POST /api/forms/{id}/limit` | owner | `{daily_limit}` | 204 | 401, 403, 404, 422 |
 | `POST /api/forms/{id}/share` | owner | | 201 `FormLink`, shown once; a new link replaces the old one | 401, 403, 404 |
 | `DELETE /api/forms/{id}/share` | owner | | 204 | 401, 403, 404 |
 | `POST /api/forms/show` | nobody (no account) | `{token}` | `PublicForm`, `Cache-Control: no-store` | 404 |
 | `POST /api/forms/send` | nobody (no account) | `{token, cells, trap?}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 and 429 "This form takes no more answers today.", 422 |
+| `POST /api/forms/confirm` | nobody (no account) | `{token}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 the form's closed word, 422 |
+| `POST /api/forms/progress` | nobody (no account) | `{token, event, question?}` | 204, `Cache-Control: no-store` | 404, 422 |
+| `GET /api/forms/{id}/frame` | nobody (no account) | | 200 the frame policy as text, also in `Content-Security-Policy`, `Cache-Control: no-store`; only for a form app with an open link | 404 |
+| `POST /api/forms/file` | nobody (no account) | `{token, question, name, size, type}` | 201 `{id, secret, upload}`, `Cache-Control: no-store`; only with `STORAGE_PROVIDER` and a form app | 404, 422, 429, 409 the form takes no more files |
+| `POST /api/forms/file/finish` | nobody (no account) | `{token, id, secret}` | 204, `Cache-Control: no-store` | 400 not the file sent or not its kind (removed), 404, 409 not arrived, 502 |
 
 ```ts
 type FormField = { column: string; label: string; help: string; required: boolean }
 type TableForm = { id: string; title: string; about: string; thanks: string; open: boolean; daily_limit: number; shared: boolean; fields: FormField[] }
-type FormLink = { link: string }
+type FormLink = { link: string; embed: string | null }
 type PublicForm = { title: string; about: string; fields: { id: string; kind: TableKind; label: string; help: string; required: boolean; choices: { id: string; name: string }[] }[] }
 ```
 
@@ -715,7 +721,7 @@ Every route answers 404 to anyone but that account with a confirmed email; `user
 
 | Route | Body | Answer | Errors |
 |---|---|---|---|
-| `GET /api/assistant` | | everything on the page; `voice_seconds` is the longest recording, or null when voice is off | |
+| `GET /api/assistant` | | everything on the page; `voice_seconds` is the longest recording, or null when voice is off; `budget.spent_usd` and `budget.limit_usd` are decimal text in dollars, made from the billionths without floats | |
 | `POST /api/assistant/voice` | the recording, with its `audio/...` content type | `{text}`, which the page then sends to `messages` | 404 voice off, 409 stopped, 413 too big, 415 not audio, 422 no usable words |
 | `POST /api/assistant/messages` | `{content}` | event stream, as for insights | 409 stopped, 422, 503 AI not set up |
 | `POST /api/assistant/new` | | 204, a new chat | |
@@ -727,6 +733,13 @@ Every route answers 404 to anyone but that account with a confirmed email; `user
 | `POST /api/assistant/notes/{id}/delete`, also `events` and `reminders` | | 204 | 404 |
 | `POST /api/assistant/telegram/code` | | `{code}`, valid for 10 minutes | |
 | `POST /api/assistant/telegram/unlink` | | 204 | |
+| `GET /api/assistant/google` | | `AssistantGoogle`: `{ready, grants: [{service, connected, gone}]}`, for `mail` and `calendar`; `ready` when the client and `ASSISTANT_KEY` are set | 404 |
+| `GET /api/assistant/google/start?service=mail` or `calendar` | | 303 to Google, with a cookie of 10 minutes that holds the state and the PKCE verifier | 404 no client set, 409 no `ASSISTANT_KEY`, 422 service |
+| `GET /api/assistant/google/callback` | Google's `code` and `state` | 303 to `/assistant?google=mail-connected`, `calendar-connected`, `mail-not-ticked`, `calendar-not-ticked`, `cancelled` or `failed` | |
+| `DELETE /api/assistant/google/{service}` | | one `AssistantGrant`, `{service, connected, gone}` with `connected` false, after revoking the grant at Google when it answers | 404, 422 service |
+
+The refresh token is sealed with `ASSISTANT_KEY` and is never logged or sent to the model.
+Google's refusal of a grant marks it `gone`; the tools then say to connect again.
 
 ## Insights feature
 
@@ -808,11 +821,27 @@ Every AI route calls `ai_for`. AI is on only while `AI_TEXT_PROVIDER` names a pl
 
 | Route | Body | Success | Errors |
 |---|---|---|---|
-| `GET /api/ai/usage?team={id}` | | `AiLeft` for the team, or for the person without `team` | 401, 404 unknown team or not a member |
+| `GET /api/ai/usage?team={id}` | | `AiLeft` for the team, or for the person without `team`; `left` is the lower of the team's and the person's own | 401, 404 unknown team or not a member |
+| `GET /api/account/ai-limits` | | `AiStatus` | 401 |
+| `POST /api/account/ai-limits` | `AiLimits`; a field left out goes back to its default | `AiStatus` | 401, 422 a value out of range or an unknown field |
+
+Mounted when `AI_TEXT_PROVIDER` or the assistant is on.
 
 ```ts
 type AiLeft = { limit: number; left: number }
+type AiLimits = { requests_a_day: number | null; dollars_a_day: string | null }
+type AiStatus = AiLimits & {
+  requests_used_today: number;
+  dollars_used_today: string;
+  dollars_allowed_today: string;
+  requests_default: number;
+  dollars_default: string;
+};
 ```
+
+- Requests: a person's own `requests_a_day` counts every AI request they make, in a team too, and the lower of their cap and the team's stops a call. Null means no cap of their own.
+- Dollars are decimal strings with up to 9 places; they are stored in billionths of a US dollar. `dollars_allowed_today` is what the assistant may spend today after `ASSISTANT_MAX_LIMIT_USD`.
+- `requests_default` is what an empty request limit means: the person's plan's requests a day (`PRO_TEAM_AI_REQUESTS` on the pro plan, else `FREE_TEAM_AI_REQUESTS`). `dollars_default` is what an empty dollar limit means: `ASSISTANT_DAILY_LIMIT_USD`, after `ASSISTANT_MAX_LIMIT_USD`.
 
 - `claude_cli` runs `claude -p` on this computer and is for the owner only. `CLAUDE_CLI_OWNER_EMAIL` is required with it (a blank one stops the server from starting), it counts only as the account's present email, and any other user gets 403 "AI is set up for its owner only here." The check is in `ai_for`, so no route can skip it. Other platforms have no such check.
 - A request is counted per team, or per person outside any team: 10 a day free and 200 pro (`FREE_TEAM_AI_REQUESTS`, `PRO_TEAM_AI_REQUESTS`). A team is pro while one of its owners is. Days are UTC.
@@ -884,3 +913,518 @@ The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTr
 - Email: from `EMAIL_FROM`, the subject starts with the team's name, the text names the automation and the team, and it ends with a link `WEB_ORIGIN/stop#token=...`. It is plain text only: there is no html part. The link posts to `POST /api/automation-stops`, which stops that automation's emails to that address. The address is kept as a keyed hash.
 - Web address: https, no user or password, port 443 only. The name is resolved once and every address it gives must be public (no private, loopback, link-local, multicast, reserved, or cloud metadata address, IPv4 inside IPv6 included). The request goes to the checked address with the name as host and certificate, with no redirect and no proxy from the environment, 10 seconds for the whole call, at most 64 KB sent. The body of the answer is not read; only its status is kept. It is signed: `X-Signature` is HMAC-SHA256 over `X-Timestamp`, a dot and the body. Only the chosen columns are sent, by column id.
 - `describe` drafts an automation from a sentence. The model may name only the ids listed for the book or board, and the draft gets the same checks as a body.
+
+## Money
+
+Only when `MONEY_ENABLED=true`; it uses teams, so `config.money` is then true and the team routes are on. Every id in a body belongs to the ledger's team, else 422. Amounts are integers in the smallest unit of the ledger's currency (`decimals` is its places: JPY 0, INR 2, KWD 3, and 2 for any other currency). An amount is never a float.
+
+### Ledgers
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/ledgers` | member | `{title, currency}` | 201 `LedgerSummary` | 401, 403, 404, 409 a free team holds 10 ledgers, 422 |
+| `GET /api/teams/{id}/ledgers` | viewer | | `LedgerSummary[]`, oldest first | 401, 404 |
+| `GET /api/ledgers/{id}` | viewer | | `LedgerOut` | 401, 404 |
+| `POST /api/ledgers/{id}` | member | `{title?, currency?, archived?}` | 200 `LedgerOut` | 401, 403, 404, 409 archived, currency fixed, a free team's ledgers, 422 |
+| `DELETE /api/ledgers/{id}` | owner | | 204, with its categories, entries and rules | 401, 403, 404 |
+
+```ts
+type LedgerSummary = { id: string; title: string; currency: string; decimals: number; archived: boolean }
+type LedgerOut = LedgerSummary & { has_entries: boolean; team_id: string; role: Role }
+```
+
+- `currency` is three capital letters (ISO 4217), such as `INR`. It cannot change once the ledger has an entry (409); the same currency sent again is no change.
+- A new ledger gets the categories Food, Home, Transport, Health, Fun, Work, Other (spending) and Income (income), in that order.
+- A free team (no owner on the pro plan) holds `FREE_TEAM_LEDGERS` (10) ledgers that are not archived. Restoring an archived ledger counts too (409). A pro team has no limit.
+- An archived ledger can only be restored: a title or currency change is 409 until `archived` is false. Archiving an archived ledger changes nothing.
+- A viewer reads; a member changes the title, currency and archive; an owner deletes. An outsider and an unknown id both answer 404.
+
+### Categories
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/categories` | member | `{title, colour, kind}` | 201 `Category` | 401, 403, 404, 409 archived ledger or a name taken, 422 |
+| `POST /api/categories/{id}` | member | `{title?, colour?, archived?}` | 200 `Category` | 401, 403, 404, 409 archived ledger or a name taken, 422 |
+| `POST /api/categories/{id}/place` | member | `{before}` (null: the end) | 204 | 401, 403, 404, 409 archived ledger, 422 |
+| `POST /api/categories/{id}/merge` | member | `{into}` | 204 | 401, 403, 404, 409 archived ledger, 422 |
+| `DELETE /api/categories/{id}` | member | | 204 | 401, 403, 404, 409 in use, archived ledger |
+
+```ts
+type Category = { id: string; title: string; colour: BoardColour; kind: "spending" | "income"; archived: boolean }
+```
+
+- A name is unique in the ledger whatever its case, archived categories included (409).
+- `kind` is set once: `spending` or `income`. An entry's kind must be the kind of its category.
+- A category in use (by an entry or a repeating entry) cannot be deleted (409). Archive it, or merge it: `merge` moves its entries and repeating rules to `into`, a category of the same kind, in this ledger, not archived (422 otherwise), then removes it. Its budgets go with it.
+- An archived category keeps its place and its entries; it cannot get new entries.
+- The ledger's `categories` (in `GET /api/ledgers/{id}`) are in their order, archived ones included.
+
+### Entries
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/entries` | member | `EntryIn` | 201 `Entry` | 401, 403, 404, 409 archived or 100,000 entries, 422 |
+| `GET /api/ledgers/{id}/entries` | viewer | query: `month`, `category`, `person`, `text`, `kind`, `offset`, `limit` | `EntryPage` | 401, 404, 422 |
+| `POST /api/entries/{id}` | member | `EntryChange` (any of the fields) | 200 `Entry` | 401, 403, 404, 409 archived, paid back or claim, 422 |
+| `DELETE /api/entries/{id}` | member | | 204 | 401, 403, 404, 409 archived |
+| `GET /api/entries/{id}/receipt/download` | viewer | | `{url}`, a download address for the receipt, good for 5 minutes | 401, 404 no receipt, not ready, or not the ledger's reader |
+
+```ts
+type EntryIn = { kind: "spending" | "income"; amount: number; day: string; category: string; what: string; note?: string | null; paid_by?: string | null; receipt?: string | null };
+type Entry = { id: string; kind: "spending" | "income"; amount: number; day: string; category_id: string; what: string; note: string | null; paid_by: string | null; made_by: string | null; receipt_id: string | null; source: "hand" | "csv" | "repeat"; state: "ok" | "waiting" | "approved" | "refused" | "paid"; claim_reason: string | null; claimed_by: string | null; shares: Share[] };
+type EntryPage = { entries: Entry[]; count: number; totals: { income: number; spending: number } };
+```
+
+- `amount` is a whole number of smallest units, above zero and at most 10^15 (422). `day` is `YYYY-MM-DD`. `what` is a readable line of up to 200 characters; `note` up to 20,000.
+- The category is open (not archived) and of the entry's kind (422). `paid_by` is a member of the team (422). `receipt` is a ready file of the person who sends it (422).
+- A ledger holds 100,000 entries (409). Counted on the ledger's lock.
+- The list is newest day first, then newest made first. `limit` is 1 to 200, 50 by default. `month` is `YYYY-MM` (422 otherwise). `person` is the person who paid. `text` is a case-insensitive part of `what`; `%` and `_` are plain characters. `count` and `totals` are counted by the server over the whole filter, not the page.
+- An entry that is `approved` or `paid` (see claims) is changed or deleted by owners only (403). An owner's change to an approved entry sets it back to `waiting`; a paid entry stays `paid`.
+- A change sends only the fields it changes. `note`, `paid_by` and `receipt` may be sent as `null` to clear them; the other fields cannot be `null`.
+- A paid back entry keeps its `kind`, `amount`, `day` and `paid_by`, even for an owner (409 when one of them changes; a value sent as it is, is no change). `category`, `note` and `receipt` can change.
+- The `paid_by` of a waiting or approved claim cannot change (409).
+- `GET .../receipt/download` is for anyone who reads the ledger. It gives the receipt of the entry as a download address through the storage platform, as files of tables do; the receipt must still be a ready file of its maker's account.
+
+### Budgets
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/ledgers/{id}/budgets?month=YYYY-MM` | viewer | | `BudgetMonth` | 401, 404, 422 |
+| `POST /api/ledgers/{id}/budgets` | member | `{category, month, amount, carry_over?}` | 200 `Budget` (made or changed) | 401, 403, 404, 409 archived, 422 |
+| `DELETE /api/budgets/{id}` | member | | 204 | 401, 403, 404, 409 archived |
+
+```ts
+type Budget = { id: string; category_id: string; month: string; amount: number; carry_over: boolean };
+type BudgetRow = { category_id: string; title: string; colour: string; archived: boolean; budget: number | null; carried: number; spent: number; left: number | null; near: boolean; over: boolean; budget_id: string | null; carry_over: boolean | null; from: string | null };
+type BudgetMonth = { month: string; rows: BudgetRow[] };
+```
+
+- A budget is for an open spending category, from its `month` (the first day) until the next budget of that category. One budget per category and month: sending the same month again changes it.
+- The month answer has every spending category, in the ledger's order, archived ones too. With no budget in force, `budget`, `left`, `budget_id`, `carry_over` and `from` are `null`, and `near` and `over` are false.
+- `budget_id`, `carry_over` and `from` are the budget in force and its carry-over; `from` is the month it was set for (`YYYY-MM`).
+- `spent` is what was spent in the category in that month. `available` is `budget + carried`, and `left` is `available - spent`.
+- With `carry_over`, `carried` is, for each month from the budget's month up to the month asked (not including it), its amount minus what was spent that month, added up. Money from before the budget's month is not carried. Nothing is stored: it is counted from the entries.
+- `near` means spent is more than 80 per cent of what is available; `over` means spent is more than all of it.
+
+### Shared costs
+
+An entry may carry `split: {mode, people: [{user, value?}]}` (add and change; `null` takes the split away). Each person is a member of the team (422) and is listed once (422), one to 50 people. The entry's `shares` are `{user_id, amount}` in the order listed; they always add up to `amount`.
+
+| `mode` | `value` | Each person's share |
+|---|---|---|
+| `equal` | none | the amount divided by the people; the units left over go to the first people listed |
+| `parts` | at least 1 | in proportion to the parts, rounded down; the units left over go to the first people listed |
+| `exact` | required, at least 0 | the value sent; they must add up to `amount` (422 otherwise) |
+
+- Changing the `amount` of an entry that has shares needs its split sent again in the same change (422 otherwise). A change that sends only other fields keeps the shares.
+- A person who left the team keeps their shares: `user_id` is `null` there.
+- Only a spending can be split (422 "Only a spending can be split."), and a split needs `paid_by` (422 "Say who paid."). Clearing `paid_by` of a split entry, or changing its kind to income, is refused the same way. Without the payer the credit would go to "Someone who left".
+- A split cannot be added or changed while the entry is `waiting`, `approved` or `paid` (409): it would be paid twice. A split entry cannot be claimed (409).
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/ledgers/{id}/balances` | viewer | | `Balances` | 401, 404 |
+| `POST /api/ledgers/{id}/settle` | member | `{from_user, to_user, amount, day}` | 201 `Settlement` | 401, 403, 404, 409 archived, 422 |
+| `GET /api/ledgers/{id}/settlements` | viewer | | `Settlement[]`, newest day first, then newest made first | 401, 404 |
+| `DELETE /api/settlements/{id}` | the person who recorded it, or an owner | | 204 | 401, 403, 404, 409 archived |
+
+```ts
+type Share = { user_id: string | null; amount: number };
+type Balances = { people: { user_id: string | null; name: string; net: number }[]; payments: { from_user: string | null; from_name: string; to_user: string | null; to_name: string; amount: number }[] };
+type Settlement = { id: string; from_user: string | null; from_name: string; to_user: string | null; to_name: string; amount: number; day: string; made_by: string | null };
+```
+
+- `net` is what a person is owed (above zero) or owes (below zero), from the shared entries (what they paid, less their shares) and the settlements. The nets add up to nothing.
+- `payments` settle everything. They are the fewest that can do it: up to 12 people with a balance are split into the largest groups that each add up to nothing, and a group is settled by matching largest debts with largest credits. With more people, the whole balance is settled that way, which may take one payment more than the fewest.
+- A name is the person's name, or `Team member` when they have none. Everyone who is not in the team any more, and a payer who left, is `Someone who left` with `user_id` `null`.
+- A settlement is a payment between two different members (422). It is not spending and not an entry; it changes the balances only.
+- A settlement's names follow the same rule as balances: `Someone who left` for a person no longer in the team. Its maker, or an owner, may remove it, for one recorded by mistake.
+
+### Repeating entries
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/repeats` | member | `{every, from, until?, kind, amount, category, what, note?, paid_by?, split?}` | 201 `Repeat` | 401, 403, 404, 409 archived, 422 |
+| `GET /api/ledgers/{id}/repeats` | viewer | | `Repeat[]`, oldest first | 401, 404 |
+| `POST /api/ledgers/{id}/months/{YYYY-MM}/open` | member | | 200 `{made}` | 401, 403, 404, 422 |
+| `DELETE /api/repeats/{id}` | member | | 204 | 401, 403, 404, 409 archived |
+
+```ts
+type Repeat = { id: string; every: "week" | "month" | "year"; from: string; until: string | null; kind: "spending" | "income"; amount: number; category_id: string; what: string; note: string | null; paid_by: string | null; split: Split | null };
+```
+
+- `every` is `week`, `month` or `year`. `from` is the first day and `until`, when set, the last day, both included (422 when `until` is before `from`). The other fields are checked as an entry's are, and `split` as an entry's split (its shares are checked when the rule is made; an exact split must add up to `amount`).
+- A rule makes its entry (`source` `repeat`) on its day. The daily job at 00:07 UTC makes the entries of the last 31 days, today included, that are not made yet, so a missed run is caught up. Opening a month makes the days of it that have come (up to today, UTC) and `made` is how many were made now; opening again makes none. Reading a month (the entries or the budgets) changes nothing.
+- Each day a rule has made is kept, so an entry that is deleted or moved to another day is not made again. A rule's split needs a spending and `paid_by`, as an entry's does.
+- A monthly rule from the 31st falls on the last day of a short month; a yearly rule from 29 February falls on 28 February in other years.
+- A rule makes nothing in an archived ledger. Deleting a rule keeps the entries it made; it makes no more.
+- A ledger holds 100,000 entries. Past that, a rule's days are not made, even when there is room later.
+
+### Claims
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/entries/{id}/claim` | the person who paid (or made the entry when nobody paid) | | 200 `Entry` | 401, 403, 404, 409 already waiting, approved or paid, split, or archived, 422 not a spending |
+| `POST /api/entries/{id}/decide` | owner | `{decision, reason?}` | 200 `Entry` | 401, 403, 404, 409 wrong state, archived, 422 no reason for a refusal |
+
+- `decision` is `approve`, `refuse` or `paid`. Only a `waiting` claim is approved or refused; only an `approved` one is marked `paid`; anything else is 409.
+- A refusal needs a `reason` (422), kept as `claim_reason`. A new claim clears it.
+- Nobody approves their own claim (403) unless they are the only owner of the team.
+- A refused entry can be claimed again. A claim does not change what the money counts as: it is still spending.
+- `GET /api/ledgers/{id}/entries?state=waiting` (or `approved`, `refused`, `paid`) lists the claims in that state, with the same totals and paging.
+
+### Bank files
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/csv/look` | member | the plan and the file in one body (see below); the plan is optional | `BankLook` | 401, 403, 404, 413, 422 |
+| `POST /api/ledgers/{id}/csv/import` | member | the plan and the file in one body (see below); the plan is required | 201 `BankImported` | 401, 403, 404, 409 archived or a ledger's 100,000 entries, 413, 422 |
+
+```ts
+type Plan = { day: number; text: number; amount?: number | null; in?: number | null; out?: number | null; order?: "dmy" | "mdy" | null; also?: number[]; categories?: Record<string, string>; spending_category?: string | null; income_category?: string | null };
+type BankLook = { columns: { title: string; samples: string[] }[]; rows: number; plan: Plan | null; needs_order: boolean; counts: { new: number; already_here: number; invalid: number }; lines: { row: number; day: string | null; what: string; kind: "spending" | "income" | null; amount: string | null; category: string | null; status: "new" | "already_here" | "invalid"; problem: string | null }[] };
+type BankImported = { imported: number; left_out: { already_here: number; invalid: number } };
+```
+
+- The body is the plan, then the file: four bytes give the plan's length (unsigned, big-endian), then the plan as JSON (no bytes when there is no plan, so `look` guesses it), then the file. A body too short for its length, or a plan that is not UTF-8 or not a plan, is 422 "The plan is not readable.".
+- The file is read as the CSV import of tables is (separator, text encoding, titles, blank lines), and refused above 20 MB. Columns are counted from 0. A row is counted from 0 after the titles; a blank line is not a row.
+- The amount is one column, where a minus sign (or brackets) is spending and a plain amount is income; or an `in` and an `out` column, each a positive amount with one of the two filled. A plan that names a missing column, or mixes the two ways, is 422.
+- A day is `YYYY-MM-DD`, or `dd/mm/yyyy`, `mm/dd/yyyy`, with `/`, `.` or `-` as the separator. When a first or second part is above 12 the order is clear; otherwise `needs_order` is true and the import is 422 until `order` is sent.
+- An amount has at most the ledger's places (for JPY 0, for INR 2) (invalid otherwise).
+- A line with no day, no text or no amount is `invalid`, with the reason in `problem`.
+- A line is `already_here` when an entry of the ledger has the same day, kind, amount and text. Each entry matches one line, so two equal lines stay two. Already-here lines are left out, unless their row is in `also`.
+- A category is proposed from how the same text (in any case) was filed before, for the same kind, in an open category. Otherwise the row takes the plan's `spending_category` (for a spending) or `income_category` (for an income). A row's own choice in `categories` (row to category id) comes first. Without any of these the import is 422 for that row. A category must be of the line's kind and open.
+- `look` and `import` both fill `spending_category` and `income_category` with the ledger's open `Other` and `Income` when the plan does not name them, and `look` returns them in `plan`.
+- `look` writes nothing and shows the first 200 lines, with the counts over all of them. With no plan, the plan is guessed: the first column of days, the first text column after it, the in and out columns by their titles (`in`, `credit`, `deposit`; `out`, `debit`, `withdrawal`) or else the first number column. No guess is `plan: null`.
+- `import` makes one entry per line taken, with source `csv`, in one transaction, and the person as its maker. It is refused (409) when it would pass 100,000 entries in the ledger, or when the ledger is archived.
+
+### Summary and export
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/ledgers/{id}/summary` | viewer | query: `from`, `to` (`YYYY-MM`), `category`, `person`, `text`, `kind`, `state` | `Summary` | 401, 404, 422 |
+| `POST /api/ledgers/{id}/export` | viewer | `{from?, to?, category?, person?, text?, kind?, state?}` | `text/csv`, with a byte order mark | 401, 404, 422 |
+
+```ts
+type Summary = { by_month: { month: string; income: number; spending: number }[]; by_category: { category_id: string; title: string; colour: string; kind: "spending" | "income"; total: number }[]; by_person: { user_id: string | null; name: string; income: number; spending: number }[] };
+```
+
+- Both count over the same filter as the entries list, with `from` and `to` as months (the first day of `from` to the last day of `to`; 422 when `to` is before `from`).
+- `by_month` is in month order, `by_category` from the largest total, `by_person` by name. A person is a member by name; `Not recorded` is an entry with nobody paying; `Someone who left` is a payer who is no longer in the team.
+- The export has the columns Day, Kind, Category, What, Note, Amount (in the ledger's places), Paid by, Made by, State, and is named after the ledger's title. Text that starts with `=`, `+`, `-`, `@`, a tab or a line break is written with an apostrophe in front, as in the table export. At most 100,000 rows.
+
+### Reading a note
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/read` | member | `{text}`, 1 to 2,000 characters | 200 `Draft` | 401, 403, 404 (AI off, or not in the team), 409 archived, 422, 429 the AI limit, 502 |
+
+```ts
+type Draft = { kind: "spending" | "income"; amount: number | null; day: string | null; category: string | null; what: string; paid_by: string | null; split: Split | null };
+```
+
+- Nothing is saved. The person looks at the draft and sends it to `POST /api/ledgers/{id}/entries`.
+- The model is given the open categories and the team's people, as id, kind and title, and the note as content, with today's date so that "yesterday" can be worked out.
+- It may name only the ids listed. An id it did not list, a category of the other kind, or a person not in the team is dropped (`null`). An amount that is not a number with the ledger's places, or a day that is not `YYYY-MM-DD`, is `null`. `split` is an equal split between the people it names (or `null`).
+- The AI limit is the same as for the other AI routes, counted for the team.
+
+## Form apps
+
+Only when `FORMS_ENABLED=true`, and it needs `TABLES_ENABLED`; the server does not start without it. `config.forms_app` is then true.
+A form app is a form with pages, questions and settings. Its answers are the rows of its own table, so filters, charts, CSV, history and automations work on them.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/form-apps` | viewer | | `FormAppSummary[]`, oldest first | 401, 404 |
+| `POST /api/teams/{id}/form-apps` | member | `{title, template?, design?}` | 201 `FormAppSummary` | 401, 403, 404, 409 100 books or 50 tables in the book, 422 a template that does not exist, a template and a design together, a design that does not fit, a file question with files off, or one answer an email with email off |
+| `GET /api/form-apps/{id}` | viewer | | `FormApp` | 401, 403, 404 |
+| `GET /api/teams/{id}/form-app-templates` | viewer | | `FormTemplate[]` | 401, 404 |
+| `POST /api/teams/{id}/form-apps/describe` | member | `{text}` | 201 `FormDraft`, not saved | 401, 403, 404 AI off, 422 the text or the draft's file questions, 429, 502 the draft does not fit after one more try |
+| `POST /api/form-apps/{id}/design` | member | `{design, confirm?, delete_columns?}` | 204 | 401, 403, 404, 409 a removed question has answers, or 100 columns, 422 |
+| `POST /api/form-apps/{id}/open` | member | `{open}` | 204 | 401, 403, 404, 422 |
+| `POST /api/form-apps/{id}/copy` | member | | 201 `FormAppSummary` | 401, 403, 404, 409 50 tables in the book |
+| `GET /api/form-apps/{id}/results` | viewer | | `FormResults` | 401, 403, 404 |
+
+```ts
+type FormAppSummary = { id: string; table_id: string; book_id: string; title: string; open: boolean; closed_by: "hand" | "time" | "number" | null; shared: boolean; answers: number; last_answer: string | null; role: "owner" | "member" | "viewer" }
+type FormApp = FormAppSummary & { design: FormDesign }
+type FormDesign = { pages: { key: string; title: string; text: string; questions: FormQuestion[] }[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null; opens_at: string | null; closes_at: string | null; most_answers: number | null; one_answer_an_email: boolean; closed_text: string }
+type FormQuestion = { key: string; kind: string; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[]; rows: { label: string; column?: string }[]; show_when: { question: string; op: string; value: string | number | boolean } | null; logic: { op: string; value: string | number | boolean; goto: string }[] }
+```
+
+- A form app is a form whose `design` has pages. A plain form is never listed here, and its id answers 404.
+- Each form app makes its own table, with one first column "Answer" that is not asked, filled on each answer with its first text answer (a text, long text or email question), or else with the day, in the team's book "Form answers". The book is made when it is missing and counts as a book.
+- `book_id` is the book the table is in, and `role` is the caller's role in the team that holds it.
+- `answers` counts the rows of the table, and `last_answer` is the newest one's time. The list counts only the tables of the team's books that are not archived.
+- `open` is false when a form takes no answers now, and `closed_by` says why: `hand` (closed with the open route), `time` (before `opens_at` or from `closes_at`) or `number` (`most_answers` reached). `closed_by` is null while it is open.
+- `POST /api/form-apps/{id}/open` closes or opens a form app by hand. A closed form takes no answers and its link answers 404.
+- `POST /api/form-apps/{id}/copy` makes a table in the same book, with the columns and the design of the form app (its ids mapped to the copy's). The copy has no answers and no public link. The plain form routes (`POST /api/forms/{id}` and its copy) answer 409 for a form app.
+- A book copy, and a template kept from a book, copy a form app's design with its ids mapped. A template's form apps are not listed as form apps.
+- A design has 1 to 30 pages and at most 100 questions. Each page and question has a key of 1 to 40 characters: lower case letters, digits and hyphens, starting with a letter or digit. A key is used once. `go_to` is an https address with a name and no user or password.
+- The design's `step` is `question` (one question at a time) or `page`. `colour` is a board colour. `button` is 1 to 200 characters, and `end` has the title and text of the last page.
+- Only a choice question has choices, and it needs at least one. Choice names are unique whatever the case, and a choice keeps its id when it is sent with its id.
+- Each question has a column. A new question makes a column titled with its label; a title a column has is numbered ("Name 2", "Name 3"), never refused. A question whose key is already in the design keeps its column. Changing its words changes only the label. Its kind does not change (422). Each column is asked once (422). A column of another table answers 422.
+- A removed question that has answers answers 409 `The question "{label}" has {n} answers. ...` unless `confirm` is true. Its column and its answers stay unless `delete_columns` is true.
+- `GET /api/form-apps/{id}` lists the choices of each choice question with their ids, from its column.
+- Question kinds: `text`, `long_text`, `url`, `email`, `phone`, `number`, `checkbox`, `date`, `choice`, `choices`, `rating` (as a form asks them), and `yes_no`, `scale`, `ranking`, `matrix`, `section`, `file`. Each is stored as follows:
+
+| Kind | Column | Notes |
+|---|---|---|
+| `yes_no` | `choice` with choices Yes and No | takes no `choices` |
+| `scale` | `number` | a whole number from 0 to 10 |
+| `ranking` | `choices` | needs `choices`; an answer puts each choice in order, once each |
+| `matrix` | one `choice` column per row, titled "label: row" | needs `choices` and `rows` (1 to 20); a row keeps its column when its label stays |
+| `section` | none | title in `label`, text in `help`; cannot be required |
+| `file` | `file` | only with `STORAGE_PROVIDER`, else 422 "Files are off, so there are no file questions."; a visitor sends a file with the file routes, and names it in the answer |
+
+- Only a choice, ranking or matrix question has choices, and only a matrix has rows. A section is never required.
+- A removed question's column, or a removed matrix row's column, is asked about like a removed question's: 409 with answers unless `confirm`, and kept unless `delete_columns`.
+- A visitor's answer is checked per column, as a member's cell is. A scale answer is a whole number from 0 to 10; a ranking lists every choice once; a file cannot be sent. An empty required column answers 422 "{title} is required.".
+- `POST /api/forms/show` answers the plain `PublicForm`, plus `design` for a form app (its pages with choices and ids; none for a plain form). `POST /api/forms/send` checks a form app's answer per column.
+- A show rule (`show_when`) names a question before it. A logic rule (`logic`) goes after a question to a later page, or to `end`. Both use `op` and `value`:
+- A rule or a right answer on a choice, yes/no or list question names its choice by its word when it is sent. It is stored by the choice's id, so renaming a choice keeps its rules. A word is looked up among the choices as they were, then among the ones sent. A choice that a rule or a right answer uses cannot be removed (422 `The choice "{name}" is used by a rule or a right answer of "{label}".`). `GET /api/form-apps/{id}` shows the words again. A yes/no question keeps its choices' ids when it is saved again.
+
+| Question kind | Ops | Value |
+|---|---|---|
+| `checkbox` | `is` | true or false |
+| `choice`, `yes_no` | `is`, `is_not` | one of its choice names (Yes or No for yes/no) |
+| `choices` | `contains` | one of its choice names |
+| `scale`, `number`, `rating` | `is`, `is_not`, `more`, `less` | a number |
+| `text`, `long_text`, `url`, `email`, `phone` | `is`, `is_not`, `contains` | text |
+
+- A logic rule is only on a question with one answer (not a date, ranking, matrix, file or section). A page cannot be called `end`, and a logic rule goes to a later page or to `end`; otherwise 422.
+- A rule that cannot hold for its question is refused with 422 when saved, with the sentence that says why.
+- The walk runs in order. A question whose show rule does not hold is not reached, and neither is one whose rule names a question that is not reached. After a question, the first logic rule that holds sends the walk on. Answers to a question not reached are dropped, and a required question that is not reached is not asked.
+- Names match without case. A choice's name is kept in the rule, not its id.
+- Opening and closing: `opens_at` and `closes_at` are times (with a zone); `closes_at` must be after `opens_at` (422). `most_answers` caps the answers of the whole form (1 to 1,000,000; none when null). `closed_text` is what a visitor reads when the form is not open: before it opens, once it is closed, or once `most_answers` is reached. Answers in all are counted a day at a time, for form apps only.
+- `POST /api/forms/show` of a form that takes no answers now answers 200 with `closed` set to that word; a form that is open has no `closed`. `POST /api/forms/send` of such a form answers 409 with the word.
+- A form app's `FormLink.embed` is `{web origin}/form/embed/{form id}`, the address a page frames the form at; a plain form's is null. `GET /api/forms/{id}/frame` answers the form's `frame-ancestors` policy (its listed https sites, or `'none'`) only for an open form app with a link; the web proxy calls it for `/form/embed/{id}`.
+- A visitor's file: `POST /api/forms/file` gives an upload address (`upload`, as a member's upload does) and a `secret`, shown once. The file is sent to it as the bytes of its type, then `POST /api/forms/file/finish` checks its size and type against the upload and its first bytes against its kind. A file is one of pdf, png, jpg, webp, txt, csv, docx or xlsx (by its type), at most 10 MB; never html or svg. Its first bytes must fit its kind, else it is removed (400).
+- The files count toward the storage limit of the team's oldest owner (409 "This form takes no more files." when full). A form takes 200 uploads a day (409), and each address 10 uploads a minute (429). Each question takes at most 5 files.
+- An answer names a file as `{id, secret}` in a file question's cell. Each must be a finished upload of this question of this form, with its secret, and not taken by another answer (422); the cell then holds the file ids, and members download them through the route of Tables, always as an attachment. A file that no answer takes is removed a day after it was sent, by the clean-up of files.
+- `one_answer_an_email` needs an email question (422) and `EMAIL_PROVIDER` (422 "Email is off here, so this form cannot take one answer an email."). An answer to it with no email answers 422 "Give an email address, so that the answer can be confirmed.". Otherwise the answer is not kept: the visitor is emailed a link `WEB_ORIGIN/form/confirm#token=...` and `send` answers 201 with the words "Check your email. Open the link in it to send your answer.". The answer is kept for a day.
+- At most 3 links wait for one email address for a form, and 10 over all forms (a link waits for a day, until it is opened). Over that, `send` answers the same 201 with the same words, and no email is sent and nothing is kept.
+- `POST /api/forms/confirm` writes the answer once, checked against the form as it is now, and the link works once. An email that has already answered the form gets the thanks and no second answer. A link that is unknown, expired or for a form that is not open answers 404. Confirmation emails a form sends a day are capped at its `daily_limit`; the cap answers 409 with "This form takes no more answers today.".
+- A failed email keeps nothing and answers 502 "The email could not be sent. Try again.".
+- Half-finished answers are kept in the visitor's browser only. The API keeps no draft of any answer.
+- The visitor's routes `POST /api/forms/confirm` and `POST /api/forms/progress` are under "Forms" above.
+- `POST /api/forms/progress` counts one visit step for a form app: `start`, `finish`, or `left` at a `question` of the form (the key of a question; `left` needs it, the others refuse it). Counts are per UTC day, and nothing identifies a visitor. Each address (a keyed hash of it, in this process only) counts at most one `start`, one `finish` and 50 `left` a minute; the rest are dropped with the same 204.
+- The results of a form app, for its viewers:
+
+```ts
+type FormResults = { counts: { started: number; finished: number; answers: number; left: Record<string, number> }; days: { day: string; started: number; finished: number; answers: number; left: Record<string, number> }[]; questions: { key: string; label: string; kind: string; column: string; answered: number; groups: { key: unknown; split: unknown; values: unknown[]; count: number }[] }[] }
+```
+
+- `counts` are in all. `days` are the last 90 days, oldest first. `left` counts the visitors who left at each question.
+- `questions` has one entry for each column that answers a question (a matrix has one for each row; a section has none). `groups` come from the summary code: the key of a choice question is its choice id, and a group with no key is the cells left empty. `answered` counts the answers that are not empty. A question whose answers are the visitors' own words or files (`text`, `long_text`, `url`, `email`, `phone`, `file`) has its count and no `groups`. A date is grouped by day.
+- Results show counts only. Answers are read in the table, as any rows are.
+- `template` is one of our keys: `contact`, `event` (sign up for an event), `feedback` (a score from 0 to 10), `job` (job application), `order` and `quiz`. `design` is a design of the team's own, checked as a saved design is. Without either, the form app starts with one empty page.
+- `GET /api/teams/{id}/form-app-templates` lists ours: `{key, title, about}`.
+
+```ts
+type FormTemplate = { key: string; title: string; about: string }
+```
+
+- A question's `correct` is the name of its right choice (a choice or yes/no question only). `quiz` scores the right answers among the questions a visitor reaches, and `quiz_answers` shows them too (it needs `quiz`, else 422).
+- `POST /api/forms/send` of a quiz answers `{thanks, score, out_of}`, and `right` (question key to the right choice's name) when `quiz_answers` is on. A form that is not a quiz answers `{thanks}` only. A quiz's pending answer (one answer an email) answers the check-email words, with no score.
+- `POST /api/forms/show` keeps each `correct` back: a visitor never sees the right answers before the end.
+- `describe` drafts a form from a sentence with the AI. The draft is shown and not saved: the person makes the form by sending its `design` and `title` to `POST /api/teams/{id}/form-apps`. A draft names no column and no choice id, whatever the model answers. Each draft takes one of the day's AI requests.
+
+```ts
+type FormDraft = { title: string; design: FormDesign }
+```
+- `embed_sites` lists the https sites that may show the form in a frame: each is `https://name` or `https://name:port`, with no path, user, query or fragment (422 otherwise), at most 20. A form app's `show` answers `frame_ancestors`, the policy those sites make (`frame-ancestors https://a.example ...`), or `frame-ancestors 'none'` when none are listed. A plain form's `show` has no `frame_ancestors`.
+- The public page `/form` is a web page and takes its headers from the web app. Its token is in the fragment, which no server sees, so a per-form header on that page needs a web change that this API does not make.
+
+## CRM
+
+Only when `CRM_ENABLED=true`, which needs `TABLES_ENABLED=true` (the server does not start without it); `config.crm` is then true.
+A CRM is a book with three tables, People, Companies and Deals, made by the code of our templates, so its views, filters, CSV, history and automations work on them.
+Its roles name the tables and columns that have a meaning. They are stored with the CRM and answered as `roles`, by name: `people`, `companies`, `deals`, `people.name`, `people.email`, `people.phone`, `people.company`, `people.owner`, `companies.name`, `companies.site`, `companies.owner`, `deals.title`, `deals.company`, `deals.people`, `deals.stage`, `deals.value`, `deals.close_day`, `deals.owner`, `deals.lost_because`, `deals.won` and `deals.lost`. `deals.won` and `deals.lost` hold the ids of the Won and Lost choices of the stage column.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/crm` | member | `{title, currency}` | 201 `Crm` | 401, 403, 404, 409 a team holds 100 books, 422 |
+| `GET /api/teams/{id}/crm` | viewer | | `Crm[]`, oldest first | 401, 404 |
+| `GET /api/crm/{id}` | viewer | | `Crm` | 401, 404 |
+
+```ts
+type Crm = { id: string; book_id: string; team_id: string; title: string; currency: string; role: Role; roles: Record<string, string>; chances: Record<string, number>; stale_days: number }
+```
+
+- `currency` is a three letter code in capitals (422 otherwise). It sets the decimals and the sign of `deals.value`: JPY has 0 decimals, KWD 3, any other 2; USD shows `$`, EUR `€`, GBP `£` and INR `₹`.
+- The book has the stages New, Talking, Offer, Won and Lost. `chances` is keyed by the id of each stage choice and starts at New 10, Talking 30, Offer 60, Won 100 and Lost 0 (per cent), and `stale_days` at 14.
+- Won and Lost cannot be removed from the stage column (409 "Won and Lost stay in the pipeline, so their stage cannot be removed."); every stage can be renamed, and a stage added later is open with chance 0.
+- A CRM is deleted with its book (`DELETE /api/books/{id}`, owner).
+- A table or column with a role cannot be removed, and a role column cannot change its kind (409 with a sentence, dry runs too). It can be renamed. Its partner column, the other side of a link, is kept the same way.
+- Without `CRM_ENABLED` the routes do not exist (404), and `/api/config` says `crm: false`.
+
+### Timeline
+
+A timeline is kept on each person, company and deal. Each line is a note, call, email, meeting, a stage move or a joined row (`kind`).
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/rows/{row_id}/entries` | member | `{kind, text?, when?, meeting?}` | 201 `Entry` | 401, 403, 404, 422 |
+| `GET /api/crm/{id}/rows/{row_id}/timeline` | viewer | | `Entry[]`, newest first, at most 200 | 401, 404, 422 |
+| `POST /api/crm/{id}/entries/{entry_id}` | member | `{text?, when?}` | 200 `Entry` | 401, 403, 404, 409 |
+| `DELETE /api/crm/{id}/entries/{entry_id}` | member | | 204 | 401, 403, 404, 409 |
+
+```ts
+type Named = { id: string; name: string }
+type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage" | "joined"; text: string; days: number | null; at: string; by: string; mine: boolean; row: Named; meeting: Named | null }
+```
+
+- `kind` is `note`, `call`, `email` or `meeting` when it is written. `text` is required for the first three (422 "Write what happened."), and `meeting` is required for `meeting` (422). A `meeting` names a meeting of its team (`app/meetings`) that the person can see and that is shared with this CRM's team; another team's answers 422, a meeting the person cannot see 404. Its text is the meeting's title at the time.
+- `when` is a time with a zone, default now (for a meeting, its start). It is stored and answered in UTC.
+- `row` must be a person, company or deal of this CRM (422 "Pick a person, company or deal of this CRM.").
+- A note, call, email or meeting can be corrected (`text`, `when`) and removed by the person who wrote it, or by an owner (403 otherwise). A stage move or a joined line cannot be changed or removed (409 "Only notes, calls, emails and meetings can be changed or removed.").
+- A row's timeline holds its own entries and those of the rows it links to through any link column of its table. So a deal shows its people and company, and a person or a company shows the deals it links to.
+- `by` is the person's name, "Team member" when they have none, or "Former member" when they left the team. No email address is ever shown.
+- `mine` is true when the person asking wrote the line.
+- A move of a deal to another stage writes a `stage` line by itself, in the same change: its text is "Moved to {stage}", and `days` is how many days the deal stood in the stage it left (from its last move, or from when it was made). A change that keeps the stage, or clears it, writes nothing.
+- Stage moves by an automation are written with the automation's maker as `by`.
+
+### Tasks
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/tasks` | member | `{text, day, row?, person?}` | 201 `Task` | 401, 403, 404, 422 |
+| `GET /api/crm/{id}/tasks?everyone=false` | viewer | | `Today` | 401, 404 |
+| `POST /api/crm-tasks/{id}` | member | `{text?, day?, done?, row?, person?}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/crm-tasks/{id}` | member | | 204 | 401, 403, 404 |
+
+```ts
+type Task = { id: string; text: string; day: string; done: boolean; row: Named | null; person: Named | null }
+type Today = { late: Task[]; today: Task[]; next: Task[] }
+```
+
+- `person` is a team member. It defaults to the person who makes the task; `null` makes it everybody's (a task that is no one's in particular). Someone outside the team answers 422 "Pick someone in the team.".
+- `row` is a person, company or deal of this CRM (422 otherwise), or `null` for none.
+- `text` is 1 to 200 readable characters; `day` is a date (`2026-12-31`), in UTC for "today".
+- `GET .../tasks` lists the open tasks only: `late` before today, `today`, and `next` for the seven days after today. With `everyone=false` (the default) only the person's own tasks are listed; `everyone=true` lists every task of the CRM. Each list is in day order.
+- A task with `done: true` is not listed any more, and is kept until it is deleted.
+
+### Pipeline
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/crm/{id}/pipeline` | viewer | | `Pipeline` | 401, 404 |
+| `POST /api/crm/{id}/pipeline` | owner | `{chances?, stale_days?}` | 204 | 401, 403, 404, 422 |
+
+```ts
+type StaleDeal = { id: string; name: string; days: number }
+type StageLine = { id: string; stage: string; count: number; total: string; expected: string; stale: StaleDeal[]; stale_count: number }
+type Pipeline = { stages: StageLine[]; chances: Record<string, number>; stale_days: number }
+```
+
+- `stages` are the choices of the stage column in their order, each with its `id`, its name as `stage`, its count, its total value and its expected value as decimal text in units of the currency (`"1099"`, `"50.5"`), never in smallest units, and without an exponent.
+- `expected` is each deal's value times its stage's chance, in per cent, added up.
+- `stale` lists at most 50 of the open deals that stood longer than `stale_days` in their stage, the longest standing first, with the days; `stale_count` is the count of all of them. A deal's days run from its last stage move, or from when it was made. Won and Lost have none.
+- Deals without a stage are counted nowhere.
+- `POST` sets the chances of the stages it names by their ids (each 0 to 100, any other id else 422 "Pick a stage of this pipeline.") and `stale_days` (1 to 365). Only an owner may set them.
+- Moving a deal to **Lost** needs its reason, `deals.lost_because`: in the same change, or already kept. Without it the whole change is refused with 422 "Say why the deal was lost.".
+- A deal made or imported without a stage gets the first stage of the pipeline. A deal made by hand as Lost needs its reason too, in the same request (422 "Say why the deal was lost."); a file imported into the deals table does not.
+- Moving a deal to **Won** sets its close day (`deals.close_day`) to today in UTC, when the close day is empty.
+- The rules find the stages by their names, so a stage that is renamed loses them; keep Won and Lost as they are.
+
+### Duplicates
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/crm/{id}/duplicates?table=people` | viewer | | `Duplicates` | 401, 404, 422 |
+| `POST /api/crm/{id}/merge` | member | `{keep, drop, take?}` | 204 | 401, 403, 404, 422 |
+
+```ts
+type Duplicates = { groups: { why: string; rows: Row[] }[]; more: number }
+```
+
+- `table` is `people` (the default) or `companies`.
+- People are likely duplicates when they share an email (in any letter case), a phone with the same digits, or a name (in any letter case) at the same company. Companies are likely duplicates when their websites match, without the scheme, a leading `www.` or a final slash, in any letter case.
+- A row may be in several groups. At most 100 groups are listed; `more` counts the rest.
+- Nothing is joined by itself. `merge` joins `drop` into `keep`, both of one table of this CRM (422 otherwise).
+- Only people and companies can be joined (422 "Only people and companies can be joined."). A plain cell of `keep` keeps its value, unless `take` says `drop`; an empty cell of `keep` takes the value of `drop`, unless `take` says `keep`. `take` cannot name a link or a file column (422).
+- The values that are not kept are written in the "Joined with" line of the timeline, as "Lost: Title: value; ...".
+- Links and files of both rows move to `keep`, with their comments, timeline lines and tasks. A cell would hold more than 100 rows or more than 20 files after the join: 409, and nothing is changed.
+- `take` names, for a column that is not a link, `keep` (the default) or `drop`: the value of that cell is the dropped row's, or empty when it has none. Links are always joined: every link of both rows stays, once each.
+- The kept row gets every link, file, comment, timeline line and task of the dropped row, and a timeline line "Joined with {name}". Its history gets the cells that changed. The dropped row is then deleted, in one transaction, under the book's lock.
+- A pair of one row is 422. Rows of two tables are 422. A link column in `take` is 422 "Pick a column that is not a link, to keep its value.".
+
+### Email log
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/emails` | member | `{text, rows?}`, a pasted email | 201 `{people}` | 401, 403, 404, 413, 422 |
+| `POST /api/crm/{id}/emails/eml` | member | the .eml file, as the raw body | 201 `{people}` | 401, 403, 404, 413, 422 |
+
+```ts
+type Logged = { people: Named[] }
+```
+
+- The email goes on the timeline of each person whose address is in its From, To or Cc (`kind` `email`), in any letter case. Nothing else is kept: no attachment, and no address of anyone else.
+- The text is the subject, a blank line, then the plain text of the email, or else its HTML read as text without scripts and styles. It is kept up to 20,000 characters. An email with neither is kept as "Email with no text".
+- An email of more than 5 MB answers 413, and the file is refused while it is read. An email with no address of a person in this CRM answers 422 "No person in this CRM has an address in this email.". A file that cannot be read answers 422 "That email cannot be read.". Any other broken email is read as far as it can be; it never answers 500.
+- `rows` (at most 100 people of this CRM) names the people for a pasted text with no headers; then no address is needed. Each row must be a person of this CRM (422 otherwise).
+- The entry is dated by the email's Date header, and by now when that is missing, unreadable or in the future.
+- The text of an HTML email is read as the assistant reads mail (`app/html_text.py`): hidden parts and scripts are left out.
+- Nothing is read from a mailbox.
+
+### AI
+
+Needs AI to be on (`config.ai`); without it, 404. Nothing is saved by the model: the answers are suggestions, and the person saves what they tick with the routes above. The model never picks an id.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/suggest` | member | `{text}` | 200 `Proposal` | 401, 403, 404, 422, 429, 502 |
+| `POST /api/crm/{id}/rows/{row_id}/briefing` | viewer | | 200 `Briefing` | 401, 403, 404, 422, 429, 502 |
+
+```ts
+type Proposal = { people: { name: string; email: string | null; phone: string | null; company: string | null }[]; company: { name: string; site: string | null } | null; task: { text: string; day: string | null } | null; stage: "New" | "Talking" | "Offer" | "Won" | "Lost" | null }
+type Briefing = { summary: string }
+```
+
+- `suggest` reads a pasted signature, email or note, and proposes the people, company, task and stage it names. The text is at most 20,000 characters. An answer that does not fit the shape is asked again once, then 502.
+- `briefing` sums up a row's timeline, with the timeline of the rows it links to, for "What should I know before the call?". It answers 403 "The team's owner has not let the AI read its rows." unless the team's owner has turned on `ai_reads_rows` (`POST /api/teams/{id}/ai-reads-rows`). A row with nothing written on it answers "Nothing is written on this yet." without asking the model. At most the newest 60,000 characters of the timeline go to the model; the older lines are left out.
+- Each request counts against the person's daily AI limit, as every AI route does.
+
+### Numbers
+
+| Route | Who | Answer | Errors |
+|---|---|---|---|
+| `GET /api/crm/{id}/numbers` | viewer | `Numbers` | 401, 404 |
+
+```ts
+type Numbers = { months: { month: string; won: number; lost: number; won_total: string; lost_total: string }[]; share_won: number | null; mean_days_to_win: number | null; by_person: { name: string; won: number; lost: number }[] }
+```
+
+- A deal counts when it is in Won or Lost. Its month is the UTC month of its last stage move, or of the day it was made when it never moved (`month` is `YYYY-MM`).
+- `share_won` is the won deals over the won and lost ones: a fraction from 0 to 1 (0.5 is half), or `null` when none is decided.
+- `mean_days_to_win` is the mean of the days from when each won deal was made to its win, to one decimal; `null` when none is won.
+- `months[].won_total` and `lost_total` are decimal text in units of the currency, as the pipeline's totals are (`"1099"`, never smallest units).
+- `by_person` counts by each deal's owner, by name ("Team member" when they have none); deals with no owner are "No owner". Nobody's email is shown.
+- Open deals count nowhere.
+
+### CSV of people or companies
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/import?into=...` | member | the file, as the raw body; `into` as JSON in the query | 201 `{imported, duplicates}` | 401, 403, 404, 413, 422 |
+
+- `into` is the Tables import's `existing` form (`{"into":"existing","table":"<id>","columns":[{"from":"Name","to":"<column id>"}]}`), and its `table` must be the People or the Companies table of this CRM (422 otherwise, as for a file of another kind). The rules, limits and answers are those of `POST /api/teams/{id}/import/csv`, and `imported` is its answer.
+- `duplicates` is the listing of `GET /api/crm/{id}/duplicates` for that table, taken after the import. Nothing is joined by the import.
+
+### Row page
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/crm/{id}/rows/{row_id}` | viewer | | `RowPage` | 401, 404, 422 |
+
+```ts
+type CellOut = { column_id: string; title: string; kind: string; meaning: string | null; value: unknown }
+type Linked = { id: string; name: string; table: "people" | "companies" | "deals" }
+type RowPage = { id: string; table: "people" | "companies" | "deals"; name: string; cells: CellOut[]; links: Linked[]; tasks: Task[] }
+```
+
+- `row_id` is a person, company or deal of this CRM (422 otherwise). `cells` has every column of its table in order, with its value as the table gives it and `meaning` as the role name of the column (`people.email`, `deals.stage` and so on), or null.
+- `links` are the people, companies and deals it links to, in either direction, with their names. `tasks` are its open tasks, in day order, as `GET .../tasks` gives them.
+- A row's name is the text of the first column of its table that is not a link.

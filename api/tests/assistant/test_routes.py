@@ -12,6 +12,7 @@ from model import Model, text, use
 from sqlalchemy import update
 from world import OWNER, Outside, add_user, rows, sign_in
 
+from app.assistant.budget import DOLLARS_USED_UP
 from app.assistant.loop import Assistant
 from app.config import Settings
 from app.main import create_app
@@ -100,6 +101,15 @@ async def test_off_unless_both_settings_are_set(
         pass
 
 
+async def test_the_budget_is_decimal_text_in_dollars(
+    app: FastAPI, signed: AsyncClient, settings: Settings
+) -> None:
+    settings.assistant_daily_limit_usd = Decimal("0.123456789")
+    found = await overview(signed)
+    assert found["budget"]["limit_usd"] == "0.123456789"
+    assert found["budget"]["spent_usd"] == "0"
+
+
 async def test_a_chat_streams_and_is_kept(app: FastAPI, signed: AsyncClient) -> None:
     app.state.ai = Model([text("Hello there.")]).client
     assert await chat(signed, "Hi") == [("text", {"text": "Hello there."}), ("done", {})]
@@ -109,7 +119,7 @@ async def test_a_chat_streams_and_is_kept(app: FastAPI, signed: AsyncClient) -> 
         ("assistant", "Hello there."),
     ]
     assert Decimal(str(found["budget"]["spent_usd"])) > 0
-    assert (found["budget"]["limit_usd"], found["budget"]["timezone"]) == (1, "Asia/Kolkata")
+    assert (found["budget"]["limit_usd"], found["budget"]["timezone"]) == ("1", "Asia/Kolkata")
     assert (await signed.post(f"{BASE}/new")).status_code == 204
     assert (await overview(signed))["messages"] == []
 
@@ -131,7 +141,7 @@ async def test_a_chat_that_cannot_start(
 @pytest.mark.parametrize(
     ("case", "said"),
     [
-        ("spent", "Today's AI limit is used up."),
+        ("spent", DOLLARS_USED_UP),
         ("refusal", "The AI service declined to answer this."),
         ("crash", "Something went wrong. Try again."),
     ],

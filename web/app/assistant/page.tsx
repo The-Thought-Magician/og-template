@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import type { Act } from "@/components/assistant/act";
 import { Approvals } from "@/components/assistant/approvals";
+import { Google } from "@/components/assistant/google";
 import { AssistantChat } from "@/components/assistant/chat";
 import { History } from "@/components/assistant/history";
 import { Notes } from "@/components/assistant/notes";
@@ -80,7 +81,7 @@ function Desk() {
         <>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <p className="tabular-nums">
-              AI spending today: ${data.budget.spent_usd.toFixed(4)} of ${data.budget.limit_usd.toFixed(2)}
+              AI spending today: ${data.budget.spent_usd} of ${data.budget.limit_usd}
               <span className="block text-sm text-muted">The day is counted in {data.budget.timezone}.</span>
             </p>
             <button className={data.stopped ? "button" : "button-quiet"} disabled={busy} onClick={() => act("stop", { stopped: !data.stopped })}>
@@ -100,6 +101,10 @@ function Desk() {
           )}
           <AssistantChat messages={data.messages} stopped={data.stopped} voiceSeconds={data.voice_seconds} reload={load} />
           <Schedule reminders={data.reminders} events={data.events} busy={busy} act={act} />
+          {/* The Google part reads the address, which needs a boundary. */}
+          <Suspense fallback={null}>
+            <Google />
+          </Suspense>
           <Notes notes={data.notes} busy={busy} act={act} />
           <History notices={data.notices} activity={data.activity} busy={busy} act={act} />
           <Telegram telegram={data.telegram} busy={busy} act={act} />

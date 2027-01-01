@@ -250,6 +250,20 @@ async def test_the_file_cleanup_is_scheduled(
         assert json.loads(body) == {"job": "clean-files", "data": {}}
 
 
+@pytest.mark.parametrize(("money", "expected"), [(True, ["money-repeat"]), (False, [])])
+async def test_the_repeat_job_is_scheduled_daily_only_when_money_is_on(
+    services: Services, monkeypatch: pytest.MonkeyPatch, money: bool, expected: list[str]
+) -> None:
+    services.settings.money_enabled = money
+    services.settings.schedule_provider = "eventbridge"
+    made = FakeScheduler()
+    monkeypatch.setattr(worker, "connect", lambda *_: made)
+    await worker.schedule(services)
+    assert [entry[0] for entry in made.made] == expected
+    for _, cron, zone, _ in made.made:
+        assert (cron, zone) == ("7 0 * * *", "UTC")
+
+
 async def test_our_own_checker_is_scheduled_when_chosen(
     services: Services, monkeypatch: pytest.MonkeyPatch
 ) -> None:

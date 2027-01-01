@@ -25,6 +25,14 @@ from app.models import (
     CardLink,
     Checklist,
     ChecklistItem,
+    CrmBook,
+    CrmTask,
+    MoneyBudget,
+    MoneyCategory,
+    MoneyEntry,
+    MoneyLedger,
+    MoneyRepeat,
+    MoneySettlement,
     RowComment,
     TableColumn,
     TableForm,
@@ -38,7 +46,9 @@ CHANGED = "This changed while you worked. Try again."
 
 # The joins that lead from each thing to its board or book, what a person calls it, and the
 # board or book that holds it. The team of that board or book is what the person must be in.
-PATHS: dict[type, tuple[str, type[Board] | type[Book], tuple[tuple[type, Any], ...]]] = {
+PATHS: dict[
+    type, tuple[str, type[Board] | type[Book] | type[MoneyLedger], tuple[tuple[type, Any], ...]]
+] = {
     Board: ("board", Board, ()),
     BoardList: ("list", Board, ((Board, Board.id == BoardList.board_id),)),
     BoardLabel: ("label", Board, ((Board, Board.id == BoardLabel.board_id),)),
@@ -92,6 +102,12 @@ PATHS: dict[type, tuple[str, type[Board] | type[Book], tuple[tuple[type, Any], .
         Book,
         ((BookTable, BookTable.id == TableForm.table_id), (Book, Book.id == BookTable.book_id)),
     ),
+    CrmBook: ("crm", Book, ((Book, Book.id == CrmBook.book_id),)),
+    CrmTask: (
+        "crm task",
+        Book,
+        ((CrmBook, CrmBook.id == CrmTask.crm_id), (Book, Book.id == CrmBook.book_id)),
+    ),
     RowComment: (
         "row comment",
         Book,
@@ -100,6 +116,28 @@ PATHS: dict[type, tuple[str, type[Board] | type[Book], tuple[tuple[type, Any], .
             (BookTable, BookTable.id == TableRow.table_id),
             (Book, Book.id == BookTable.book_id),
         ),
+    ),
+    MoneyLedger: ("ledger", MoneyLedger, ()),
+    MoneyCategory: (
+        "category",
+        MoneyLedger,
+        ((MoneyLedger, MoneyLedger.id == MoneyCategory.ledger_id),),
+    ),
+    MoneyEntry: ("entry", MoneyLedger, ((MoneyLedger, MoneyLedger.id == MoneyEntry.ledger_id),)),
+    MoneyBudget: (
+        "budget",
+        MoneyLedger,
+        ((MoneyLedger, MoneyLedger.id == MoneyBudget.ledger_id),),
+    ),
+    MoneyRepeat: (
+        "repeat",
+        MoneyLedger,
+        ((MoneyLedger, MoneyLedger.id == MoneyRepeat.ledger_id),),
+    ),
+    MoneySettlement: (
+        "payment",
+        MoneyLedger,
+        ((MoneyLedger, MoneyLedger.id == MoneySettlement.ledger_id),),
     ),
 }
 
@@ -118,7 +156,19 @@ async def find[
     also: UUID | None = None,
 ) -> tuple[Row, Board, Role]: ...
 @overload
-async def find[Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableView, RowComment)](
+async def find[
+    Row: (
+        Book,
+        BookTable,
+        TableColumn,
+        TableForm,
+        TableRow,
+        TableView,
+        RowComment,
+        CrmBook,
+        CrmTask,
+    )
+](
     session: AsyncSession,
     model: type[Row],
     id: UUID,
@@ -128,6 +178,19 @@ async def find[Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableVie
     lock: bool = False,
     also: UUID | None = None,
 ) -> tuple[Row, Book, Role]: ...
+@overload
+async def find[
+    Row: (MoneyLedger, MoneyCategory, MoneyEntry, MoneyBudget, MoneyRepeat, MoneySettlement)
+](
+    session: AsyncSession,
+    model: type[Row],
+    id: UUID,
+    user_id: UUID,
+    needed: Role,
+    *,
+    lock: bool = False,
+    also: UUID | None = None,
+) -> tuple[Row, MoneyLedger, Role]: ...
 async def find[
     Row: (
         Board,
@@ -145,6 +208,14 @@ async def find[
         TableRow,
         TableView,
         RowComment,
+        MoneyLedger,
+        MoneyCategory,
+        MoneyEntry,
+        MoneyBudget,
+        MoneyRepeat,
+        MoneySettlement,
+        CrmBook,
+        CrmTask,
     )
 ](
     session: AsyncSession,
@@ -155,7 +226,7 @@ async def find[
     *,
     lock: bool = False,
     also: UUID | None = None,
-) -> tuple[Row, Board | Book, Role]:
+) -> tuple[Row, Board | Book | MoneyLedger, Role]:
     """The thing, its board or book, and the person's role in that team.
 
     With `lock`, the board or book, and `also` for a move to another board, stay locked until the

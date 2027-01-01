@@ -33,6 +33,9 @@ export function Header() {
               {config.files && <NavLink href="/files">Files</NavLink>}
               {config.boards && <NavLink href="/boards">Boards</NavLink>}
               {config.tables && <NavLink href="/tables">Tables</NavLink>}
+              {config.forms_app && <NavLink href="/forms">Forms</NavLink>}
+              {config.crm && <NavLink href="/crm">CRM</NavLink>}
+              {config.money && <NavLink href="/money">Money</NavLink>}
               {config.meetings && <NavLink href="/meetings">Meetings</NavLink>}
               {config.teams && <NavLink href="/teams">Teams</NavLink>}
               {user.assistant && <NavLink href="/assistant">Assistant</NavLink>}

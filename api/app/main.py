@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import (
     accounts,
+    ai_limits,
     alerts,
     auth,
     billing,
@@ -25,17 +26,46 @@ from app import (
     teams,
 )
 from app import ai as ai_routes
+from app.assistant import google_routes
 from app.assistant import routes as assistant
 from app.automations import routes as automation_routes
 from app.automations import run as automation_run
 from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
+from app.crm import assist as crm_assist
+from app.crm import books as crm_books
+from app.crm import duplicates as crm_duplicates
+from app.crm import emails as crm_emails
+from app.crm import imports as crm_imports
+from app.crm import numbers as crm_numbers
+from app.crm import pipeline as crm_pipeline
+from app.crm import row_page as crm_row_page
+from app.crm import tasks as crm_tasks
+from app.crm import timeline as crm_timeline
+from app.forms_app import apps as form_apps
+from app.forms_app import builder as form_builder
+from app.forms_app import confirm as form_confirm
+from app.forms_app import draft as form_draft
+from app.forms_app import embed as form_embed
+from app.forms_app import progress as form_progress
+from app.forms_app import results as form_results
+from app.forms_app import uploads as form_uploads
 from app.insights import routes as insights
 from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
 from app.meetings import routes as meeting_routes
 from app.meetings import tasks as meeting_tasks
+from app.money import balances as money_balances
+from app.money import bank_csv as money_bank_csv
+from app.money import budgets as money_budgets
+from app.money import categories as money_categories
+from app.money import claims as money_claims
+from app.money import entries as money_entries
+from app.money import ledgers as money_ledgers
+from app.money import read as money_read
+from app.money import repeats as money_repeats
+from app.money import summary as money_summary
 from app.platforms import connect, payments
 from app.platforms.ai_text import Writer
 from app.platforms.alerts import Alert
@@ -51,7 +81,7 @@ from app.platforms.storage import Storage
 from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
-from app.rate import HOUR, Window
+from app.rate import HOUR, MINUTE, Window
 from app.tables import (
     ask,
     book_change,
@@ -92,10 +122,15 @@ class Config(BaseModel):
     ai: bool
     boards: bool
     tables: bool
+    forms_app: bool
+    crm: bool
     meetings: bool
     talk: bool
     automations: bool
     automation_email: bool
+    # Whether an email provider is set, so that a form app can ask for one answer an email.
+    email: bool
+    money: bool
     teams: bool
     files: bool
     realtime: bool
@@ -210,6 +245,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Per person, in this process: talk recordings an hour, and presence at most once a second.
     app.state.talk_limit = Window(settings.talk_recordings_an_hour, HOUR)
     app.state.presence_limit = Window(1, 1.0)
+    app.state.progress_limit = form_progress.windows()
+    app.state.upload_limit = Window(form_uploads.UPLOADS_PER_MINUTE, MINUTE)
     app.state.captcha = (
         connect("captcha", settings.captcha_provider, http, Checker)
         if settings.captcha_provider
@@ -253,6 +290,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(insights.router)
     if settings.ai_text_provider:
         app.include_router(ai_routes.router)
+    if settings.ai_text_provider or settings.assistant_owner:
+        app.include_router(ai_limits.router)
     if settings.teams:
         app.include_router(teams.router)
     if settings.boards_enabled:
@@ -276,6 +315,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(shared_views.router)
         # Before the member's forms: /forms/show and /forms/send must not be read as a form's id.
         app.include_router(form_send.router)
+        if settings.forms_enabled:
+            app.include_router(form_confirm.router)
+            app.include_router(form_progress.router)
+            app.include_router(form_embed.router)
+            if settings.storage_provider:
+                app.include_router(form_uploads.router)
         app.include_router(forms.router)
         app.include_router(form_share.router)
         app.include_router(history.router)
@@ -289,6 +334,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(ask.router)
         if settings.storage_provider:
             app.include_router(row_files.files_router)
+    if settings.forms_enabled:
+        app.include_router(form_apps.router)
+        app.include_router(form_builder.router)
+        app.include_router(form_results.router)
+        app.include_router(form_draft.router)
+    if settings.crm_enabled:
+        app.include_router(crm_books.router)
+        app.include_router(crm_timeline.router)
+        app.include_router(crm_tasks.router)
+        app.include_router(crm_pipeline.router)
+        app.include_router(crm_duplicates.router)
+        app.include_router(crm_emails.router)
+        app.include_router(crm_assist.router)
+        app.include_router(crm_row_page.router)
+        app.include_router(crm_numbers.router)
+        app.include_router(crm_imports.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.meetings_enabled:
@@ -297,12 +358,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(meeting_tasks.router)
     if settings.assistant_owner:
         app.include_router(assistant.router)
+        app.include_router(google_routes.router)
     if settings.talk_enabled:
         app.include_router(talk.router)
     if settings.automations_enabled:
         # A change queues these jobs, so the web app must know them: fail at start if it does not.
         assert automation_run.RUN_JOB in JOBS and automation_run.TICK in JOBS
         app.include_router(automation_routes.router)
+    if settings.money_enabled:
+        app.include_router(money_ledgers.router)
+        app.include_router(money_categories.router)
+        app.include_router(money_entries.router)
+        app.include_router(money_budgets.router)
+        app.include_router(money_balances.router)
+        app.include_router(money_repeats.router)
+        app.include_router(money_claims.router)
+        app.include_router(money_bank_csv.router)
+        app.include_router(money_summary.router)
+        app.include_router(money_read.router)
     if settings.realtime_provider:
         app.include_router(live.router)
         app.include_router(presence.router)
@@ -320,10 +393,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ai=settings.ai_text_provider is not None,
             boards=settings.boards_enabled,
             tables=settings.tables_enabled,
+            forms_app=settings.forms_enabled,
+            crm=settings.crm_enabled,
             meetings=settings.meetings_enabled,
             talk=settings.talk_enabled and app.state.transcriber is not None,
             automations=settings.automations_enabled,
             automation_email=settings.automation_email,
+            email=app.state.email is not None,
+            money=settings.money_enabled,
             teams=settings.teams,
             files=settings.storage_provider is not None,
             realtime=settings.realtime_provider is not None,

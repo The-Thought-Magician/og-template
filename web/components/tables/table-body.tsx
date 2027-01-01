@@ -15,7 +15,7 @@ import { useOpenRow } from "./use-open-row";
 import { useRows } from "./use-rows";
 
 /** The grid of the open view: its rows, read a page at a time with the filter, sort and search that the page shows. */
-export function TableBody({ book, table, view, act, version, draft, search }: { book: Book; table: BookTable; view: TableView; act: BookAct; version: number; draft: Draft; search: string }) {
+export function TableBody({ book, table, view, act, version, draft, search, record }: { book: Book; table: BookTable; view: TableView; act: BookAct; version: number; draft: Draft; search: string; record?: (id: string) => string }) {
   const { config } = useSession();
   const params = useSearchParams();
   const rows = useRows(table.id, { filter: draft.filter, sort: draft.sort }, search, version);
@@ -63,6 +63,7 @@ export function TableBody({ book, table, view, act, version, draft, search }: { 
           reload={rows.reload}
           more={rows.more}
           open={openRow}
+          record={record}
         />
       )}
       {rowId && <RowDialog key={rowId} book={book} table={table} ctx={ctx} rowId={rowId} ids={rows.rows.map((row) => row.id)} version={version} act={act} onRow={openRow} />}

@@ -454,6 +454,8 @@ class TableForm(Base):
     open: Mapped[bool]
     # Answers a day to the whole form, unless an owner changes it.
     daily_limit: Mapped[int] = mapped_column(default=200, server_default=text("200"))
+    # A form app's pages, questions and settings (see app/forms_app). Empty for a plain form.
+    design: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -468,6 +470,47 @@ class FormSend(Base):
     day: Mapped[date] = mapped_column(primary_key=True)
     address_hash: Mapped[str] = mapped_column(primary_key=True)
     count: Mapped[int]
+
+
+class FormCount(Base):
+    """How many times a day a form was started, left at a question, finished or answered. No
+    visitor is kept, only counts. `question` is "" unless the event is a leaving at a question."""
+
+    __tablename__ = "form_counts"
+
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+    event: Mapped[str] = mapped_column(primary_key=True)
+    question: Mapped[str] = mapped_column(primary_key=True, server_default=text("''"))
+    count: Mapped[int]
+
+
+class FormAnswerEmail(Base):
+    """An email that has answered a form whose answers are one an email. Kept as a keyed hash."""
+
+    __tablename__ = "form_answer_emails"
+
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), primary_key=True
+    )
+    address_hash: Mapped[str] = mapped_column(primary_key=True)
+
+
+class FormPending(Base):
+    """An answer waiting for its email to be confirmed by the link in it, for a day at most."""
+
+    __tablename__ = "form_pending"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), index=True
+    )
+    address_hash: Mapped[str]
+    cells: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    expires_at: Mapped[datetime]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class RowChange(Base):
@@ -744,6 +787,45 @@ class AiRequests(Base):
     user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     day: Mapped[date]
     used: Mapped[int]
+
+
+class AiLimits(Base):
+    """What one person set for their own AI use. Null means the default: no request cap, and the
+    assistant's start value for dollars. Dollars are in billionths of a US dollar."""
+
+    __tablename__ = "ai_limits"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    requests_a_day: Mapped[int | None]
+    dollars_a_day: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class AiPersonRequests(Base):
+    """One person's AI requests on one day, in a team or outside one. Their own cap reads it."""
+
+    __tablename__ = "ai_person_requests"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+    used: Mapped[int]
+
+
+class AssistantGrant(Base):
+    """A person's Google grant for the assistant, one for mail and one for calendar. The refresh
+    token is sealed. `gone` means Google no longer accepts it, so the person must connect again."""
+
+    __tablename__ = "assistant_grants"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    service: Mapped[str] = mapped_column(primary_key=True)
+    sealed: Mapped[str]
+    gone: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
 
 class AssistantSpend(Base):
@@ -1223,4 +1305,254 @@ class Notice(Base):
     team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
     text: Mapped[str]
     read_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MoneyLedger(Base):
+    """A book of money in and out for a home, a trip or a small firm. Its currency is fixed once
+    it has entries."""
+
+    __tablename__ = "money_ledgers"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str]
+    currency: Mapped[str] = mapped_column(String(3))
+    archived_at: Mapped[datetime | None]
+    made_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MoneyCategory(Base):
+    """Where money goes: a spending or an income category. Titles are unique in the ledger
+    whatever their case."""
+
+    __tablename__ = "money_categories"
+    __table_args__ = (
+        Index("ux_money_categories_title", "ledger_id", text("lower(title)"), unique=True),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_ledgers.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str]
+    colour: Mapped[str]
+    kind: Mapped[str]
+    position: Mapped[int]
+    archived_at: Mapped[datetime | None]
+
+
+class MoneyEntry(Base):
+    """One amount in or out, on a day. `state` is "ok" or a claim's: waiting, approved, refused
+    or paid. A repeat's day is kept in `MoneyRepeatMade`, not here, so a change or a removal of
+    the entry does not make it again."""
+
+    __tablename__ = "money_entries"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_money_entries_amount"),
+        CheckConstraint("kind IN ('spending', 'income')", name="ck_money_entries_kind"),
+        CheckConstraint(
+            "state IN ('ok', 'waiting', 'approved', 'refused', 'paid')",
+            name="ck_money_entries_state",
+        ),
+        CheckConstraint("source IN ('hand', 'csv', 'repeat')", name="ck_money_entries_source"),
+        Index("ix_money_entries_ledger_day", "ledger_id", "day"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(ForeignKey("money_ledgers.id", ondelete="CASCADE"))
+    kind: Mapped[str]
+    amount: Mapped[int] = mapped_column(BigInteger)
+    day: Mapped[date]
+    category_id: Mapped[UUID] = mapped_column(ForeignKey("money_categories.id"), index=True)
+    what: Mapped[str]
+    note: Mapped[str | None]
+    paid_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    made_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    receipt_file_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("files.id", ondelete="SET NULL")
+    )
+    source: Mapped[str]
+    repeat_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("money_repeats.id", ondelete="SET NULL")
+    )
+    state: Mapped[str] = mapped_column(server_default=text("'ok'"))
+    claimed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # The reason a claim was refused with.
+    claim_reason: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MoneyShare(Base):
+    """One person's part of an entry that is split. The parts add up to the entry's amount. A
+    person who left the team keeps the part with no user."""
+
+    __tablename__ = "money_shares"
+    __table_args__ = (CheckConstraint("amount >= 0", name="ck_money_shares_amount"),)
+
+    entry_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_entries.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    amount: Mapped[int] = mapped_column(BigInteger)
+
+
+class MoneyBudget(Base):
+    """The amount of a category from `month` until the next budget of that category."""
+
+    __tablename__ = "money_budgets"
+    __table_args__ = (
+        UniqueConstraint("ledger_id", "category_id", "month", name="ux_money_budgets_month"),
+        CheckConstraint("amount >= 0", name="ck_money_budgets_amount"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_ledgers.id", ondelete="CASCADE"), index=True
+    )
+    category_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_categories.id", ondelete="CASCADE"), index=True
+    )
+    month: Mapped[date]
+    amount: Mapped[int] = mapped_column(BigInteger)
+    carry_over: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+
+class MoneyRepeat(Base):
+    """A rule that makes an entry every week, month or year, from a day until a day."""
+
+    __tablename__ = "money_repeats"
+    __table_args__ = (
+        CheckConstraint("every IN ('week', 'month', 'year')", name="ck_money_repeats_every"),
+        CheckConstraint("amount > 0", name="ck_money_repeats_amount"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_ledgers.id", ondelete="CASCADE"), index=True
+    )
+    every: Mapped[str]
+    from_day: Mapped[date]
+    until_day: Mapped[date | None]
+    kind: Mapped[str]
+    amount: Mapped[int] = mapped_column(BigInteger)
+    category_id: Mapped[UUID] = mapped_column(ForeignKey("money_categories.id"))
+    what: Mapped[str]
+    note: Mapped[str | None]
+    paid_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    made_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # The shares each entry it makes gets: {"mode", "people": [{"user", "value"}]}.
+    split: Mapped[dict[str, Any] | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MoneyRepeatMade(Base):
+    """A day a repeat has made an entry for. Kept when that entry is changed or deleted, so the
+    day is never made again. Written in the same transaction as the entry."""
+
+    __tablename__ = "money_repeat_made"
+
+    repeat_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_repeats.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+
+
+class MoneySettlement(Base):
+    """A payment between two people, which is no spending."""
+
+    __tablename__ = "money_settlements"
+    __table_args__ = (CheckConstraint("amount > 0", name="ck_money_settlements_amount"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_ledgers.id", ondelete="CASCADE"), index=True
+    )
+    from_user: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    to_user: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    day: Mapped[date]
+    made_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class FormUpload(Base):
+    """A file a visitor sent to a form, until an answer takes it. Its secret is kept as a hash. A
+    file that no answer takes is removed a day after it was sent, by the clean-up of files."""
+
+    __tablename__ = "form_uploads"
+
+    file_id: Mapped[UUID] = mapped_column(
+        ForeignKey("files.id", ondelete="CASCADE"), primary_key=True
+    )
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), index=True
+    )
+    question: Mapped[str]
+    secret_hash: Mapped[str]
+    day: Mapped[date]
+
+
+class CrmBook(Base):
+    """A CRM: a book with the tables People, Companies and Deals. `roles` holds the ids of the
+    tables and columns that have a meaning, by name: "people", "deals.stage" and so on."""
+
+    __tablename__ = "crm_books"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), unique=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    roles: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    # The chance of each stage, in per cent, set by an owner.
+    chances: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    # A deal standing longer than this many days in one open stage is marked.
+    stale_days: Mapped[int] = mapped_column(default=14, server_default=text("14"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CrmEntry(Base):
+    """One line of a CRM timeline on a person, company or deal: a note, call, email, meeting, a
+    move to another stage (with the days it stood in the last one), or a joined row."""
+
+    __tablename__ = "crm_entries"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    crm_id: Mapped[UUID] = mapped_column(ForeignKey("crm_books.id", ondelete="CASCADE"), index=True)
+    row_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str]
+    text: Mapped[str]
+    days: Mapped[int | None]
+    meeting_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("meetings.id", ondelete="SET NULL"), index=True
+    )
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CrmTask(Base):
+    """A task of a CRM: its day, the person row or deal it is about, and the team member who does
+    it. No person means everybody's."""
+
+    __tablename__ = "crm_tasks"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    crm_id: Mapped[UUID] = mapped_column(ForeignKey("crm_books.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str]
+    day: Mapped[date] = mapped_column(index=True)
+    done: Mapped[bool] = mapped_column(default=False, server_default=false())
+    row_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="SET NULL"), index=True
+    )
+    person_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

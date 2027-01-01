@@ -48,6 +48,7 @@ export function open(page: ReactNode, routes: Record<string, Answer | Answer[]> 
 
 export const signedOut = () => json({ detail: "Log in first." }, 401);
 
+/** The caller is in one team, which holds the form app f1 and gives the caller this role. */
 export class Boundary extends Component<{ children: ReactNode }, { digest?: string }> {
   state: { digest?: string } = {};
   static getDerivedStateFromError(error: { digest?: string }) {

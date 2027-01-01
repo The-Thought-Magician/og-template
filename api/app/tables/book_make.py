@@ -281,8 +281,12 @@ async def make_book(
         await session.flush()
         session.add(grid_view(table.id, 1))
         tables.append((table, spec))
+    # Every name column first: a link adds its partner to the other table, which must not come
+    # before the name of that table.
     for table, spec in tables:
-        for column_spec in spec["columns"]:
+        await plain_column(session, table, spec["columns"][0])
+    for table, spec in tables:
+        for column_spec in spec["columns"][1:]:
             if column_spec["kind"] not in COMPUTED:
                 await plain_column(session, table, column_spec)
     for table, spec in tables:

@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.config import AppSettings
+from app.crm.stages import NewDeals, new_deals
 from app.db import Session
 from app.imports import body_of
 from app.inputs import Colour, Title
@@ -227,9 +228,11 @@ async def write(
     table_id: UUID,
     targets: list[Target],
     sheet: Sheet,
+    deals: NewDeals | None = None,
 ) -> tuple[int, dict[str, int]]:
     """Writes the rows of the sheet into the table's target columns, in batches. A cell that does
-    not fit its kind is left out and counted under its column's title. Call with the team locked."""
+    not fit its kind is left out and counted under its column's title. Call with the team locked.
+    `deals` gives a CRM's deals their first stage when the file leaves it empty."""
     scope = Scope(session, team_id)
     start = await end_of(session, TableRow, TableRow.table_id == table_id)
     now = datetime.now(UTC)
@@ -247,6 +250,8 @@ async def write(
                     continue
                 if value is not None:
                     cells[str(target.column_id)] = value
+            if deals is not None:
+                cells = deals.fill(cells, by_hand=False)
             batch.append(
                 {
                     "id": uuid4(),
@@ -372,7 +377,8 @@ async def import_csv(
         table, book, _ = await find(session, BookTable, where.table, user_id, "member", lock=True)
         targets = mapped(sheet, await columns_of(session, table.id), where.columns)
         await check_room(session, table.id, team_id, sheet.rows, settings)
-        rows, left = await write(session, team_id, user_id, table.id, targets, sheet)
+        deals = await new_deals(session, table.id)
+        rows, left = await write(session, team_id, user_id, table.id, targets, sheet, deals)
         made = Written(book=book, table_id=table.id, rows=rows, left_out=left)
     await session.commit()
     tell(team_id, made.book.id)

@@ -70,8 +70,12 @@ They call your app instead of waiting to be asked, so a worker cannot read them.
 
 `SCHEDULE_PROVIDER` is `eventbridge` (Amazon EventBridge Scheduler, or our server) or `cloud_scheduler` (Google, with `pubsub`).
 The worker then makes its own schedules when it starts.
-Today there is one: the file cleanup of [storage.md](storage.md), every hour.
-Without `SCHEDULE_PROVIDER`, run that command yourself.
+Today there are two.
+The file cleanup of [storage.md](storage.md) runs every hour.
+With `MONEY_ENABLED=true`, the repeating entries of money run every day at 00:07 UTC (`money-repeat`).
+That job makes the entries of every rule for the last 31 days, today included, that no earlier run or month opening made, so a missed run is caught up.
+Each made day is kept, so a day is never made twice, even when an entry is deleted or moved.
+Without `SCHEDULE_PROVIDER`, run the cleanup command yourself; the repeating entries are then made when a month is opened.
 
 ## Our own server
 
