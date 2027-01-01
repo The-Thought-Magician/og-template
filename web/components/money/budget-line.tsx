@@ -71,9 +71,11 @@ export function BudgetLine({ ctx, month, row, onSaved }: { ctx: Ctx; month: stri
         {row.title}
         {row.archived && <span className="text-sm font-normal text-muted">Archived</span>}
       </h3>
-      <div role="img" aria-label={words} className="h-3 w-full max-w-md overflow-hidden rounded-full bg-border">
-        <div className={`h-full ${row.over ? "bg-danger" : "bg-accent"}`} style={{ width: `${percent}%` }} />
-      </div>
+      {row.budget !== null && (
+        <div role="img" aria-label={words} className="h-3 w-full max-w-md overflow-hidden rounded-full bg-border">
+          <div className={`h-full ${row.over ? "bg-danger" : "bg-accent"}`} style={{ width: `${percent}%` }} />
+        </div>
+      )}
       <p className="tabular-nums">{words}</p>
       {note && <p>{note}</p>}
       {canSet && (

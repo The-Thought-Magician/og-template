@@ -27,6 +27,8 @@ describe("the budgets of the month", () => {
     expect(screen.getByRole("form", { name: "Set the budget for Home" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Budget for Home" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Budget for Food" })).toHaveValue("2000.00");
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    expect(screen.getByText("Nothing set. Spent ₹0.00.")).toBeInTheDocument();
   });
 
   test("an archived category keeps its spending but cannot be set", async () => {
