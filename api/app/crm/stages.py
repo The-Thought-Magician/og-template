@@ -1,6 +1,7 @@
 """What a change of a deal's stage does in its CRM. Called by the row change route, under the book's
 lock, before anything is committed: a refusal here leaves the whole change unsaved."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -9,11 +10,44 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.crm.scope import crm_of_table, table_of
+from app.crm.scope import crm_of_table, stage_choices, table_of
 from app.models import CrmEntry, TableColumn, TableRow
 
 REMOVED = "Removed stage"
 WHY_LOST = "Say why the deal was lost."
+
+
+@dataclass(frozen=True)
+class NewDeals:
+    """What a deal gets when it is made or imported into a CRM's deals table: the first stage when
+    it has none. A deal made by hand as Lost also needs its reason; an import does not."""
+
+    stage: str
+    first: str
+    lost: str
+    reason: str
+
+    def fill(self, cells: dict[str, Any], *, by_hand: bool) -> dict[str, Any]:
+        kept = dict(cells)
+        if kept.get(self.stage) is None:
+            kept[self.stage] = self.first
+        if by_hand and kept[self.stage] == self.lost and not kept.get(self.reason):
+            raise HTTPException(422, WHY_LOST)
+        return kept
+
+
+async def new_deals(session: AsyncSession, table_id: UUID) -> NewDeals | None:
+    """The rules for new deals of this table, or None when the table is not a CRM's deals."""
+    crm = await crm_of_table(session, table_id)
+    if crm is None or table_of(crm, "deals") != table_id:
+        return None
+    first = (await stage_choices(session, crm.roles))[0]["id"]
+    return NewDeals(
+        stage=crm.roles["deals.stage"],
+        first=first,
+        lost=crm.roles["deals.lost"],
+        reason=crm.roles["deals.lost_because"],
+    )
 
 
 async def last_move(session: AsyncSession, row: TableRow) -> datetime:

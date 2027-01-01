@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import update
 from test_crm_books import crm_with_roles, stage_choices
+from test_crm_imports import into
 from test_crm_timeline import change, stage_id
 from test_tables_books import ok, shown
 from test_teams import Join, add
@@ -38,6 +39,8 @@ async def deal(
     cells: dict[str, Any] = {roles["deals.title"]: title}
     if stage is not None:
         cells[roles["deals.stage"]] = stage_id(book, stage)
+    if stage == "Lost":
+        cells[roles["deals.lost_because"]] = "Price"
     if value is not None:
         cells[roles["deals.value"]] = value
     body = {"rows": [{"cells": cells}]}
@@ -75,8 +78,9 @@ async def test_each_stage_counts_and_sums_its_deals_with_the_expected_value(
         "Won",
         "Lost",
     ]
-    assert (line(body, "New")["count"], line(body, "New")["total"]) == (1, "100")
-    assert line(body, "New")["expected"] == "10"
+    # F has no stage, so it is a new deal and gets the first stage, New.
+    assert (line(body, "New")["count"], line(body, "New")["total"]) == (2, "1099")
+    assert line(body, "New")["expected"] == "109.9"
     assert line(body, "Talking")["total"] == "50.5"
     assert line(body, "Talking")["expected"] == "15.15"
     assert line(body, "Offer")["expected"] == "120"
@@ -255,3 +259,44 @@ async def test_an_added_stage_is_open_in_its_place_with_chance_zero(
     assert body["chances"][demo] == 0
     assert line(body, "Demo")["count"] == 1
     assert line(body, "Demo")["expected"] == "0"
+
+
+async def test_a_new_deal_without_a_stage_gets_the_first_stage(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
+    await deal(ada, crm, book, "A", None, "10")
+    body = await pipeline(ada, crm["id"])
+    assert (line(body, "New")["count"], line(body, "New")["total"]) == (1, "10")
+
+
+async def test_a_deal_made_by_hand_as_lost_needs_its_reason(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
+    cells = {
+        crm["roles"]["deals.title"]: "Pilot",
+        crm["roles"]["deals.stage"]: stage_id(book, "Lost"),
+    }
+    url = f"/api/tables/{crm['roles']['deals']}/rows"
+    refused = await ada.post(url, json={"rows": [{"cells": cells}]})
+    assert refused.status_code == 422
+    assert refused.json() == {"detail": "Say why the deal was lost."}
+    cells[crm["roles"]["deals.lost_because"]] = "Price"
+    await ok(ada.post(url, json={"rows": [{"cells": cells}]}))
+    assert line(await pipeline(ada, crm["id"]), "Lost")["count"] == 1
+
+
+async def test_a_deal_imported_as_lost_needs_no_reason_and_an_empty_stage_gets_the_first(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    query = await into(app, crm, "deals", [("Title", "Title"), ("Stage", "Stage")])
+    text = "Title,Stage\nPilot,\nOld,Lost\n"
+    response = await ada.post(
+        f"/api/teams/{crm['team_id']}/import/csv",
+        params={"into": query},
+        content=text.encode(),
+        headers={"Content-Type": "text/csv"},
+    )
+    assert response.status_code == 201, response.text
+    body = await pipeline(ada, crm["id"])
+    assert (line(body, "New")["count"], line(body, "Lost")["count"]) == (1, 1)

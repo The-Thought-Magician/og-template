@@ -167,8 +167,11 @@ async def write_new_rows(
     now = datetime.now(UTC)
     new: list[TableRow] = []
     links: list[tuple[UUID, list[tuple[TableColumn, LinkEdit]]]] = []
+    deals = await crm_stages.new_deals(session, table_id)
     for number, given in enumerate(rows, 1):
         kept, pairs = await cells_to_store(scope, columns, given.cells, number)
+        if deals is not None:
+            kept = deals.fill(kept, by_hand=True)
         row = TableRow(
             id=uuid4(),
             table_id=table.id,

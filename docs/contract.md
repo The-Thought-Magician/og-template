@@ -969,6 +969,7 @@ type Pipeline = { stages: StageLine[]; chances: Record<string, number>; stale_da
 - Deals without a stage are counted nowhere.
 - `POST` sets the chances of the stages it names by their ids (each 0 to 100, any other id else 422 "Pick a stage of this pipeline.") and `stale_days` (1 to 365). Only an owner may set them.
 - Moving a deal to **Lost** needs its reason, `deals.lost_because`: in the same change, or already kept. Without it the whole change is refused with 422 "Say why the deal was lost.".
+- A deal made or imported without a stage gets the first stage of the pipeline. A deal made by hand as Lost needs its reason too, in the same request (422 "Say why the deal was lost."); a file imported into the deals table does not.
 - Moving a deal to **Won** sets its close day (`deals.close_day`) to today in UTC, when the close day is empty.
 - The rules find the stages by their names, so a stage that is renamed loses them; keep Won and Lost as they are.
 
