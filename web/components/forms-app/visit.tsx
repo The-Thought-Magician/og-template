@@ -21,11 +21,13 @@ function pickNumber(event: KeyboardEvent, box: HTMLElement) {
   const choiceInput = target.matches('input[type="radio"], input[type="checkbox"]');
   const typing = target.matches("input, textarea, select") && !choiceInput;
   const inside = box.contains(target) || target === document.body;
-  if (!inside || !/^[1-9]$/.test(event.key) || typing || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!inside || !/^[0-9]$/.test(event.key) || typing || event.ctrlKey || event.metaKey || event.altKey) return;
   const groups = box.querySelectorAll("fieldset");
   const group = target.closest("fieldset") ?? (groups.length === 1 ? groups[0] : null);
+  // A scale starts at 0, so its key 0 is its first box; the choices and a rating start at 1.
+  const first = Number(group?.dataset.first ?? 1);
   const inputs = group?.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]');
-  inputs?.[Number(event.key) - 1]?.click();
+  inputs?.[Number(event.key) - first]?.click();
 }
 
 /**

@@ -1,5 +1,6 @@
 "use client";
 
+import { NUMBERS, NumberRow } from "@/components/forms-app/number-row";
 import type { FormPage, FormQuestion } from "@/lib/api";
 
 /** How the page looks to a visitor. Nothing here can be typed in; it shows the layout only. */
@@ -66,9 +67,10 @@ function Answer({ question }: { question: FormQuestion }) {
     case "file":
       return <input type="file" className="input" disabled aria-label={question.label} />;
     case "scale":
-      return <input type="number" className="input" min={0} max={10} disabled aria-label={question.label} />;
-    case "rating":
-      return <p>Stars</p>;
+    case "rating": {
+      const { from, to } = NUMBERS[question.kind];
+      return <NumberRow name={question.label} from={from} to={to} disabled />;
+    }
     default:
       return <input type={INPUT_TYPES[question.kind] ?? "text"} className="input" disabled aria-label={question.label} />;
   }

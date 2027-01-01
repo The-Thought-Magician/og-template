@@ -263,6 +263,34 @@ describe("a form app, answered one question at a time", () => {
     expect(screen.getByLabelText("1. Beta")).not.toBeChecked();
   });
 
+  test("a scale is a row of boxes from 0 to 10, a rating one from 1 to 5, and a click or a number key picks one", async () => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.step = "page";
+    design.pages[0].questions = [q("score", "scale", { label: "Score", column: "c-score" }), q("stars", "rating", { label: "Stars", column: "c-stars" })];
+    const calls = open(<Form />, routes(pub(design), { "POST /api/forms/send": () => thanked() }));
+    const score = await screen.findByRole("group", { name: "Score" });
+    const stars = screen.getByRole("group", { name: "Stars" });
+    expect(within(score).getAllByRole("radio")).toHaveLength(11);
+    expect(within(stars).getAllByRole("radio")).toHaveLength(5);
+    await user_.click(within(score).getByRole("radio", { name: "7" }));
+    expect(within(score).getByRole("radio", { name: "7" })).toBeChecked();
+    await user_.keyboard("0");
+    expect(within(score).getByRole("radio", { name: "0" })).toBeChecked();
+    await user_.click(within(score).getByRole("radio", { name: "0" }));
+    await user_.keyboard("3");
+    expect(within(score).getByRole("radio", { name: "3" })).toBeChecked();
+    await user_.click(within(stars).getByRole("radio", { name: "2" }));
+    await user_.keyboard("0");
+    expect(within(stars).getByRole("radio", { name: "2" })).toBeChecked();
+    await user_.keyboard("5");
+    expect(within(stars).getByRole("radio", { name: "5" })).toBeChecked();
+    await user_.click(screen.getByRole("button", { name: design.button }));
+    await screen.findByRole("status");
+    const sent = calls.find((call) => call.route === "POST /api/forms/send")?.body as { cells: Record<string, unknown> };
+    expect(sent.cells).toEqual({ "c-score": 3, "c-stars": 5 });
+  });
+
   test("a number key picks the choice with that number, but not while a number is typed", async () => {
     const user_ = userEvent.setup();
     const design = two();
@@ -385,8 +413,8 @@ describe("a form app, answered one page at a time", () => {
     await user_.type(screen.getByLabelText("Site"), "https://example.com");
     await user_.type(screen.getByLabelText("Tel"), "123");
     fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2027-01-02" } });
-    await user_.type(screen.getByLabelText("Score"), "7");
-    await user_.selectOptions(screen.getByLabelText("Stars"), "4");
+    await user_.click(within(screen.getByRole("group", { name: "Score" })).getByRole("radio", { name: "7" }));
+    await user_.click(within(screen.getByRole("group", { name: "Stars" })).getByRole("radio", { name: "4" }));
     await user_.type(screen.getByLabelText("Count"), "3");
     await user_.type(screen.getByLabelText("Notes"), "Hi");
     await user_.click(screen.getByRole("button", { name: "Next" }));
@@ -472,13 +500,11 @@ describe("the edges of a form app", () => {
     };
     open(<Form />, routes(pub(design)));
     expect(await screen.findByText("Welcome")).toBeInTheDocument();
-    await user_.selectOptions(screen.getByLabelText("Stars (required)"), "3");
-    await user_.selectOptions(screen.getByLabelText("Stars (required)"), "");
     expect(screen.getByText("Full name")).toBeInTheDocument();
     await user_.click(screen.getByRole("button", { name: design.button }));
     expect(await screen.findByText("Notes is required.")).toBeInTheDocument();
     expect(screen.getByLabelText("Notes (required)")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByLabelText("Stars (required)")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("group", { name: "Stars (required)" })).toHaveAccessibleDescription("Stars is required.");
     expect(screen.getByLabelText("Name (required)")).toHaveAttribute("aria-invalid", "true");
   });
 

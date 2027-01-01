@@ -2,10 +2,11 @@
 
 import { useId, useRef } from "react";
 import { useFocusAfter } from "@/components/forms-app/focus-after";
+import { NUMBERS, NumberRow } from "@/components/forms-app/number-row";
 import type { FormQuestion } from "@/lib/api";
 import { FILES_PER_QUESTION, filesOf, gridOf, type SentFile } from "@/lib/form-visit";
 
-const TYPES: Record<string, string> = { text: "text", url: "url", email: "email", phone: "tel", number: "number", date: "date", scale: "number" };
+const TYPES: Record<string, string> = { text: "text", url: "url", email: "email", phone: "tel", number: "number", date: "date" };
 
 /** The same list with two items swapped, as a ranking moves one choice up or down. */
 function swapped(order: string[], at: number, to: number): string[] {
@@ -174,6 +175,17 @@ export function VisitQuestion({
         })}
       </fieldset>
     );
+  } else if (question.kind === "scale" || question.kind === "rating") {
+    const { from, to } = NUMBERS[question.kind];
+    control = (
+      <fieldset data-first={from} aria-describedby={described} className="grid gap-2">
+        <legend className="font-medium">
+          {question.label}
+          {required}
+        </legend>
+        <NumberRow name={id} from={from} to={to} value={value} onChange={onChange} />
+      </fieldset>
+    );
   } else if (question.kind === "file") {
     const files: SentFile[] = filesOf(value);
     const full = files.length >= FILES_PER_QUESTION;
@@ -235,15 +247,6 @@ export function VisitQuestion({
         {required}
         {question.kind === "long_text" ? (
           <textarea id={id} className="input min-h-24" aria-describedby={described} aria-invalid={error ? true : undefined} value={typeof value === "string" ? value : ""} onChange={(event) => onChange(event.target.value)} />
-        ) : question.kind === "rating" ? (
-          <select id={id} className="input" aria-describedby={described} aria-invalid={error ? true : undefined} value={typeof value === "number" ? String(value) : ""} onChange={(event) => onChange(event.target.value === "" ? undefined : Number(event.target.value))}>
-            <option value="">Choose a rating</option>
-            {[1, 2, 3, 4, 5].map((stars) => (
-              <option key={stars} value={stars}>
-                {stars}
-              </option>
-            ))}
-          </select>
         ) : (
           <input id={id} type={TYPES[question.kind]} className="input" aria-describedby={described} aria-invalid={error ? true : undefined} value={typeof value === "string" || typeof value === "number" ? String(value) : ""} onChange={(event) => onChange(event.target.value)} />
         )}

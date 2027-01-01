@@ -369,6 +369,9 @@ describe("the preview", () => {
     expect(screen.getByText("Help")).toBeInTheDocument();
     expect(screen.getAllByText("Alpha").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    const how = screen.getByRole("region", { name: "How it looks" });
+    expect(within(how).getByRole("radio", { name: "10" })).toBeDisabled();
+    expect(within(how).getAllByRole("radio", { name: "5" })).toHaveLength(2);
   });
 });
 
