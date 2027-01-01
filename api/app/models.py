@@ -1224,3 +1224,170 @@ class Notice(Base):
     text: Mapped[str]
     read_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MoneyLedger(Base):
+    """A book of money in and out for a home, a trip or a small firm. Its currency is fixed once
+    it has entries."""
+
+    __tablename__ = "money_ledgers"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str]
+    currency: Mapped[str] = mapped_column(String(3))
+    archived_at: Mapped[datetime | None]
+    made_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MoneyCategory(Base):
+    """Where money goes: a spending or an income category. Titles are unique in the ledger
+    whatever their case."""
+
+    __tablename__ = "money_categories"
+    __table_args__ = (
+        Index("ux_money_categories_title", "ledger_id", text("lower(title)"), unique=True),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_ledgers.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str]
+    colour: Mapped[str]
+    kind: Mapped[str]
+    position: Mapped[int]
+    archived_at: Mapped[datetime | None]
+
+
+class MoneyEntry(Base):
+    """One amount in or out, on a day. `state` is "ok" or a claim's: waiting, approved, refused
+    or paid. `repeat_id` and `day` are unique together, so a repeat is made once a day."""
+
+    __tablename__ = "money_entries"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_money_entries_amount"),
+        CheckConstraint("kind IN ('spending', 'income')", name="ck_money_entries_kind"),
+        CheckConstraint(
+            "state IN ('ok', 'waiting', 'approved', 'refused', 'paid')",
+            name="ck_money_entries_state",
+        ),
+        CheckConstraint("source IN ('hand', 'csv', 'repeat')", name="ck_money_entries_source"),
+        Index("ix_money_entries_ledger_day", "ledger_id", "day"),
+        Index(
+            "ux_money_entries_repeat",
+            "repeat_id",
+            "day",
+            unique=True,
+            postgresql_where=text("repeat_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(ForeignKey("money_ledgers.id", ondelete="CASCADE"))
+    kind: Mapped[str]
+    amount: Mapped[int] = mapped_column(BigInteger)
+    day: Mapped[date]
+    category_id: Mapped[UUID] = mapped_column(ForeignKey("money_categories.id"), index=True)
+    what: Mapped[str]
+    note: Mapped[str | None]
+    paid_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    made_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    receipt_file_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("files.id", ondelete="SET NULL")
+    )
+    source: Mapped[str]
+    repeat_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("money_repeats.id", ondelete="SET NULL")
+    )
+    state: Mapped[str] = mapped_column(server_default=text("'ok'"))
+    claimed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # The reason a claim was refused with.
+    claim_reason: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MoneyShare(Base):
+    """One person's part of an entry that is split. The parts add up to the entry's amount. A
+    person who left the team keeps the part with no user."""
+
+    __tablename__ = "money_shares"
+    __table_args__ = (CheckConstraint("amount >= 0", name="ck_money_shares_amount"),)
+
+    entry_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_entries.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    amount: Mapped[int] = mapped_column(BigInteger)
+
+
+class MoneyBudget(Base):
+    """The amount of a category from `month` until the next budget of that category."""
+
+    __tablename__ = "money_budgets"
+    __table_args__ = (
+        UniqueConstraint("ledger_id", "category_id", "month", name="ux_money_budgets_month"),
+        CheckConstraint("amount >= 0", name="ck_money_budgets_amount"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_ledgers.id", ondelete="CASCADE"), index=True
+    )
+    category_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_categories.id", ondelete="CASCADE"), index=True
+    )
+    month: Mapped[date]
+    amount: Mapped[int] = mapped_column(BigInteger)
+    carry_over: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+
+class MoneyRepeat(Base):
+    """A rule that makes an entry every week, month or year, from a day until a day."""
+
+    __tablename__ = "money_repeats"
+    __table_args__ = (
+        CheckConstraint("every IN ('week', 'month', 'year')", name="ck_money_repeats_every"),
+        CheckConstraint("amount > 0", name="ck_money_repeats_amount"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_ledgers.id", ondelete="CASCADE"), index=True
+    )
+    every: Mapped[str]
+    from_day: Mapped[date]
+    until_day: Mapped[date | None]
+    kind: Mapped[str]
+    amount: Mapped[int] = mapped_column(BigInteger)
+    category_id: Mapped[UUID] = mapped_column(ForeignKey("money_categories.id"))
+    what: Mapped[str]
+    note: Mapped[str | None]
+    paid_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    made_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # The shares each entry it makes gets: {"mode", "people": [{"user", "value"}]}.
+    split: Mapped[dict[str, Any] | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MoneySettlement(Base):
+    """A payment between two people, which is no spending."""
+
+    __tablename__ = "money_settlements"
+    __table_args__ = (CheckConstraint("amount > 0", name="ck_money_settlements_amount"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    ledger_id: Mapped[UUID] = mapped_column(
+        ForeignKey("money_ledgers.id", ondelete="CASCADE"), index=True
+    )
+    from_user: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    to_user: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    day: Mapped[date]
+    made_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

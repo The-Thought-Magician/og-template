@@ -201,3 +201,12 @@ export type AutomationRun = { id: string; state: "queued" | "running" | "done" |
 export type AutomationNotice = { id: string; team_id: string | null; text: string; read_at: string | null; created_at: string };
 /** Where a person is, sent to `POST /api/presence`. Only ids: never a value of a cell or card. */
 export type PresencePlace = { kind: "book" | "board"; id: string; row?: string; column?: string; card?: string; editing?: boolean };
+
+// Money: see docs/contract.md "Money". Amounts are whole numbers in the smallest unit of the currency.
+export type LedgerSummary = { id: string; title: string; currency: string; decimals: number; archived: boolean };
+export type LedgerOut = LedgerSummary & { has_entries: boolean };
+export const makeLedger = (team: string, body: { title: string; currency: string }) => api<LedgerSummary>("POST", `/api/teams/${team}/ledgers`, body);
+export const listLedgers = (team: string) => api<LedgerSummary[]>("GET", `/api/teams/${team}/ledgers`);
+export const showLedger = (id: string) => api<LedgerOut>("GET", `/api/ledgers/${id}`);
+export const changeLedger = (id: string, body: { title?: string; currency?: string; archived?: boolean }) => api<LedgerOut>("POST", `/api/ledgers/${id}`, body);
+export const deleteLedger = (id: string) => api<void>("DELETE", `/api/ledgers/${id}`);

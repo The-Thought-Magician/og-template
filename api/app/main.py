@@ -36,6 +36,7 @@ from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
 from app.meetings import routes as meeting_routes
 from app.meetings import tasks as meeting_tasks
+from app.money import ledgers as money_ledgers
 from app.platforms import connect, payments
 from app.platforms.ai_text import Writer
 from app.platforms.alerts import Alert
@@ -96,6 +97,7 @@ class Config(BaseModel):
     talk: bool
     automations: bool
     automation_email: bool
+    money: bool
     teams: bool
     files: bool
     realtime: bool
@@ -303,6 +305,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # A change queues these jobs, so the web app must know them: fail at start if it does not.
         assert automation_run.RUN_JOB in JOBS and automation_run.TICK in JOBS
         app.include_router(automation_routes.router)
+    if settings.money_enabled:
+        app.include_router(money_ledgers.router)
     if settings.realtime_provider:
         app.include_router(live.router)
         app.include_router(presence.router)
@@ -324,6 +328,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             talk=settings.talk_enabled and app.state.transcriber is not None,
             automations=settings.automations_enabled,
             automation_email=settings.automation_email,
+            money=settings.money_enabled,
             teams=settings.teams,
             files=settings.storage_provider is not None,
             realtime=settings.realtime_provider is not None,

@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     free_team_people: PositiveInt = 10
     free_team_boards: PositiveInt = 10
     free_team_rows: PositiveInt = 10_000
+    # Money: ledgers of expenses and income, see docs/contract.md "Money". Off until true.
+    money_enabled: bool = False
+    free_team_ledgers: PositiveInt = 10
     # Keys the hash of the email that answers a form, so that no address can be read back from it.
     # Required when tables are on: see tables_need_a_form_key.
     form_key: SecretStr = SecretStr("")
@@ -185,7 +188,12 @@ class Settings(BaseSettings):
     @property
     def teams(self) -> bool:
         """On when any feature that uses teams is on."""
-        return self.boards_enabled or self.tables_enabled or self.meetings_enabled
+        return (
+            self.boards_enabled
+            or self.tables_enabled
+            or self.meetings_enabled
+            or self.money_enabled
+        )
 
     @property
     def browser_platforms(self) -> dict[str, str]:

@@ -884,3 +884,28 @@ The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTr
 - Email: from `EMAIL_FROM`, the subject starts with the team's name, the text names the automation and the team, and it ends with a link `WEB_ORIGIN/stop#token=...`. It is plain text only: there is no html part. The link posts to `POST /api/automation-stops`, which stops that automation's emails to that address. The address is kept as a keyed hash.
 - Web address: https, no user or password, port 443 only. The name is resolved once and every address it gives must be public (no private, loopback, link-local, multicast, reserved, or cloud metadata address, IPv4 inside IPv6 included). The request goes to the checked address with the name as host and certificate, with no redirect and no proxy from the environment, 10 seconds for the whole call, at most 64 KB sent. The body of the answer is not read; only its status is kept. It is signed: `X-Signature` is HMAC-SHA256 over `X-Timestamp`, a dot and the body. Only the chosen columns are sent, by column id.
 - `describe` drafts an automation from a sentence. The model may name only the ids listed for the book or board, and the draft gets the same checks as a body.
+
+## Money
+
+Only when `MONEY_ENABLED=true`; it uses teams, so `config.money` is then true and the team routes are on. Every id in a body belongs to the ledger's team, else 422. Amounts are integers in the smallest unit of the ledger's currency (`decimals` is its places: JPY 0, INR 2, KWD 3, and 2 for any other currency). An amount is never a float.
+
+### Ledgers
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/ledgers` | member | `{title, currency}` | 201 `LedgerSummary` | 401, 403, 404, 409 a free team holds 10 ledgers, 422 |
+| `GET /api/teams/{id}/ledgers` | viewer | | `LedgerSummary[]`, oldest first | 401, 404 |
+| `GET /api/ledgers/{id}` | viewer | | `LedgerOut` | 401, 404 |
+| `POST /api/ledgers/{id}` | member | `{title?, currency?, archived?}` | 200 `LedgerOut` | 401, 403, 404, 409 archived, currency fixed, a free team's ledgers, 422 |
+| `DELETE /api/ledgers/{id}` | owner | | 204, with its categories, entries and rules | 401, 403, 404 |
+
+```ts
+type LedgerSummary = { id: string; title: string; currency: string; decimals: number; archived: boolean }
+type LedgerOut = LedgerSummary & { has_entries: boolean }
+```
+
+- `currency` is three capital letters (ISO 4217), such as `INR`. It cannot change once the ledger has an entry (409); the same currency sent again is no change.
+- A new ledger gets the categories Food, Home, Transport, Health, Fun, Work, Other (spending) and Income (income), in that order.
+- A free team (no owner on the pro plan) holds `FREE_TEAM_LEDGERS` (10) ledgers that are not archived. Restoring an archived ledger counts too (409). A pro team has no limit.
+- An archived ledger can only be restored: a title or currency change is 409 until `archived` is false. Archiving an archived ledger changes nothing.
+- A viewer reads; a member changes the title, currency and archive; an owner deletes. An outsider and an unknown id both answer 404.
