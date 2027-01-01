@@ -81,7 +81,7 @@ function Desk() {
         <>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <p className="tabular-nums">
-              AI spending today: ${data.budget.spent_usd.toFixed(4)} of ${data.budget.limit_usd.toFixed(2)}
+              AI spending today: ${data.budget.spent_usd} of ${data.budget.limit_usd}
               <span className="block text-sm text-muted">The day is counted in {data.budget.timezone}.</span>
             </p>
             <button className={data.stopped ? "button" : "button-quiet"} disabled={busy} onClick={() => act("stop", { stopped: !data.stopped })}>

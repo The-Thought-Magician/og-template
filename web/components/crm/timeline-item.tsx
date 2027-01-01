@@ -13,7 +13,7 @@ const WORDS: Record<CrmEntryKind, string> = { note: "Note", call: "Call", email:
 const WRITTEN = ["note", "call", "email", "meeting"];
 
 /**
- * One line of a timeline. A note, call, email or meeting can be changed and removed by its writer or the owner. A removed
+ * One line of a timeline. A note, call, email or meeting can be changed and removed by its writer, and by an owner for any of them. A removed
  * line leaves the timeline, and `onGone` is told. After a change or a cancel, the focus goes back to its Change button.
  */
 export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm; row: string; entry: CrmEntry; busy: boolean; act: Act; onGone: () => void }) {
@@ -23,7 +23,7 @@ export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm;
   const [when, setWhen] = useState(() => zonedInput(entry.at, zone));
   const change = useRef<HTMLButtonElement>(null);
   const back = useRef(false);
-  const editable = WRITTEN.includes(entry.kind) && crm.role !== "viewer";
+  const editable = WRITTEN.includes(entry.kind) && (crm.role === "owner" || (crm.role === "member" && entry.mine));
 
   useEffect(() => {
     if (!changing && back.current) {
@@ -75,7 +75,7 @@ export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm;
         </form>
       ) : (
         <>
-          <p className="break-words">
+          <p className="whitespace-pre-line break-words">
             {entry.text}
             {entry.days !== null && <span className="text-muted"> after {daysText(entry.days)} in the last stage</span>}
           </p>

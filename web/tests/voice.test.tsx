@@ -8,7 +8,7 @@ const overview = {
   stopped: false,
   voice_seconds: 300,
   telegram: { configured: false, linked: false },
-  budget: { spent_usd: 0, limit_usd: 1, timezone: "Asia/Kolkata" },
+  budget: { spent_usd: "0", limit_usd: "1", timezone: "Asia/Kolkata" },
   messages: [],
   approvals: [],
   activity: [],

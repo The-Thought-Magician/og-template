@@ -18,8 +18,8 @@ const cells = [
 ];
 const page = (extra: Record<string, unknown> = {}) => ({ id: "p1", table: "people", name: "Ada", cells, links: [{ id: "c9", name: "Acme", table: "companies" }, { id: "d3", name: "Big deal", table: "deals" }], tasks: [{ id: "t1", text: "Call back", day: "2027-01-03", done: false, row: null, person: null }], ...extra });
 const entries = [
-  { id: "e1", kind: "note", text: "Spoke about price", days: null, at: "2027-01-02T10:00:00Z", by: "Ada", row: { id: "p1", name: "Ada" }, meeting: null },
-  { id: "e2", kind: "stage", text: "Moved to Offer", days: 12, at: "2027-01-03T10:00:00Z", by: "Team member", row: { id: "d3", name: "Big deal" }, meeting: null },
+  { id: "e1", kind: "note", text: "Spoke about price", days: null, at: "2027-01-02T10:00:00Z", by: "Ada", mine: true, row: { id: "p1", name: "Ada" }, meeting: null },
+  { id: "e2", kind: "stage", text: "Moved to Offer", days: 12, at: "2027-01-03T10:00:00Z", by: "Team member", mine: false, row: { id: "d3", name: "Big deal" }, meeting: null },
 ];
 const saved = { ...entries[0], text: "Spoke about the price" };
 
@@ -110,6 +110,11 @@ describe("the timeline", () => {
     expect(screen.getByText("Moved to Offer")).toBeInTheDocument();
     expect(screen.getByText("after 12 days in the last stage")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "On Big deal" })).toHaveAttribute("href", "/crm/c1/d3");
+  });
+
+  test("the lines of a note keep their line breaks", async () => {
+    open(<RecordPage />, routes({ "GET /api/crm/c1/rows/p1/timeline": () => json([{ ...entries[0], text: "First line\nSecond line" }]) }));
+    expect(await screen.findByText(/First line/)).toHaveClass("whitespace-pre-line");
   });
 
   test("an empty timeline says so, and a failed one is said", async () => {
@@ -213,6 +218,22 @@ describe("the timeline", () => {
     expect(screen.queryByRole("button", { name: /from Team member/ })).toBeNull();
   });
 
+  test("a member changes and removes only the lines they wrote", async () => {
+    const theirs = { id: "e3", kind: "call", text: "Rang Bo", days: null, at: "2027-01-04T10:00:00Z", by: "Bo", mine: false, row: { id: "p1", name: "Ada" }, meeting: null };
+    open(<RecordPage />, routes({ "GET /api/crm/c1/rows/p1/timeline": () => json([...entries.slice(0, 1), theirs]) }, "member"));
+    await screen.findByText("Rang Bo");
+    expect(screen.getByRole("button", { name: "Change the line from Ada" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove the line from Ada" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change the line from Bo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove the line from Bo" })).toBeNull();
+  });
+
+  test("an owner changes the lines of others too", async () => {
+    const theirs = { id: "e3", kind: "call", text: "Rang Bo", days: null, at: "2027-01-04T10:00:00Z", by: "Bo", mine: false, row: { id: "p1", name: "Ada" }, meeting: null };
+    open(<RecordPage />, routes({ "GET /api/crm/c1/rows/p1/timeline": () => json([theirs]) }));
+    expect(await screen.findByRole("button", { name: "Change the line from Bo" })).toBeInTheDocument();
+  });
+
   test("a viewer reads the timeline and sees no control to change it", async () => {
     open(<RecordPage />, routes({}, "viewer"));
     await screen.findByText("Spoke about price");
@@ -307,6 +328,13 @@ describe("tasks and links", () => {
     await user.click(await screen.findByRole("checkbox", { name: "Done: Call back" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Ticked off the task.");
     expect(calls.find((call) => call.route === "POST /api/crm-tasks/t1")?.body).toEqual({ done: true });
+  });
+
+  test("the words of a task take a line of their own, with its tick beside them", async () => {
+    open(<RecordPage />, routes());
+    const words = await screen.findByText("Call back");
+    expect(words.parentElement).toHaveClass("basis-full");
+    expect(words.parentElement).toContainElement(screen.getByRole("checkbox", { name: "Done: Call back" }));
   });
 
   test("a task is removed, and focus goes to the Tasks heading", async () => {

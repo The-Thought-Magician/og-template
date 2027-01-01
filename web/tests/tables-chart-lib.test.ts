@@ -37,7 +37,17 @@ describe("the scale of a chart", () => {
     expect(ticksOf(-4, 4)).toEqual([-4, -2, 0, 2, 4]);
   });
 
+  test("whole numbers get whole steps, each shown once", () => {
+    expect(ticksOf(0, 1)).toEqual([0, 1, 2, 3, 4]);
+    expect(ticksOf(0, 2)).toEqual([0, 1, 2, 3, 4]);
+    expect(ticksOf(0, 5)).toEqual([0, 2, 4, 6, 8]);
+  });
+
+  test("numbers with decimals keep their fractions", () => {
+    expect(ticksOf(0, 0.5)).toEqual([0, 0.125, 0.25, 0.375, 0.5]);
+  });
+
   test("when the two are the same, the top is one more than the bottom", () => {
-    expect(ticksOf(3, 3)).toEqual([3, 3.25, 3.5, 3.75, 4]);
+    expect(ticksOf(3, 3)).toEqual([3, 4, 5, 6, 7]);
   });
 });

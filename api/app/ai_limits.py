@@ -18,7 +18,7 @@ from app.assistant import budget
 from app.auth import CurrentUser
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.models import AiLimits, AiPersonRequests
+from app.models import AiLimits, AiPersonRequests, User
 
 router = APIRouter(prefix="/api/account/ai-limits")
 BILLIONTHS = 1_000_000_000
@@ -39,6 +39,9 @@ class Status(BaseModel):
     requests_used_today: int
     dollars_used_today: Decimal
     dollars_allowed_today: Decimal
+    # What an empty limit means: the plan's requests a day, and the assistant's start dollars.
+    requests_default: int
+    dollars_default: Decimal
 
 
 async def requests_a_day(session: AsyncSession, user_id: UUID) -> int | None:
@@ -55,25 +58,29 @@ async def used_today(session: AsyncSession, user_id: UUID, day: date) -> int:
     return used or 0
 
 
-async def _status(session: AsyncSession, settings: Settings, user_id: UUID) -> Status:
-    stored = await session.get(AiLimits, user_id)
+async def _status(session: AsyncSession, settings: Settings, user: User) -> Status:
+    stored = await session.get(AiLimits, user.id)
     now = datetime.now(UTC)
-    spent = await budget.spent(session, settings, user_id, now)
-    allowed = await budget.allowance(session, settings, user_id)
+    spent = await budget.spent(session, settings, user.id, now)
+    allowed = await budget.allowance(session, settings, user.id)
     return Status(
         requests_a_day=None if stored is None else stored.requests_a_day,
         dollars_a_day=None
         if stored is None or stored.dollars_a_day is None
         else Decimal(stored.dollars_a_day) / BILLIONTHS,
-        requests_used_today=await used_today(session, user_id, now.date()),
+        requests_used_today=await used_today(session, user.id, now.date()),
         dollars_used_today=Decimal(spent) / BILLIONTHS,
         dollars_allowed_today=Decimal(allowed) / BILLIONTHS,
+        requests_default=settings.pro_team_ai_requests
+        if user.plan == "pro"
+        else settings.free_team_ai_requests,
+        dollars_default=Decimal(budget.default_allowance(settings)) / BILLIONTHS,
     )
 
 
 @router.get("")
 async def show(user: CurrentUser, session: Session, settings: AppSettings) -> Status:
-    return await _status(session, settings, user.id)
+    return await _status(session, settings, user)
 
 
 @router.post("")
@@ -98,4 +105,4 @@ async def change(
         )
     )
     await session.commit()
-    return await _status(session, settings, user.id)
+    return await _status(session, settings, user)

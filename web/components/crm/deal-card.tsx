@@ -25,7 +25,8 @@ export function DealCard({
   title: string;
   money: string;
   stages: CrmStage[];
-  stageId: string;
+  /** The stage the card is in; null for a deal with no stage, which gets a choice that says so. */
+  stageId: string | null;
   busy: boolean;
   /** A viewer has no choice and no drag: the column says the stage. */
   editable: boolean;
@@ -48,10 +49,15 @@ export function DealCard({
         <select
           className="input mt-2 min-h-11"
           aria-label={`Move ${name} to`}
-          value={stageId}
+          value={stageId ?? ""}
           disabled={busy}
           onChange={(event) => onChoose(event.target.value)}
         >
+          {stageId === null && (
+            <option value="" disabled>
+              No stage yet
+            </option>
+          )}
           {stages.map((stage) => (
             <option key={stage.id} value={stage.id}>
               {stage.stage}

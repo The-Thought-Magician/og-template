@@ -36,7 +36,25 @@ async def test_the_status_shows_the_defaults_and_nothing_used(app: FastAPI, join
         "requests_used_today": 0,
         "dollars_used_today": "0",
         "dollars_allowed_today": "1",
+        "requests_default": 10,
+        "dollars_default": "1",
     }
+
+
+async def test_the_defaults_follow_the_plan_and_the_maximum(
+    app: FastAPI, join: Join, settings: Settings
+) -> None:
+    client = await join("owner")
+    settings.pro_team_ai_requests = 200
+    settings.assistant_max_limit_usd = Decimal("0.5")
+    shown = (await client.get(ROUTE)).json()
+    assert (shown["requests_default"], shown["dollars_default"]) == (10, "0.5")
+    async with app.state.sessions.begin() as session:
+        user = await session.scalar(select(User).where(User.email == "owner@example.com"))
+        assert user is not None
+        user.plan = "pro"
+    shown = (await client.get(ROUTE)).json()
+    assert shown["requests_default"] == 200
 
 
 async def test_a_person_sets_their_limits_and_they_are_kept(app: FastAPI, join: Join) -> None:

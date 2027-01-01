@@ -25,6 +25,7 @@ function routes(extra: Record<string, unknown> = {}, role = "owner") {
     "GET /api/config": on,
     "GET /api/crm/c1": () => json(crm(role)),
     "GET /api/crm/c1/numbers": () => json(numbers),
+    "GET /api/crm/c1/pipeline": () => json({ stages: [], chances: {}, stale_days: 14 }),
     "GET /api/crm/c1/tasks?everyone=false": () => json({ late: [], today: [], next: [] }),
     ...extra,
   };
@@ -49,6 +50,13 @@ describe("the numbers", () => {
     const january = within(table).getByRole("rowheader", { name: "Jan 2027" }).closest("tr") as HTMLElement;
     expect(within(january).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["2", "1", "$3,000.00", "$50.00"]);
     expect(within(table).getByRole("rowheader", { name: "Feb 2027" })).toBeInTheDocument();
+  });
+
+  test("the scale of the chart counts in whole steps, each shown once", async () => {
+    open(<CrmPage />, routes({ "GET /api/crm/c1/numbers": () => json({ months: [{ month: "2027-01", won: 1, lost: 1, won_total: "1", lost_total: "1" }], share_won: 0.5, mean_days_to_win: 3, by_person: [] }) }));
+    const chart = await screen.findByRole("img", { name: "Won and lost deals by month" });
+    const ticks = Array.from(chart.querySelectorAll("text")).map((text) => text.textContent);
+    expect(ticks.filter((text) => /^\d+$/.test(text ?? ""))).toEqual(["0", "1", "2", "3", "4"]);
   });
 
   test("each person's won and lost deals are listed, and nothing is a person's email", async () => {

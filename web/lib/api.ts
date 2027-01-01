@@ -131,6 +131,9 @@ export type AiStatus = AiLimits & {
   requests_used_today: number;
   dollars_used_today: string;
   dollars_allowed_today: string;
+  /** What an empty limit means: the requests a day of the person's plan, and the assistant's dollars a day. */
+  requests_default: number;
+  dollars_default: string;
 };
 /** One of the assistant's Google connections: mail or calendar. `gone` means connect again. */
 export type AssistantGrant = { service: "mail" | "calendar"; connected: boolean; gone: boolean };
@@ -155,7 +158,7 @@ export type Overview = {
   stopped: boolean;
   voice_seconds: number | null;
   telegram: { configured: boolean; linked: boolean };
-  budget: { spent_usd: number; limit_usd: number; timezone: string };
+  budget: { spent_usd: string; limit_usd: string; timezone: string };
   messages: Said[];
   approvals: Approval[];
   activity: Activity[];
@@ -213,7 +216,7 @@ export type CsvImported = { book_id: string; table_id: string; rows: number; lef
 export type Crm = { id: string; book_id: string; team_id: string; title: string; currency: string; role: Role; roles: Record<string, string>; chances: Record<string, number>; stale_days: number };
 export type CrmNamed = { id: string; name: string };
 export type CrmEntryKind = "note" | "call" | "email" | "meeting" | "stage" | "joined";
-export type CrmEntry = { id: string; kind: CrmEntryKind; text: string; days: number | null; at: string; by: string; row: CrmNamed; meeting: CrmNamed | null };
+export type CrmEntry = { id: string; kind: CrmEntryKind; text: string; days: number | null; at: string; by: string; mine: boolean; row: CrmNamed; meeting: CrmNamed | null };
 export type CrmTask = { id: string; text: string; day: string; done: boolean; row: CrmNamed | null; person: CrmNamed | null };
 export type CrmToday = { late: CrmTask[]; today: CrmTask[]; next: CrmTask[] };
 export type CrmStaleDeal = { id: string; name: string; days: number };

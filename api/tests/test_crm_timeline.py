@@ -322,6 +322,23 @@ async def test_the_writer_or_an_owner_corrects_and_removes_a_note_call_email_or_
     assert await timeline(ada, crm["id"], ana) == []
 
 
+async def test_mine_says_which_lines_the_caller_wrote(join: Join, app: FastAPI) -> None:
+    ada, team, crm = await crm_with_roles(join, app)
+    people = await people_and_deals(app, ada, crm)
+    mia = await join("mia")
+    await add(app, team, "mia", "member")
+    ana = people["ana"]
+    url = f"/api/crm/{crm['id']}/rows/{ana}/entries"
+    hers = (await ok(ada.post(url, json={"kind": "note", "text": "Ada's"}))).json()
+    his = (await ok(mia.post(url, json={"kind": "call", "text": "Mia's"}))).json()
+    assert hers["mine"] is True
+    assert his["mine"] is True
+    mine_for_mia = {found["text"]: found["mine"] for found in await timeline(mia, crm["id"], ana)}
+    assert mine_for_mia == {"Ada's": False, "Mia's": True}
+    mine_for_ada = {found["text"]: found["mine"] for found in await timeline(ada, crm["id"], ana)}
+    assert mine_for_ada == {"Ada's": True, "Mia's": False}
+
+
 async def test_a_line_can_be_moved_in_time_alone(join: Join, app: FastAPI) -> None:
     ada, _, crm = await crm_with_roles(join, app)
     people = await people_and_deals(app, ada, crm)

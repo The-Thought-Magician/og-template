@@ -721,7 +721,7 @@ Every route answers 404 to anyone but that account with a confirmed email; `user
 
 | Route | Body | Answer | Errors |
 |---|---|---|---|
-| `GET /api/assistant` | | everything on the page; `voice_seconds` is the longest recording, or null when voice is off | |
+| `GET /api/assistant` | | everything on the page; `voice_seconds` is the longest recording, or null when voice is off; `budget.spent_usd` and `budget.limit_usd` are decimal text in dollars, made from the billionths without floats | |
 | `POST /api/assistant/voice` | the recording, with its `audio/...` content type | `{text}`, which the page then sends to `messages` | 404 voice off, 409 stopped, 413 too big, 415 not audio, 422 no usable words |
 | `POST /api/assistant/messages` | `{content}` | event stream, as for insights | 409 stopped, 422, 503 AI not set up |
 | `POST /api/assistant/new` | | 204, a new chat | |
@@ -736,7 +736,7 @@ Every route answers 404 to anyone but that account with a confirmed email; `user
 | `GET /api/assistant/google` | | `AssistantGoogle`: `{ready, grants: [{service, connected, gone}]}`, for `mail` and `calendar`; `ready` when the client and `ASSISTANT_KEY` are set | 404 |
 | `GET /api/assistant/google/start?service=mail` or `calendar` | | 303 to Google, with a cookie of 10 minutes that holds the state and the PKCE verifier | 404 no client set, 409 no `ASSISTANT_KEY`, 422 service |
 | `GET /api/assistant/google/callback` | Google's `code` and `state` | 303 to `/assistant?google=mail-connected`, `calendar-connected`, `mail-not-ticked`, `calendar-not-ticked`, `cancelled` or `failed` | |
-| `DELETE /api/assistant/google/{service}` | | `AssistantGoogle`, not connected, after revoking the grant at Google when it answers | 404, 422 service |
+| `DELETE /api/assistant/google/{service}` | | one `AssistantGrant`, `{service, connected, gone}` with `connected` false, after revoking the grant at Google when it answers | 404, 422 service |
 
 The refresh token is sealed with `ASSISTANT_KEY` and is never logged or sent to the model.
 Google's refusal of a grant marks it `gone`; the tools then say to connect again.
@@ -834,11 +834,14 @@ type AiStatus = AiLimits & {
   requests_used_today: number;
   dollars_used_today: string;
   dollars_allowed_today: string;
+  requests_default: number;
+  dollars_default: string;
 };
 ```
 
 - Requests: a person's own `requests_a_day` counts every AI request they make, in a team too, and the lower of their cap and the team's stops a call. Null means no cap of their own.
 - Dollars are decimal strings with up to 9 places; they are stored in billionths of a US dollar. `dollars_allowed_today` is what the assistant may spend today after `ASSISTANT_MAX_LIMIT_USD`.
+- `requests_default` is what an empty request limit means: the person's plan's requests a day (`PRO_TEAM_AI_REQUESTS` on the pro plan, else `FREE_TEAM_AI_REQUESTS`). `dollars_default` is what an empty dollar limit means: `ASSISTANT_DAILY_LIMIT_USD`, after `ASSISTANT_MAX_LIMIT_USD`.
 
 - `claude_cli` runs `claude -p` on this computer and is for the owner only. `CLAUDE_CLI_OWNER_EMAIL` is required with it (a blank one stops the server from starting), it counts only as the account's present email, and any other user gets 403 "AI is set up for its owner only here." The check is in `ai_for`, so no route can skip it. Other platforms have no such check.
 - A request is counted per team, or per person outside any team: 10 a day free and 200 pro (`FREE_TEAM_AI_REQUESTS`, `PRO_TEAM_AI_REQUESTS`). A team is pro while one of its owners is. Days are UTC.
@@ -1269,7 +1272,7 @@ A timeline is kept on each person, company and deal. Each line is a note, call, 
 
 ```ts
 type Named = { id: string; name: string }
-type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage" | "joined"; text: string; days: number | null; at: string; by: string; row: Named; meeting: Named | null }
+type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage" | "joined"; text: string; days: number | null; at: string; by: string; mine: boolean; row: Named; meeting: Named | null }
 ```
 
 - `kind` is `note`, `call`, `email` or `meeting` when it is written. `text` is required for the first three (422 "Write what happened."), and `meeting` is required for `meeting` (422). A `meeting` names a meeting of its team (`app/meetings`) that the person can see and that is shared with this CRM's team; another team's answers 422, a meeting the person cannot see 404. Its text is the meeting's title at the time.
@@ -1278,6 +1281,7 @@ type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage"
 - A note, call, email or meeting can be corrected (`text`, `when`) and removed by the person who wrote it, or by an owner (403 otherwise). A stage move or a joined line cannot be changed or removed (409 "Only notes, calls, emails and meetings can be changed or removed.").
 - A row's timeline holds its own entries and those of the rows it links to through any link column of its table. So a deal shows its people and company, and a person or a company shows the deals it links to.
 - `by` is the person's name, "Team member" when they have none, or "Former member" when they left the team. No email address is ever shown.
+- `mine` is true when the person asking wrote the line.
 - A move of a deal to another stage writes a `stage` line by itself, in the same change: its text is "Moved to {stage}", and `days` is how many days the deal stood in the stage it left (from its last move, or from when it was made). A change that keeps the stage, or clears it, writes nothing.
 - Stage moves by an automation are written with the automation's maker as `by`.
 
@@ -1314,7 +1318,7 @@ type StageLine = { id: string; stage: string; count: number; total: string; expe
 type Pipeline = { stages: StageLine[]; chances: Record<string, number>; stale_days: number }
 ```
 
-- `stages` are the choices of the stage column in their order, each with its `id`, its name as `stage`, its count, its total value and its expected value as text (an amount in the currency of the CRM, without an exponent).
+- `stages` are the choices of the stage column in their order, each with its `id`, its name as `stage`, its count, its total value and its expected value as decimal text in units of the currency (`"1099"`, `"50.5"`), never in smallest units, and without an exponent.
 - `expected` is each deal's value times its stage's chance, in per cent, added up.
 - `stale` lists at most 50 of the open deals that stood longer than `stale_days` in their stage, the longest standing first, with the days; `stale_count` is the count of all of them. A deal's days run from its last stage move, or from when it was made. Won and Lost have none.
 - Deals without a stage are counted nowhere.
@@ -1394,8 +1398,9 @@ type Numbers = { months: { month: string; won: number; lost: number; won_total: 
 ```
 
 - A deal counts when it is in Won or Lost. Its month is the UTC month of its last stage move, or of the day it was made when it never moved (`month` is `YYYY-MM`).
-- `share_won` is the won deals over the won and lost ones, or `null` when none is decided.
+- `share_won` is the won deals over the won and lost ones: a fraction from 0 to 1 (0.5 is half), or `null` when none is decided.
 - `mean_days_to_win` is the mean of the days from when each won deal was made to its win, to one decimal; `null` when none is won.
+- `months[].won_total` and `lost_total` are decimal text in units of the currency, as the pipeline's totals are (`"1099"`, never smallest units).
 - `by_person` counts by each deal's owner, by name ("Team member" when they have none); deals with no owner are "No owner". Nobody's email is shown.
 - Open deals count nowhere.
 

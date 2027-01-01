@@ -20,6 +20,12 @@ export function LimitForm({ start, assistant }: { start: AiStatus; assistant: bo
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
+  // Typing again says nothing is saved yet, and clears the alert of the field typed in.
+  function typed(problem: { requests?: string; dollars?: string }) {
+    setSaved(false);
+    setProblems((current) => ({ ...current, ...problem }));
+  }
+
   // Each limit left out of the request goes back to its default, so both are always sent.
   async function send(requestsADay: number | null, dollarsADay: string | null) {
     setBusy(true);
@@ -64,11 +70,14 @@ export function LimitForm({ start, assistant }: { start: AiStatus; assistant: bo
               value={requests}
               aria-invalid={problems.requests !== ""}
               aria-describedby={`${ids}-requests`}
-              onChange={(event) => setRequests(event.target.value)}
+              onChange={(event) => {
+                setRequests(event.target.value);
+                typed({ requests: "" });
+              }}
             />
           </label>
           <p id={`${ids}-requests`} className="text-sm text-muted">
-            Empty means the default. 0 means no AI requests today.
+            {`Empty means the default, ${status.requests_default} a day. 0 means no AI requests today.`}
           </p>
           {problems.requests && <p role="alert">{problems.requests}</p>}
         </div>
@@ -82,11 +91,14 @@ export function LimitForm({ start, assistant }: { start: AiStatus; assistant: bo
                 value={dollars}
                 aria-invalid={problems.dollars !== ""}
                 aria-describedby={`${ids}-dollars`}
-                onChange={(event) => setDollars(event.target.value)}
+                onChange={(event) => {
+                  setDollars(event.target.value);
+                  typed({ dollars: "" });
+                }}
               />
             </label>
             <p id={`${ids}-dollars`} className="text-sm text-muted">
-              Empty means the default. 0 means no assistant spending today.
+              {`Empty means the default, $${status.dollars_default} a day. 0 means no assistant spending today.`}
             </p>
             {problems.dollars && <p role="alert">{problems.dollars}</p>}
           </div>

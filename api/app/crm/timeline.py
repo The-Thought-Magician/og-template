@@ -57,14 +57,17 @@ class Entry(BaseModel):
     days: int | None
     at: datetime
     by: str
+    mine: bool
     row: Named
     meeting: Named | None
 
 
-async def shown_entries(session: AsyncSession, entries: list[CrmEntry]) -> list[Entry]:
-    """The entries with the names of their rows and people. The text of a meeting is the title it
-    had when it was put on the timeline, so a meeting that is no longer shared still reads the same
-    for the team, and nothing more of it is shown."""
+async def shown_entries(
+    session: AsyncSession, entries: list[CrmEntry], viewer: UUID
+) -> list[Entry]:
+    """The entries with the names of their rows and people, and whether `viewer` wrote each one. The
+    text of a meeting is the title it had when it was put on the timeline, so a meeting that is no
+    longer shared still reads the same for the team, and nothing more of it is shown."""
     rows = list(
         await session.scalars(
             select(TableRow).where(TableRow.id.in_(list({e.row_id for e in entries})))
@@ -80,6 +83,7 @@ async def shown_entries(session: AsyncSession, entries: list[CrmEntry]) -> list[
             days=entry.days,
             at=entry.at,
             by=person_text(users, entry.user_id),
+            mine=entry.user_id == viewer,
             row=Named(id=entry.row_id, name=names.get(entry.row_id, NO_NAME)),
             meeting=None
             if entry.meeting_id is None
@@ -130,7 +134,7 @@ async def add_entry(
         )
     session.add(entry)
     await session.flush()
-    shown = (await shown_entries(session, [entry]))[0]
+    shown = (await shown_entries(session, [entry], user.id))[0]
     await session.commit()
     tell(book.team_id, book.id)
     return shown
@@ -169,7 +173,7 @@ async def change_entry(
     if body.when is not None:
         entry.at = body.when.astimezone(UTC)
     await session.flush()
-    shown = (await shown_entries(session, [entry]))[0]
+    shown = (await shown_entries(session, [entry], user.id))[0]
     await session.commit()
     tell(book.team_id, book.id)
     return shown
@@ -208,4 +212,4 @@ async def show_timeline(
 ) -> list[Entry]:
     crm, _, _ = await find(session, CrmBook, crm_id, user.id, "viewer")
     row = await crm_row(session, crm, row_id)
-    return await shown_entries(session, await timeline_of(session, crm, row))
+    return await shown_entries(session, await timeline_of(session, crm, row), user.id)
