@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { leaveTo } from "@/lib/form-visit";
 import type { FormDesign, FormQuestion, FormThanks } from "@/lib/api";
 
@@ -11,6 +11,11 @@ export function VisitEnd({ design, thanks, questions }: { design: FormDesign; th
   // Only an https address is followed, and only after the page has been read for a while.
   const goTo = design.go_to?.startsWith("https://") ? design.go_to : null;
 
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+
   useEffect(() => {
     if (!goTo) return;
     const timer = setTimeout(() => leaveTo(goTo), WAIT_MS);
@@ -19,7 +24,9 @@ export function VisitEnd({ design, thanks, questions }: { design: FormDesign; th
 
   return (
     <>
-      <h1 tabIndex={-1}>{design.end.title}</h1>
+      <h1 tabIndex={-1} ref={heading}>
+        {design.end.title}
+      </h1>
       {design.end.text && <p className="mt-4 whitespace-pre-line">{design.end.text}</p>}
       <p role="status" className="mt-6">
         {thanks.thanks}

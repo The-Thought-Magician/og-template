@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { FormDesign } from "@/lib/api";
-import { addPage, addQuestion, blankDesign, editPage, isoTime, isSite, keyOf, keysTaken, localTime, moveQuestion, moveQuestionToPage, newQuestion, problemWith, removePage, removeQuestion, replaceQuestion, settingsProblem, stateWords } from "@/lib/form-design";
+import { addPage, addQuestion, blankDesign, editPage, isoTime, isSite, keyOf, keysTaken, localTime, moveQuestion, moveQuestionToPage, placeQuestion, newQuestion, problemWith, removePage, removeQuestion, replaceQuestion, settingsProblem, stateWords } from "@/lib/form-design";
 
 describe("form words", () => {
   test("an open form says so, and a closed one says why", () => {
@@ -85,6 +85,9 @@ describe("editing the pages and questions of a design", () => {
     const same = two();
     expect(moveQuestion(same, 0, 0, -1)).toBe(same);
     expect(moveQuestion(same, 0, 1, 1)).toBe(same);
+    const placed = placeQuestion(two(), 0, 0, 1);
+    expect(placed.pages[0].questions.map((item) => item.key)).toEqual(["b", "a"]);
+    expect(placeQuestion(two(), 0, 1, 1)).toEqual(two());
   });
 
   test("a question moves to the end of another page", () => {

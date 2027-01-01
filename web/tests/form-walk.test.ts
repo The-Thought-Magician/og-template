@@ -25,11 +25,12 @@ describe("what a visitor's answer means to a rule", () => {
     expect(normal(tick, undefined)).toBe(false);
     const pick = q("pick", "choice", { choices: choices("a") });
     expect(normal(pick, undefined)).toBeNull();
-    expect(normal(pick, "a")).toBe("a");
+    expect(normal(pick, "a")).toBe("A");
     expect(normal(pick, "zz")).toBeNull();
+    expect(normal(pick, 12)).toBeNull();
     const many = q("many", "choices", { choices: choices("a", "b") });
     expect(normal(many, "a")).toEqual([]);
-    expect(normal(many, ["a", "zz", 3])).toEqual(["a"]);
+    expect(normal(many, ["a", "zz", 3])).toEqual(["A"]);
     expect(normal(q("scale", "scale"), "7")).toBe(7);
     expect(normal(q("scale", "scale"), "soon")).toBeNull();
     expect(normal(q("scale", "scale"), "  ")).toBeNull();
@@ -67,6 +68,13 @@ describe("the questions a visitor reaches", () => {
     const shown = q("shown", "text", { show_when: { question: "source", op: "is", value: "x" } });
     expect([...reachedKeys([page("a", source, shown)], { source: "y" })]).toEqual(["source"]);
     expect([...reachedKeys([page("a", source, shown)], { source: "x" })]).toEqual(["source", "shown"]);
+  });
+
+  test("a rule names a choice by its words, and the answer is the choice's id", () => {
+    const pick = q("pick", "choice", { choices: choices("b") });
+    const shown = q("shown", "text", { show_when: { question: "pick", op: "is", value: "B" } });
+    expect([...reachedKeys([page("a", pick, shown)], { pick: "b" })]).toEqual(["pick", "shown"]);
+    expect([...reachedKeys([page("a", pick, shown)], { pick: "zz" })]).toEqual(["pick"]);
   });
 
   test("a choice without an id never matches an answer", () => {

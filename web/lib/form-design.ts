@@ -117,14 +117,19 @@ export function removeQuestion(design: FormDesign, index: number, at: number): F
   return changePage(design, index, (page) => ({ ...page, questions: page.questions.filter((_, i) => i !== at) }));
 }
 
+/** Moves a question to the place of another on its page, as a drag does. A place past either end changes nothing. */
+export function placeQuestion(design: FormDesign, index: number, from: number, to: number): FormDesign {
+  const questions = design.pages[index].questions;
+  if (from === to || to < 0 || to >= questions.length) return design;
+  const next = [...questions];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return changePage(design, index, (page) => ({ ...page, questions: next }));
+}
+
 /** Moves a question up (-1) or down (+1) on its page. A move past either end changes nothing. */
 export function moveQuestion(design: FormDesign, index: number, at: number, delta: number): FormDesign {
-  const questions = design.pages[index].questions;
-  const to = at + delta;
-  if (to < 0 || to >= questions.length) return design;
-  const next = [...questions];
-  [next[at], next[to]] = [next[to], next[at]];
-  return changePage(design, index, (page) => ({ ...page, questions: next }));
+  return placeQuestion(design, index, at, at + delta);
 }
 
 /** Moves a question to the end of another page. */

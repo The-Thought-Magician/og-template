@@ -4,18 +4,19 @@ import { describe, expect, test } from "vitest";
 import FormPageRoute from "@/app/forms/[id]/page";
 import { type FormDesign } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
-import { config, json, open, user } from "./server";
+import { config, inTeam, json, open, user } from "./server";
 import { url } from "./navigation";
 
 const link = "https://app.example/form#token=tok123";
 const embed = "https://app.example/form/embed/f1";
 
-function share(design: FormDesign = blankDesign(), shared = false, routes: Parameters<typeof open>[1] = {}) {
+function share(design: FormDesign = blankDesign(), shared = false, routes: Parameters<typeof open>[1] = {}, title = "Contact") {
   Object.assign(url, { id: "f1", search: "?show=share" });
   return open(<FormPageRoute />, {
     "GET /api/config": () => json({ ...config, forms_app: true }),
     "GET /api/auth/me": () => json(user),
-    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", title: "Contact", open: true, closed_by: null, shared, answers: 0, last_answer: null, design }),
+    ...inTeam(),
+    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", title, open: true, closed_by: null, shared, answers: 0, last_answer: null, design }),
     ...routes,
   });
 }
@@ -94,6 +95,15 @@ describe("sharing a form", () => {
     expect(await screen.findByText("Took the link away.")).toBeInTheDocument();
     expect(screen.getByText("The form has no public link yet.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Public link to this form. It is shown only now." })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Share the form" })).toHaveFocus();
+  });
+
+  test("a title with quote marks or angle brackets is kept as text in the text to paste", async () => {
+    const user_ = userEvent.setup();
+    share({ ...listed }, false, { "POST /api/forms/f1/share": () => json({ link, embed }, 201) }, 'A "q" & <b>');
+    await user_.click(await screen.findByRole("button", { name: "Make the link" }));
+    const text = await screen.findByRole("textbox", { name: "Text to put in another site's page" });
+    expect(text).toHaveValue(`<iframe src="${embed}#token=tok123" width="100%" height="700" title="A &#34;q&#34; &#38; &#60;b&#62;"></iframe>`);
   });
 
   test("a link that cannot be made says why", async () => {

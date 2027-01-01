@@ -67,13 +67,22 @@ export function targetsAfter(design: FormDesign, index: number): { key: string; 
 /** An answer as a rule sees it: a tick, a number, the id of a choice or a text. Null when there is none. */
 export type Answer = boolean | number | string | string[] | null;
 
-/** The answer as the rules read it. A value that does not fit its kind is no answer at all. */
+/**
+ * The answer as the rules read it. A value that does not fit its kind is no answer at all. A visitor's answer
+ * to a choice is the choice's id, but the rules name a choice by its words, so a choice is read as its name.
+ */
 export function normal(question: FormQuestion, raw: unknown): Answer {
   if (question.kind === "checkbox") return raw === true;
   if (raw === undefined || raw === null) return null;
-  const ids = question.choices.flatMap((choice) => (choice.id ? [choice.id] : []));
-  if (question.kind === "choice" || question.kind === "yes_no") return typeof raw === "string" && ids.includes(raw) ? raw : null;
-  if (question.kind === "choices") return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string" && ids.includes(item)) : [];
+  const names = new Map(question.choices.flatMap((choice) => (choice.id ? [[choice.id, choice.name] as const] : [])));
+  if (question.kind === "choice" || question.kind === "yes_no") return (typeof raw === "string" ? names.get(raw) : undefined) ?? null;
+  if (question.kind === "choices") {
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((item) => {
+      const name = typeof item === "string" ? names.get(item) : undefined;
+      return name === undefined ? [] : [name];
+    });
+  }
   if (NUMBERS.includes(question.kind)) {
     const text = String(raw).trim();
     const number = Number(text);

@@ -1,10 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import FormPageRoute from "@/app/forms/[id]/page";
 import { type FormDesign, type FormQuestion } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
-import { Boundary, config, json, notFoundDigest, open, user } from "./server";
+import { Boundary, config, inTeam, json, notFoundDigest, open, user } from "./server";
 import { router, url } from "./navigation";
 
 const on = { "GET /api/config": () => json({ ...config, forms_app: true }), "GET /api/auth/me": () => json(user) };
@@ -41,7 +41,7 @@ const twoPages = (): FormDesign => ({
 
 function builder(design: FormDesign = twoPages(), routes: Parameters<typeof open>[1] = {}) {
   Object.assign(url, { id: "f1" });
-  return open(<FormPageRoute />, { ...on, "GET /api/form-apps/f1": () => json(formWith(design)), ...routes });
+  return open(<FormPageRoute />, { ...on, ...inTeam(), "GET /api/form-apps/f1": () => json(formWith(design)), ...routes });
 }
 
 const rows = () => screen.getAllByRole("listitem").filter((item) => item.querySelector("button[aria-label^='Change']"));
@@ -59,13 +59,13 @@ describe("the builder of a form", () => {
 
   test("says why a form cannot be read", async () => {
     Object.assign(url, { id: "f1" });
-    open(<FormPageRoute />, { ...on, "GET /api/form-apps/f1": () => json({ detail: "Not found." }, 404) });
+    open(<FormPageRoute />, { ...on, ...inTeam(), "GET /api/form-apps/f1": () => json({ detail: "Not found." }, 404) });
     expect(await screen.findByRole("alert")).toHaveTextContent("Not found.");
   });
 
   test("shows a loading line until the form comes", async () => {
     Object.assign(url, { id: "f1" });
-    open(<FormPageRoute />, { ...on, "GET /api/form-apps/f1": () => new Promise<Response>(() => {}) });
+    open(<FormPageRoute />, { ...on, ...inTeam(), "GET /api/form-apps/f1": () => new Promise<Response>(() => {}) });
     expect(await screen.findByRole("status")).toHaveTextContent("Loading");
   });
 
@@ -360,5 +360,129 @@ describe("the preview", () => {
     expect(screen.getByText("Help")).toBeInTheDocument();
     expect(screen.getAllByText("Alpha").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+});
+
+describe("the focus and the drag of the builder", () => {
+  const two = () => ({ ...blankDesign(), pages: [{ key: "p", title: "", text: "", questions: [question("a", "First"), question("b", "Second")] }] });
+  const twoOnTwo = () => ({ ...two(), pages: [...two().pages, { key: "q", title: "", text: "", questions: [] }] });
+  const dragging = () => ({ setData: vi.fn(), getData: () => "" });
+
+  test("after a question moves, the focus stays on its move button, or on the other one when it cannot move on", async () => {
+    const user_ = userEvent.setup();
+    builder(two());
+    await screen.findByRole("button", { name: "Remove First" });
+    await user_.click(within(rows()[0]).getByRole("button", { name: "Move down" }));
+    expect(rows()[0]).toHaveTextContent("Second");
+    expect(rows()[1]).toHaveTextContent("First");
+    expect(within(rows()[1]).getByRole("button", { name: "Move up" })).toHaveFocus();
+    await user_.click(within(rows()[1]).getByRole("button", { name: "Move up" }));
+    expect(rows()[0]).toHaveTextContent("First");
+    expect(within(rows()[0]).getByRole("button", { name: "Move down" })).toHaveFocus();
+  });
+
+  test("a question dragged onto another takes its place, and a drop with no drag does nothing", async () => {
+    builder(two());
+    await screen.findByRole("button", { name: "Remove First" });
+    fireEvent.drop(rows()[1], { dataTransfer: dragging() });
+    expect(rows()[0]).toHaveTextContent("First");
+    fireEvent.dragStart(rows()[0], { dataTransfer: dragging() });
+    fireEvent.dragOver(rows()[1], { dataTransfer: dragging() });
+    fireEvent.drop(rows()[1], { dataTransfer: dragging() });
+    expect(rows()[0]).toHaveTextContent("Second");
+    expect(rows()[1]).toHaveTextContent("First");
+    expect(rows()[1]).toHaveFocus();
+    fireEvent.dragStart(rows()[0], { dataTransfer: dragging() });
+    fireEvent.dragEnd(rows()[0], { dataTransfer: dragging() });
+    fireEvent.drop(rows()[1], { dataTransfer: dragging() });
+    expect(rows()[0]).toHaveTextContent("Second");
+  });
+
+  test("a removed question sends the focus to the next one, or to the add form when none is left", async () => {
+    const user_ = userEvent.setup();
+    builder(two());
+    await user_.click(await screen.findByRole("button", { name: "Remove First" }));
+    expect(rows()[0]).toHaveFocus();
+    expect(rows()[0]).toHaveTextContent("Second");
+    await user_.click(screen.getByRole("button", { name: "Remove Second" }));
+    expect(screen.getByRole("heading", { name: "Add a question" })).toHaveFocus();
+  });
+
+  test("a question added takes the focus, and a page added or removed moves it to the page list", async () => {
+    const user_ = userEvent.setup();
+    builder();
+    await user_.selectOptions(await screen.findByLabelText("Kind of question"), "number");
+    await user_.type(screen.getByLabelText("Question"), "Age");
+    await user_.click(screen.getByRole("button", { name: "Add question" }));
+    expect(rows().at(-1)).toHaveFocus();
+    expect(rows().at(-1)).toHaveTextContent("Age");
+    await user_.click(screen.getByRole("button", { name: "Add a page" }));
+    expect(screen.getByLabelText("Page")).toHaveFocus();
+    await user_.click(screen.getByRole("button", { name: "Remove this page" }));
+    expect(screen.getByLabelText("Page")).toHaveFocus();
+  });
+
+  test("a question moved to another page takes the focus to the page list", async () => {
+    const user_ = userEvent.setup();
+    builder(twoOnTwo());
+    await screen.findByRole("button", { name: "Remove First" });
+    await user_.selectOptions(within(rows()[0]).getByLabelText("Move to page"), "1");
+    expect(screen.getByLabelText("Page")).toHaveFocus();
+  });
+});
+
+describe("a viewer and a member of the team", () => {
+  test("a viewer reads the questions but sees no control to change them", async () => {
+    builder(twoPages(), inTeam("viewer"));
+    expect(await screen.findByText("Only a member of the team can change the questions.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add question" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Move up" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Your name/)).toBeInTheDocument();
+  });
+
+  test("a viewer reads the page text, the sections and the required questions", async () => {
+    const design = twoPages();
+    design.pages[0].text = "Start here";
+    design.pages[0].questions = [{ ...question("sec", "About you", "section") }, { ...question("req", "Needed", "text"), required: true }];
+    builder(design, inTeam("viewer"));
+    expect(await screen.findByText("Start here")).toBeInTheDocument();
+    expect(screen.getByText("Section: About you (Section title)")).toBeInTheDocument();
+    expect(screen.getByText(/Needed \(Short text, required\)/)).toBeInTheDocument();
+  });
+
+  test("a member changes the questions, but only the owner may share", async () => {
+    Object.assign(url, { id: "f1", search: "?show=share" });
+    builder(twoPages(), inTeam("member"));
+    expect(await screen.findByText("Only the owner of the team can share the form.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make the link" })).not.toBeInTheDocument();
+    Object.assign(url, { search: "" });
+  });
+
+  test("a viewer is told that settings are for members, and the owner sees the share", async () => {
+    Object.assign(url, { id: "f1", search: "?show=settings" });
+    builder(twoPages(), inTeam("viewer"));
+    expect(await screen.findByText("Only a member of the team can change the settings.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
+    Object.assign(url, { search: "?show=share" });
+    cleanup();
+    builder(twoPages(), inTeam("owner"));
+    expect(await screen.findByRole("button", { name: "Make the link" })).toBeInTheDocument();
+    Object.assign(url, { search: "" });
+  });
+
+  test("a link to another page of the site asks before it leaves, and a link inside the form does not", async () => {
+    const user_ = userEvent.setup();
+    builder();
+    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.click(screen.getByRole("link", { name: "Settings" }));
+    expect(screen.queryByRole("button", { name: "Leave without saving" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save the form" })).toBeEnabled();
+    const home = screen.getByRole("link", { name: "Back to forms" });
+    home.setAttribute("href", "/account");
+    await user_.click(home);
+    expect(await screen.findByRole("button", { name: "Leave without saving" })).toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Leave without saving" }));
+    expect(router.push).toHaveBeenLastCalledWith("/account");
   });
 });

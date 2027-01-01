@@ -6,7 +6,8 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { Editor } from "@/components/forms-app/editor";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
-import { type ApiError, formApps, type FormApp } from "@/lib/api";
+import { type ApiError, formApps, type FormApp, type Role } from "@/lib/api";
+import { roleOf } from "@/lib/form-role";
 
 export default function FormBuilder() {
   const user = useSignedIn();
@@ -33,9 +34,21 @@ function Loaded({ id }: { id: string }) {
   const { fail } = useSession();
   const show = useSearchParams().get("show") ?? "questions";
   const [form, setForm] = useState<FormApp | null>(null);
+  const [role, setRole] = useState<Role | null>(null);
   const [error, setError] = useState("");
 
-  const load = useCallback(() => formApps.show(id).then(setForm, (failure: ApiError) => setError(fail(failure))), [id, fail]);
+  // The form and the caller's role in its team load together, so the page never shows a control before it knows the role.
+  const load = useCallback(
+    () =>
+      Promise.all([formApps.show(id), roleOf(id)]).then(
+        ([loaded, who]) => {
+          setForm(loaded);
+          setRole(who);
+        },
+        (failure: ApiError) => setError(fail(failure)),
+      ),
+    [id, fail],
+  );
 
   useEffect(() => {
     void load();
@@ -62,7 +75,7 @@ function Loaded({ id }: { id: string }) {
               </Link>
             ))}
           </nav>
-          <Editor form={form} show={show} />
+          <Editor form={form} show={show} role={role} />
         </>
       )}
     </Page>

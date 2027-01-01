@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import FormPageRoute from "@/app/forms/[id]/page";
 import { type FormClosedBy, type FormDesign, type FormQuestion } from "@/lib/api";
 import { blankDesign, newQuestion } from "@/lib/form-design";
-import { config, json, open, user } from "./server";
+import { config, inTeam, json, open, user } from "./server";
 import { url } from "./navigation";
 
 const choice = (name: string, label: string): FormQuestion => ({ ...newQuestion("choice", label, []), choices: [{ name, colour: "blue" }] });
@@ -14,6 +14,7 @@ function settings(design: FormDesign = blankDesign(), closed: FormClosedBy | nul
   return open(<FormPageRoute />, {
     "GET /api/config": () => json({ ...config, forms_app: true }),
     "GET /api/auth/me": () => json(user),
+    ...inTeam("member"),
     "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", title: "Contact", open: closed === null, closed_by: closed, shared: false, answers: 0, last_answer: null, design }),
     "POST /api/form-apps/f1/design": () => new Response(null, { status: 204 }),
     "POST /api/form-apps/f1/open": () => new Response(null, { status: 204 }),

@@ -5,20 +5,23 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Builder } from "@/components/forms-app/builder";
 import { Confirm } from "@/components/forms-app/confirm";
+import { Outline } from "@/components/forms-app/outline";
 import { Preview } from "@/components/forms-app/preview";
 import { Results } from "@/components/forms-app/results";
 import { Share } from "@/components/forms-app/share";
 import { Settings } from "@/components/forms-app/settings";
 import { useSession } from "@/components/session";
-import { ApiError, formApps, type FormApp, type FormClosedBy, type FormDesign } from "@/lib/api";
+import { ApiError, formApps, type FormApp, type FormClosedBy, type FormDesign, type Role } from "@/lib/api";
 import { settingsProblem } from "@/lib/form-design";
+import { canChange, canShare } from "@/lib/form-role";
 
 /**
  * The builder of one form: the questions at the left, how it looks at the right. It keeps the design until
  * Save sends the whole of it. Leaving with changes that are not saved asks first.
  */
-export function Editor({ form, show }: { form: FormApp; show: string }) {
+export function Editor({ form, show, role }: { form: FormApp; show: string; role: Role | null }) {
   const { fail } = useSession();
+  const editable = canChange(role);
   const router = useRouter();
   const [saved, setSaved] = useState<FormDesign>(form.design);
   const [design, setDesign] = useState<FormDesign>(form.design);
@@ -28,7 +31,8 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
   const [error, setError] = useState("");
   // The server's sentence when a removed question has answers, and no choice has been made yet.
   const [answers, setAnswers] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState(false);
+  // The address of the link being left, or "" when no link is waiting for an answer.
+  const [leaving, setLeaving] = useState("");
   const [closedBy, setClosedBy] = useState<FormClosedBy | null>(form.closed_by);
   const dirty = JSON.stringify(design) !== JSON.stringify(saved);
   const problem = settingsProblem(design);
@@ -39,6 +43,20 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
+  // A link to another page of the site asks first when there are changes. The sections of this form stay as they are.
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (event: MouseEvent) => {
+      const href = (event.target as HTMLElement).closest("a[href]")?.getAttribute("href");
+      if (!href?.startsWith("/") || href.startsWith(`/forms/${form.id}`)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setLeaving(href);
+    };
+    document.addEventListener("click", ask, true);
+    return () => document.removeEventListener("click", ask, true);
+  }, [dirty, form.id]);
 
   async function save(extra: { confirm?: boolean; delete_columns?: boolean } = {}) {
     setBusy(true);
@@ -74,20 +92,14 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Link
-          href="/forms"
-          className="link"
-          onClick={(event) => {
-            if (!dirty) return;
-            event.preventDefault();
-            setLeaving(true);
-          }}
-        >
+        <Link href="/forms" className="link">
           Back to forms
         </Link>
-        <button type="button" className="button" disabled={busy || !dirty || problem !== null} onClick={() => void save()}>
-          Save the form
-        </button>
+        {editable && (
+          <button type="button" className="button" disabled={busy || !dirty || problem !== null} onClick={() => void save()}>
+            Save the form
+          </button>
+        )}
         <p role="status">{dirty ? "You have changes that are not saved." : news}</p>
       </div>
       {error && (
@@ -102,7 +114,11 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
       )}
       {show === "settings" && (
         <div className="mt-6">
-          <Settings design={design} closedBy={closedBy} busy={busy} onDesign={setDesign} onOpen={(open) => void toggle(open)} />
+          {editable ? (
+            <Settings design={design} closedBy={closedBy} busy={busy} onDesign={setDesign} onOpen={(open) => void toggle(open)} />
+          ) : (
+            <p>Only a member of the team can change the settings.</p>
+          )}
         </div>
       )}
       {show === "results" && (
@@ -111,16 +127,19 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
         </div>
       )}
       {show === "share" && (
-        <div className="mt-6">
-          <Share form={form} sites={design.embed_sites} />
-        </div>
+        <div className="mt-6">{canShare(role) ? <Share form={form} sites={design.embed_sites} /> : <p>Only the owner of the team can share the form.</p>}</div>
       )}
-      {show === "questions" && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          <Builder design={design} index={index} disabled={busy} onDesign={setDesign} onPage={setIndex} />
-          <Preview page={design.pages[index]} button={design.button} />
-        </div>
-      )}
+      {show === "questions" &&
+        (editable ? (
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <Builder design={design} index={index} disabled={busy} onDesign={setDesign} onPage={setIndex} />
+            <Preview page={design.pages[index]} button={design.button} />
+          </div>
+        ) : (
+          <div className="mt-6">
+            <Outline design={design} />
+          </div>
+        ))}
       <Confirm
         open={answers !== null}
         title="Some questions have answers"
@@ -134,13 +153,13 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
         ]}
       />
       <Confirm
-        open={leaving}
+        open={leaving !== ""}
         title="Leave without saving?"
         text="Your changes to this form are not saved."
-        onClose={() => setLeaving(false)}
+        onClose={() => setLeaving("")}
         choices={[
-          { label: "Leave without saving", choose: () => router.push("/forms") },
-          { label: "Stay here", choose: () => setLeaving(false), quiet: true },
+          { label: "Leave without saving", choose: () => router.push(leaving) },
+          { label: "Stay here", choose: () => setLeaving(""), quiet: true },
         ]}
       />
     </>

@@ -1,10 +1,16 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import Form from "@/app/form/page";
 import type { FormDesign, FormQuestion, PublicForm } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
 import { config, json, open } from "./server";
+
+// A file is sent to the storage with XMLHttpRequest; the storage is not part of these tests, so the send is a step that reports done.
+vi.mock("@/lib/files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/files")>()),
+  put: vi.fn(async (_target: unknown, _file: File, progress: (percent: number) => void) => progress(100)),
+}));
 
 const on = { "GET /api/config": () => json({ ...config, tables: true }) };
 const q = (key: string, kind: FormQuestion["kind"], extra: Partial<FormQuestion> = {}): FormQuestion => ({
@@ -182,15 +188,136 @@ describe("a form app, answered one question at a time", () => {
     await waitFor(() => expect(calls.some((call) => call.route === "POST /api/forms/progress" && (call.body as { event: string; question?: string }).question === "name")).toBe(true));
   });
 
-  test("a section is shown as a heading and a question that is not answered here yet says so", async () => {
+  test("a section is shown as a heading, and the focus moves to each new question", async () => {
     const user_ = userEvent.setup();
     const design = two();
-    design.pages[0].questions = [q("intro", "section", { label: "About you", help: "Some words" }), q("rank", "ranking", { label: "Order" })];
+    design.pages[0].questions = [q("intro", "section", { label: "About you", help: "Some words" }), q("name", "text", { label: "Name" })];
     open(<Form />, routes(pub(design)));
     expect(await screen.findByRole("heading", { name: "About you" })).toBeInTheDocument();
     expect(screen.getByText("Some words")).toBeInTheDocument();
     await user_.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByText("Order cannot be answered here yet.")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Name")).toBeInTheDocument();
+    expect(screen.getByText("Question 1 of 1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name").closest("[data-focus='question']")).toHaveFocus();
+  });
+
+  test("a grid with a row that has no column asks nothing for that row", async () => {
+    const design = two();
+    design.pages[0].questions = [q("loose", "matrix", { label: "Loose grid", choices: [{ id: "g", name: "Good", colour: "blue" }], rows: [{ label: "Stray" }] })];
+    open(<Form />, routes(pub(design)));
+    expect(await screen.findByRole("group", { name: "Stray" })).toBeInTheDocument();
+  });
+
+  test("a ranking is put in order with Move up and Move down, and the order is sent", async () => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.pages[0].questions = [q("rank", "ranking", { label: "Order", column: "c-rank", choices: [{ id: "a", name: "Alpha", colour: "blue" }, { id: "b", name: "Beta", colour: "blue" }] })];
+    const calls = open(<Form />, routes(pub(design), { "POST /api/forms/send": () => thanked() }));
+    expect(await screen.findByText("1. Alpha")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move Alpha up" })).toBeDisabled();
+    await user_.click(screen.getByRole("button", { name: "Move Beta up" }));
+    expect(screen.getByText("1. Beta")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move Beta down" })).toHaveFocus();
+    await user_.click(screen.getByRole("button", { name: "Move Beta down" }));
+    expect(screen.getByText("2. Beta")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move Beta down" })).toBeDisabled();
+    await user_.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-rank": ["a", "b"] } }));
+  });
+
+  test("a grid asks one choice for each row, and sends a cell for each row", async () => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.pages[0].questions = [
+      q("grid", "matrix", {
+        label: "Rate",
+        column: null,
+        required: true,
+        choices: [{ id: "g", name: "Good", colour: "blue" }, { id: "m", name: "Meh", colour: "blue" }],
+        rows: [{ label: "Food", column: "c-food" }, { label: "Rent", column: "c-rent" }],
+      }),
+    ];
+    const calls = open(<Form />, routes(pub(design), { "POST /api/forms/send": () => thanked() }));
+    expect(await screen.findByRole("group", { name: "Food" })).toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Rate is required.")).toBeInTheDocument();
+    await user_.click(within(screen.getByRole("group", { name: "Food" })).getByLabelText("1. Good"));
+    await user_.click(within(screen.getByRole("group", { name: "Rent" })).getByLabelText("2. Meh"));
+    await user_.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-food": "g", "c-rent": "m" } }));
+  });
+
+  test("a number key picks nothing when the page has more than one choice question and no focus in one", async () => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.step = "page";
+    design.pages[0].questions = [
+      q("one", "choice", { label: "First plan", choices: [{ id: "a", name: "Alpha", colour: "blue" }] }),
+      q("two", "choice", { label: "Second plan", choices: [{ id: "b", name: "Beta", colour: "blue" }] }),
+    ];
+    open(<Form />, routes(pub(design)));
+    await screen.findByLabelText("1. Alpha");
+    await user_.keyboard("1");
+    expect(screen.getByLabelText("1. Alpha")).not.toBeChecked();
+    expect(screen.getByLabelText("1. Beta")).not.toBeChecked();
+  });
+
+  test("a number key picks the choice with that number, but not while a number is typed", async () => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.step = "page";
+    design.pages[0].questions = [
+      q("pick", "choice", { label: "Plan", column: "c-pick", choices: [{ id: "s1", name: "Basic", colour: "blue" }, { id: "s2", name: "Pro", colour: "blue" }] }),
+      q("amount", "number", { label: "Amount", column: "c-amount" }),
+    ];
+    open(<Form />, routes(pub(design)));
+    await screen.findByLabelText("2. Pro");
+    await user_.keyboard("2");
+    expect(screen.getByLabelText("2. Pro")).toBeChecked();
+    await user_.type(screen.getByLabelText("Amount"), "3");
+    expect(screen.getByLabelText("Amount")).toHaveValue(3);
+    expect(screen.getByLabelText("2. Pro")).toBeChecked();
+    expect(screen.getByLabelText("1. Basic")).not.toBeChecked();
+  });
+});
+
+describe("a file in a form app", () => {
+  const withFile = () => {
+    const design = two();
+    design.pages[0].questions = [q("cv", "file", { label: "Your CV", column: "c-cv" })];
+    return design;
+  };
+
+  test("a file is sent to its address, checked, and attached to the answer", async () => {
+    const user_ = userEvent.setup();
+    const calls = open(
+      <Form />,
+      routes(pub(withFile()), {
+        "POST /api/forms/file": () => json({ id: "f1", secret: "s1", upload: { url: "https://store.example/put", headers: {} } }, 201),
+        "POST /api/forms/file/finish": () => new Response(null, { status: 204 }),
+        "POST /api/forms/send": () => thanked(),
+      }),
+    );
+    const input = await screen.findByLabelText("Your CV");
+    await user_.upload(input, new File(["hello"], "cv.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText("A file is attached. Choose another file to replace it.")).toBeInTheDocument();
+    expect(calls.find((call) => call.route === "POST /api/forms/file")?.body).toMatchObject({ question: "cv", name: "cv.pdf", size: 5, type: "application/pdf" });
+    expect(calls.find((call) => call.route === "POST /api/forms/file/finish")?.body).toEqual({ token: "abc", id: "f1", secret: "s1" });
+    await user_.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-cv": { id: "f1", secret: "s1" } } }));
+  });
+
+  test("a file picker with no file chosen changes nothing", async () => {
+    const calls = open(<Form />, routes(pub(withFile())));
+    fireEvent.change(await screen.findByLabelText("Your CV"), { target: { files: [] } });
+    expect(calls.some((call) => call.route === "POST /api/forms/file")).toBe(false);
+  });
+
+  test("a file the server refuses says why, under the question", async () => {
+    const user_ = userEvent.setup();
+    open(<Form />, routes(pub(withFile()), { "POST /api/forms/file": () => json({ detail: "This form takes no more files." }, 409) }));
+    await user_.upload(await screen.findByLabelText("Your CV"), new File(["hello"], "cv.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText("This form takes no more files.")).toBeInTheDocument();
   });
 });
 

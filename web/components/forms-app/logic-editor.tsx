@@ -1,6 +1,7 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
+import { useFocusAfter } from "@/components/forms-app/focus-after";
 import type { FormQuestion, FormRuleOp, FormRuleValue } from "@/lib/api";
 import { canHaveLogic, namesOf, opsFor, OP_WORDS, startValue, valueFrom } from "@/lib/form-logic";
 
@@ -76,8 +77,10 @@ function ShowRule({ question, earlier, onChange }: { question: FormQuestion; ear
 function Rules({ question, targets, onChange }: { question: FormQuestion; targets: Target[]; onChange: (logic: FormQuestion["logic"]) => void }) {
   const id = useId();
   const ops = opsFor(question.kind);
+  const scope = useRef<HTMLFieldSetElement>(null);
+  const focusAfter = useFocusAfter(scope);
   return (
-    <fieldset className="grid gap-2">
+    <fieldset ref={scope} className="grid gap-2">
       <legend className="font-medium">Go to a page</legend>
       {question.logic.map((rule, at) => (
         <div key={at} className="flex flex-wrap items-center gap-2">
@@ -87,6 +90,7 @@ function Rules({ question, targets, onChange }: { question: FormQuestion; target
           </label>
           <select
             id={`${id}-${at}-op`}
+            data-focus={`rule-${at}`}
             className="input"
             value={rule.op}
             onChange={(event) => onChange(question.logic.map((old, i) => (i === at ? { ...old, op: event.target.value as FormRuleOp } : old)))}
@@ -111,13 +115,28 @@ function Rules({ question, targets, onChange }: { question: FormQuestion; target
               </option>
             ))}
           </select>
-          <button type="button" className="button-quiet" onClick={() => onChange(question.logic.filter((_, i) => i !== at))}>
+          <button
+            type="button"
+            className="button-quiet"
+            onClick={() => {
+              focusAfter(`rule-${at}`, `rule-${at - 1}`, "add-rule");
+              onChange(question.logic.filter((_, i) => i !== at));
+            }}
+          >
             Remove rule {at + 1}
           </button>
         </div>
       ))}
       <div>
-        <button type="button" className="button-quiet" onClick={() => onChange([...question.logic, { op: ops[0], value: startValue(question), goto: targets[0].key }])}>
+        <button
+          type="button"
+          data-focus="add-rule"
+          className="button-quiet"
+          onClick={() => {
+            focusAfter(`rule-${question.logic.length}`, "add-rule");
+            onChange([...question.logic, { op: ops[0], value: startValue(question), goto: targets[0].key }]);
+          }}
+        >
           Add a rule
         </button>
       </div>

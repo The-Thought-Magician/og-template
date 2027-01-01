@@ -1,10 +1,20 @@
-import { request } from "./api";
+import { type FormDesign, request } from "./api";
 
 /** The words for one group of answers: a choice by its name, an empty cell in words, anything else as it is. */
 export function groupWords(key: unknown, names: Record<string, string>): string {
   if (key === null || key === undefined || key === "") return "Left empty";
   const text = String(key);
-  return names[text] ?? text;
+  // A typed answer such as "constructor" must not find a property of the object.
+  return Object.prototype.hasOwnProperty.call(names, text) ? names[text] : text;
+}
+
+/** One cell of an answer as words: a choice by its name, a tick as ticked or not, a list joined, a file as a file. */
+export function answerWords(value: unknown, names: Record<string, string>): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "boolean") return value ? "Ticked" : "Not ticked";
+  if (Array.isArray(value)) return value.map((item) => answerWords(item, names)).join(", ");
+  if (typeof value === "object") return "File";
+  return groupWords(value, names);
 }
 
 /** A share of the answers as a whole percentage, or 0 when nothing was answered. */
@@ -21,4 +31,22 @@ export async function downloadAnswers(tableId: string, title: string): Promise<v
   link.download = `${title.replace(/[^\p{L}\p{N} \-_.]/gu, "_")} answers.csv`;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+/** The columns of the answers with the words that name them. A grid has one column for each of its rows. */
+export function answerColumns(design: FormDesign): { label: string; column: string }[] {
+  return design.pages.flatMap((page) =>
+    page.questions.flatMap((question) => {
+      if (question.kind === "section") return [];
+      if (question.kind === "matrix") return question.rows.flatMap((row) => (row.column ? [{ label: `${question.label}: ${row.label}`, column: row.column }] : []));
+      return question.column ? [{ label: question.label, column: question.column }] : [];
+    }),
+  );
+}
+
+/** The name of each choice of the form, by its id. */
+export function choiceNames(design: FormDesign): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const page of design.pages) for (const question of page.questions) for (const choice of question.choices) if (choice.id) names[choice.id] = choice.name;
+  return names;
 }

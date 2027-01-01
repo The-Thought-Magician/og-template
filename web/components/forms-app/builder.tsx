@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { QuestionDialog } from "@/components/forms-app/question-dialog";
 import { QuestionRow } from "@/components/forms-app/question-row";
+import { useFocusAfter } from "@/components/forms-app/focus-after";
 import type { FormDesign, FormQuestion, FormQuestionKind } from "@/lib/api";
 import {
   addPage,
@@ -13,6 +14,7 @@ import {
   moveQuestion,
   moveQuestionToPage,
   newQuestion,
+  placeQuestion,
   removePage,
   removeQuestion,
   replaceQuestion,
@@ -22,9 +24,15 @@ import { questionsBefore, targetsAfter } from "@/lib/form-logic";
 const MAX_PAGES = 30;
 const MAX_QUESTIONS = 100;
 
-/** The questions of the page chosen above, with its words, and the page list. Every change is kept until Save. */
+/**
+ * The questions of the page chosen above, with its words, and the page list. Every change is kept until Save.
+ * After a change the focus goes to the place that took over, so a keyboard user does not lose their place.
+ */
 export function Builder({ design, index, disabled, onDesign, onPage }: { design: FormDesign; index: number; disabled: boolean; onDesign: (design: FormDesign) => void; onPage: (index: number) => void }) {
   const id = useId();
+  const scope = useRef<HTMLElement>(null);
+  const focusAfter = useFocusAfter(scope);
+  const dragFrom = useRef<number | null>(null);
   const page = design.pages[index];
   const [editing, setEditing] = useState<number | null>(null);
   const [kind, setKind] = useState<FormQuestionKind>("text");
@@ -33,20 +41,41 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
 
   function add(event: React.FormEvent) {
     event.preventDefault();
-    const words = label.trim();
-    onDesign(addQuestion(design, index, newQuestion(kind, words, keysTaken(design))));
+    const question = newQuestion(kind, label.trim(), keysTaken(design));
+    onDesign(addQuestion(design, index, question));
     setLabel("");
+    focusAfter(`q-${question.key}`);
+  }
+
+  function move(at: number, delta: number) {
+    const key = page.questions[at].key;
+    focusAfter(`up-${key}`, `down-${key}`, `q-${key}`);
+    onDesign(moveQuestion(design, index, at, delta));
+  }
+
+  function remove(at: number) {
+    const neighbour = page.questions[at + 1] ?? page.questions[at - 1];
+    focusAfter(neighbour ? `q-${neighbour.key}` : "add", "page");
+    onDesign(removeQuestion(design, index, at));
+  }
+
+  function drop(to: number) {
+    const from = dragFrom.current;
+    dragFrom.current = null;
+    if (from === null) return;
+    focusAfter(`q-${page.questions[from].key}`);
+    onDesign(placeQuestion(design, index, from, to));
   }
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="min-w-0">
+    <section ref={scope} aria-labelledby={`${id}-heading`} className="min-w-0">
       <h2 id={`${id}-heading`} className="text-lg font-medium">
         Questions
       </h2>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <div>
           <label htmlFor={`${id}-page`}>Page</label>
-          <select id={`${id}-page`} className="input block" value={index} disabled={disabled} onChange={(event) => onPage(Number(event.target.value))}>
+          <select id={`${id}-page`} data-focus="page" className="input block" value={index} disabled={disabled} onChange={(event) => onPage(Number(event.target.value))}>
             {design.pages.map((item, at) => (
               <option key={item.key} value={at}>
                 {item.title ? `Page ${at + 1}: ${item.title}` : `Page ${at + 1}`}
@@ -54,7 +83,16 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
             ))}
           </select>
         </div>
-        <button type="button" className="button-quiet" disabled={disabled || design.pages.length >= MAX_PAGES} onClick={() => { onDesign(addPage(design)); onPage(design.pages.length); }}>
+        <button
+          type="button"
+          className="button-quiet"
+          disabled={disabled || design.pages.length >= MAX_PAGES}
+          onClick={() => {
+            focusAfter("page");
+            onDesign(addPage(design));
+            onPage(design.pages.length);
+          }}
+        >
           Add a page
         </button>
         <button
@@ -62,6 +100,7 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
           className="button-quiet"
           disabled={disabled || design.pages.length < 2 || page.questions.length > 0}
           onClick={() => {
+            focusAfter("page");
             onDesign(removePage(design, index));
             onPage(Math.max(0, index - 1));
           }}
@@ -91,15 +130,25 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
             pages={design.pages.length}
             page={index}
             disabled={disabled}
-            onMove={(delta) => onDesign(moveQuestion(design, index, at, delta))}
-            onMoveToPage={(to) => onDesign(moveQuestionToPage(design, index, at, to))}
+            onMove={(delta) => move(at, delta)}
+            onMoveToPage={(to) => {
+              focusAfter("page");
+              onDesign(moveQuestionToPage(design, index, at, to));
+            }}
             onChange={() => setEditing(at)}
-            onRemove={() => onDesign(removeQuestion(design, index, at))}
+            onRemove={() => remove(at)}
+            onDragStart={() => {
+              dragFrom.current = at;
+            }}
+            onDragEnd={() => {
+              dragFrom.current = null;
+            }}
+            onDrop={() => drop(at)}
           />
         ))}
       </ol>
       <form className="mt-6 panel grid gap-3" onSubmit={add} aria-labelledby={`${id}-add`}>
-        <h3 id={`${id}-add`} className="font-medium">
+        <h3 id={`${id}-add`} data-focus="add" tabIndex={-1} className="font-medium">
           Add a question
         </h3>
         <label htmlFor={`${id}-kind`}>Kind of question</label>

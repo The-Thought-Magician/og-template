@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AnswersList } from "@/components/forms-app/answers-list";
 import { QuestionResults } from "@/components/forms-app/question-results";
 import { useSession } from "@/components/session";
 import { type ApiError, formApps, type FormDesign, type FormResults } from "@/lib/api";
-import { downloadAnswers } from "@/lib/form-results";
+import { choiceNames, downloadAnswers } from "@/lib/form-results";
 
 /** What the people who came to the form did: the counts, where they left, each question's answers, and the CSV. */
 export function Results({ formId, tableId, title, design }: { formId: string; tableId: string; title: string; design: FormDesign }) {
@@ -45,10 +46,7 @@ export function Results({ formId, tableId, title, design }: { formId: string; ta
     );
   }
 
-  const names: Record<string, string> = {};
-  for (const page of design.pages) {
-    for (const question of page.questions) for (const choice of question.choices) if (choice.id) names[choice.id] = choice.name;
-  }
+  const names = choiceNames(design);
   const active = results.days.filter((day) => day.started + day.finished + day.answers > 0);
 
   return (
@@ -118,6 +116,12 @@ export function Results({ formId, tableId, title, design }: { formId: string; ta
             </table>
           </div>
         )}
+      </section>
+      <section aria-labelledby="results-single" className="grid gap-2">
+        <h2 id="results-single" className="text-lg font-medium">
+          Single answers
+        </h2>
+        <AnswersList tableId={tableId} design={design} />
       </section>
       <section aria-labelledby="results-questions" className="grid gap-2">
         <h2 id="results-questions" className="text-lg font-medium">
