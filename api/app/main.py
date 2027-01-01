@@ -31,6 +31,14 @@ from app.automations import run as automation_run
 from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
 from app.config import AppSettings, Settings
+from app.forms_app import apps as form_apps
+from app.forms_app import builder as form_builder
+from app.forms_app import confirm as form_confirm
+from app.forms_app import draft as form_draft
+from app.forms_app import embed as form_embed
+from app.forms_app import progress as form_progress
+from app.forms_app import results as form_results
+from app.forms_app import uploads as form_uploads
 from app.insights import routes as insights
 from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
@@ -61,7 +69,7 @@ from app.platforms.storage import Storage
 from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
-from app.rate import HOUR, Window
+from app.rate import HOUR, MINUTE, Window
 from app.tables import (
     ask,
     book_change,
@@ -102,6 +110,7 @@ class Config(BaseModel):
     ai: bool
     boards: bool
     tables: bool
+    forms_app: bool
     meetings: bool
     talk: bool
     automations: bool
@@ -221,6 +230,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Per person, in this process: talk recordings an hour, and presence at most once a second.
     app.state.talk_limit = Window(settings.talk_recordings_an_hour, HOUR)
     app.state.presence_limit = Window(1, 1.0)
+    app.state.progress_limit = form_progress.windows()
+    app.state.upload_limit = Window(form_uploads.UPLOADS_PER_MINUTE, MINUTE)
     app.state.captcha = (
         connect("captcha", settings.captcha_provider, http, Checker)
         if settings.captcha_provider
@@ -287,6 +298,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(shared_views.router)
         # Before the member's forms: /forms/show and /forms/send must not be read as a form's id.
         app.include_router(form_send.router)
+        if settings.forms_enabled:
+            app.include_router(form_confirm.router)
+            app.include_router(form_progress.router)
+            app.include_router(form_embed.router)
+            if settings.storage_provider:
+                app.include_router(form_uploads.router)
         app.include_router(forms.router)
         app.include_router(form_share.router)
         app.include_router(history.router)
@@ -300,6 +317,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(ask.router)
         if settings.storage_provider:
             app.include_router(row_files.files_router)
+    if settings.forms_enabled:
+        app.include_router(form_apps.router)
+        app.include_router(form_builder.router)
+        app.include_router(form_results.router)
+        app.include_router(form_draft.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.meetings_enabled:
@@ -342,6 +364,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ai=settings.ai_text_provider is not None,
             boards=settings.boards_enabled,
             tables=settings.tables_enabled,
+            forms_app=settings.forms_enabled,
             meetings=settings.meetings_enabled,
             talk=settings.talk_enabled and app.state.transcriber is not None,
             automations=settings.automations_enabled,

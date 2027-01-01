@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     insights_enabled: bool = True
     boards_enabled: bool = False
     tables_enabled: bool = False
+    # Form apps, see docs/contract.md "Form apps": off until true. They need TABLES_ENABLED.
+    forms_enabled: bool = False
     # Meetings are off until this is true. They also need storage, a queue and TRANSCRIBE_PROVIDER.
     meetings_enabled: bool = False
     # The audio of a meeting is deleted this many days after it was recorded.
@@ -151,6 +153,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Set FORM_KEY when TABLES_ENABLED is true: a long random text, made with "
                 'python3 -c "import secrets; print(secrets.token_urlsafe(32))".'
+            )
+        return self
+
+    @model_validator(mode="after")
+    def forms_need_tables(self) -> Self:
+        if self.forms_enabled and not self.tables_enabled:
+            raise ValueError(
+                "Set TABLES_ENABLED when FORMS_ENABLED is true: a form app is a table."
             )
         return self
 

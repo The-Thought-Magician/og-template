@@ -5,7 +5,9 @@ export type Config = {
   /** The chosen browser platform of each feature, their public settings, and where uploads and live updates go. */
   platforms: Record<string, string>; settings: Record<string, string>; connect_sites: string[];
   /** Whether automations may send email here. Absent or false: the page says email is off. */
-  automation_email?: boolean };
+  automation_email?: boolean;
+  /** Whether form apps are on here. Absent or false: their routes are not there. */
+  forms_app?: boolean };
 /** What is left of a day's AI requests, for a team or for the person. */
 export type AiLeft = { limit: number; left: number };
 /** What Talk heard: the words said, and the tidy words (the same as the words when tidying did not run). */
@@ -170,10 +172,10 @@ export type SharedColumn = { id: string; title: string; kind: TableKind; options
 export type SharedView = { title: string; kind: ViewKind; options: Record<string, unknown>; columns: SharedColumn[]; rows: TableRow[]; next: TableCursor | null; summary: TableSummary | null };
 export type FormField = { column: string; label: string; help: string; required: boolean };
 export type TableForm = { id: string; title: string; about: string; thanks: string; open: boolean; daily_limit: number; shared: boolean; fields: FormField[] };
-export type FormLink = { link: string };
+export type FormLink = { link: string; embed: string | null };
 export type PublicFormField = { id: string; kind: TableKind; label: string; help: string; required: boolean; choices: { id: string; name: string }[] };
-export type PublicForm = { title: string; about: string; fields: PublicFormField[] };
-export type FormThanks = { thanks: string };
+export type PublicForm = { title: string; about: string; fields: PublicFormField[]; design?: FormDesign; closed?: string; frame_ancestors?: string };
+export type FormThanks = { thanks: string; score?: number; out_of?: number; right?: Record<string, string> };
 export type HistoryCell = { column_id: string; title: string; kind: string; old: unknown; new: unknown };
 export type HistoryChange = { id: string; who: string; at: string; cells: HistoryCell[] };
 export type SearchHit = { table_id: string; row_id: string; name: string; column_id: string; text: string };
@@ -270,3 +272,39 @@ export type Draft = { kind: "spending" | "income"; amount: number | null; day: s
 export const readNote = (ledger: string, text: string) => api<Draft>("POST", `/api/ledgers/${ledger}/read`, { text });
 /** Makes the repeating entries of a month that have come. Reading a month changes nothing by itself. */
 export const openMonth = (ledger: string, month: string) => api<{ made: number }>("POST", `/api/ledgers/${ledger}/months/${month}/open`);
+export type FormQuestionKind = "text" | "long_text" | "url" | "email" | "phone" | "number" | "checkbox" | "date" | "choice" | "choices" | "rating" | "yes_no" | "scale" | "ranking" | "matrix" | "section" | "file";
+export type FormRuleOp = "is" | "is_not" | "contains" | "more" | "less";
+export type FormRuleValue = string | number | boolean;
+export type FormQuestion = { key: string; kind: FormQuestionKind; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[]; rows: { label: string; column?: string | null }[]; show_when: { question: string; op: FormRuleOp; value: FormRuleValue } | null; logic: { op: FormRuleOp; value: FormRuleValue; goto: string }[]; correct?: string | null };
+export type FormPage = { key: string; title: string; text: string; questions: FormQuestion[] };
+export type FormDesign = { pages: FormPage[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null; opens_at: string | null; closes_at: string | null; most_answers: number | null; one_answer_an_email: boolean; closed_text: string; quiz: boolean; quiz_answers: boolean; embed_sites: string[] };
+/** Why a form app takes no answers now; null while it takes them. */
+export type FormClosedBy = "hand" | "time" | "number";
+export type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; closed_by: FormClosedBy | null; shared: boolean; answers: number; last_answer: string | null };
+export type FormApp = FormAppSummary & { design: FormDesign };
+/** A visitor's file: its id and its secret, shown once, and where to send the bytes. */
+export type FormFileSent = { id: string; secret: string; upload: { url: string; headers: Record<string, string> } };
+export type FormTemplate = { key: string; title: string; about: string };
+export type FormDraft = { title: string; design: FormDesign };
+export type FormDayCount = { day: string; started: number; finished: number; answers: number; left: Record<string, number> };
+export type FormResults = { counts: { started: number; finished: number; answers: number; left: Record<string, number> }; days: FormDayCount[]; questions: { key: string; label: string; kind: FormQuestionKind; column: string; answered: number; groups: { key: unknown; split: unknown; values: unknown[]; count: number }[] }[] };
+
+/** Form apps: the team's list, making and changing them, and the visitor's steps. */
+export const formApps = {
+  list: (team: string) => api<FormAppSummary[]>("GET", `/api/teams/${team}/form-apps`),
+  templates: (team: string) => api<FormTemplate[]>("GET", `/api/teams/${team}/form-app-templates`),
+  make: (team: string, body: { title: string; template?: string; design?: FormDesign }) => api<FormAppSummary>("POST", `/api/teams/${team}/form-apps`, body),
+  describe: (team: string, text: string) => api<FormDraft>("POST", `/api/teams/${team}/form-apps/describe`, { text }),
+  show: (id: string) => api<FormApp>("GET", `/api/form-apps/${id}`),
+  saveDesign: (id: string, body: { design: FormDesign; confirm?: boolean; delete_columns?: boolean }) => api<void>("POST", `/api/form-apps/${id}/design`, body),
+  setOpen: (id: string, open: boolean) => api<void>("POST", `/api/form-apps/${id}/open`, { open }),
+  results: (id: string) => api<FormResults>("GET", `/api/form-apps/${id}/results`),
+};
+
+/** A visitor's steps on a form app: how far they got, and the answer confirmed from an email. */
+export const formVisit = {
+  progress: (body: { token: string; event: "start" | "finish" | "left"; question?: string }) => api<void>("POST", "/api/forms/progress", body),
+  confirm: (token: string) => api<FormThanks>("POST", "/api/forms/confirm", { token }),
+  sendFile: (body: { token: string; question: string; name: string; size: number; type: string }) => api<FormFileSent>("POST", "/api/forms/file", body),
+  finishFile: (body: { token: string; id: string; secret: string }) => api<void>("POST", "/api/forms/file/finish", body),
+};

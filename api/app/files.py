@@ -24,7 +24,18 @@ from app.auth import CurrentUser, lock_user, readable
 from app.config import AppSettings, Settings
 from app.db import Session
 from app.live_changes import BookTeller, Teller
-from app.models import Board, Book, BookTable, Card, CardFile, File, RowFile, TableColumn, User
+from app.models import (
+    Board,
+    Book,
+    BookTable,
+    Card,
+    CardFile,
+    File,
+    FormUpload,
+    RowFile,
+    TableColumn,
+    User,
+)
 from app.platforms import PlatformError, connect
 from app.platforms.storage import Storage
 
@@ -281,8 +292,13 @@ async def delete_file(
 async def clean(sessions: async_sessionmaker[AsyncSession], storage: Storage) -> int:
     """Return how many objects could not be deleted. Their rows are kept for the next run."""
     old = File.created_at < func.now() - KEPT
+    # A visitor's file that no answer took is left over a day after it was sent.
+    waiting = File.id.in_(select(FormUpload.file_id))
     leftover = or_(
-        File.state == "deleted", File.user_id.is_(None), and_(File.state == "pending", old)
+        File.state == "deleted",
+        File.user_id.is_(None),
+        and_(File.state == "pending", old),
+        and_(waiting, old),
     )
     async with sessions() as session:
         ids = list(await session.scalars(select(File.id).where(leftover)))

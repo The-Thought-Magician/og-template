@@ -46,6 +46,16 @@ def remap_dict(value: dict[str, Any], ids: dict[str, str]) -> dict[str, Any]:
     return {ids.get(key, key): remap(item, ids) for key, item in value.items()}
 
 
+def fresh_ids(columns: list[TableColumn]) -> dict[str, str]:
+    """A new id for each column, and for each choice of a choice column, for a copy of them."""
+    ids = {str(column.id): str(uuid4()) for column in columns}
+    for column in columns:
+        if column.kind in CHOICE_KINDS:
+            for choice in column.options["choices"]:
+                ids[str(choice["id"])] = str(uuid4())
+    return ids
+
+
 def options_of(options: dict[str, Any], ids: dict[str, str]) -> dict[str, Any]:
     """The options with their ids replaced. A formula's text holds ids in braces, so each is
     replaced in the text as well."""
@@ -103,13 +113,8 @@ async def copy_book(
             .order_by(TableForm.created_at, TableForm.id)
         )
     )
-    ids: dict[str, str] = {
-        str(item.id): str(uuid4()) for item in [*tables, *columns, *views, *forms]
-    }
-    for column in columns:
-        if column.kind in CHOICE_KINDS:
-            for choice in column.options["choices"]:
-                ids[str(choice["id"])] = str(uuid4())
+    ids: dict[str, str] = {str(item.id): str(uuid4()) for item in [*tables, *views, *forms]}
+    ids.update(fresh_ids(columns))
     copy_tables = [UUID(ids[str(table.id)]) for table in tables]
     session.add_all(
         BookTable(
@@ -154,6 +159,7 @@ async def copy_book(
             token_hash=None,
             open=form.open,
             daily_limit=form.daily_limit,
+            design=remap_dict(form.design, ids),
         )
         for form in forms
     )

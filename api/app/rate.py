@@ -4,6 +4,7 @@ process only: with several processes, each one lets through its own share."""
 import time
 from collections import deque
 
+MINUTE = 60.0
 HOUR = 3600.0
 
 

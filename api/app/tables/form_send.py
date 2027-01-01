@@ -15,16 +15,22 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Row, delete, func, select
+from sqlalchemy import Row, Select, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.automations import hooks
 from app.boards.share import NO_STORE, Opening, Token, digest
 from app.config import AppSettings, Settings
 from app.db import Session
+from app.forms_app.answer import attach_files, checked_answers, quiz_result, with_answer_cell
+from app.forms_app.apps import design_out, is_app
+from app.forms_app.design import for_visitors, frame_ancestors
+from app.forms_app.pending import hold
+from app.forms_app.state import ANSWER, answers_total, closed_word, count_up
 from app.inputs import TEXT_LENGTH
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, FormSend, TableColumn, TableForm, TableRow, Team
@@ -59,6 +65,12 @@ class PublicForm(BaseModel):
     title: str
     about: str
     fields: list[PublicField]
+    # A form app's pages, questions and settings as a visitor sees them. None for a plain form.
+    design: dict[str, Any] | None = None
+    # What a visitor reads when a form app takes no answers now. None while it takes them.
+    closed: str | None = None
+    # The policy for a page that frames the form, from the sites the maker listed. Form apps only.
+    frame_ancestors: str | None = None
 
 
 class Answer(BaseModel):
@@ -69,24 +81,32 @@ class Answer(BaseModel):
 
 class Thanks(BaseModel):
     thanks: str
+    # A quiz's score and how many questions had a right answer; the right answers when shown.
+    score: int | None = None
+    out_of: int | None = None
+    right: dict[str, str] | None = None
+
+
+def open_forms(*where: ColumnElement[bool]) -> Select[TableForm, UUID, UUID]:
+    """The open forms that match, with their book's id and their team's id."""
+    return (
+        select(TableForm, Book.id, Book.team_id)
+        .join(BookTable, BookTable.id == TableForm.table_id)
+        .join(Book, Book.id == BookTable.book_id)
+        .where(TableForm.open.is_(True), Book.archived_at.is_(None), *where)
+        .execution_options(populate_existing=True)
+    )
 
 
 async def reach(session: AsyncSession, token: str) -> Row[TableForm, UUID, UUID] | None:
     """The open form of this link, with its book's id and its team's id. Nothing is found for an
     unknown link, a closed form, a removed one or a form in an archived book: the same answer."""
-    return (
-        await session.execute(
-            select(TableForm, Book.id, Book.team_id)
-            .join(BookTable, BookTable.id == TableForm.table_id)
-            .join(Book, Book.id == BookTable.book_id)
-            .where(
-                TableForm.token_hash == digest(token),
-                TableForm.open.is_(True),
-                Book.archived_at.is_(None),
-            )
-            .execution_options(populate_existing=True)
-        )
-    ).first()
+    return (await session.execute(open_forms(TableForm.token_hash == digest(token)))).first()
+
+
+async def reach_form(session: AsyncSession, form_id: UUID) -> Row[TableForm, UUID, UUID] | None:
+    """The same as `reach`, for the form itself: used when a confirmed answer is written."""
+    return (await session.execute(open_forms(TableForm.id == form_id))).first()
 
 
 def public_field(column: TableColumn, field: dict[str, Any]) -> PublicField:
@@ -179,7 +199,7 @@ async def room_for_one(
         raise HTTPException(409, FULL) from None
 
 
-@router.post("/forms/show")
+@router.post("/forms/show", response_model_exclude_none=True)
 async def show_form(body: Opening, response: Response, session: Session) -> PublicForm:
     response.headers.update(NO_STORE)
     found = await reach(session, body.token)
@@ -187,16 +207,75 @@ async def show_form(body: Opening, response: Response, session: Session) -> Publ
         raise HTTPException(404, NO_FORM, headers=NO_STORE)
     form, _, _ = found
     columns = {str(column.id): column for column in await columns_of(session, form.table_id)}
+    design = None
+    closed = None
+    frame = None
+    if is_app(form):
+        design = for_visitors(await design_out(session, form))
+        total = await answers_total(session, form.id)
+        closed = closed_word(form.design, total, datetime.now(UTC))
+        frame = frame_ancestors(form.design["embed_sites"])
     return PublicForm(
         title=form.title,
         about=form.about,
         fields=[public_field(columns[field["column"]], field) for field in form.fields],
+        design=design,
+        closed=closed,
+        frame_ancestors=frame,
     )
 
 
-@router.post("/forms/send", status_code=201)
+async def write_answer(
+    session: AsyncSession,
+    settings: Settings,
+    form: TableForm,
+    kept: dict[str, object],
+    day: date,
+    bucket: str,
+    team_id: UUID,
+) -> None:
+    """Adds the answer as a row, and counts it toward the form's limits. Call with the team and
+    the book locked. The caller commits."""
+    if is_app(form):
+        kept = await with_answer_cell(session, form.table_id, form.design, kept, day)
+    now = datetime.now(UTC)
+    row = TableRow(
+        id=uuid4(),
+        table_id=form.table_id,
+        cells=kept,
+        position=0,
+        created_at=now,
+        updated_at=now,
+        # The answer has no person on it: nobody is signed in.
+        created_by=None,
+    )
+    await place_new(session, form.table_id, [row], None)
+    if is_app(form):
+        await attach_files(session, form.table_id, row, kept)
+    await hooks.form_answered(session, settings, team_id, form.table_id, form.id, row.id)
+    await session.execute(
+        insert(FormSend)
+        .values(form_id=form.id, day=day, address_hash=bucket, count=1)
+        .on_conflict_do_update(
+            index_elements=[FormSend.form_id, FormSend.day, FormSend.address_hash],
+            set_={"count": FormSend.count + 1},
+        )
+    )
+    # Today and yesterday are kept; older days go on each answer.
+    await session.execute(
+        delete(FormSend).where(
+            FormSend.form_id == form.id,
+            FormSend.day < day - timedelta(days=1),
+        )
+    )
+    if is_app(form):
+        await count_up(session, form.id, ANSWER)
+
+
+@router.post("/forms/send", status_code=201, response_model_exclude_none=True)
 async def send_answer(
     body: Answer,
+    request: Request,
     response: Response,
     session: Session,
     settings: AppSettings,
@@ -217,39 +296,29 @@ async def send_answer(
     if found is None:
         raise HTTPException(404, NO_FORM, headers=NO_STORE)
     form, book_id, team_id = found
-    kept, address = await checked_answer(session, form, body.cells, Scope(session, team_id))
+    if is_app(form):
+        word = closed_word(form.design, await answers_total(session, form.id), datetime.now(UTC))
+        if word is not None:
+            raise HTTPException(409, word)
+        kept, address = await checked_answers(
+            session, form.design, form.table_id, body.cells, Scope(session, team_id)
+        )
+    else:
+        kept, address = await checked_answer(session, form, body.cells, Scope(session, team_id))
     day = today()
     bucket = address_hash(settings, day, address)
     await refuse_when_full(session, form, settings, day, bucket, address)
     await room_for_one(session, form.table_id, team_id, settings)
-    now = datetime.now(UTC)
-    row = TableRow(
-        id=uuid4(),
-        table_id=form.table_id,
-        cells=kept,
-        position=0,
-        created_at=now,
-        updated_at=now,
-        # The answer has no person on it: nobody is signed in.
-        created_by=None,
-    )
-    await place_new(session, form.table_id, [row], None)
-    await hooks.form_answered(session, settings, team_id, form.table_id, form.id, row.id)
-    await session.execute(
-        insert(FormSend)
-        .values(form_id=form.id, day=day, address_hash=bucket, count=1)
-        .on_conflict_do_update(
-            index_elements=[FormSend.form_id, FormSend.day, FormSend.address_hash],
-            set_={"count": FormSend.count + 1},
-        )
-    )
-    # Today and yesterday are kept; older days go on each answer.
-    await session.execute(
-        delete(FormSend).where(
-            FormSend.form_id == form.id,
-            FormSend.day < day - timedelta(days=1),
-        )
-    )
+    if is_app(form) and form.design["one_answer_an_email"]:
+        message = await hold(session, settings, request.app.state.email, form, kept, address)
+        return Thanks(thanks=message)
+    await write_answer(session, settings, form, kept, day, bucket, team_id)
     await session.commit()
     tell(team_id, book_id)
-    return Thanks(thanks=form.thanks)
+    quiz = (
+        await quiz_result(session, form.design, form.table_id, body.cells) if is_app(form) else None
+    )
+    if quiz is None:
+        return Thanks(thanks=form.thanks)
+    score, out_of, right = quiz
+    return Thanks(thanks=form.thanks, score=score, out_of=out_of, right=right)

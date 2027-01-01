@@ -548,19 +548,24 @@ A form adds rows to its table. Set `FORM_KEY` when `TABLES_ENABLED` is true; the
 |---|---|---|---|---|
 | `GET /api/tables/{id}/forms` | viewer | | `TableForm[]`, oldest first | 401, 404 |
 | `POST /api/tables/{id}/forms` | member | `{title, about?, thanks?, open?, fields}` | 201 `TableForm` | 401, 403, 404, 409 20 forms, 422 |
-| `POST /api/forms/{id}` | member | `{title?, about?, thanks?, open?, fields?}` | 204 | 401, 403, 404, 409 the form uses a column, 422 |
-| `POST /api/forms/{id}/copy` | member | | 201 `TableForm` | 401, 403, 404, 409 20 forms |
+| `POST /api/forms/{id}` | member | `{title?, about?, thanks?, open?, fields?}` | 204 | 401, 403, 404, 409 the form uses a column or it is a form app, 422 |
+| `POST /api/forms/{id}/copy` | member | | 201 `TableForm` | 401, 403, 404, 409 20 forms or a form app |
 | `DELETE /api/forms/{id}` | member | | 204 | 401, 403, 404 |
 | `POST /api/forms/{id}/limit` | owner | `{daily_limit}` | 204 | 401, 403, 404, 422 |
 | `POST /api/forms/{id}/share` | owner | | 201 `FormLink`, shown once; a new link replaces the old one | 401, 403, 404 |
 | `DELETE /api/forms/{id}/share` | owner | | 204 | 401, 403, 404 |
 | `POST /api/forms/show` | nobody (no account) | `{token}` | `PublicForm`, `Cache-Control: no-store` | 404 |
 | `POST /api/forms/send` | nobody (no account) | `{token, cells, trap?}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 and 429 "This form takes no more answers today.", 422 |
+| `POST /api/forms/confirm` | nobody (no account) | `{token}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 the form's closed word, 422 |
+| `POST /api/forms/progress` | nobody (no account) | `{token, event, question?}` | 204, `Cache-Control: no-store` | 404, 422 |
+| `GET /api/forms/{id}/frame` | nobody (no account) | | 200 the frame policy as text, also in `Content-Security-Policy`, `Cache-Control: no-store`; only for a form app with an open link | 404 |
+| `POST /api/forms/file` | nobody (no account) | `{token, question, name, size, type}` | 201 `{id, secret, upload}`, `Cache-Control: no-store`; only with `STORAGE_PROVIDER` and a form app | 404, 422, 429, 409 the form takes no more files |
+| `POST /api/forms/file/finish` | nobody (no account) | `{token, id, secret}` | 204, `Cache-Control: no-store` | 400 not the file sent or not its kind (removed), 404, 409 not arrived, 502 |
 
 ```ts
 type FormField = { column: string; label: string; help: string; required: boolean }
 type TableForm = { id: string; title: string; about: string; thanks: string; open: boolean; daily_limit: number; shared: boolean; fields: FormField[] }
-type FormLink = { link: string }
+type FormLink = { link: string; embed: string | null }
 type PublicForm = { title: string; about: string; fields: { id: string; kind: TableKind; label: string; help: string; required: boolean; choices: { id: string; name: string }[] }[] }
 ```
 
@@ -1097,3 +1102,110 @@ type Draft = { kind: "spending" | "income"; amount: number | null; day: string |
 - The model is given the open categories and the team's people, as id, kind and title, and the note as content, with today's date so that "yesterday" can be worked out.
 - It may name only the ids listed. An id it did not list, a category of the other kind, or a person not in the team is dropped (`null`). An amount that is not a number with the ledger's places, or a day that is not `YYYY-MM-DD`, is `null`. `split` is an equal split between the people it names (or `null`).
 - The AI limit is the same as for the other AI routes, counted for the team.
+
+## Form apps
+
+Only when `FORMS_ENABLED=true`, and it needs `TABLES_ENABLED`; the server does not start without it. `config.forms_app` is then true.
+A form app is a form with pages, questions and settings. Its answers are the rows of its own table, so filters, charts, CSV, history and automations work on them.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/teams/{id}/form-apps` | viewer | | `FormAppSummary[]`, oldest first | 401, 404 |
+| `POST /api/teams/{id}/form-apps` | member | `{title, template?, design?}` | 201 `FormAppSummary` | 401, 403, 404, 409 100 books or 50 tables in the book, 422 a template that does not exist, a template and a design together, a design that does not fit, a file question with files off, or one answer an email with email off |
+| `GET /api/form-apps/{id}` | viewer | | `FormApp` | 401, 403, 404 |
+| `GET /api/teams/{id}/form-app-templates` | viewer | | `FormTemplate[]` | 401, 404 |
+| `POST /api/teams/{id}/form-apps/describe` | member | `{text}` | 201 `FormDraft`, not saved | 401, 403, 404 AI off, 422 the text or the draft's file questions, 429, 502 the draft does not fit after one more try |
+| `POST /api/form-apps/{id}/design` | member | `{design, confirm?, delete_columns?}` | 204 | 401, 403, 404, 409 a removed question has answers, or 100 columns, 422 |
+| `POST /api/form-apps/{id}/open` | member | `{open}` | 204 | 401, 403, 404, 422 |
+| `POST /api/form-apps/{id}/copy` | member | | 201 `FormAppSummary` | 401, 403, 404, 409 50 tables in the book |
+| `GET /api/form-apps/{id}/results` | viewer | | `FormResults` | 401, 403, 404 |
+
+```ts
+type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; closed_by: "hand" | "time" | "number" | null; shared: boolean; answers: number; last_answer: string | null }
+type FormApp = FormAppSummary & { design: FormDesign }
+type FormDesign = { pages: { key: string; title: string; text: string; questions: FormQuestion[] }[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null; opens_at: string | null; closes_at: string | null; most_answers: number | null; one_answer_an_email: boolean; closed_text: string }
+type FormQuestion = { key: string; kind: string; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[]; rows: { label: string; column?: string }[]; show_when: { question: string; op: string; value: string | number | boolean } | null; logic: { op: string; value: string | number | boolean; goto: string }[] }
+```
+
+- A form app is a form whose `design` has pages. A plain form is never listed here, and its id answers 404.
+- Each form app makes its own table, with one first column "Answer" that is not asked, filled on each answer with its first text answer (a text, long text or email question), or else with the day, in the team's book "Form answers". The book is made when it is missing and counts as a book.
+- `answers` counts the rows of the table, and `last_answer` is the newest one's time. The list counts only the tables of the team's books that are not archived.
+- `open` is false when a form takes no answers now, and `closed_by` says why: `hand` (closed with the open route), `time` (before `opens_at` or from `closes_at`) or `number` (`most_answers` reached). `closed_by` is null while it is open.
+- `POST /api/form-apps/{id}/open` closes or opens a form app by hand. A closed form takes no answers and its link answers 404.
+- `POST /api/form-apps/{id}/copy` makes a table in the same book, with the columns and the design of the form app (its ids mapped to the copy's). The copy has no answers and no public link. The plain form routes (`POST /api/forms/{id}` and its copy) answer 409 for a form app.
+- A book copy, and a template kept from a book, copy a form app's design with its ids mapped. A template's form apps are not listed as form apps.
+- A design has 1 to 30 pages and at most 100 questions. Each page and question has a key of 1 to 40 characters: lower case letters, digits and hyphens, starting with a letter or digit. A key is used once. `go_to` is an https address with a name and no user or password.
+- The design's `step` is `question` (one question at a time) or `page`. `colour` is a board colour. `button` is 1 to 200 characters, and `end` has the title and text of the last page.
+- Only a choice question has choices, and it needs at least one. Choice names are unique whatever the case, and a choice keeps its id when it is sent with its id.
+- Each question has a column. A new question makes a column titled with its label; a title a column has is numbered ("Name 2", "Name 3"), never refused. A question whose key is already in the design keeps its column. Changing its words changes only the label. Its kind does not change (422). Each column is asked once (422). A column of another table answers 422.
+- A removed question that has answers answers 409 `The question "{label}" has {n} answers. ...` unless `confirm` is true. Its column and its answers stay unless `delete_columns` is true.
+- `GET /api/form-apps/{id}` lists the choices of each choice question with their ids, from its column.
+- Question kinds: `text`, `long_text`, `url`, `email`, `phone`, `number`, `checkbox`, `date`, `choice`, `choices`, `rating` (as a form asks them), and `yes_no`, `scale`, `ranking`, `matrix`, `section`, `file`. Each is stored as follows:
+
+| Kind | Column | Notes |
+|---|---|---|
+| `yes_no` | `choice` with choices Yes and No | takes no `choices` |
+| `scale` | `number` | a whole number from 0 to 10 |
+| `ranking` | `choices` | needs `choices`; an answer puts each choice in order, once each |
+| `matrix` | one `choice` column per row, titled "label: row" | needs `choices` and `rows` (1 to 20); a row keeps its column when its label stays |
+| `section` | none | title in `label`, text in `help`; cannot be required |
+| `file` | `file` | only with `STORAGE_PROVIDER`, else 422 "Files are off, so there are no file questions."; a visitor sends a file with the file routes, and names it in the answer |
+
+- Only a choice, ranking or matrix question has choices, and only a matrix has rows. A section is never required.
+- A removed question's column, or a removed matrix row's column, is asked about like a removed question's: 409 with answers unless `confirm`, and kept unless `delete_columns`.
+- A visitor's answer is checked per column, as a member's cell is. A scale answer is a whole number from 0 to 10; a ranking lists every choice once; a file cannot be sent. An empty required column answers 422 "{title} is required.".
+- `POST /api/forms/show` answers the plain `PublicForm`, plus `design` for a form app (its pages with choices and ids; none for a plain form). `POST /api/forms/send` checks a form app's answer per column.
+- A show rule (`show_when`) names a question before it. A logic rule (`logic`) goes after a question to a later page, or to `end`. Both use `op` and `value`:
+- A rule or a right answer on a choice, yes/no or list question names its choice by its word when it is sent. It is stored by the choice's id, so renaming a choice keeps its rules. A word is looked up among the choices as they were, then among the ones sent. A choice that a rule or a right answer uses cannot be removed (422 `The choice "{name}" is used by a rule or a right answer of "{label}".`). `GET /api/form-apps/{id}` shows the words again. A yes/no question keeps its choices' ids when it is saved again.
+
+| Question kind | Ops | Value |
+|---|---|---|
+| `checkbox` | `is` | true or false |
+| `choice`, `yes_no` | `is`, `is_not` | one of its choice names (Yes or No for yes/no) |
+| `choices` | `contains` | one of its choice names |
+| `scale`, `number`, `rating` | `is`, `is_not`, `more`, `less` | a number |
+| `text`, `long_text`, `url`, `email`, `phone` | `is`, `is_not`, `contains` | text |
+
+- A logic rule is only on a question with one answer (not a date, ranking, matrix, file or section). A page cannot be called `end`, and a logic rule goes to a later page or to `end`; otherwise 422.
+- A rule that cannot hold for its question is refused with 422 when saved, with the sentence that says why.
+- The walk runs in order. A question whose show rule does not hold is not reached, and neither is one whose rule names a question that is not reached. After a question, the first logic rule that holds sends the walk on. Answers to a question not reached are dropped, and a required question that is not reached is not asked.
+- Names match without case. A choice's name is kept in the rule, not its id.
+- Opening and closing: `opens_at` and `closes_at` are times (with a zone); `closes_at` must be after `opens_at` (422). `most_answers` caps the answers of the whole form (1 to 1,000,000; none when null). `closed_text` is what a visitor reads when the form is not open: before it opens, once it is closed, or once `most_answers` is reached. Answers in all are counted a day at a time, for form apps only.
+- `POST /api/forms/show` of a form that takes no answers now answers 200 with `closed` set to that word; a form that is open has no `closed`. `POST /api/forms/send` of such a form answers 409 with the word.
+- A form app's `FormLink.embed` is `{web origin}/form/embed/{form id}`, the address a page frames the form at; a plain form's is null. `GET /api/forms/{id}/frame` answers the form's `frame-ancestors` policy (its listed https sites, or `'none'`) only for an open form app with a link; the web proxy calls it for `/form/embed/{id}`.
+- A visitor's file: `POST /api/forms/file` gives an upload address (`upload`, as a member's upload does) and a `secret`, shown once. The file is sent to it as the bytes of its type, then `POST /api/forms/file/finish` checks its size and type against the upload and its first bytes against its kind. A file is one of pdf, png, jpg, webp, txt, csv, docx or xlsx (by its type), at most 10 MB; never html or svg. Its first bytes must fit its kind, else it is removed (400).
+- The files count toward the storage limit of the team's oldest owner (409 "This form takes no more files." when full). A form takes 200 uploads a day (409), and each address 10 uploads a minute (429). Each question takes at most 5 files.
+- An answer names a file as `{id, secret}` in a file question's cell. Each must be a finished upload of this question of this form, with its secret, and not taken by another answer (422); the cell then holds the file ids, and members download them through the route of Tables, always as an attachment. A file that no answer takes is removed a day after it was sent, by the clean-up of files.
+- `one_answer_an_email` needs an email question (422) and `EMAIL_PROVIDER` (422 "Email is off here, so this form cannot take one answer an email."). An answer to it with no email answers 422 "Give an email address, so that the answer can be confirmed.". Otherwise the answer is not kept: the visitor is emailed a link `WEB_ORIGIN/form/confirm#token=...` and `send` answers 201 with the words "Check your email. Open the link in it to send your answer.". The answer is kept for a day.
+- At most 3 links wait for one email address for a form, and 10 over all forms (a link waits for a day, until it is opened). Over that, `send` answers the same 201 with the same words, and no email is sent and nothing is kept.
+- `POST /api/forms/confirm` writes the answer once, checked against the form as it is now, and the link works once. An email that has already answered the form gets the thanks and no second answer. A link that is unknown, expired or for a form that is not open answers 404. Confirmation emails a form sends a day are capped at its `daily_limit`; the cap answers 409 with "This form takes no more answers today.".
+- A failed email keeps nothing and answers 502 "The email could not be sent. Try again.".
+- Half-finished answers are kept in the visitor's browser only. The API keeps no draft of any answer.
+- The visitor's routes `POST /api/forms/confirm` and `POST /api/forms/progress` are under "Forms" above.
+- `POST /api/forms/progress` counts one visit step for a form app: `start`, `finish`, or `left` at a `question` of the form (the key of a question; `left` needs it, the others refuse it). Counts are per UTC day, and nothing identifies a visitor. Each address (a keyed hash of it, in this process only) counts at most one `start`, one `finish` and 50 `left` a minute; the rest are dropped with the same 204.
+- The results of a form app, for its viewers:
+
+```ts
+type FormResults = { counts: { started: number; finished: number; answers: number; left: Record<string, number> }; days: { day: string; started: number; finished: number; answers: number; left: Record<string, number> }[]; questions: { key: string; label: string; kind: string; column: string; answered: number; groups: { key: unknown; split: unknown; values: unknown[]; count: number }[] }[] }
+```
+
+- `counts` are in all. `days` are the last 90 days, oldest first. `left` counts the visitors who left at each question.
+- `questions` has one entry for each column that answers a question (a matrix has one for each row; a section has none). `groups` come from the summary code: the key of a choice question is its choice id, and a group with no key is the cells left empty. `answered` counts the answers that are not empty.
+- Results show counts only. Answers are read in the table, as any rows are.
+- `template` is one of our keys: `contact`, `event` (sign up for an event), `feedback` (a score from 0 to 10), `job` (job application), `order` and `quiz`. `design` is a design of the team's own, checked as a saved design is. Without either, the form app starts with one empty page.
+- `GET /api/teams/{id}/form-app-templates` lists ours: `{key, title, about}`.
+
+```ts
+type FormTemplate = { key: string; title: string; about: string }
+```
+
+- A question's `correct` is the name of its right choice (a choice or yes/no question only). `quiz` scores the right answers among the questions a visitor reaches, and `quiz_answers` shows them too (it needs `quiz`, else 422).
+- `POST /api/forms/send` of a quiz answers `{thanks, score, out_of}`, and `right` (question key to the right choice's name) when `quiz_answers` is on. A form that is not a quiz answers `{thanks}` only. A quiz's pending answer (one answer an email) answers the check-email words, with no score.
+- `POST /api/forms/show` keeps each `correct` back: a visitor never sees the right answers before the end.
+- `describe` drafts a form from a sentence with the AI. The draft is shown and not saved: the person makes the form by sending its `design` and `title` to `POST /api/teams/{id}/form-apps`. A draft names no column and no choice id, whatever the model answers. Each draft takes one of the day's AI requests.
+
+```ts
+type FormDraft = { title: string; design: FormDesign }
+```
+- `embed_sites` lists the https sites that may show the form in a frame: each is `https://name` or `https://name:port`, with no path, user, query or fragment (422 otherwise), at most 20. A form app's `show` answers `frame_ancestors`, the policy those sites make (`frame-ancestors https://a.example ...`), or `frame-ancestors 'none'` when none are listed. A plain form's `show` has no `frame_ancestors`.
+- The public page `/form` is a web page and takes its headers from the web app. Its token is in the fragment, which no server sees, so a per-form header on that page needs a web change that this API does not make.
