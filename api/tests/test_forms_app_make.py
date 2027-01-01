@@ -7,14 +7,15 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr, ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from test_tables_books import first_table, make_book, ok
 from test_teams import Join, add, make_team
 
 from app.config import Settings
 from app.main import create_app
-from app.models import Book, BookTable, TableColumn, TableForm, TableRow
+from app.models import Book, BookTable, FormCount, TableColumn, TableForm, TableRow
 from app.tables.form_rules import DAILY_LIMIT
+from app.usage import today
 
 FORM_BOOK = "Form answers"
 
@@ -206,3 +207,69 @@ def test_form_apps_need_tables() -> None:
     with pytest.raises(ValidationError, match="TABLES_ENABLED"):
         Settings(**on)  # pyright: ignore[reportCallIssue]
     assert Settings(**on, tables_enabled=True, form_key=SecretStr("k")).forms_enabled  # pyright: ignore[reportCallIssue]
+
+
+async def test_the_list_counts_the_answers_of_this_team_only(join: Join, app: FastAPI) -> None:
+    ada = await join("ada")
+    bob = await join("bob")
+    team = await make_team(ada)
+    other = await make_team(bob)
+    mine = await make_app(ada, team, "Mine")
+    theirs = await make_app(bob, other, "Theirs")
+    async with app.state.sessions.begin() as session:
+        session.add(TableRow(table_id=UUID(str(mine["table_id"])), cells={}, position=1))
+        session.add(TableRow(table_id=UUID(str(theirs["table_id"])), cells={}, position=1))
+        session.add(TableRow(table_id=UUID(str(theirs["table_id"])), cells={}, position=2))
+    listed = (await ok(ada.get(f"/api/teams/{team}/form-apps"))).json()
+    assert [(item["title"], item["answers"]) for item in listed] == [("Mine", 1)]
+
+
+async def test_a_form_in_an_archived_book_is_not_listed(join: Join, app: FastAPI) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    made = await make_app(ada, team)
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(Book).where(Book.team_id == UUID(team)).values(archived_at=func.now())
+        )
+    assert (await ok(ada.get(f"/api/teams/{team}/form-apps"))).json() == []
+    assert (await ada.get(f"/api/form-apps/{made['id']}")).status_code == 200
+
+
+async def test_the_list_says_why_a_form_app_is_closed(join: Join, app: FastAPI) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    made = await make_app(ada, team)
+    url = f"/api/form-apps/{made['id']}"
+
+    def listed_closure(listed: list[dict[str, object]]) -> tuple[object, object]:
+        [item] = listed
+        return item["open"], item["closed_by"]
+
+    assert listed_closure((await ok(ada.get(f"/api/teams/{team}/form-apps"))).json()) == (
+        True,
+        None,
+    )
+    await ok(ada.post(f"{url}/open", json={"open": False}))
+    listed = (await ok(ada.get(f"/api/teams/{team}/form-apps"))).json()
+    assert listed_closure(listed) == (False, "hand")
+    assert (await ok(ada.get(url))).json()["closed_by"] == "hand"
+    await ok(ada.post(f"{url}/open", json={"open": True}))
+    later = {"pages": [{"key": "first", "questions": []}], "opens_at": "2999-01-01T00:00:00+00:00"}
+    await ok(ada.post(f"{url}/design", json={"design": later}))
+    assert (await ok(ada.get(url))).json()["closed_by"] == "time"
+    over = {"pages": [{"key": "first", "questions": []}], "closes_at": "2000-01-01T00:00:00+00:00"}
+    await ok(ada.post(f"{url}/design", json={"design": over}))
+    assert (await ok(ada.get(url))).json()["closed_by"] == "time"
+    full = {"pages": [{"key": "first", "questions": []}], "most_answers": 2}
+    await ok(ada.post(f"{url}/design", json={"design": full}))
+    assert (await ok(ada.get(url))).json()["closed_by"] is None
+    async with app.state.sessions.begin() as session:
+        session.add(
+            FormCount(
+                form_id=UUID(str(made["id"])), day=today(), event="answer", question="", count=2
+            )
+        )
+    shown = (await ok(ada.get(url))).json()
+    assert (shown["open"], shown["closed_by"]) == (False, "number")
+    assert (await ok(ada.get(f"/api/teams/{team}/form-apps"))).json()[0]["closed_by"] == "number"

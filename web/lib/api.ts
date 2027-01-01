@@ -210,7 +210,9 @@ export type FormRuleValue = string | number | boolean;
 export type FormQuestion = { key: string; kind: FormQuestionKind; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[]; rows: { label: string; column?: string | null }[]; show_when: { question: string; op: FormRuleOp; value: FormRuleValue } | null; logic: { op: FormRuleOp; value: FormRuleValue; goto: string }[]; correct?: string | null };
 export type FormPage = { key: string; title: string; text: string; questions: FormQuestion[] };
 export type FormDesign = { pages: FormPage[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null; opens_at: string | null; closes_at: string | null; most_answers: number | null; one_answer_an_email: boolean; closed_text: string; quiz: boolean; quiz_answers: boolean; embed_sites: string[] };
-export type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; shared: boolean; answers: number; last_answer: string | null };
+/** Why a form app takes no answers now; null while it takes them. */
+export type FormClosedBy = "hand" | "time" | "number";
+export type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; closed_by: FormClosedBy | null; shared: boolean; answers: number; last_answer: string | null };
 export type FormApp = FormAppSummary & { design: FormDesign };
 export type FormTemplate = { key: string; title: string; about: string };
 export type FormDraft = { title: string; design: FormDesign };
@@ -225,6 +227,7 @@ export const formApps = {
   describe: (team: string, text: string) => api<FormDraft>("POST", `/api/teams/${team}/form-apps/describe`, { text }),
   show: (id: string) => api<FormApp>("GET", `/api/form-apps/${id}`),
   saveDesign: (id: string, body: { design: FormDesign; confirm?: boolean; delete_columns?: boolean }) => api<void>("POST", `/api/form-apps/${id}/design`, body),
+  setOpen: (id: string, open: boolean) => api<void>("POST", `/api/form-apps/${id}/open`, { open }),
   results: (id: string) => api<FormResults>("GET", `/api/form-apps/${id}/results`),
 };
 

@@ -6,7 +6,7 @@ any form (see app/tables/form_send).
 """
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,10 +20,11 @@ from app.config import AppSettings
 from app.db import Session
 from app.forms_app.design import Design, shown
 from app.forms_app.placing import check_gates, place_design
+from app.forms_app.state import ANSWER, answers_total, closed_reason, now
 from app.forms_app.templates import TEMPLATES, template_named
 from app.inputs import Colour, Title
 from app.live_changes import BookTeller
-from app.models import Book, BookTable, TableColumn, TableForm, TableRow
+from app.models import Book, BookTable, FormCount, TableColumn, TableForm, TableRow
 from app.order import end_of
 from app.tables.books import BOOKS_PER_TEAM, books_held
 from app.tables.form_rules import DAILY_LIMIT, THANKS
@@ -82,7 +83,9 @@ class AppSummary(BaseModel):
     id: UUID
     table_id: UUID
     title: str
+    # Whether it takes answers now. When it does not, `closed_by` says why.
     open: bool
+    closed_by: Literal["hand", "time", "number"] | None
     shared: bool
     answers: int
     last_answer: datetime | None
@@ -92,12 +95,17 @@ class AppOut(AppSummary):
     design: dict[str, Any]
 
 
-def summary(form: TableForm, answers: int, last: datetime | None) -> AppSummary:
+def summary(form: TableForm, answers: int, last: datetime | None, taken: int) -> AppSummary:
+    """`taken` is the answers in all, counted by the day, which the limit of answers is set on."""
+    reason: Literal["hand", "time", "number"] | None = (
+        "hand" if not form.open else closed_reason(form.design, taken, now())
+    )
     return AppSummary(
         id=form.id,
         table_id=form.table_id,
         title=form.title,
-        open=form.open,
+        open=reason is None,
+        closed_by=reason,
         shared=form.token_hash is not None,
         answers=answers,
         last_answer=last,
@@ -158,18 +166,38 @@ async def list_apps(team_id: UUID, user: CurrentUser, session: Session) -> list[
             func.count().label("answers"),
             func.max(TableRow.created_at).label("last"),
         )
+        .select_from(TableRow)
+        .join(BookTable, BookTable.id == TableRow.table_id)
+        .join(Book, Book.id == BookTable.book_id)
+        .where(Book.team_id == team_id)
         .group_by(TableRow.table_id)
         .subquery()
     )
+    taken = (
+        select(FormCount.form_id, func.sum(FormCount.count).label("taken"))
+        .where(FormCount.event == ANSWER)
+        .group_by(FormCount.form_id)
+        .subquery()
+    )
     found = await session.execute(
-        select(TableForm, func.coalesce(counted.c.answers, 0), counted.c.last)
+        select(
+            TableForm,
+            func.coalesce(counted.c.answers, 0),
+            counted.c.last,
+            func.coalesce(taken.c.taken, 0),
+        )
         .join(BookTable, BookTable.id == TableForm.table_id)
         .join(Book, Book.id == BookTable.book_id)
         .outerjoin(counted, counted.c.table_id == TableForm.table_id)
-        .where(Book.team_id == team_id, TableForm.design.has_key("pages"))
+        .outerjoin(taken, taken.c.form_id == TableForm.id)
+        .where(
+            Book.team_id == team_id,
+            Book.archived_at.is_(None),
+            TableForm.design.has_key("pages"),
+        )
         .order_by(TableForm.created_at, TableForm.id)
     )
-    return [summary(form, answers, last) for form, answers, last in found.all()]
+    return [summary(form, answers, last, sent) for form, answers, last, sent in found.all()]
 
 
 @router.get("/teams/{team_id}/form-app-templates")
@@ -230,7 +258,7 @@ async def make_app(
     form.fields = saved.fields
     await session.commit()
     tell(team_id, book.id)
-    return summary(form, 0, None)
+    return summary(form, 0, None, 0)
 
 
 @router.get("/form-apps/{app_id}")
@@ -240,6 +268,23 @@ async def show_app(app_id: UUID, user: CurrentUser, session: Session) -> AppOut:
     last = await session.scalar(
         select(func.max(TableRow.created_at)).where(TableRow.table_id == form.table_id)
     )
+    taken = await answers_total(session, form.id)
     return AppOut(
-        **summary(form, answers or 0, last).model_dump(), design=await design_out(session, form)
+        **summary(form, answers or 0, last, taken).model_dump(),
+        design=await design_out(session, form),
     )
+
+
+class OpenIn(BaseModel):
+    open: bool
+
+
+@router.post("/form-apps/{app_id}/open", status_code=204)
+async def set_open(
+    app_id: UUID, body: OpenIn, user: CurrentUser, session: Session, tell: BookTeller
+) -> None:
+    """Closes or opens a form app by hand. A closed form takes no answers, until it is opened."""
+    form, book, _ = await app_of(session, app_id, user.id, "member", lock=True)
+    form.open = body.open
+    await session.commit()
+    tell(book.team_id, book.id)

@@ -900,10 +900,11 @@ A form app is a form with pages, questions and settings. Its answers are the row
 | `GET /api/teams/{id}/form-app-templates` | viewer | | `FormTemplate[]` | 401, 404 |
 | `POST /api/teams/{id}/form-apps/describe` | member | `{text}` | 201 `FormDraft`, not saved | 401, 403, 404 AI off, 422 the text or the draft's file questions, 429, 502 the draft does not fit after one more try |
 | `POST /api/form-apps/{id}/design` | member | `{design, confirm?, delete_columns?}` | 204 | 401, 403, 404, 409 a removed question has answers, or 100 columns, or the title is taken, 422 |
+| `POST /api/form-apps/{id}/open` | member | `{open}` | 204 | 401, 403, 404, 422 |
 | `GET /api/form-apps/{id}/results` | viewer | | `FormResults` | 401, 403, 404 |
 
 ```ts
-type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; shared: boolean; answers: number; last_answer: string | null }
+type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; closed_by: "hand" | "time" | "number" | null; shared: boolean; answers: number; last_answer: string | null }
 type FormApp = FormAppSummary & { design: FormDesign }
 type FormDesign = { pages: { key: string; title: string; text: string; questions: FormQuestion[] }[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null; opens_at: string | null; closes_at: string | null; most_answers: number | null; one_answer_an_email: boolean; closed_text: string }
 type FormQuestion = { key: string; kind: string; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[]; rows: { label: string; column?: string }[]; show_when: { question: string; op: string; value: string | number | boolean } | null; logic: { op: string; value: string | number | boolean; goto: string }[] }
@@ -911,7 +912,9 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 
 - A form app is a form whose `design` has pages. A plain form is never listed here, and its id answers 404.
 - Each form app makes its own table, with one first column "Name" that is not asked, in the team's book "Form answers". The book is made when it is missing and counts as a book.
-- `answers` counts the rows of the table, and `last_answer` is the newest one's time.
+- `answers` counts the rows of the table, and `last_answer` is the newest one's time. The list counts only the tables of the team's books that are not archived.
+- `open` is false when a form takes no answers now, and `closed_by` says why: `hand` (closed with the open route), `time` (before `opens_at` or from `closes_at`) or `number` (`most_answers` reached). `closed_by` is null while it is open.
+- `POST /api/form-apps/{id}/open` closes or opens a form app by hand. A closed form takes no answers and its link answers 404.
 - A design has 1 to 30 pages and at most 100 questions. Each page and question has a key of 1 to 40 characters: lower case letters, digits and hyphens, starting with a letter or digit. A key is used once. `go_to` is an https address with a name and no user or password.
 - The design's `step` is `question` (one question at a time) or `page`. `colour` is a board colour. `button` is 1 to 200 characters, and `end` has the title and text of the last page.
 - Only a choice question has choices, and it needs at least one. Choice names are unique whatever the case, and a choice keeps its id when it is sent with its id.

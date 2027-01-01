@@ -6,7 +6,7 @@ The answers in all are counted a day at a time, in form_counts, with no visitor 
 import hashlib
 import hmac
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -22,18 +22,24 @@ ANSWER = "answer"
 CONFIRM = "confirm"
 
 
-def closed_word(design: dict[str, Any], total: int, now: datetime) -> str | None:
-    """The word a visitor reads when the form takes no answers now, or None when it takes them."""
+def closed_reason(
+    design: dict[str, Any], total: int, now: datetime
+) -> Literal["time", "number"] | None:
+    """Why a form takes no answers now: by time or by number, or None when it takes them. A form
+    closed by hand is not in the design, so that reason is the caller's."""
     opens = moment(design["opens_at"])
     closes = moment(design["closes_at"])
     most = design["most_answers"]
-    if (
-        (opens is not None and now < opens)
-        or (closes is not None and now >= closes)
-        or (most is not None and total >= most)
-    ):
-        return str(design["closed_text"])
+    if (opens is not None and now < opens) or (closes is not None and now >= closes):
+        return "time"
+    if most is not None and total >= most:
+        return "number"
     return None
+
+
+def closed_word(design: dict[str, Any], total: int, now: datetime) -> str | None:
+    """The word a visitor reads when the form takes no answers now, or None when it takes them."""
+    return None if closed_reason(design, total, now) is None else str(design["closed_text"])
 
 
 async def answers_total(session: AsyncSession, form_id: UUID) -> int:
