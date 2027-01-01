@@ -909,3 +909,23 @@ type LedgerOut = LedgerSummary & { has_entries: boolean }
 - A free team (no owner on the pro plan) holds `FREE_TEAM_LEDGERS` (10) ledgers that are not archived. Restoring an archived ledger counts too (409). A pro team has no limit.
 - An archived ledger can only be restored: a title or currency change is 409 until `archived` is false. Archiving an archived ledger changes nothing.
 - A viewer reads; a member changes the title, currency and archive; an owner deletes. An outsider and an unknown id both answer 404.
+
+### Categories
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/categories` | member | `{title, colour, kind}` | 201 `Category` | 401, 403, 404, 409 archived ledger or a name taken, 422 |
+| `POST /api/categories/{id}` | member | `{title?, colour?, archived?}` | 200 `Category` | 401, 403, 404, 409 archived ledger or a name taken, 422 |
+| `POST /api/categories/{id}/place` | member | `{before}` (null: the end) | 204 | 401, 403, 404, 409 archived ledger, 422 |
+| `POST /api/categories/{id}/merge` | member | `{into}` | 204 | 401, 403, 404, 409 archived ledger, 422 |
+| `DELETE /api/categories/{id}` | member | | 204 | 401, 403, 404, 409 in use, archived ledger |
+
+```ts
+type Category = { id: string; title: string; colour: BoardColour; kind: "spending" | "income"; archived: boolean }
+```
+
+- A name is unique in the ledger whatever its case, archived categories included (409).
+- `kind` is set once: `spending` or `income`. An entry's kind must be the kind of its category.
+- A category in use (by an entry or a repeating entry) cannot be deleted (409). Archive it, or merge it: `merge` moves its entries and repeating rules to `into`, a category of the same kind, in this ledger, not archived (422 otherwise), then removes it. Its budgets go with it.
+- An archived category keeps its place and its entries; it cannot get new entries.
+- The ledger's `categories` (in `GET /api/ledgers/{id}`) are in their order, archived ones included.

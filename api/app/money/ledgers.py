@@ -20,6 +20,7 @@ from app.db import Session
 from app.inputs import Colour, Title
 from app.models import MoneyCategory, MoneyEntry, MoneyLedger
 from app.money.amounts import decimals_of
+from app.money.categories import CategoryOut, categories_of
 from app.teams import find_team, is_pro
 
 router = APIRouter(prefix="/api")
@@ -63,6 +64,7 @@ class LedgerSummary(BaseModel):
 class LedgerOut(LedgerSummary):
     # Once true, the currency is fixed.
     has_entries: bool
+    categories: list[CategoryOut]
 
 
 def summary(ledger: MoneyLedger) -> LedgerSummary:
@@ -135,7 +137,9 @@ async def list_ledgers(team_id: UUID, user: CurrentUser, session: Session) -> li
 
 async def out(session: AsyncSession, ledger: MoneyLedger) -> LedgerOut:
     return LedgerOut(
-        **summary(ledger).model_dump(), has_entries=await has_entries(session, ledger.id)
+        **summary(ledger).model_dump(),
+        has_entries=await has_entries(session, ledger.id),
+        categories=await categories_of(session, ledger.id),
     )
 
 

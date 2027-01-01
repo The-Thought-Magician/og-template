@@ -204,9 +204,15 @@ export type PresencePlace = { kind: "book" | "board"; id: string; row?: string; 
 
 // Money: see docs/contract.md "Money". Amounts are whole numbers in the smallest unit of the currency.
 export type LedgerSummary = { id: string; title: string; currency: string; decimals: number; archived: boolean };
-export type LedgerOut = LedgerSummary & { has_entries: boolean };
+export type Category = { id: string; title: string; colour: BoardColour; kind: "spending" | "income"; archived: boolean };
+export type LedgerOut = LedgerSummary & { has_entries: boolean; categories: Category[] };
 export const makeLedger = (team: string, body: { title: string; currency: string }) => api<LedgerSummary>("POST", `/api/teams/${team}/ledgers`, body);
 export const listLedgers = (team: string) => api<LedgerSummary[]>("GET", `/api/teams/${team}/ledgers`);
 export const showLedger = (id: string) => api<LedgerOut>("GET", `/api/ledgers/${id}`);
 export const changeLedger = (id: string, body: { title?: string; currency?: string; archived?: boolean }) => api<LedgerOut>("POST", `/api/ledgers/${id}`, body);
 export const deleteLedger = (id: string) => api<void>("DELETE", `/api/ledgers/${id}`);
+export const addCategory = (ledger: string, body: { title: string; colour: BoardColour; kind: "spending" | "income" }) => api<Category>("POST", `/api/ledgers/${ledger}/categories`, body);
+export const changeCategory = (id: string, body: { title?: string; colour?: BoardColour; archived?: boolean }) => api<Category>("POST", `/api/categories/${id}`, body);
+export const placeCategory = (id: string, before: string | null) => api<void>("POST", `/api/categories/${id}/place`, { before });
+export const mergeCategory = (id: string, into: string) => api<void>("POST", `/api/categories/${id}/merge`, { into });
+export const deleteCategory = (id: string) => api<void>("DELETE", `/api/categories/${id}`);
