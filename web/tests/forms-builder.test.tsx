@@ -163,6 +163,7 @@ describe("the builder of a form", () => {
     builder();
     await user_.click(await screen.findByRole("button", { name: "Change Your name" }));
     const dialog = screen.getByRole("dialog", { name: "Change the question" });
+    expect(dialog).toHaveClass("m-auto");
     await user_.clear(within(dialog).getByLabelText("Question"));
     await user_.type(within(dialog).getByLabelText("Question"), "Full name");
     await user_.click(within(dialog).getByLabelText("Required"));
