@@ -96,6 +96,8 @@ class Tool:
     asks_when_tainted: bool | None = None
     # It acts outside the database, so a failure can leave the outcome unknown.
     outside: bool = False
+    # Some arguments make a small tool ask, whatever the chat: such as guests in an event.
+    asks_if: Callable[[dict[str, Any]], bool] | None = None
 
 
 class Registry:
@@ -217,7 +219,9 @@ class Gate:
                 stored = await tool.prepare(context, params)
             else:
                 stored = params.model_dump(mode="json")
-            waits = not runs_alone(tool, conversation.tainted)
+            waits = not runs_alone(tool, conversation.tainted) or bool(
+                tool.asks_if and tool.asks_if(stored)
+            )
             preview = shown(tool, stored)
             if waits and conversation.tainted:
                 preview = f"{preview}\n\nThis chat holds text from others. Check every detail."

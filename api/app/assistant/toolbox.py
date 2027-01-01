@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from app.assistant import events, gmail, inbox, notes, reactions, reminders
+from app.assistant import events, gcal, gmail, inbox, notes, reactions, reminders
 from app.assistant.arguments import Arguments
 from app.assistant.gate import Context, Done, Level, Registry, Tool
 from app.assistant.when import local
@@ -29,6 +29,7 @@ def toolbox() -> Registry:
         CLOCK,
         *inbox.TOOLS,
         *gmail.TOOLS,
+        *gcal.TOOLS,
         *events.TOOLS,
         *reminders.TOOLS,
         *notes.TOOLS,
