@@ -22,7 +22,7 @@ export function Dialog({ label, open, onClose, children }: { label: string; open
   }
 
   return (
-    <dialog ref={ref} aria-label={label} onClose={closed} className="panel m-auto max-w-lg">
+    <dialog ref={ref} aria-label={label} onClose={closed} className="dialog">
       {open && children}
     </dialog>
   );

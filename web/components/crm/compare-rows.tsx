@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { type BookTable, type Crm, crmApi, type TableRow } from "@/lib/api";
 import { choosable, comparedColumns, nameOfRow, sameValue, startPicks, takesOf } from "@/lib/crm-duplicates";
 import { type Context, cellText, counted, isEmpty } from "@/lib/tables";
@@ -10,8 +11,8 @@ import { type Context, cellText, counted, isEmpty } from "@/lib/tables";
 type Moves = { links: number; tasks: number; lines: number };
 
 /**
- * Two rows side by side. The one kept is picked, and each field that differs is picked from either row. Joining asks
- * first, and says what will move to the kept row. A failed join is said inside the dialog.
+ * Two rows side by side, in a wide panel. The one kept is picked, and each field that differs is picked from either row.
+ * Joining asks first, and says what will move to the kept row. A failed join is said inside the panel.
  */
 export function CompareRows({
   crm,
@@ -33,8 +34,6 @@ export function CompareRows({
   onClose: () => void;
 }) {
   const { fail } = useSession();
-  const shell = useRef<HTMLDialogElement>(null);
-  const title = useId();
   const [keep, setKeep] = useState(left.id);
   const [picks, setPicks] = useState(() => startPicks(table, left, right, isEmpty));
   // What the dropped row holds, kept with its id, so that a row picked to be dropped instead is counted again.
@@ -45,10 +44,6 @@ export function CompareRows({
   const dropped = keep === left.id ? right : left;
   const names = { kept: nameOfRow(kept, nameColumn), dropped: nameOfRow(dropped, nameColumn) };
   const moves = counts?.id === dropped.id ? counts.moves : null;
-
-  useEffect(() => {
-    shell.current!.showModal();
-  }, []);
 
   useEffect(() => {
     const id = dropped.id;
@@ -63,8 +58,8 @@ export function CompareRows({
     setProblem("");
     try {
       await crmApi.merge(crm.id, { keep: kept.id, drop: dropped.id, take: takesOf(picks, kept.id) });
-      shell.current!.close();
       onJoined(`Joined ${names.dropped} into ${names.kept}.`);
+      onClose();
     } catch (failure) {
       setProblem(fail(failure));
       setBusy(false);
@@ -72,22 +67,14 @@ export function CompareRows({
   }
 
   return (
-    <dialog
-      ref={shell}
-      aria-labelledby={title}
-      className="panel m-auto max-h-[90vh] w-[min(56rem,calc(100%-2rem))] overflow-y-auto p-0 backdrop:bg-black/50"
-      onClose={onClose}
-    >
-      <div className="flex flex-col gap-5 p-5">
-        <h2 id={title} className="text-xl font-medium">
-          Compare {names.kept} and {names.dropped}
-        </h2>
+    <SidePanel wide title={`Compare ${names.kept} and ${names.dropped}`} open onClose={onClose}>
+      <div className="flex flex-col gap-5">
         {problem && <p role="alert">{problem}</p>}
         <fieldset className="flex flex-wrap gap-4">
           <legend className="text-sm font-medium">Keep</legend>
           {[left, right].map((row) => (
             <label key={row.id} className="flex min-h-11 items-center gap-2">
-              <input type="radio" name={`keep-${title}`} checked={keep === row.id} disabled={busy} onChange={() => setKeep(row.id)} />
+              <input type="radio" name="keep" checked={keep === row.id} disabled={busy} onChange={() => setKeep(row.id)} />
               {nameOfRow(row, nameColumn)}
             </label>
           ))}
@@ -154,11 +141,8 @@ export function CompareRows({
             disabled={busy || moves === null}
             onYes={join}
           />
-          <button type="button" className="button-quiet" disabled={busy} onClick={() => shell.current!.close()}>
-            Close
-          </button>
         </div>
       </div>
-    </dialog>
+    </SidePanel>
   );
 }

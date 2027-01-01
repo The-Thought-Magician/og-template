@@ -1,6 +1,7 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import Home from "@/app/page";
+import { dropInvite, keepInvite } from "@/lib/invite";
 import { router } from "./navigation";
 import { config, json, open, signedOut, user } from "./server";
 
@@ -107,4 +108,23 @@ test("the plans come before the questions and the closing row", async () => {
   await screen.findByRole("heading", { name: "Plans" });
   const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
   expect(titles.slice(-3)).toEqual(["Plans", "Questions", "Make your first report"]);
+});
+
+test("the example report is a region that says it is a sample", async () => {
+  visit();
+  const report = await screen.findByRole("region", { name: "Example report" });
+  expect(within(report).getByText("Sample")).toBeInTheDocument();
+  expect(within(report).getByText("Mumbai, India. Forecast from Open-Meteo, fetched 26 December 2026")).toBeInTheDocument();
+});
+
+test("a signed in visitor with insights off goes to the account page", async () => {
+  open(<Home />, { "GET /api/auth/me": () => json(user), "GET /api/config": () => json({ ...config, insights: false }) });
+  await waitFor(() => expect(router.replace).toHaveBeenLastCalledWith("/account"));
+});
+
+test("a signed in visitor with a pending team invite goes to the invite first", async () => {
+  keepInvite("invite-token");
+  open(<Home />, { "GET /api/auth/me": () => json(user), "GET /api/config": () => json({ ...config, teams: true }) });
+  await waitFor(() => expect(router.replace).toHaveBeenLastCalledWith("/invite"));
+  dropInvite();
 });

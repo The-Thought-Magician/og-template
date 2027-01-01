@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Page } from "@/components/page";
+import { PublicPage } from "@/components/public-page";
 import { useSession } from "@/components/session";
 import { api } from "@/lib/api";
 import { useFragmentToken, useIsClient } from "@/lib/fragment-token";
 
 export default function Reset() {
   const ready = useIsClient();
-  return <Page title="Reset your password">{ready && <ResetForm />}</Page>;
+  return <PublicPage title="Reset your password">{ready && <ResetForm />}</PublicPage>;
 }
 
 function ResetForm() {
@@ -38,17 +38,17 @@ function ResetForm() {
   return (
     <>
       {token === null ? (
-        <p className="mt-6 max-w-sm">
-          This link is not complete. <Link href="/forgot" className="link">Ask for a new one</Link>.
+        <p>
+          This link is not complete. <Link href="/forgot" className="underline underline-offset-4">Ask for a new one</Link>.
         </p>
       ) : done ? (
-        <p role="status" className="mt-6 max-w-sm">
-          Your password is changed. <Link href="/login" className="link">Log in</Link> with the new one.
+        <p role="status">
+          Your password is changed. <Link href="/login" className="underline underline-offset-4">Log in</Link> with the new one.
         </p>
       ) : (
-        <form onSubmit={save} className="panel mt-6 flex max-w-sm flex-col gap-4">
+        <form onSubmit={save} className="panel flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <label className="flex flex-col gap-1">
+            <label className="field">
               New password
               <input
                 className="input"
@@ -67,7 +67,7 @@ function ResetForm() {
             </p>
           </div>
           {error && <p role="alert">{error}</p>}
-          <button className="button" disabled={busy}>
+          <button className="button w-full" disabled={busy}>
             Save the password
           </button>
         </form>

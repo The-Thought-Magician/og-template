@@ -125,7 +125,7 @@ test("closes with Close, tells the page, and gives focus back to the card that o
 
 test("the status line stays for screen readers, and leaves no gap while it is empty", async () => {
   mount();
-  expect(within(await dialog()).getByRole("status")).toHaveClass("empty:-mt-6");
+  expect(within(await dialog()).getByRole("status")).toHaveClass("empty:hidden");
 });
 
 test("closes with Escape", async () => {

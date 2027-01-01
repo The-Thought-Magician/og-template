@@ -56,6 +56,11 @@ async function ask(text: string) {
   await userEvent.click(screen.getByRole("button", { name: "Ask" }));
 }
 
+/** Opens a panel of the book page's head, such as Ask the book. */
+async function openPanel(name: string) {
+  await userEvent.click(await screen.findByRole("button", { name }));
+}
+
 test("the ask panel is hidden while AI is off, and shown to a viewer too", async () => {
   url.search = "table=t1";
   open(<BookPage />, { ...on(false), ...rows, "GET /api/books/i1": () => json(book("viewer")) });
@@ -66,6 +71,7 @@ test("the ask panel is hidden while AI is off, and shown to a viewer too", async
 test("a viewer can ask", async () => {
   url.search = "table=t1";
   open(<BookPage />, { ...on(), ...rows, "GET /api/books/i1": () => json(book("viewer")), "GET /api/books/i1/asks": () => json([]) });
+  await openPanel("Ask the book");
   expect(await screen.findByRole("heading", { name: "Ask your data" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Change it" })).toBeNull();
 });
@@ -79,6 +85,7 @@ test("a question is sent with the zone and its rows are shown with the number an
     "GET /api/books/i1/asks": () => json([]),
     "POST /api/books/i1/ask": () => json(answer()),
   });
+  await openPanel("Ask the book");
   await ask("How many members?");
   expect(await screen.findByText("Found 1 row in Members.")).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "Ana" })).toBeInTheDocument();
@@ -99,6 +106,7 @@ test("the link opens the table with the filter and sort of the answer, as a view
     "GET /api/books/i1/asks": () => json([]),
     "POST /api/books/i1/ask": () => json(answer({ draft: { filter, sort } })),
   });
+  await openPanel("Ask the book");
   await ask("Who is on Monthly?");
   const link = await screen.findByRole("link", { name: "Open it as a view" });
   expect(link).toHaveAttribute("href", `/tables/i1?table=t1&draft=${encodeURIComponent(JSON.stringify({ filter, sort }))}`);
@@ -124,6 +132,7 @@ test("groups come as a table with their key columns and measures", async () => {
         }),
       ),
   });
+  await openPanel("Ask the book");
   await ask("By plan");
   expect(await screen.findByRole("columnheader", { name: "Plan" })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "Name" })).toBeInTheDocument();
@@ -150,6 +159,7 @@ test("a measure with no groups shows its label and value", async () => {
         }),
       ),
   });
+  await openPanel("Ask the book");
   await ask("What is the sum?");
   expect(await screen.findByRole("columnheader", { name: "Sum of Fee" })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "10" })).toBeInTheDocument();
@@ -172,6 +182,7 @@ test("a measure with no value leaves its cell empty", async () => {
         }),
       ),
   });
+  await openPanel("Ask the book");
   await ask("What is the sum?");
   const measured = (await screen.findByRole("columnheader", { name: "Sum of Fee" })).closest("table") as HTMLElement;
   expect(within(measured).getAllByRole("cell")[0]).toBeEmptyDOMElement();
@@ -187,6 +198,7 @@ test("a question the book cannot answer is answered with the sentence only", asy
     "POST /api/books/i1/ask": () =>
       json(answer({ sentence: "This book cannot answer that.", table: null, number: null, rows: [], how: [], draft })),
   });
+  await openPanel("Ask the book");
   await ask("Who is the best?");
   expect(await screen.findByText("This book cannot answer that.")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Open it as a view" })).toBeNull();
@@ -202,6 +214,7 @@ test("a refused question says why", async () => {
     "GET /api/books/i1/asks": () => json([]),
     "POST /api/books/i1/ask": () => json({ detail: "AI is set up for its owner only here." }, 403),
   });
+  await openPanel("Ask the book");
   await ask("Who is in?");
   expect(await screen.findByRole("alert")).toHaveTextContent("AI is set up for its owner only here.");
 });
@@ -215,6 +228,7 @@ test("the person's own questions are listed and can be cleared after a yes", asy
     "GET /api/books/i1/asks": [() => json([turn]), () => json([])],
     "DELETE /api/books/i1/asks": () => new Response(null, { status: 204 }),
   });
+  await openPanel("Ask the book");
   expect(await screen.findByText("Who is in?")).toBeInTheDocument();
   expect(screen.getByText("Ana is in.")).toBeInTheDocument();
   await userEvent.click(await screen.findByRole("button", { name: "Clear my questions" }));
@@ -226,6 +240,7 @@ test("the person's own questions are listed and can be cleared after a yes", asy
 test("no question is listed when there are none, and no clear button is shown", async () => {
   url.search = "table=t1";
   open(<BookPage />, { ...on(), ...rows, "GET /api/books/i1": () => json(book()), "GET /api/books/i1/asks": () => json([]) });
+  await openPanel("Ask the book");
   expect(await screen.findByText("No questions yet.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Clear my questions" })).toBeNull();
 });
@@ -244,6 +259,7 @@ test("a list that does not load says why", async () => {
     "GET /api/books/i1": () => json(book()),
     "GET /api/books/i1/asks": () => json({ detail: "The questions did not load." }, 500),
   });
+  await openPanel("Ask the book");
   expect(await screen.findByRole("alert")).toHaveTextContent("The questions did not load.");
 });
 
@@ -256,6 +272,7 @@ test("a clear that fails says why and keeps the questions", async () => {
     "GET /api/books/i1/asks": () => json([turn]),
     "DELETE /api/books/i1/asks": () => json({ detail: "The questions could not be removed." }, 500),
   });
+  await openPanel("Ask the book");
   await userEvent.click(await screen.findByRole("button", { name: "Clear my questions" }));
   await userEvent.click(await screen.findByRole("button", { name: "Remove them" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The questions could not be removed.");

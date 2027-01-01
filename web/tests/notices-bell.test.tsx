@@ -11,8 +11,10 @@ const read: AutomationNotice = { id: "n2", team_id: "t1", text: "Old notice.", r
 
 test("the bell says how many notices are unread, and lists them", async () => {
   open(<Bell />, { "GET /api/notices": () => json([unread, read]) });
-  await userEvent.click(await screen.findByRole("button", { name: "Notices (1 unread)" }));
-  const panel = within(screen.getByRole("region", { name: "Notices" }));
+  const bell = await screen.findByRole("button", { name: /Notices/ });
+  await waitFor(() => expect(bell).toHaveTextContent("Notices 1 unread"));
+  await userEvent.click(bell);
+  const panel = within(screen.getByRole("dialog", { name: "Notices" }));
   expect(panel.getByText("Your automation Welcome was turned off.")).toBeInTheDocument();
   expect(panel.getByText("Old notice.")).toBeInTheDocument();
   expect(panel.getByText(/Unread/)).toBeInTheDocument();
@@ -24,7 +26,7 @@ test("marking a notice as read sends it and reads the list again", async () => {
     "GET /api/notices": [() => json([unread]), () => json([unread]), () => json([{ ...unread, read_at: "2026-12-31T11:00:00Z" }])],
     "POST /api/notices/n1/read": () => new Response(null, { status: 204 }),
   });
-  await userEvent.click(await screen.findByRole("button", { name: "Notices (1 unread)" }));
+  await userEvent.click(await screen.findByRole("button", { name: /Notices/ }));
   await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
   expect(await screen.findByRole("button", { name: "Notices" })).toBeInTheDocument();
   expect(calls.some((call) => call.route === "POST /api/notices/n1/read")).toBe(true);
@@ -35,23 +37,26 @@ test("marking as read says why when it fails", async () => {
     "GET /api/notices": () => json([unread]),
     "POST /api/notices/n1/read": () => json({ detail: "Try again later." }, 500),
   });
-  await userEvent.click(await screen.findByRole("button", { name: "Notices (1 unread)" }));
+  await userEvent.click(await screen.findByRole("button", { name: /Notices/ }));
   await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Try again later.");
 });
 
 test("Escape closes the panel", async () => {
   open(<Bell />, { "GET /api/notices": () => json([unread]) });
-  await userEvent.click(await screen.findByRole("button", { name: "Notices (1 unread)" }));
-  fireEvent.keyDown(screen.getByRole("region", { name: "Notices" }), { key: "Escape" });
-  expect(screen.queryByRole("region", { name: "Notices" })).toBeNull();
+  await userEvent.click(await screen.findByRole("button", { name: /Notices/ }));
+  // A browser closes a dialog on Escape with a cancel, then a close. jsdom does neither, so both are sent here.
+  const panel = screen.getByRole("dialog", { name: "Notices" });
+  fireEvent(panel, new Event("cancel", { cancelable: true }));
+  fireEvent(panel, new Event("close"));
+  expect(screen.queryByRole("dialog", { name: "Notices" })).toBeNull();
 });
 
 test("a press that is not Escape keeps the panel open", async () => {
   open(<Bell />, { "GET /api/notices": () => json([unread]) });
-  await userEvent.click(await screen.findByRole("button", { name: "Notices (1 unread)" }));
-  fireEvent.keyDown(screen.getByRole("region", { name: "Notices" }), { key: "Enter" });
-  expect(screen.getByRole("region", { name: "Notices" })).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole("button", { name: /Notices/ }));
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Notices" }), { key: "Enter" });
+  expect(screen.getByRole("dialog", { name: "Notices" })).toBeInTheDocument();
 });
 
 test("the panel says when there are no notices", async () => {
@@ -67,13 +72,15 @@ test("the panel says it is loading until the list arrives", async () => {
   expect(screen.queryByText("No notices.")).toBeNull();
 });
 
-test("the button closes an open panel without reading the list again", async () => {
+test("Close shuts an open panel without reading the list again", async () => {
   const calls = open(<Bell />, { "GET /api/notices": () => json([unread]) });
-  const button = await screen.findByRole("button", { name: "Notices (1 unread)" });
+  const button = await screen.findByRole("button", { name: /Notices/ });
   await userEvent.click(button);
-  expect(screen.getByRole("region", { name: "Notices" })).toBeInTheDocument();
-  await userEvent.click(button);
-  expect(screen.queryByRole("region", { name: "Notices" })).toBeNull();
+  const panel = screen.getByRole("dialog", { name: "Notices" });
+  await userEvent.click(within(panel).getByRole("button", { name: "Close" }));
+  // The browser fires close once a dialog has closed; jsdom does not, so it is sent here.
+  fireEvent(panel, new Event("close"));
+  expect(screen.queryByRole("dialog", { name: "Notices" })).toBeNull();
   expect(calls.filter((call) => call.route === "GET /api/notices")).toHaveLength(2);
 });
 

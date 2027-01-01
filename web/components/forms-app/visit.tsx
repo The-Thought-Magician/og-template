@@ -2,32 +2,54 @@
 
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusAfter } from "@/components/forms-app/focus-after";
+import { Frame } from "@/components/form/frame";
 import { VisitEnd } from "@/components/forms-app/visit-end";
 import { VisitQuestion } from "@/components/forms-app/visit-question";
 import { useSession } from "@/components/session";
+import { DOTS } from "@/lib/boards";
 import { put } from "@/lib/files";
-import { ApiError, api, formVisit, type FormDesign, type FormQuestion, type FormThanks } from "@/lib/api";
+import { ApiError, api, formVisit, type BoardColour, type FormDesign, type FormQuestion, type FormThanks } from "@/lib/api";
 import { cellsFor, clearDraft, filesOf, problemsOf, progressWords, readDraft, stepsOf, writeDraft } from "@/lib/form-visit";
 
 const NONE: FormQuestion[] = [];
 const SEND_WORDS = "Check the answer marked below.";
 
 /**
- * A number key, with no text being typed, picks the choice with that number in the question it is in. The focus
- * may be on the page around the form, as it is after a step opens, so the key counts anywhere on the form.
+ * A number key, with no text being typed, picks the choice with that number in the question it is in. A choice
+ * question also takes its letter: A is the first choice. Enter on a ticked or picked choice sends the step, as
+ * the hint under the button says. The focus may be on the page around the form, as it is after a step opens, so
+ * the key counts anywhere on the form.
  */
 function pickNumber(event: KeyboardEvent, box: HTMLElement) {
   const target = event.target as HTMLElement;
   const choiceInput = target.matches('input[type="radio"], input[type="checkbox"]');
   const typing = target.matches("input, textarea, select") && !choiceInput;
   const inside = box.contains(target) || target === document.body;
-  if (!inside || !/^[0-9]$/.test(event.key) || typing || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!inside || typing || event.ctrlKey || event.metaKey || event.altKey) return;
   const groups = box.querySelectorAll("fieldset");
   const group = target.closest("fieldset") ?? (groups.length === 1 ? groups[0] : null);
+  const letters = group?.hasAttribute("data-letters") ?? false;
+  if (event.key === "Enter" && choiceInput) {
+    box.querySelector("form")?.requestSubmit();
+    return;
+  }
+  const letter = /^[a-z]$/i.test(event.key) && letters;
+  if (!letter && !/^[0-9]$/.test(event.key)) return;
   // A scale starts at 0, so its key 0 is its first box; the choices and a rating start at 1.
-  const first = Number(group?.dataset.first ?? 1);
+  const first = letter ? 0 : Number(group?.dataset.first ?? 1);
+  const index = letter ? event.key.toLowerCase().charCodeAt(0) - "a".charCodeAt(0) : Number(event.key) - first;
   const inputs = group?.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]');
-  inputs?.[Number(event.key) - first]?.click();
+  inputs?.[index]?.click();
+}
+
+/** One step, which moves in from the side in 150ms. Nothing moves for a reader who asks for less motion. */
+function Step({ children }: { children: React.ReactNode }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <div className={`grid gap-6 transition duration-150 ease-out motion-reduce:transition-none ${shown ? "translate-x-0 opacity-100" : "translate-x-3 opacity-0"}`}>{children}</div>;
 }
 
 /**
@@ -154,75 +176,88 @@ export function Visit({ token, title, design, closed }: { token: string; title: 
   }
 
   if (thanks) {
-    return <VisitEnd design={design} thanks={thanks} questions={steps.flat()} />;
+    return (
+      <Frame>
+        <VisitEnd design={design} thanks={thanks} questions={steps.flat()} />
+      </Frame>
+    );
   }
   if (closed) {
     return (
-      <>
+      <Frame>
         <h1>{title}</h1>
-        <p role="status" className="mt-6">
-          {closed}
-        </p>
-      </>
+        <p role="status">{closed}</p>
+      </Frame>
     );
   }
 
+  // The bar is the share of the steps that are done, in the form's own colour. It sits over the top edge, so the
+  // frame keeps its full screen height and the page does not scroll a few pixels for it.
+  const share = steps.length > 0 ? ((current + 1) / steps.length) * 100 : 0;
   return (
-    <div ref={scope}>
-      <h1 tabIndex={-1} data-focus="title">
-        {title}
-      </h1>
-      {design.cover && <p className="mt-4 whitespace-pre-line">{design.cover}</p>}
-      <p className="mt-4 text-muted">{steps.length > 0 && progressWords(steps, current, design.step)}</p>
-      <form noValidate aria-label={title} className="mt-6 flex max-w-xl flex-col gap-6" onSubmit={next}>
-        {step.map((question: FormQuestion) => (
-          <VisitQuestion
-            key={question.key}
-            question={question}
-            value={values[question.key]}
-            error={errors[question.key] || undefined}
-            busy={busy}
-            sending={sending[question.key]}
-            onChange={(value) => change(question.key, value)}
-            onFile={(file) => void attach(question, file)}
-            onRemove={(id) => removeFile(question.key, id)}
-          />
-        ))}
-        {problem && <p role="alert">{problem}</p>}
-        <div className="flex flex-wrap gap-3">
-          {current > 0 && (
-            <button
-              type="button"
-              className="button-quiet"
-              disabled={busy}
-              onClick={() => {
-                setAt(current - 1);
-                focusAfter("question");
-              }}
-            >
-              Back
+    <div ref={scope} className="relative">
+      <div role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={current + 1} className="absolute inset-x-0 top-0 h-1 bg-border">
+        <div className={`h-full transition-[width] duration-150 motion-reduce:transition-none ${DOTS[design.colour as BoardColour] ?? DOTS.blue}`} style={{ width: `${share}%` }} />
+      </div>
+      <Frame>
+        <h1 tabIndex={-1} data-focus="title" className="text-base font-normal text-muted">
+          {title}
+        </h1>
+        {current === 0 && design.cover && <p className="text-2xl leading-snug font-medium whitespace-pre-line">{design.cover}</p>}
+        <p className="text-sm text-muted">{steps.length > 0 && progressWords(steps, current, design.step)}</p>
+        <form noValidate aria-label={title} className="flex flex-col gap-6" onSubmit={next}>
+          <Step key={current}>
+            {step.map((question: FormQuestion) => (
+              <VisitQuestion
+                key={question.key}
+                question={question}
+                value={values[question.key]}
+                error={errors[question.key] || undefined}
+                busy={busy}
+                sending={sending[question.key]}
+                onChange={(value) => change(question.key, value)}
+                onFile={(file) => void attach(question, file)}
+                onRemove={(id) => removeFile(question.key, id)}
+              />
+            ))}
+          </Step>
+          {problem && <p role="alert">{problem}</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            {current > 0 && (
+              <button
+                type="button"
+                className="button-quiet"
+                disabled={busy}
+                onClick={() => {
+                  setAt(current - 1);
+                  focusAfter("question");
+                }}
+              >
+                Back
+              </button>
+            )}
+            <button className="button" disabled={busy}>
+              {last ? design.button : "Next"}
             </button>
-          )}
-          <button className="button" disabled={busy}>
-            {last ? design.button : "Next"}
-          </button>
-          {Object.keys(values).length > 0 && (
-            <button
-              type="button"
-              className="button-quiet"
-              disabled={busy}
-              onClick={() => {
-                clearDraft(token);
-                setValues({});
-                setAt(0);
-                focusAfter("title");
-              }}
-            >
-              Start again
-            </button>
-          )}
-        </div>
-      </form>
+            <span className="hidden text-xs text-muted pointer-fine:inline">Press Enter</span>
+            {Object.keys(values).length > 0 && (
+              <button
+                type="button"
+                className="button-quiet"
+                disabled={busy}
+                onClick={() => {
+                  clearDraft(token);
+                  setValues({});
+                  setAt(0);
+                  focusAfter("title");
+                }}
+              >
+                Start again
+              </button>
+            )}
+          </div>
+        </form>
+      </Frame>
     </div>
   );
 }

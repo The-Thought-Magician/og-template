@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { daysText, dayText, decimalsOf, linkOf, moneyText, siteLink, todayUtc } from "@/lib/crm";
+import { daysText, dayText, decimalsOf, linkOf, moneyShort, moneyText, siteLink, todayUtc } from "@/lib/crm";
 
 describe("money", () => {
   test("a currency's decimals come from Intl", () => {
@@ -10,6 +10,7 @@ describe("money", () => {
 
   test("an amount of the API, in the currency's units, is shown as money with its decimals", () => {
     expect(moneyText("1200.5", "USD")).toBe("$1,200.50");
+    expect(moneyShort("1200.5", "USD")).toBe("$1,201");
     expect(moneyText("1200", "JPY")).toContain("1,200");
     expect(moneyText("12.345", "KWD")).toContain("12.345");
     expect(moneyText("0", "USD")).toBe("$0.00");

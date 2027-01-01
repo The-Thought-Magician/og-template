@@ -12,6 +12,7 @@ export function DetailFields({
   form,
   onChange,
   people,
+  me,
   decimals,
   attached,
   disabled,
@@ -20,6 +21,8 @@ export function DetailFields({
   form: EntryForm;
   onChange: (patch: Partial<EntryForm>) => void;
   people: Person[];
+  /** The reader's id, so they see "You" in the list of who paid. */
+  me: string;
   decimals: number;
   attached: string;
   disabled: boolean;
@@ -37,7 +40,7 @@ export function DetailFields({
           <option value="">Nobody recorded</option>
           {people.map((person) => (
             <option key={person.user_id} value={person.user_id}>
-              {payerName([person], person.user_id)}
+              {payerName(people, person.user_id, me)}
             </option>
           ))}
         </select>

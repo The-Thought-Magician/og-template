@@ -24,7 +24,8 @@ export function Google() {
   }, [fail]);
 
   useEffect(() => {
-    if (outcome !== null) router.replace("/assistant");
+    // The address keeps the Google section on show, so the sentence stays on the screen it belongs to.
+    if (outcome !== null) router.replace("/assistant?show=google");
   }, [outcome, router]);
 
   async function disconnect(service: AssistantGrant["service"]) {
@@ -42,28 +43,28 @@ export function Google() {
   }
 
   return (
-    <section aria-labelledby="google" className="mt-10">
-      <h2 id="google" ref={heading} tabIndex={-1}>
+    <section aria-labelledby="google" className="flex flex-col gap-3">
+      <h2 id="google" ref={heading} tabIndex={-1} className="text-base focus:outline-none">
         Google
       </h2>
       {notice && (
-        <p role={notice.alert ? "alert" : "status"} className="mt-3">
+        <p role={notice.alert ? "alert" : "status"}>
           {notice.text}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-3">
+        <p role="alert">
           {error}
         </p>
       )}
       {!google && !error && (
-        <p role="status" className="mt-2">
+        <p role="status">
           Loading
         </p>
       )}
-      {google && !google.ready && <p className="mt-2 text-muted">Google is not set up on this server, so nothing can be connected here.</p>}
+      {google && !google.ready && <p className="text-muted">Google is not set up on this server, so nothing can be connected here.</p>}
       {google && (
-        <ul className="mt-3 flex flex-col gap-4">
+        <ul className="list">
           {google.grants.map((grant) => (
             <GoogleGrant key={grant.service} grant={grant} ready={google.ready} busy={busy} onDisconnect={() => disconnect(grant.service)} />
           ))}

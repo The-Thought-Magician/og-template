@@ -97,7 +97,7 @@ describe("people and companies", () => {
   test("a viewer sees the table and no import", async () => {
     open(<CrmPage />, routes({}, "viewer"));
     await screen.findByRole("link", { name: "Record of row 1" });
-    expect(screen.queryByRole("heading", { name: "Import a CSV file" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Import a CSV file" })).toBeNull();
   });
 });
 
@@ -111,6 +111,7 @@ describe("importing a CSV file", () => {
         [importInto([{ from: "Name", to: "c1" }, { from: "Mail", to: "c2" }])]: () => json(made, 201),
       }),
     );
+    fireEvent.click(await screen.findByRole("button", { name: "Import a CSV file" }));
     await user.upload(await screen.findByLabelText("CSV file of people"), new File(["Name,Mail\nAda,a@x"], "people.csv", { type: "text/csv" }));
     expect(await screen.findByText("2 rows in the file. Pair each column with a column of the table, or leave it out.")).toBeInTheDocument();
     await user.selectOptions(screen.getByRole("combobox", { name: "Column of the table for Mail" }), "c2");
@@ -128,9 +129,10 @@ describe("importing a CSV file", () => {
         [importInto([{ from: "Name", to: "c1" }])]: () => json(made, 201),
       }),
     );
+    fireEvent.click(await screen.findByRole("button", { name: "Import a CSV file" }));
     await user.upload(await screen.findByLabelText("CSV file of people"), new File(["Name"], "people.csv", { type: "text/csv" }));
     await user.click(await screen.findByRole("button", { name: "Import the file" }));
-    const list = await screen.findByRole("list");
+    const list = within(await screen.findByRole("region", { name: "Likely duplicates from this file" })).getByRole("list");
     expect(within(list).getByRole("link", { name: "Ada" })).toHaveAttribute("href", "/crm/c1/p1");
     expect(within(list).getByText("Same email:")).toBeInTheDocument();
     expect(screen.getByText("1 more groups are not shown.")).toBeInTheDocument();
@@ -145,6 +147,7 @@ describe("importing a CSV file", () => {
         [importInto([{ from: "Name", to: "c1" }])]: () => json({ ...made, duplicates: { groups: [], more: 0 } }, 201),
       }),
     );
+    fireEvent.click(await screen.findByRole("button", { name: "Import a CSV file" }));
     await user.upload(await screen.findByLabelText("CSV file of people"), new File(["Name"], "people.csv", { type: "text/csv" }));
     await user.click(await screen.findByRole("button", { name: "Import the file" }));
     expect(await screen.findByText("No likely duplicates in this file.")).toBeInTheDocument();
@@ -153,6 +156,7 @@ describe("importing a CSV file", () => {
   test("a column left out is not sent, and with none paired the import is off", async () => {
     const user = userEvent.setup();
     const calls = open(<CrmPage />, routes({ "POST /api/teams/t1/import/csv/look": () => json(look(1)) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Import a CSV file" }));
     await user.upload(await screen.findByLabelText("CSV file of people"), new File(["Name"], "people.csv", { type: "text/csv" }));
     await user.selectOptions(await screen.findByRole("combobox", { name: "Column of the table for Name" }), "");
     expect(screen.getByRole("button", { name: "Import the file" })).toBeDisabled();
@@ -162,6 +166,7 @@ describe("importing a CSV file", () => {
   test("a file that cannot be read is said, and nothing is imported", async () => {
     const user = userEvent.setup();
     open(<CrmPage />, routes({ "POST /api/teams/t1/import/csv/look": () => json({ detail: "That file cannot be read." }, 422) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Import a CSV file" }));
     await user.upload(await screen.findByLabelText("CSV file of people"), new File(["\u0000"], "bad.csv", { type: "text/csv" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("That file cannot be read.");
     expect(screen.queryByRole("button", { name: "Import the file" })).toBeNull();
@@ -176,18 +181,32 @@ describe("importing a CSV file", () => {
         [importInto([{ from: "Name", to: "c1" }])]: () => json({ detail: "A table holds 100 rows." }, 409),
       }),
     );
+    fireEvent.click(await screen.findByRole("button", { name: "Import a CSV file" }));
     await user.upload(await screen.findByLabelText("CSV file of people"), new File(["Name"], "people.csv", { type: "text/csv" }));
     await user.click(await screen.findByRole("button", { name: "Import the file" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("A table holds 100 rows.");
+    expect(await within(screen.getByRole("dialog", { name: "Import a CSV file" })).findByRole("alert")).toHaveTextContent("A table holds 100 rows.");
     expect(screen.getByRole("button", { name: "Import the file" })).toBeEnabled();
   });
 
   test("a cancelled file choice does nothing", async () => {
     const calls = open(<CrmPage />, routes());
+    fireEvent.click(await screen.findByRole("button", { name: "Import a CSV file" }));
     const input = await screen.findByLabelText("CSV file of people");
     Object.defineProperty(input, "files", { value: [] });
     fireEvent.change(input, { target: {} });
     expect(calls.some((call) => call.route.includes("/import/csv/look"))).toBe(false);
     expect(screen.queryByRole("button", { name: "Import the file" })).toBeNull();
+  });
+});
+
+describe("the import panel", () => {
+  test("Close shuts the panel without reading a file", async () => {
+    const user = userEvent.setup();
+    const calls = open(<CrmPage />, routes());
+    await user.click(await screen.findByRole("button", { name: "Import a CSV file" }));
+    expect(screen.getByLabelText("CSV file of people")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByLabelText("CSV file of people")).toBeNull();
+    expect(calls.some((call) => call.route.includes("/import/csv/look"))).toBe(false);
   });
 });

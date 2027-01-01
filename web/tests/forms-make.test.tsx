@@ -32,6 +32,7 @@ describe("making a form", () => {
     const calls = page("member", false, {
       "POST /api/teams/t1/form-apps": () => json({ id: "f9", table_id: "k9", title: "Feedback", open: true, closed_by: null, shared: false, answers: 0, last_answer: null }, 201),
     });
+    await user_.click(await screen.findByRole("button", { name: "Make a form" }));
     const button = await screen.findByRole("button", { name: "Make the form" });
     expect(button).toBeDisabled();
     await user_.type(screen.getByLabelText("Form name"), " Feedback ");
@@ -45,6 +46,7 @@ describe("making a form", () => {
     const calls = page("member", false, {
       "POST /api/teams/t1/form-apps": () => json({ id: "f8", table_id: "k8", title: "Ask", open: true, closed_by: null, shared: false, answers: 0, last_answer: null }, 201),
     });
+    await user_.click(await screen.findByRole("button", { name: "Make a form" }));
     await screen.findByRole("option", { name: "Contact us" });
     await user_.selectOptions(screen.getByLabelText("Start from"), "contact");
     expect(screen.getByText("Name, email and a message.")).toBeInTheDocument();
@@ -59,6 +61,7 @@ describe("making a form", () => {
     page("member", false, {
       "POST /api/teams/t1/form-apps": () => json({ detail: "This book is full." }, 409),
     });
+    await user_.click(await screen.findByRole("button", { name: "Make a form" }));
     await user_.type(await screen.findByLabelText("Form name"), "Full");
     await user_.click(screen.getByRole("button", { name: "Make the form" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This book is full.");
@@ -67,7 +70,9 @@ describe("making a form", () => {
   });
 
   test("a failed list of starts says why", async () => {
+    const user_ = userEvent.setup();
     page("member", false, { "GET /api/teams/t1/form-app-templates": () => json({ detail: "Not now." }, 500) });
+    await user_.click(await screen.findByRole("button", { name: "Make a form" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not now.");
   });
 
@@ -86,6 +91,7 @@ describe("describing a form", () => {
       "POST /api/teams/t1/form-apps/describe": () => json(draft, 201),
       "POST /api/teams/t1/form-apps": () => json({ id: "f7", table_id: "k7", title: "Sign up", open: true, closed_by: null, shared: false, answers: 0, last_answer: null }, 201),
     });
+    await user_.click(await screen.findByRole("button", { name: "Describe a form" }));
     await user_.type(await screen.findByLabelText("What should the form ask?"), "  Sign up for the club  ");
     await user_.click(screen.getByRole("button", { name: "Write a draft" }));
     expect(await screen.findByText("2 questions")).toBeInTheDocument();
@@ -102,6 +108,7 @@ describe("describing a form", () => {
     const user_ = userEvent.setup();
     const one = { title: "Ask", design: { ...blankDesign(), pages: [{ key: "p1", title: "", text: "", questions: [question("q", "Why?")] }] } };
     page("member", true, { "POST /api/teams/t1/form-apps/describe": () => json(one, 201) });
+    await user_.click(await screen.findByRole("button", { name: "Describe a form" }));
     await user_.type(await screen.findByLabelText("What should the form ask?"), "Why");
     await user_.click(screen.getByRole("button", { name: "Write a draft" }));
     expect(await screen.findByText("1 question")).toBeInTheDocument();
@@ -112,6 +119,7 @@ describe("describing a form", () => {
   test("a draft that fails says why and can be tried again", async () => {
     const user_ = userEvent.setup();
     page("member", true, { "POST /api/teams/t1/form-apps/describe": () => json({ detail: "Too many requests today." }, 429) });
+    await user_.click(await screen.findByRole("button", { name: "Describe a form" }));
     await user_.type(await screen.findByLabelText("What should the form ask?"), "Form");
     await user_.click(screen.getByRole("button", { name: "Write a draft" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests today.");
@@ -124,6 +132,7 @@ describe("describing a form", () => {
       "POST /api/teams/t1/form-apps/describe": () => json(draft, 201),
       "POST /api/teams/t1/form-apps": () => json({ detail: "The design does not fit." }, 422),
     });
+    await user_.click(await screen.findByRole("button", { name: "Describe a form" }));
     await user_.type(await screen.findByLabelText("What should the form ask?"), "Form");
     await user_.click(screen.getByRole("button", { name: "Write a draft" }));
     await user_.click(await screen.findByRole("button", { name: "Make this form" }));
@@ -132,13 +141,32 @@ describe("describing a form", () => {
   });
 
   test("the AI requests left are shown", async () => {
+    const user_ = userEvent.setup();
     page("member", true, { "GET /api/ai/usage": () => json({ left: 4, limit: 5 }) });
+    await user_.click(await screen.findByRole("button", { name: "Describe a form" }));
     expect(await screen.findByText("AI requests left today: 4 of 5.")).toBeInTheDocument();
   });
 
   test("a viewer or a team with AI off has no describing", async () => {
+    const user_ = userEvent.setup();
     page("member", false);
+    await user_.click(await screen.findByRole("button", { name: "Make a form" }));
     await screen.findByLabelText("Form name");
     expect(screen.queryByLabelText("What should the form ask?")).not.toBeInTheDocument();
+  });
+});
+
+describe("the panels of the team", () => {
+  test("making and describing close with their Close button", async () => {
+    const user_ = userEvent.setup();
+    page("member", true);
+    await user_.click(await screen.findByRole("button", { name: "Make a form" }));
+    expect(screen.getByRole("dialog", { name: "Make a form" })).toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Make a form" })).not.toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Describe a form" }));
+    expect(screen.getByRole("dialog", { name: "Describe your form" })).toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Describe your form" })).not.toBeInTheDocument();
   });
 });

@@ -64,16 +64,16 @@ describe("splitting an entry", () => {
   test("a person can be taken out and put back, but the last one stays", async () => {
     render(<Harness initial={{ mode: "equal", people: [{ user: "u1" }, { user: "u2" }] }} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("checkbox", { name: "Team member" }));
+    await user.click(screen.getByRole("checkbox", { name: "bo@example.com" }));
     expect(shown()).toEqual({ mode: "equal", people: [{ user: "u1" }] });
     expect(screen.getByRole("checkbox", { name: "Ada" })).toBeDisabled();
-    await user.click(screen.getByRole("checkbox", { name: "Team member" }));
+    await user.click(screen.getByRole("checkbox", { name: "bo@example.com" }));
     expect(shown()).toEqual({ mode: "equal", people: [{ user: "u1" }, { user: "u2" }] });
   });
 
   test("a person added to a split by parts starts with one part", async () => {
     render(<Harness initial={{ mode: "parts", people: [{ user: "u1", value: 2 }] }} />);
-    await userEvent.setup().click(screen.getByRole("checkbox", { name: "Team member" }));
+    await userEvent.setup().click(screen.getByRole("checkbox", { name: "bo@example.com" }));
     expect(shown()).toEqual({ mode: "parts", people: [{ user: "u1", value: 2 }, { user: "u2", value: 1 }] });
   });
 

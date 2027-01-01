@@ -16,8 +16,8 @@ export function StepEditor({ index, step, context, onChange, onRemove }: { index
   const choose = (kind: StepKind) => onChange(freshStep(kind, table?.id ?? "", people));
 
   return (
-    <fieldset className="flex flex-col gap-3 rounded-lg border border-border p-3">
-      <legend className="px-1 font-medium">Step {index + 1}</legend>
+    <fieldset className="flex flex-col gap-3 rounded-md border border-border p-2.5">
+      <legend className="px-1 text-xs text-muted">Step {index + 1}</legend>
       <label className="flex flex-col gap-1">
         Kind of step
         <select className="input" value={step.kind} onChange={(event) => choose(event.target.value as StepKind)}>

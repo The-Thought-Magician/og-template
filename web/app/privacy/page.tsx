@@ -53,7 +53,7 @@ export default function Privacy() {
     <Page title="Privacy choices">
       {gpc && <p className="mt-4">Your browser sends Global Privacy Control, so optional services stay off.</p>}
       <form
-        className="panel mt-6 flex max-w-lg flex-col gap-4"
+        className="panel mt-6 flex max-w-xl flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           save(shown);
@@ -62,6 +62,7 @@ export default function Privacy() {
         }}
       >
         <Kind label="Needed" detail="Keeps you signed in and keeps bots out." services={names(["captcha"])} checked disabled />
+        <h2 className="text-base">Optional services</h2>
         {KINDS.map((kind) => (
           <Kind
             key={kind.id}
@@ -76,10 +77,12 @@ export default function Privacy() {
             }}
           />
         ))}
-        <button className="button self-start" disabled={gpc}>
-          Save
-        </button>
-        <p role="status">{saved ? "Your choice is saved." : ""}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="button" disabled={gpc}>
+            Save
+          </button>
+          <p role="status" className="text-sm text-muted">{saved ? "Your choice is saved." : ""}</p>
+        </div>
       </form>
     </Page>
   );

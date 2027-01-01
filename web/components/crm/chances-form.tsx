@@ -34,17 +34,20 @@ export function ChancesForm({ crm, pipeline, onSaved }: { crm: Crm; pipeline: Cr
       <form aria-label="Chances and stale days" className="mt-3 flex flex-col gap-4" onSubmit={save}>
         {news && <p role="status">{news}</p>}
         {(problem || error) && <p role="alert">{problem || error}</p>}
-        {pipeline.stages.map((stage) => (
-          <label key={stage.id} className="flex flex-col gap-1">
-            Chance of {stage.stage}, per cent
-            <input
-              className="input"
-              inputMode="numeric"
-              value={chances[stage.id]}
-              onChange={(event) => setChances({ ...chances, [stage.id]: event.target.value })}
-            />
-          </label>
-        ))}
+        {/* The chances are short numbers, so they sit in two columns rather than one long list of wide boxes. */}
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:max-w-md">
+          {pipeline.stages.map((stage) => (
+            <label key={stage.id} className="flex flex-col gap-1">
+              Chance of {stage.stage}, per cent
+              <input
+                className="input max-w-32"
+                inputMode="numeric"
+                value={chances[stage.id]}
+                onChange={(event) => setChances({ ...chances, [stage.id]: event.target.value })}
+              />
+            </label>
+          ))}
+        </div>
         <label className="flex flex-col gap-1">
           Days in a stage before a deal is said to stand too long
           <input className="input" inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value)} />

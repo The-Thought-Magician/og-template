@@ -45,7 +45,8 @@ describe("making a book from a template", () => {
       ...listing([sprint]),
       "POST /api/teams/t1/books": () => json(made, 201),
     });
-    await userEvent.type(await screen.findByLabelText("Book name"), "Plan");
+    await userEvent.click(await screen.findByRole("button", { name: "New book" }));
+    await userEvent.type(screen.getByLabelText("Book name"), "Plan");
     await userEvent.click(screen.getByRole("button", { name: "Make the book" }));
     await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith("/tables/b9"));
     expect(calls.find((call) => call.route === "POST /api/teams/t1/books")?.body).toEqual({ title: "Plan", colour: "blue" });
@@ -53,7 +54,8 @@ describe("making a book from a template", () => {
 
   test("one of our templates is sent by its key, and its about text is shown", async () => {
     const calls = open(<Tables />, { ...on, ...listing([]), "POST /api/teams/t1/books": () => json(made, 201) });
-    await userEvent.type(await screen.findByLabelText("Book name"), "Plan");
+    await userEvent.click(await screen.findByRole("button", { name: "New book" }));
+    await userEvent.type(screen.getByLabelText("Book name"), "Plan");
     await userEvent.selectOptions(screen.getByLabelText("Start from"), "ours:stock");
     expect(screen.getByText("A list of what you hold.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Make the book" }));
@@ -63,7 +65,8 @@ describe("making a book from a template", () => {
 
   test("a template of the team is sent by its id", async () => {
     const calls = open(<Tables />, { ...on, ...listing([sprint]), "POST /api/teams/t1/books": () => json(made, 201) });
-    await userEvent.type(await screen.findByLabelText("Book name"), "Plan");
+    await userEvent.click(await screen.findByRole("button", { name: "New book" }));
+    await userEvent.type(screen.getByLabelText("Book name"), "Plan");
     await userEvent.selectOptions(screen.getByLabelText("Start from"), "team:tt1");
     await userEvent.click(screen.getByRole("button", { name: "Make the book" }));
     await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith("/tables/b9"));
@@ -76,7 +79,8 @@ describe("making a book from a template", () => {
       ...listing([]),
       "POST /api/teams/t1/books": () => json({ detail: "That template does not exist." }, 422),
     });
-    await userEvent.type(await screen.findByLabelText("Book name"), "Plan");
+    await userEvent.click(await screen.findByRole("button", { name: "New book" }));
+    await userEvent.type(screen.getByLabelText("Book name"), "Plan");
     await userEvent.click(screen.getByRole("button", { name: "Make the book" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("That template does not exist.");
   });
@@ -114,6 +118,7 @@ describe("saving a book as a template", () => {
       </Boundary>,
       { ...on, ...rowsOf, "GET /api/books/i1": () => json(book("member")), "POST /api/books/i1/template": () => json(sprint, 201) },
     );
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
     await userEvent.click(await screen.findByRole("button", { name: "Save as template" }));
     await userEvent.click(screen.getByRole("button", { name: "Save the template" }));
     expect(await screen.findByText("Saved Plan as a template.")).toBeInTheDocument();
@@ -127,6 +132,7 @@ describe("saving a book as a template", () => {
       </Boundary>,
       { ...on, ...rowsOf, "GET /api/books/i1": () => json(book("owner")), "POST /api/books/i1/template": () => json(sprint, 201) },
     );
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
     await userEvent.click(await screen.findByRole("button", { name: "Save as template" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Keep the rows" }));
     await userEvent.click(screen.getByRole("button", { name: "Save the template" }));
@@ -142,6 +148,7 @@ describe("saving a book as a template", () => {
       { ...on, ...rowsOf, "GET /api/books/i1": () => json(book("viewer")) },
     );
     expect(await screen.findByRole("heading", { name: "Plan" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
     expect(screen.queryByRole("button", { name: "Save as template" })).not.toBeInTheDocument();
   });
 
@@ -157,6 +164,7 @@ describe("saving a book as a template", () => {
         "POST /api/books/i1/template": () => json({ detail: "A team holds 50 templates." }, 409),
       },
     );
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
     await userEvent.click(await screen.findByRole("button", { name: "Save as template" }));
     await userEvent.click(screen.getByRole("button", { name: "Save the template" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A team holds 50 templates.");

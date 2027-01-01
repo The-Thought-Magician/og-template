@@ -16,15 +16,17 @@ export function AiLimit({ assistant }: { assistant: boolean }) {
   }, [fail]);
 
   return (
-    <section aria-labelledby="ai-limit" className="mt-10">
-      <h2 id="ai-limit">My daily AI limit</h2>
+    <section aria-labelledby="ai-limit">
+      <h2 id="ai-limit" className="text-lg font-medium">
+        My daily AI limit
+      </h2>
       {error && (
         <p role="alert" className="mt-3">
           {error}
         </p>
       )}
       {!start && !error && (
-        <p role="status" className="mt-2">
+        <p role="status" className="mt-3">
           Loading
         </p>
       )}

@@ -24,7 +24,7 @@ function Overview() {
   }, [fail]);
 
   return (
-    <Page title="Money">
+    <Page title="Money" wide>
       {error && (
         <p role="alert" className="mt-4">
           {error}

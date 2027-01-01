@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { monthBudgets, type ApiError, type BudgetRow } from "@/lib/api";
-import { monthWords, type Ctx } from "@/lib/money";
+import { type Ctx } from "@/lib/money";
 import { BudgetLine } from "./budget-line";
 import { MonthNav, useMonth } from "./month-nav";
 
@@ -41,7 +41,10 @@ function BudgetList({ ctx, month }: { ctx: Ctx; month: string }) {
 
   return (
     <section aria-labelledby="budgets-heading" className="mt-6">
-      <h2 id="budgets-heading">Budgets for {monthWords(month)}</h2>
+      {/* The month is on the switch above, so the heading does not repeat it. */}
+      <h2 id="budgets-heading" className="text-base">
+        Budgets
+      </h2>
       <p className="mt-2 text-sm text-muted">A budget holds for its month, and until the next budget of the same category.</p>
       {error && (
         <p role="alert" className="mt-4">
@@ -55,7 +58,7 @@ function BudgetList({ ctx, month }: { ctx: Ctx; month: string }) {
       )}
       {rows && rows.length === 0 && <p className="mt-4">No spending categories yet. Add one in Settings.</p>}
       {rows && rows.length > 0 && (
-        <ul className="mt-4 divide-y divide-border">
+        <ul className="list mt-4">
           {rows.map((row) => (
             <BudgetLine key={row.category_id} ctx={ctx} month={month} row={row} onSaved={load} />
           ))}

@@ -39,3 +39,48 @@ describe("the chances in Settings", () => {
     expect(screen.queryByRole("form", { name: "Chances and stale days" })).toBeNull();
   });
 });
+
+describe("a chance that is not a whole number", () => {
+  test("is refused before it is sent, and the form keeps what was typed", async () => {
+    const user = userEvent.setup();
+    const calls = open(
+      <CrmPage />,
+      {
+        "GET /api/config": on,
+        "GET /api/crm/c1": () => json(crm),
+        "GET /api/crm/c1/pipeline": () => json(pipeline),
+        "POST /api/crm/c1/pipeline": () => new Response(null, { status: 204 }),
+      },
+    );
+    const form = await screen.findByRole("form", { name: "Chances and stale days" });
+    const chance = within(form).getByRole("textbox", { name: "Chance of New, per cent" });
+    await user.clear(chance);
+    await user.type(chance, "ten");
+    const days = within(form).getByRole("textbox", { name: /Days in a stage/ });
+    await user.clear(days);
+    await user.type(days, "0");
+    await user.click(within(form).getByRole("button", { name: "Save the chances" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Use whole numbers: 0 to 100 for each chance, and 1 to 365 days.");
+    expect(chance).toHaveValue("ten");
+    expect(calls.some((call) => call.route === "POST /api/crm/c1/pipeline")).toBe(false);
+  });
+});
+
+describe("saving the chances", () => {
+  test("a save that fails says why in the form, and a stage with no chance yet shows 0", async () => {
+    const user = userEvent.setup();
+    open(
+      <CrmPage />,
+      {
+        "GET /api/config": on,
+        "GET /api/crm/c1": () => json(crm),
+        "GET /api/crm/c1/pipeline": () => json({ ...pipeline, chances: {} }),
+        "POST /api/crm/c1/pipeline": () => json({ detail: "Changed meanwhile." }, 409),
+      },
+    );
+    const form = await screen.findByRole("form", { name: "Chances and stale days" });
+    expect(within(form).getByRole("textbox", { name: "Chance of New, per cent" })).toHaveValue("0");
+    await user.click(within(form).getByRole("button", { name: "Save the chances" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Changed meanwhile.");
+  });
+});

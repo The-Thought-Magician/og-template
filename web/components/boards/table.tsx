@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Time } from "@/components/time";
 import type { Board, CardSummary } from "@/lib/api";
-import { COLOURS, DUE_WORDS, dueState, personName } from "@/lib/boards";
+import { COLOURS, DUE_WORDS, dueState, personName, shortDay } from "@/lib/boards";
 
 type Key = "title" | "list" | "due";
 type Sort = { key: Key; ascending: boolean };
@@ -31,7 +30,7 @@ function next(sort: Sort | null, key: Key): Sort {
 function SortHeader({ label, column, sort, onSort }: { label: string; column: Key; sort: Sort | null; onSort: (next: Sort) => void }) {
   const shown = sort?.key === column ? sort : null;
   return (
-    <th scope="col" aria-sort={shown ? (shown.ascending ? "ascending" : "descending") : undefined} className="py-2 pr-3 font-medium">
+    <th scope="col" aria-sort={shown ? (shown.ascending ? "ascending" : "descending") : undefined} className="py-1.5 pr-3 font-medium">
       <button type="button" className="text-left font-medium hover:underline focus:underline" onClick={() => onSort(next(sort, column))}>
         {label}
       </button>
@@ -47,21 +46,21 @@ export function TableView({ board, onOpen }: { board: Board; onOpen: (cardId: st
   const titles = new Map(board.lists.map((list) => [list.id, list.title] as const));
 
   return (
-    <div className="overflow-x-auto">
+    <div className="max-h-[70dvh] overflow-auto rounded-lg border border-border">
       <table className="w-full text-left text-sm">
-        <caption className="mb-2 text-left font-medium">Cards on {board.title}</caption>
-        <thead>
+        <caption className="mb-2 text-left text-xs text-muted">Cards on {board.title}</caption>
+        <thead className="sticky top-0 z-[1] bg-surface">
           <tr className="border-b border-border">
             <SortHeader label="Title" column="title" sort={sort} onSort={setSort} />
             <SortHeader label="List" column="list" sort={sort} onSort={setSort} />
-            <th scope="col" className="py-2 pr-3 font-medium">
+            <th scope="col" className="py-1.5 pr-3 font-medium">
               Labels
             </th>
-            <th scope="col" className="py-2 pr-3 font-medium">
+            <th scope="col" className="py-1.5 pr-3 font-medium">
               People
             </th>
             <SortHeader label="Due" column="due" sort={sort} onSort={setSort} />
-            <th scope="col" className="py-2 font-medium">
+            <th scope="col" className="py-1.5 font-medium">
               Checklist
             </th>
           </tr>
@@ -78,30 +77,26 @@ export function TableView({ board, onOpen }: { board: Board; onOpen: (cardId: st
               const labels = board.labels.filter((label) => card.label_ids.includes(label.id));
               const names = board.people.filter((person) => card.people_ids.includes(person.user_id)).map(personName);
               return (
-                <tr key={card.id} className="border-b border-border align-top">
-                  <th scope="row" className="py-2 pr-3 font-normal">
+                <tr key={card.id} className="border-b border-border align-top hover:bg-border/40">
+                  <th scope="row" className="py-1.5 pr-3 font-normal">
                     <button type="button" className="break-words text-left font-medium" onClick={() => onOpen(card.id)}>
                       {card.title}
                     </button>
                   </th>
-                  <td className="py-2 pr-3">{titles.get(card.list_id)}</td>
-                  <td className="py-2 pr-3">
+                  <td className="py-1.5 pr-3">{titles.get(card.list_id)}</td>
+                  <td className="py-1.5 pr-3">
                     {labels.map((label) => (
                       <span key={label.id} className={`mr-1 rounded px-2 py-0.5 text-xs ${COLOURS[label.colour]}`}>
                         {label.name}
                       </span>
                     ))}
                   </td>
-                  <td className="py-2 pr-3">{names.length > 0 ? names.join(", ") : "Nobody"}</td>
-                  <td className="py-2 pr-3">
-                    {card.due_at && (
-                      <>
-                        <Time at={card.due_at} />,{" "}
-                      </>
-                    )}
+                  <td className="py-1.5 pr-3">{names.length > 0 ? names.join(", ") : "Nobody"}</td>
+                  <td className="py-1.5 pr-3">
+                    {card.due_at && <>{shortDay(card.due_at)}, </>}
                     <span>{DUE_WORDS[dueState(card, now)]}</span>
                   </td>
-                  <td className="py-2">{card.checklist.total > 0 ? `${card.checklist.done} of ${card.checklist.total}` : "None"}</td>
+                  <td className="py-1.5">{card.checklist.total > 0 ? `${card.checklist.done} of ${card.checklist.total}` : "None"}</td>
                 </tr>
               );
             })

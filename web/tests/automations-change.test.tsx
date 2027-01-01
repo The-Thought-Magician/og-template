@@ -71,9 +71,10 @@ const card = (over: Partial<Automation> = {}): Automation => ({ ...welcome(), ti
 /** The routes of a page with these automations. Every automation's runs are empty. */
 const runsOf = (list: Automation[]): Routes => Object.fromEntries(list.map((item) => [`GET /api/automations/${item.id}/runs`, () => json([])]));
 
-function openBook(role: Role, list: Automation[], overrides: Routes = {}) {
+/** Opens the book with its Automations panel, where the automations are. */
+async function openBook(role: Role, list: Automation[], overrides: Routes = {}) {
   url.search = "table=t1";
-  return open(<BookPage />, {
+  const calls = open(<BookPage />, {
     "GET /api/config": () => json({ ...config, tables: true, automations: true }),
     "GET /api/books/i1": () => json(book(role)),
     "GET /api/books/i1/automations": () => json(list),
@@ -83,6 +84,8 @@ function openBook(role: Role, list: Automation[], overrides: Routes = {}) {
     ...runsOf(list),
     ...overrides,
   });
+  await userEvent.click(await screen.findByRole("button", { name: "Automations" }));
+  return calls;
 }
 
 function openBoard(role: Role, list: Automation[], overrides: Routes = {}) {
@@ -160,7 +163,7 @@ test.each<[string, AutomationTrigger, Check]>([
     },
   ],
 ])("a change form loads a trigger where %s", async (_name, trigger, check) => {
-  openBook("owner", [welcome({ trigger, steps: [{ kind: "notify", user_id: "u1", text: "Hi" }] })]);
+  await openBook("owner", [welcome({ trigger, steps: [{ kind: "notify", user_id: "u1", text: "Hi" }] })]);
   await check(await openChange());
 });
 
@@ -238,7 +241,7 @@ test.each<[string, AutomationStep, Check]>([
     },
   ],
 ])("a change form loads the step %s", async (_name, step, check) => {
-  openBook("owner", [welcome({ steps: [step] })]);
+  await openBook("owner", [welcome({ steps: [step] })]);
   const form = await openChange();
   expect(within(form).getByLabelText("Kind of step")).toHaveValue(step.kind);
   await check(within(form).getByRole("group", { name: "Step 1" }));
@@ -253,7 +256,7 @@ test("a board's make-a-card step loads its list and its title", async () => {
 });
 
 test("saving a change of the title alone sends the same trigger and steps, and says nothing about test mode", async () => {
-  const calls = openBook("owner", [welcome()], {
+  const calls = await openBook("owner", [welcome()], {
     "POST /api/automations/a1": () => json({ ...welcome({ title: "Welcome 2" }), secret: null }),
     "GET /api/books/i1/automations": [() => json([welcome()]), () => json([welcome({ title: "Welcome 2" })])],
   });
@@ -276,14 +279,14 @@ test("saving a change of the title alone sends the same trigger and steps, and s
 });
 
 test("changing the trigger shows the sentence before saving", async () => {
-  openBook("owner", [welcome()]);
+  await openBook("owner", [welcome()]);
   const form = await openChange();
   await userEvent.selectOptions(within(form).getByLabelText("When this happens"), "every");
   expect(await within(form).findByText(SENTENCE)).toBeInTheDocument();
 });
 
 test("adding a condition shows the sentence, and removing it hides the sentence again", async () => {
-  openBook("owner", [welcome()]);
+  await openBook("owner", [welcome()]);
   const form = await openChange();
   const conditions = within(form).getByRole("group", { name: "Conditions" });
   await userEvent.click(within(conditions).getByRole("button", { name: "Add a condition" }));
@@ -294,7 +297,7 @@ test("adding a condition shows the sentence, and removing it hides the sentence 
 
 test("changing a step shows the sentence, and after saving the row shows that it is in test mode", async () => {
   const changed = welcome({ steps: [{ kind: "change", cells: { c1: "Hi!" } }] });
-  const calls = openBook("owner", [welcome({ test: false, turned_on: true })], {
+  const calls = await openBook("owner", [welcome({ test: false, turned_on: true })], {
     "POST /api/automations/a1": () => json({ ...changed, secret: null }),
     "GET /api/books/i1/automations": [() => json([welcome({ test: false, turned_on: true })]), () => json([changed])],
   });
@@ -308,7 +311,7 @@ test("changing a step shows the sentence, and after saving the row shows that it
 });
 
 test("cancel keeps the automation as it was, sends nothing, and the form starts again from it", async () => {
-  const calls = openBook("owner", [welcome()]);
+  const calls = await openBook("owner", [welcome()]);
   const form = await openChange();
   await userEvent.type(within(form).getByLabelText("Title"), " 2");
   await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
@@ -319,7 +322,7 @@ test("cancel keeps the automation as it was, sends nothing, and the form starts 
 });
 
 test("a failed change says why, and keeps what was typed", async () => {
-  openBook("owner", [welcome()], { "POST /api/automations/a1": () => json({ detail: "The steps are not right." }, 422) });
+  await openBook("owner", [welcome()], { "POST /api/automations/a1": () => json({ detail: "The steps are not right." }, 422) });
   const form = await openChange();
   await userEvent.type(within(form).getByLabelText("Title"), " 2");
   await userEvent.click(within(form).getByRole("button", { name: "Save the change" }));
@@ -330,7 +333,7 @@ test("a failed change says why, and keeps what was typed", async () => {
 
 test("a web step's secret that comes back on a change is shown once", async () => {
   const hook = welcome({ title: "Hook", steps: [{ kind: "web", url: "https://hooks.example.com/x", columns: [] }] });
-  openBook("owner", [hook], {
+  await openBook("owner", [hook], {
     "POST /api/automations/a1": () => json({ ...hook, secret: "test-key" }),
     "GET /api/books/i1/automations": [() => json([hook]), () => json([hook])],
   });
@@ -343,7 +346,7 @@ test("a web step's secret that comes back on a change is shown once", async () =
 });
 
 test("a member changes an automation that holds no email or web step, and may not choose those steps", async () => {
-  const calls = openBook("member", [welcome({ steps: [{ kind: "notify", user_id: "u1", text: "Hello" }] })], {
+  const calls = await openBook("member", [welcome({ steps: [{ kind: "notify", user_id: "u1", text: "Hello" }] })], {
     "POST /api/automations/a1": () => json({ ...welcome({ steps: [{ kind: "notify", user_id: "u1", text: "Hello" }] }), secret: null }),
   });
   const form = await openChange();
@@ -354,19 +357,19 @@ test("a member changes an automation that holds no email or web step, and may no
 });
 
 test("a member cannot change an automation that sends email, and is told so", async () => {
-  openBook("member", [welcome({ steps: [{ kind: "email", column: null, user_id: "u2", subject: "Hi", text: "Welcome" }] })]);
+  await openBook("member", [welcome({ steps: [{ kind: "email", column: null, user_id: "u2", subject: "Hi", text: "Welcome" }] })]);
   expect(await screen.findByText(OWNER_ONLY)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
 });
 
 test("an owner changes an automation that calls a web address, and no owner note is shown", async () => {
-  openBook("owner", [welcome({ steps: [{ kind: "web", url: "https://hooks.example.com/x", columns: [] }] })]);
+  await openBook("owner", [welcome({ steps: [{ kind: "web", url: "https://hooks.example.com/x", columns: [] }] })]);
   expect(await screen.findByRole("button", { name: "Change" })).toBeInTheDocument();
   expect(screen.queryByText(OWNER_ONLY)).toBeNull();
 });
 
 test("a viewer sees no change button and no note", async () => {
-  openBook("viewer", [welcome()]);
+  await openBook("viewer", [welcome()]);
   expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
   expect(screen.queryByText(OWNER_ONLY)).toBeNull();

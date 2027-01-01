@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Empty } from "@/components/empty";
+import { Icon } from "@/components/icon";
 import { Page } from "@/components/page";
 import { useInsightsUser, useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { SourceForm } from "@/components/source-form";
 import { Time } from "@/components/time";
 import { api, type InsightSummary, type Source } from "@/lib/api";
@@ -17,6 +20,8 @@ function Overview() {
   const [data, setData] = useState<{ sources: Source[]; past: InsightSummary[] } | null>(null);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState("");
+  // The New insight panel is open while this is true. A new insight is made there, not on the page.
+  const [making, setMaking] = useState(false);
 
   useEffect(() => {
     Promise.all([api<Source[]>("GET", "/api/insights/sources"), api<InsightSummary[]>("GET", "/api/insights")]).then(
@@ -28,52 +33,66 @@ function Overview() {
   const source = data?.sources.find((source) => source.id === picked) ?? data?.sources[0];
 
   return (
-    <Page title="Insights">
+    <Page
+      title="Insights"
+      wide
+      actions={
+        data && (
+          <button type="button" className="button" onClick={() => setMaking(true)}>
+            <Icon name="plus" />
+            New insight
+          </button>
+        )
+      }
+    >
       {error && (
-        <p role="alert" className="mt-6">
+        <p role="alert" className="mt-4">
           {error}
         </p>
       )}
       {!data && !error && (
-        <p role="status" className="mt-6">
+        <p role="status" className="mt-4">
           Loading
         </p>
       )}
       {data && (
-        <>
-          <section className="panel mt-6 flex flex-col gap-4">
-            {data.sources.length > 1 && (
-              <label className="flex flex-col gap-1">
-                Source
-                <select className="input" value={picked} onChange={(e) => setPicked(e.target.value)}>
-                  {data.sources.map((source) => (
-                    <option key={source.id} value={source.id}>
-                      {source.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {source ? <SourceForm key={source.id} source={source} /> : <p>No sources are available.</p>}
-          </section>
-          <section className="mt-10">
-            <h2>Past insights</h2>
-            {data.past.length === 0 && <p className="mt-2">No insights yet. Your reports will be listed here.</p>}
-            <ul className="mt-2 divide-y divide-border">
+        <section className="mt-2 wrap-break-word">
+          <h2 className="text-base">Past insights</h2>
+          {data.past.length === 0 ? (
+            <div className="mt-3">
+              <Empty icon="sparkles" title="No insights yet. Your reports will be listed here." />
+            </div>
+          ) : (
+            <ul className="list mt-3">
               {data.past.map((insight) => (
-                <li key={insight.id} className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                  <Link href={`/insights/${insight.id}`} className="link">
-                    {insight.title}
+                <li key={insight.id}>
+                  <Link href={`/insights/${insight.id}`} className="list-row justify-between">
+                    <span className="min-w-0 truncate">{insight.title}</span>
+                    <span className="shrink-0 text-xs text-muted">
+                      <Time at={insight.created_at} />
+                    </span>
                   </Link>
-                  <p className="text-sm text-muted">
-                    <Time at={insight.created_at} />
-                  </p>
                 </li>
               ))}
             </ul>
-          </section>
-        </>
+          )}
+        </section>
       )}
+      <SidePanel title="New insight" open={making} onClose={() => setMaking(false)}>
+        {data && data.sources.length > 1 && (
+          <label className="field mb-4">
+            Source
+            <select className="input" value={picked} onChange={(e) => setPicked(e.target.value)}>
+              {data.sources.map((source) => (
+                <option key={source.id} value={source.id}>
+                  {source.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {source ? <SourceForm key={source.id} source={source} /> : <p>No sources are available.</p>}
+      </SidePanel>
     </Page>
   );
 }

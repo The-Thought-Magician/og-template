@@ -48,7 +48,7 @@ export function BankLines({ ctx, look, mapping, busy, onChange }: { ctx: Ctx; lo
                   <td className="py-2 pr-3">{line.row + 1}</td>
                   <td className="py-2 pr-3">{line.day ?? ""}</td>
                   <td className="py-2 pr-3">{line.what}</td>
-                  <td className="py-2 pr-3 tabular-nums">{money(line.amount)}</td>
+                  <td className="py-2 pr-3">{money(line.amount)}</td>
                   <td className="py-2 pr-3">
                     {line.status === "invalid" ? `Not valid. ${line.problem ?? ""}` : STATUS[line.status]}
                   </td>

@@ -106,6 +106,17 @@ describe("the book page", () => {
     expect(await screen.findByText("This book is archived.")).toBeInTheDocument();
   });
 
+  test("the table changes open in a panel, and Close shuts it", async () => {
+    url.search = "table=t1";
+    const user = userEvent.setup();
+    open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()) });
+    await user.click(await screen.findByRole("button", { name: "Change the tables" }));
+    const panel = screen.getByRole("dialog", { name: "Change the tables" });
+    expect(within(panel).getByRole("form", { name: "New table" })).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Change the tables" })).not.toBeInTheDocument();
+  });
+
   test("a viewer sees the tables and no change", async () => {
     url.search = "table=t1";
     open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book("viewer")) });
@@ -139,16 +150,18 @@ describe("the order of the page", () => {
     const tables = await screen.findByRole("navigation", { name: "Tables" });
     const rows = await screen.findByRole("searchbox", { name: "Search this table" });
     const grid = await screen.findByRole("grid");
-    const menu = screen.getByRole("button", { name: "Change this view" });
-    const exported = screen.getByRole("button", { name: "Export as CSV" });
-    const change = screen.getByRole("heading", { name: "Change it" });
+    const menu = screen.getByRole("button", { name: "More" });
+    const change = screen.getByRole("button", { name: "Change it" });
     expect(tables.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(menu.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(grid.compareDocumentPosition(exported) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(grid.compareDocumentPosition(change) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(menu.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The AI button is in the page head, so it comes before the grid and the rows below it.
+    expect(change.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The export is in the More panel, which holds the rest of the view's settings.
+    await userEvent.click(menu);
+    expect(screen.getByRole("button", { name: "Export as CSV" })).toBeInTheDocument();
   });
 
-  test("keeps one 'Change this view' when the book is read again, with no duplicate-key warning", async () => {
+  test("keeps one 'More' button when the book is read again, with no duplicate-key warning", async () => {
     const user = userEvent.setup();
     url.search = "table=t1";
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -156,7 +169,7 @@ describe("the order of the page", () => {
     await user.click(await screen.findByText("Change the tables"));
     await user.click(screen.getByRole("button", { name: "Move the table right" }));
     expect(await screen.findByText("Moved Tasks.")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Change this view" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "More" })).toHaveLength(1);
     expect(error.mock.calls.some((args) => String(args[0]).includes("same key"))).toBe(false);
   });
 });
@@ -259,6 +272,7 @@ describe("search in the book", () => {
       "GET /api/books/i1": () => json(book()),
       "POST /api/books/i1/search": () => json([{ table_id: "t1", row_id: "r1", name: "Ada", column_id: "c1", text: "Ada Lovelace" }]),
     });
+    await user.click(await screen.findByRole("button", { name: "Search in this book" }));
     await user.type(await screen.findByRole("searchbox", { name: "Search in this book" }), "ada");
     await user.click(screen.getByRole("button", { name: "Search" }));
     expect(await screen.findByRole("link", { name: "Ada" })).toHaveAttribute("href", "/tables/i1?table=t1&row=r1");
@@ -269,6 +283,7 @@ describe("search in the book", () => {
   test("says when nothing is found", async () => {
     const user = userEvent.setup();
     open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/books/i1/search": () => json([]) });
+    await user.click(await screen.findByRole("button", { name: "Search in this book" }));
     await user.click(await screen.findByRole("button", { name: "Search" }));
     expect(await screen.findByText("No rows found.")).toBeInTheDocument();
   });
@@ -276,6 +291,7 @@ describe("search in the book", () => {
   test("a failed search shows its sentence", async () => {
     const user = userEvent.setup();
     open(<BookPage />, { ...on, ...page, "GET /api/books/i1": () => json(book()), "POST /api/books/i1/search": () => json({ detail: "Too slow." }, 422) });
+    await user.click(await screen.findByRole("button", { name: "Search in this book" }));
     await user.click(await screen.findByRole("button", { name: "Search" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Too slow.");
   });

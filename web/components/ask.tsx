@@ -10,6 +10,7 @@ export function Ask({
   yes,
   no,
   disabled,
+  plain,
   onYes,
 }: {
   label: string;
@@ -19,6 +20,8 @@ export function Ask({
   yes: string;
   no: string;
   disabled: boolean;
+  /** Shows the first button as a small action with no border, for a row of small actions. */
+  plain?: boolean;
   /** Starts the change. When it returns a promise, focus goes back after that promise settles. */
   onYes: () => unknown;
 }) {
@@ -43,7 +46,7 @@ export function Ask({
       <button
         ref={button}
         type="button"
-        className="button-quiet self-start"
+        className={plain ? "button-plain self-start" : "button-quiet self-start"}
         aria-label={name}
         disabled={disabled}
         onClick={() => setAsking(true)}

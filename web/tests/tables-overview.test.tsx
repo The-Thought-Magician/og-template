@@ -71,11 +71,25 @@ describe("the tables overview", () => {
       "GET /api/teams/t1/books": () => json([]),
       "POST /api/teams/t1/books": () => json({ id: "b9", title: "Stock", colour: "red", archived: false }, 201),
     });
-    await user_.type(await screen.findByRole("textbox", { name: "Book name" }), "Stock");
+    await user_.click(await screen.findByRole("button", { name: "New book" }));
+    await user_.type(screen.getByRole("textbox", { name: "Book name" }), "Stock");
     await user_.selectOptions(screen.getByRole("combobox", { name: "Colour" }), "red");
     await user_.click(screen.getByRole("button", { name: "Make the book" }));
     expect(router.push).toHaveBeenCalledWith("/tables/b9");
     expect(calls.find((call) => call.route === "POST /api/teams/t1/books")?.body).toEqual({ title: "Stock", colour: "red" });
+  });
+
+  test("the new book panel shuts with its Close button, and the page is as it was", async () => {
+    const user_ = userEvent.setup();
+    open(<TablesPage />, {
+      ...on,
+      "GET /api/teams": () => json([team("member")]),
+      "GET /api/teams/t1/books": () => json([]),
+    });
+    await user_.click(await screen.findByRole("button", { name: "New book" }));
+    await user_.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "New book" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New book" })).toBeInTheDocument();
   });
 
   test("a failed new book shows its sentence and stays here", async () => {
@@ -86,7 +100,8 @@ describe("the tables overview", () => {
       "GET /api/teams/t1/books": () => json([]),
       "POST /api/teams/t1/books": () => json({ detail: "This team has 100 books." }, 409),
     });
-    await user_.type(await screen.findByRole("textbox", { name: "Book name" }), "Stock");
+    await user_.click(await screen.findByRole("button", { name: "New book" }));
+    await user_.type(screen.getByRole("textbox", { name: "Book name" }), "Stock");
     await user_.click(screen.getByRole("button", { name: "Make the book" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This team has 100 books.");
     expect(screen.getByRole("button", { name: "Make the book" })).toBeEnabled();

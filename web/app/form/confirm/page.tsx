@@ -2,6 +2,7 @@
 
 import { notFound } from "next/navigation";
 import { useState } from "react";
+import { Frame } from "@/components/form/frame";
 import { useSession } from "@/components/session";
 import { formVisit, type FormThanks } from "@/lib/api";
 import { useFragmentToken, useIsClient } from "@/lib/fragment-token";
@@ -11,7 +12,7 @@ export default function Confirm() {
   const ready = useIsClient();
   const { config } = useSession();
   if (!config.forms_app) notFound();
-  return <div className="px-4 py-10">{ready && <ConfirmAnswer />}</div>;
+  return <Frame>{ready && <ConfirmAnswer />}</Frame>;
 }
 
 function ConfirmAnswer() {
@@ -23,7 +24,7 @@ function ConfirmAnswer() {
 
   if (token === null) {
     return (
-      <p role="alert" className="mt-6">
+      <p role="alert">
         This link is not complete. Open the link from your email again.
       </p>
     );
@@ -42,13 +43,13 @@ function ConfirmAnswer() {
 
   if (thanks) {
     return (
-      <p role="status" className="mt-6">
+      <p role="status">
         {thanks.thanks}
       </p>
     );
   }
   return (
-    <div className="panel mt-6 flex max-w-sm flex-col gap-4">
+    <div className="panel flex max-w-sm flex-col gap-4">
       <h1>Confirm your answer</h1>
       <p>Press the button to send your answer. Nothing is sent until you do.</p>
       {problem && <p role="alert">{problem}</p>}

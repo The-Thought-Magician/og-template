@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import TeamPage from "@/app/teams/[id]/page";
+import { url } from "./navigation";
 import { config, json, open } from "./server";
 
 const ada = { user_id: "u1", name: null, email: "ada@example.com", role: "owner" };
@@ -20,6 +21,7 @@ const usage = () => json({ limit: 10, left: 10 });
 const me = (id: string, email: string, name: string | null) => () => json({ id, email, name, email_confirmed: true, plan: "free", used_today: 0, daily_limit: 5, assistant: false });
 
 test("a member reads whether rows go to the AI, without the switch", async () => {
+  url.search = "show=settings";
   open(<TeamPage />, {
     ...on(),
     "GET /api/auth/me": me("u2", "bob@example.com", "Bob B"),
@@ -32,6 +34,7 @@ test("a member reads whether rows go to the AI, without the switch", async () =>
 });
 
 test("a member is told that rows do not go to the AI while the owner has not said so", async () => {
+  url.search = "show=settings";
   open(<TeamPage />, {
     ...on(),
     "GET /api/auth/me": me("u2", "bob@example.com", "Bob B"),

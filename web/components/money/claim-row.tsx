@@ -42,11 +42,11 @@ export function ClaimRow({ ctx, entry, decidable, onDone }: { ctx: Ctx; entry: E
         <span>
           <span className="block">{entry.what}</span>
           <span className="block text-sm text-muted">
-            {dayWords(entry.day)} · Claimed by {payerName(ctx.people, entry.claimed_by)}
+            {dayWords(entry.day)} · Claimed by {payerName(ctx.people, entry.claimed_by, ctx.me)}
           </span>
           {entry.claim_reason && <span className="block text-sm">Refused: {entry.claim_reason}</span>}
         </span>
-        <span className="tabular-nums">{moneyWords(entry.amount, ctx.ledger.currency, ctx.ledger.decimals)}</span>
+        <span>{moneyWords(entry.amount, ctx.ledger.currency, ctx.ledger.decimals)}</span>
       </div>
       {decidable && entry.state === "waiting" && !refusing && (
         <div className="flex flex-wrap gap-3">

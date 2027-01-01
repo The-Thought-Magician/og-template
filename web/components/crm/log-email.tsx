@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { Talk } from "@/components/talk";
 import { api, type ApiError, type Crm, type CrmNamed, crmApi, type TablePage } from "@/lib/api";
 import type { Act } from "./use-act";
@@ -21,36 +22,20 @@ function readPeople(crm: Crm, term: string) {
 }
 
 /**
- * A button that opens the form to log an email. The form is closed at first; when it opens, the paste box takes the focus,
- * and when it closes, the button takes it back.
+ * A button that opens the form to log an email in a wide panel. The paste box takes the focus when it opens,
+ * and the panel gives the focus back to the button when it closes.
  */
 export function LogEmail(props: Props) {
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const back = useRef(false);
-
-  useEffect(() => {
-    if (!open && back.current) {
-      back.current = false;
-      button.current?.focus();
-    }
-  }, [open]);
-
-  if (!open) {
-    return (
-      <button ref={button} type="button" className="button-quiet min-h-11 self-start" onClick={() => setOpen(true)}>
+  return (
+    <>
+      <button type="button" className="button-quiet self-start" onClick={() => setOpen(true)}>
         Log an email
       </button>
-    );
-  }
-  return (
-    <EmailForm
-      {...props}
-      onClose={() => {
-        back.current = true;
-        setOpen(false);
-      }}
-    />
+      <SidePanel wide title="Log an email" open={open} onClose={() => setOpen(false)}>
+        <EmailForm {...props} onClose={() => setOpen(false)} />
+      </SidePanel>
+    </>
   );
 }
 
@@ -119,81 +104,76 @@ function EmailForm({ crm, row, own, busy, act, onClose }: Props & { onClose: () 
   }
 
   return (
-    <section aria-labelledby="log-email-title" className="panel flex max-w-2xl flex-col gap-4">
-      <h2 id="log-email-title" className="text-base">
-        Log an email
-      </h2>
-      <form aria-label="Log an email" className="flex flex-col gap-4" onSubmit={save}>
-        <label className="flex flex-col gap-1">
-          Paste the email
-          <textarea ref={paste} className="input min-h-28" maxLength={200000} value={text} disabled={file !== null || busy} onChange={(event) => setText(event.target.value)} />
-          <Talk />
-        </label>
-        <label className="flex flex-col gap-1">
-          Or pick an .eml file
-          <input
-            key={fileKey}
-            type="file"
-            accept=".eml,message/rfc822"
-            className="input py-2"
-            disabled={busy}
-            onChange={(event) => {
-              setFile(event.target.files?.[0] ?? null);
-              setText("");
-            }}
-          />
-        </label>
-        {listing && <p role="alert">{listing}</p>}
-        {large && (
-          <div role="search" className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1">
-              Find a person
-              {/* Enter finds people here; it must not send the form this box is in. */}
-              <input
-                type="search"
-                className="input"
-                value={typed}
-                disabled={busy || finding}
-                onChange={(event) => setTyped(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") find(event);
-                }}
-              />
-              <Talk />
-            </label>
-            <button type="button" className="button-quiet min-h-11" disabled={busy || finding} onClick={() => find()}>
-              Find
-            </button>
-          </div>
-        )}
-        {people && people.list.length === 0 && applied && <p>{`No person matches "${applied}".`}</p>}
-        {people && people.list.length > 0 && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="text-sm">Tick the people it went to. Needed only for a text with no addresses in it.</legend>
-            {people.list.map((person) => (
-              <label key={person.id} className="flex min-h-11 items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={picked.includes(person.id)}
-                  disabled={busy}
-                  onChange={(event) => setPicked(event.target.checked ? [...picked, person.id] : picked.filter((id) => id !== person.id))}
-                />
-                {person.name}
-              </label>
-            ))}
-            {people.more && <p className="text-sm text-muted">{applied ? `Only the first ${LISTED} matches are listed.` : `Only the first ${LISTED} people are listed.`}</p>}
-          </fieldset>
-        )}
-        {logged && <p role="status">Logged on {logged.map((person) => person.name).join(", ") || "no one"}.</p>}
-        <div className="flex flex-wrap gap-3">
-          <button className="button" disabled={busy || (file === null && text.trim() === "")}>
-            Log the email
-          </button>
-          <button type="button" className="button-quiet min-h-11" disabled={busy} onClick={onClose}>
-            Close
+    <form aria-label="Log an email" className="flex flex-col gap-4" onSubmit={save}>
+      <label className="flex flex-col gap-1">
+        Paste the email
+        <textarea ref={paste} className="input min-h-28" maxLength={200000} value={text} disabled={file !== null || busy} onChange={(event) => setText(event.target.value)} />
+        <Talk />
+      </label>
+      <label className="flex flex-col gap-1">
+        Or pick an .eml file
+        <input
+          key={fileKey}
+          type="file"
+          accept=".eml,message/rfc822"
+          className="input py-2"
+          disabled={busy}
+          onChange={(event) => {
+            setFile(event.target.files?.[0] ?? null);
+            setText("");
+          }}
+        />
+      </label>
+      {listing && <p role="alert">{listing}</p>}
+      {large && (
+        <div role="search" className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1">
+            Find a person
+            {/* Enter finds people here; it must not send the form this box is in. */}
+            <input
+              type="search"
+              className="input"
+              value={typed}
+              disabled={busy || finding}
+              onChange={(event) => setTyped(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") find(event);
+              }}
+            />
+            <Talk />
+          </label>
+          <button type="button" className="button-quiet min-h-11" disabled={busy || finding} onClick={() => find()}>
+            Find
           </button>
         </div>
-      </form>
-    </section>
+      )}
+      {people && people.list.length === 0 && applied && <p>{`No person matches "${applied}".`}</p>}
+      {people && people.list.length > 0 && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm">Tick the people it went to. Needed only for a text with no addresses in it.</legend>
+          {people.list.map((person) => (
+            <label key={person.id} className="flex min-h-11 items-center gap-2">
+              <input
+                type="checkbox"
+                checked={picked.includes(person.id)}
+                disabled={busy}
+                onChange={(event) => setPicked(event.target.checked ? [...picked, person.id] : picked.filter((id) => id !== person.id))}
+              />
+              {person.name}
+            </label>
+          ))}
+          {people.more && <p className="text-sm text-muted">{applied ? `Only the first ${LISTED} matches are listed.` : `Only the first ${LISTED} people are listed.`}</p>}
+        </fieldset>
+      )}
+      {logged && <p role="status">Logged on {logged.map((person) => person.name).join(", ") || "no one"}.</p>}
+      <div className="flex flex-wrap gap-3">
+        <button className="button" disabled={busy || (file === null && text.trim() === "")}>
+          Log the email
+        </button>
+        <button type="button" className="button-quiet min-h-11" disabled={busy} onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </form>
   );
 }

@@ -79,7 +79,7 @@ describe("the briefing", () => {
 });
 
 describe("logging an email", () => {
-  test("the form is closed at first, opens from its button with the paste box focused, and closes back to the button", async () => {
+  test("the form is closed at first, opens in a wide panel from its button with the paste box focused, and closes back to the button", async () => {
     const user = userEvent.setup();
     open(<RecordPage />, routes());
     const button = await screen.findByRole("button", { name: "Log an email" });
@@ -87,8 +87,18 @@ describe("logging an email", () => {
     await user.click(button);
     const form = await screen.findByRole("form", { name: "Log an email" });
     expect(within(form).getByRole("textbox", { name: "Paste the email" })).toHaveFocus();
-    expect(screen.queryByRole("button", { name: "Log an email" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Log an email" })).toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("form", { name: "Log an email" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Log an email" })).toHaveFocus();
+  });
+
+  test("the panel's own Close shuts the form and gives the focus back to its button", async () => {
+    const user = userEvent.setup();
+    open(<RecordPage />, routes());
+    await user.click(await screen.findByRole("button", { name: "Log an email" }));
+    const dialog = await screen.findByRole("dialog", { name: "Log an email" });
+    await user.click(within(dialog).getAllByRole("button", { name: "Close" })[0]);
     expect(screen.queryByRole("form", { name: "Log an email" })).toBeNull();
     expect(screen.getByRole("button", { name: "Log an email" })).toHaveFocus();
   });
@@ -99,7 +109,8 @@ describe("logging an email", () => {
     const log = screen.getByRole("button", { name: "Log an email" });
     const timeline = screen.getByRole("heading", { name: "Timeline" });
     expect(note.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(log.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Log an email sits in the head row of the timeline, so it comes after the heading.
+    expect(timeline.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test("a person's own record ticks that person, and a pasted email goes to them", async () => {

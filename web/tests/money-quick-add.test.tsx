@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QuickAdd } from "@/components/money/quick-add";
@@ -17,6 +17,21 @@ beforeEach(() => localStorage.clear());
 afterEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
+});
+
+describe("the form when it opens", () => {
+  test("the amount box has focus, so a reader types at once", async () => {
+    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
+    const amount = await screen.findByRole("textbox", { name: "Amount" });
+    await waitFor(() => expect(amount).toHaveFocus());
+  });
+
+  test("the reader is the one who paid, so a new entry needs no change", async () => {
+    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "More" }));
+    expect(screen.getByRole("combobox", { name: "Who paid" })).toHaveValue("u1");
+  });
 });
 
 describe("the category that is picked", () => {
@@ -59,7 +74,7 @@ describe("adding an entry", () => {
     await user.type(screen.getByRole("textbox", { name: "What" }), "Tea");
     await user.click(screen.getByRole("button", { name: "Add it" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Added Tea.");
-    expect(calls.find((call) => call.route === ADD)?.body).toEqual({ kind: "spending", amount: 1250, day: DAY, category: "c2", what: "Tea", note: null, paid_by: null, receipt: null, split: null });
+    expect(calls.find((call) => call.route === ADD)?.body).toEqual({ kind: "spending", amount: 1250, day: DAY, category: "c2", what: "Tea", note: null, paid_by: "u1", receipt: null, split: null });
     expect(onAdded).toHaveBeenCalledOnce();
     expect(localStorage.getItem(SAVED)).toBe("c2");
     expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue("");

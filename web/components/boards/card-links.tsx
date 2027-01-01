@@ -50,6 +50,7 @@ function LinkRow({ board, link, run, busy }: { board: Board; link: CardLink; run
       <Address link={link} />
       {canChange(board) && (
         <Ask
+          plain
           label="Delete"
           name={`Delete the link ${link.name}`}
           question={`Delete the link ${link.name}? This cannot be undone.`}

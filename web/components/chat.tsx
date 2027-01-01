@@ -11,7 +11,7 @@ const SPEAKERS = { user: "You", assistant: "Assistant" };
 function Line({ role, content, muted }: { role: keyof typeof SPEAKERS; content: string; muted?: boolean }) {
   if (role === "user") {
     return (
-      <li className="ml-auto w-fit max-w-[85%] rounded-xl border border-border bg-surface px-4 py-3">
+      <li className="ml-auto w-fit max-w-[85%] rounded-lg border border-border bg-surface px-3 py-2">
         <span className="sr-only">{SPEAKERS.user}: </span>
         <span className="whitespace-pre-wrap">{content}</span>
       </li>
@@ -61,10 +61,10 @@ export function Chat({ insight }: { insight: Insight }) {
 
   return (
     <>
-      <section className="mt-10 border-t border-border pt-6">
-        <h2>Ask about this</h2>
+      <section className="mt-8 border-t border-border pt-6">
+        <h2 className="text-base">Ask about this</h2>
         <div role="log" aria-live="polite" aria-busy={pending !== null}>
-          <ul className="mt-3 flex flex-col gap-6">
+          <ul className="mt-3 flex flex-col gap-4">
             {messages.map((message) => (
               <Line key={message.id} role={message.role} content={message.content} />
             ))}
@@ -84,8 +84,8 @@ export function Chat({ insight }: { insight: Insight }) {
           ))}
         </div>
       </section>
-      {/* Outside the section, so that it also stays in view while the report is read. */}
-      <div className="sticky bottom-0 mt-4 border-t border-border bg-background pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {/* Outside the section, so that it also stays in view while the report is read. Below 1024px it stands on top of the phone's bottom bar, which is 56px high. */}
+      <div className="sticky bottom-0 mt-4 border-t max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] border-border bg-background pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {error && (
           <p role="alert" className="mb-4">
             {error}
@@ -99,7 +99,7 @@ export function Chat({ insight }: { insight: Insight }) {
             send(draft);
           }}
         >
-          <label className="flex min-w-0 flex-1 flex-col gap-1">
+          <label className="field min-w-0 flex-1">
             Your question
             <input
               className="input"

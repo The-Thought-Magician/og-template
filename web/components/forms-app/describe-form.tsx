@@ -44,14 +44,12 @@ export function DescribeForm({ team }: { team: TeamSummary }) {
   }
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="panel mt-6">
-      <h3 id={`${id}-heading`} className="text-lg font-medium">
-        Describe your form
-      </h3>
-      <p className="mt-1 text-muted">Say what the form should ask. You see the draft before it is made.</p>
+    // The heading is the panel's title, so this part starts with the words it needs.
+    <section aria-label="Describe your form" className="flex flex-col gap-3">
+      <p className="text-muted">Say what the form should ask. You see the draft before it is made.</p>
       <AiLeft />
       {!draft && (
-        <form className="mt-4 flex flex-col gap-3" onSubmit={write}>
+        <form className="flex flex-col gap-3" onSubmit={write}>
           <label htmlFor={`${id}-text`}>What should the form ask?</label>
           <textarea id={`${id}-text`} className="input w-full" rows={3} maxLength={2000} value={text} disabled={busy} onChange={(event) => setText(event.target.value)} />
           <Talk />
@@ -64,9 +62,7 @@ export function DescribeForm({ team }: { team: TeamSummary }) {
       )}
       {draft && <Draft draft={draft} busy={busy} onMake={make} onChange={() => setDraft(null)} />}
       {error && (
-        <p role="alert" className="mt-4">
-          {error}
-        </p>
+        <p role="alert">{error}</p>
       )}
     </section>
   );
@@ -75,10 +71,10 @@ export function DescribeForm({ team }: { team: TeamSummary }) {
 function Draft({ draft, busy, onMake, onChange }: { draft: FormDraft; busy: boolean; onMake: (draft: FormDraft) => void; onChange: () => void }) {
   const count = draft.design.pages.reduce((sum, page) => sum + page.questions.length, 0);
   return (
-    <div className="mt-4">
-      <h4 className="font-medium">{draft.title}</h4>
+    <div className="flex flex-col gap-2">
+      <h3 className="font-medium">{draft.title}</h3>
       <p>{count === 1 ? "1 question" : `${count} questions`}</p>
-      <ul className="mt-2 list-disc pl-6">
+      <ul className="list-disc pl-6">
         {draft.design.pages.flatMap((page) =>
           page.questions.map((question) => (
             <li key={`${page.key}-${question.key}`}>
@@ -87,7 +83,7 @@ function Draft({ draft, busy, onMake, onChange }: { draft: FormDraft; busy: bool
           )),
         )}
       </ul>
-      <div className="mt-4 flex flex-wrap gap-3">
+      <div className="mt-2 flex flex-wrap gap-3">
         <button type="button" className="button" disabled={busy} onClick={() => onMake(draft)}>
           Make this form
         </button>

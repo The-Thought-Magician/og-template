@@ -23,19 +23,19 @@ function Overview() {
   }, [fail]);
 
   return (
-    <Page title="Forms">
+    <Page title="Forms" wide>
       {error && (
-        <p role="alert" className="mt-4">
+        <p role="alert">
           {error}
         </p>
       )}
       {!teams && !error && (
-        <p role="status" className="mt-6">
+        <p role="status">
           Loading
         </p>
       )}
-      {teams?.length === 0 && <p className="mt-6">You have no team yet. Make a team first, then a form goes in it.</p>}
-      {teams?.map((team) => <TeamForms key={team.id} team={team} />)}
+      {teams?.length === 0 && <p>You have no team yet. Make a team first, then a form goes in it.</p>}
+      <div className="grid gap-10">{teams?.map((team) => <TeamForms key={team.id} team={team} />)}</div>
     </Page>
   );
 }

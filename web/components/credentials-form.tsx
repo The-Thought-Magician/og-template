@@ -7,7 +7,7 @@ import { api, type User } from "@/lib/api";
 import { afterSignIn } from "@/lib/invite";
 import { track } from "@/lib/platforms";
 import { CaptchaBox } from "./captcha";
-import { Page } from "./page";
+import { PublicPage, QUIET_LINK } from "./public-page";
 import { useSession } from "./session";
 
 const MODES = {
@@ -59,10 +59,10 @@ export function CredentialsForm({ mode, children }: { mode: keyof typeof MODES; 
   }
 
   return (
-    <Page title={title}>
+    <PublicPage title={title}>
       {children}
       {config.sign_in.length > 0 && (
-        <div className="mt-6 flex max-w-sm flex-col gap-3">
+        <div className="flex flex-col gap-3">
           {config.sign_in.map((provider) => (
             <a key={provider.id} href={`/api/auth/oauth/${provider.id}`} className="button-quiet w-full">
               Continue with {provider.name}
@@ -71,13 +71,13 @@ export function CredentialsForm({ mode, children }: { mode: keyof typeof MODES; 
           <p className="text-center text-sm text-muted">or use your email</p>
         </div>
       )}
-      <form onSubmit={submit} className="panel mt-6 flex max-w-sm flex-col gap-4">
-        <label className="flex flex-col gap-1">
+      <form onSubmit={submit} className="panel flex flex-col gap-4">
+        <label className="field">
           Email
           <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <div className="flex flex-col gap-1">
-          <label className="flex flex-col gap-1">
+          <label className="field">
             Password
             <input
               className="input"
@@ -99,18 +99,18 @@ export function CredentialsForm({ mode, children }: { mode: keyof typeof MODES; 
         </div>
         {captcha && <CaptchaBox name={captcha} settings={config.settings} attempt={attempt} onToken={setToken} />}
         {error && <p role="alert">{error}</p>}
-        <button className="button" disabled={busy || (!!captcha && !token)}>
+        <button className="button w-full" disabled={busy || (!!captcha && !token)}>
           {button}
         </button>
         {mode === "login" && (
-          <Link href="/forgot" className="link self-start">
+          <Link href="/forgot" className={QUIET_LINK}>
             Forgot your password?
           </Link>
         )}
-        <Link href={other.href} className="link self-start">
+        <Link href={other.href} className={QUIET_LINK}>
           {other.text}
         </Link>
       </form>
-    </Page>
+    </PublicPage>
   );
 }

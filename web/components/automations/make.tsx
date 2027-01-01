@@ -108,10 +108,7 @@ export function MakeAutomation({ place, base, onMade, current, onCancel }: { pla
   }
 
   return (
-    <form onSubmit={save} aria-labelledby={`${id}-heading`} className="flex flex-col gap-5">
-      <h3 id={`${id}-heading`} className="font-medium">
-        {current ? "Change this automation" : "Make an automation"}
-      </h3>
+    <form onSubmit={save} aria-label={current ? "Change this automation" : "Make an automation"} className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-title`}>Title</label>
         <input id={`${id}-title`} className="input w-full" maxLength={200} value={form.title} disabled={busy} onChange={(event) => set({ title: event.target.value })} />
@@ -228,7 +225,7 @@ export function MakeAutomation({ place, base, onMade, current, onCancel }: { pla
           <GroupBox scope={scope} group={form.conditions} nested={false} onChange={(conditions) => set({ conditions })} />
         </div>
       )}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
         <h4 className="font-medium">Steps</h4>
         {form.steps.length === 0 && <p className="text-muted">No steps yet. Add one to start.</p>}
         {form.steps.map((step, index) => (

@@ -17,7 +17,7 @@ export default function Shared() {
   const { config } = useSession();
   if (!config.tables) notFound();
   return (
-    <div className="px-4 py-10">
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <title>{`Shared view · ${config.app_name}`}</title>
       {ready && <Read />}
     </div>
@@ -74,7 +74,7 @@ function Read() {
       {view.kind !== "chart" && (
         <form
           aria-label="Search the rows"
-          className="mt-4 flex flex-wrap items-end gap-2"
+          className="flex flex-wrap items-end gap-2"
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
             setTerm(typed);
@@ -92,7 +92,7 @@ function Read() {
       )}
       {failure && <p role="alert">{failure}</p>}
       {busy && <p role="status">Loading</p>}
-      <div className="mt-6">
+      <div className="mt-5">
         <SharedBody view={view} rows={rows} />
       </div>
       {next && (
@@ -110,9 +110,9 @@ const choicesOf = (column: SharedColumn | undefined) => (column?.options.choices
 function Card({ columns, row, ctx }: { columns: SharedColumn[]; row: TableRow; ctx: Context }) {
   const [name, ...others] = columns;
   return (
-    <li className="panel flex flex-col gap-2 p-3">
-      <p className="font-medium">{name ? cellText(name, row.cells[name.id], ctx) : ""}</p>
-      <dl className="flex flex-col gap-1 text-sm">
+    <li className="grid gap-1 px-3 py-2">
+      <p className="font-medium break-words">{name ? cellText(name, row.cells[name.id], ctx) : ""}</p>
+      <dl className="grid gap-1 text-sm">
         {others.map((column) => (
           <div key={column.id} className="flex gap-2">
             <dt className="text-muted">{column.title}</dt>
@@ -181,7 +181,7 @@ function SharedBody({ view, rows }: { view: SharedView; rows: TableRow[] }) {
         {lanes.map((lane) => (
           <section key={lane.label} aria-label={lane.label} className="flex flex-col gap-3">
             <h2 className="text-base">{`${lane.label} (${lane.rows.length})`}</h2>
-            <ul className="flex flex-col gap-3">
+            <ul className="list">
               {lane.rows.map((row) => (
                 <Card key={row.id} columns={view.columns} row={row} ctx={ctx} />
               ))}
@@ -203,11 +203,11 @@ function SharedBody({ view, rows }: { view: SharedView; rows: TableRow[] }) {
     const undated = date ? rows.filter((row) => row.cells[date.id] === null || row.cells[date.id] === undefined) : rows;
     return (
       <div className="flex flex-col gap-6">
-        <ol className="flex flex-col gap-3">
+        <ol className="flex flex-col gap-4">
           {dated.map(({ row, label }) => (
             <li key={row.id} className="flex flex-col gap-2">
               <p className="text-sm text-muted">{label}</p>
-              <ul>
+              <ul className="list">
                 <Card columns={view.columns} row={row} ctx={ctx} />
               </ul>
             </li>
@@ -216,7 +216,7 @@ function SharedBody({ view, rows }: { view: SharedView; rows: TableRow[] }) {
         {undated.length > 0 && (
           <section aria-label="No date" className="flex flex-col gap-3">
             <h2 className="text-base">No date</h2>
-            <ul className="flex flex-col gap-3">
+            <ul className="list">
               {undated.map((row) => (
                 <Card key={row.id} columns={view.columns} row={row} ctx={ctx} />
               ))}
@@ -228,7 +228,7 @@ function SharedBody({ view, rows }: { view: SharedView; rows: TableRow[] }) {
   }
 
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="list">
       {rows.map((row) => (
         <Card key={row.id} columns={view.columns} row={row} ctx={ctx} />
       ))}

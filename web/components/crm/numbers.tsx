@@ -19,19 +19,21 @@ export function Numbers({ crm }: { crm: Crm }) {
 
   return (
     <section aria-labelledby="numbers-title" className="flex flex-col gap-8">
-      <h2 id="numbers-title">Numbers</h2>
+      <h2 id="numbers-title" className="text-base">
+        Numbers
+      </h2>
       {error && <p role="alert">{error}</p>}
       {!numbers && !error && <p role="status">Loading</p>}
       {numbers && (
         <>
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <div className="panel">
-              <dt className="text-sm text-muted">Share won</dt>
-              <dd className="text-xl">{numbers.share_won === null ? "No deal is decided yet." : shareText(numbers.share_won)}</dd>
+          <dl className="grid divide-y divide-border rounded-lg border border-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            <div className="flex flex-col gap-1 p-4">
+              <dt className="text-xs text-muted">Share won</dt>
+              <dd className="text-xl tabular-nums">{numbers.share_won === null ? "No deal is decided yet." : shareText(numbers.share_won)}</dd>
             </div>
-            <div className="panel">
-              <dt className="text-sm text-muted">Mean days to win</dt>
-              <dd className="text-xl">{numbers.mean_days_to_win === null ? "No deal is won yet." : daysText(numbers.mean_days_to_win)}</dd>
+            <div className="flex flex-col gap-1 p-4">
+              <dt className="text-xs text-muted">Mean days to win</dt>
+              <dd className="text-xl tabular-nums">{numbers.mean_days_to_win === null ? "No deal is won yet." : daysText(numbers.mean_days_to_win)}</dd>
             </div>
           </dl>
           {numbers.months.length === 0 ? (
@@ -40,27 +42,27 @@ export function Numbers({ crm }: { crm: Crm }) {
             <>
               <NumbersChart months={numbers.months} />
               <div className="overflow-x-auto">
-                <table className="text-sm">
+                <table className="text-sm tabular-nums">
                   <caption className="mb-2 text-left font-medium">Won and lost by month</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className="pr-4 text-left">Month</th>
-                      <th scope="col" className="pr-4 text-right">Won</th>
-                      <th scope="col" className="pr-4 text-right">Lost</th>
-                      <th scope="col" className="pr-4 text-right">Value won</th>
-                      <th scope="col" className="text-right">Value lost</th>
+                      <th scope="col" className="whitespace-nowrap pr-4 text-left">Month</th>
+                      <th scope="col" className="whitespace-nowrap pr-4 text-right">Won</th>
+                      <th scope="col" className="whitespace-nowrap pr-4 text-right">Lost</th>
+                      <th scope="col" className="whitespace-nowrap pr-4 text-right">Value won</th>
+                      <th scope="col" className="whitespace-nowrap text-right">Value lost</th>
                     </tr>
                   </thead>
                   <tbody>
                     {numbers.months.map((item) => (
                       <tr key={item.month}>
-                        <th scope="row" className="py-1 pr-4 text-left font-normal">
+                        <th scope="row" className="whitespace-nowrap py-1 pr-4 text-left font-normal">
                           {monthText(item.month)}
                         </th>
-                        <td className="pr-4 text-right">{item.won}</td>
-                        <td className="pr-4 text-right">{item.lost}</td>
-                        <td className="pr-4 text-right">{moneyText(item.won_total, crm.currency)}</td>
-                        <td className="text-right">{moneyText(item.lost_total, crm.currency)}</td>
+                        <td className="whitespace-nowrap pr-4 text-right">{item.won}</td>
+                        <td className="whitespace-nowrap pr-4 text-right">{item.lost}</td>
+                        <td className="whitespace-nowrap pr-4 text-right">{moneyText(item.won_total, crm.currency)}</td>
+                        <td className="whitespace-nowrap text-right">{moneyText(item.lost_total, crm.currency)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -69,23 +71,23 @@ export function Numbers({ crm }: { crm: Crm }) {
             </>
           )}
           <div className="overflow-x-auto">
-            <table className="text-sm">
+            <table className="text-sm tabular-nums">
               <caption className="mb-2 text-left font-medium">By person</caption>
               <thead>
                 <tr>
-                  <th scope="col" className="pr-4 text-left">Owner</th>
-                  <th scope="col" className="pr-4 text-right">Won</th>
-                  <th scope="col" className="text-right">Lost</th>
+                  <th scope="col" className="whitespace-nowrap pr-4 text-left">Owner</th>
+                  <th scope="col" className="whitespace-nowrap pr-4 text-right">Won</th>
+                  <th scope="col" className="whitespace-nowrap text-right">Lost</th>
                 </tr>
               </thead>
               <tbody>
                 {numbers.by_person.map((person, index) => (
                   <tr key={index}>
-                    <th scope="row" className="py-1 pr-4 text-left font-normal">
+                    <th scope="row" className="whitespace-nowrap py-1 pr-4 text-left font-normal">
                       {person.name}
                     </th>
-                    <td className="pr-4 text-right">{person.won}</td>
-                    <td className="text-right">{person.lost}</td>
+                    <td className="whitespace-nowrap pr-4 text-right">{person.won}</td>
+                    <td className="whitespace-nowrap text-right">{person.lost}</td>
                   </tr>
                 ))}
               </tbody>

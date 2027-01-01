@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Talk } from "@/components/talk";
 import { useSession } from "@/components/session";
 import { addRepeat, type Split } from "@/lib/api";
-import { parseAmount, todayText, type Ctx } from "@/lib/money";
+import { parseAmount, payerName, todayText, type Ctx } from "@/lib/money";
 import { SplitFields } from "./split-fields";
 
 /** A new repeating entry: how often, from when, until when, and the entry it makes. Its kind comes from the category. */
@@ -64,8 +64,7 @@ export function RepeatForm({ ctx, onAdded }: { ctx: Ctx; onAdded: () => Promise<
   }
 
   return (
-    <form className="panel mt-6 flex max-w-xl flex-col gap-4" onSubmit={add} aria-label="Add a repeating entry">
-      <h3 className="text-base">Add a repeating entry</h3>
+    <form className="flex flex-col gap-4" onSubmit={add} aria-label="Add a repeating entry">
       <label className="flex flex-col gap-1">
         How often
         <select className="input" disabled={busy} value={every} onChange={(event) => setEvery(event.target.value as "week" | "month" | "year")}>
@@ -107,7 +106,7 @@ export function RepeatForm({ ctx, onAdded }: { ctx: Ctx; onAdded: () => Promise<
           <option value="">Nobody recorded</option>
           {ctx.people.map((person) => (
             <option key={person.user_id} value={person.user_id}>
-              {person.name ?? "Team member"}
+              {payerName(ctx.people, person.user_id, ctx.me)}
             </option>
           ))}
         </select>

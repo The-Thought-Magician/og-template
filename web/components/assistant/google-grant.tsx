@@ -16,11 +16,11 @@ export function GoogleGrant({ grant, ready, busy, onDisconnect }: { grant: Assis
       ? "Connected."
       : "Not connected.";
   return (
-    <li className="panel">
-      <h3>{name}</h3>
-      <p className="mt-2">{ALLOWS[grant.service]}</p>
-      <p className="mt-2 font-medium">{status}</p>
-      <div className="mt-3 flex flex-wrap items-start gap-3">
+    <li className="flex flex-col gap-2 p-3">
+      <h3 className="text-base">{name}</h3>
+      <p>{ALLOWS[grant.service]}</p>
+      <p className="font-medium">{status}</p>
+      <div className="flex flex-wrap items-start gap-3">
         {canConnect && (
           // A plain link: the start route answers with a redirect to Google.
           <a className="button" href={connectGoogleUrl(grant.service)}>

@@ -7,30 +7,30 @@ const DELIVERY = { waiting: "Not sent to Telegram", sent: "Sent to Telegram", un
 export function History({ notices, activity, busy, act }: { notices: Notice[]; activity: Activity[]; busy: boolean; act: Act }) {
   return (
     <>
-      <section aria-labelledby="notices" className="mt-10">
-        <h2 id="notices">Recent messages to you</h2>
-        {notices.length === 0 && <p className="mt-2 text-muted">None yet.</p>}
-        <ul className="mt-2 divide-y divide-border">
+      <section aria-labelledby="notices" className="flex flex-col gap-3">
+        <h2 id="notices" className="text-base">Recent messages to you</h2>
+        {notices.length === 0 && <p className="text-muted">None yet.</p>}
+        <ul className="list">
           {notices.map((notice) => (
-            <li key={notice.id} className="py-3">
+            <li key={notice.id} className="p-3">
               <p className="whitespace-pre-wrap">{notice.text}</p>
-              <p className="text-sm text-muted">
+              <p className="text-xs text-muted">
                 <Time at={notice.created_at} />. {DELIVERY[notice.delivery]}
               </p>
             </li>
           ))}
         </ul>
       </section>
-      <section aria-labelledby="activity" className="mt-10">
-        <h2 id="activity">Activity</h2>
-        {activity.length === 0 && <p className="mt-2 text-muted">The assistant has not used a tool yet.</p>}
-        <ul className="mt-2 divide-y divide-border">
+      <section aria-labelledby="activity" className="flex flex-col gap-3">
+        <h2 id="activity" className="text-base">Activity</h2>
+        {activity.length === 0 && <p className="text-muted">The assistant has not used a tool yet.</p>}
+        <ul className="list">
           {activity.map((entry) => (
-            <li key={entry.id} className="py-3">
+            <li key={entry.id} className="flex flex-col gap-1 p-3">
               <p>
                 <span className="font-medium">{entry.tool.replaceAll("_", " ")}</span>: {entry.status}
               </p>
-              <p className="text-sm text-muted">
+              <p className="text-xs text-muted">
                 <Time at={entry.created_at} />
               </p>
               {(entry.preview || entry.result) && (

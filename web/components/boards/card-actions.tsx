@@ -46,12 +46,13 @@ export function Actions({
   return (
     <Part title="Move and archive" headingRef={heading}>
       {!card.archived && <MoveCard key={card.list_id} board={board} card={card} onMove={moveHere} />}
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="button-quiet" disabled={busy} onClick={toggle}>
+      <div className="flex flex-wrap items-center gap-1">
+        <button type="button" className="button-plain" disabled={busy} onClick={toggle}>
           {card.archived ? "Bring back" : "Archive"}
         </button>
         {card.archived && (
           <Ask
+            plain
             label="Delete"
             name="Delete the card"
             question="Delete this card for good? This cannot be undone."

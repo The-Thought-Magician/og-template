@@ -29,7 +29,7 @@ export function Briefing({ crm, row }: { crm: Crm; row: string }) {
   }
 
   return (
-    <section aria-labelledby="briefing-title" className="panel flex max-w-2xl flex-col gap-3">
+    <section aria-labelledby="briefing-title" className="panel flex flex-col gap-3">
       <h2 id="briefing-title" className="text-base">
         Before the call
       </h2>

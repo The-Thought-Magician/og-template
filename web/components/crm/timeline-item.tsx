@@ -44,11 +44,12 @@ export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm;
   }
 
   return (
-    <li className="panel flex flex-col gap-2 p-4 text-sm">
+    <li className="flex flex-col gap-2 p-3 text-sm">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
         <span className="font-medium text-foreground">{WORDS[entry.kind]}</span>
         <Time at={entry.at} />
-        <span>by {entry.by}</span>
+        {/* The reader's own line says "You", as the name of a person is not needed there. */}
+        <span>{entry.mine ? "You" : `by ${entry.by}`}</span>
         {entry.row.id !== row && (
           <Link href={`/crm/${crm.id}/${entry.row.id}`} className="link">
             On {entry.row.name}
@@ -86,7 +87,7 @@ export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm;
               <button
                 ref={change}
                 type="button"
-                className="button-quiet min-h-11"
+                className="button-plain"
                 aria-label={`Change the line from ${entry.by}`}
                 disabled={busy}
                 onClick={() => setChanging(true)}
@@ -99,6 +100,7 @@ export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm;
                 question="Remove this line from the timeline? It cannot be brought back."
                 yes="Remove the line"
                 no="Keep it"
+                plain
                 disabled={busy}
                 onYes={async () => {
                   if (await act(() => crmApi.removeEntry(crm.id, entry.id), "Removed the line.")) onGone();

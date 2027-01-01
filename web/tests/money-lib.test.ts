@@ -13,6 +13,7 @@ import {
   draftPatch,
   dayWords,
   emptyForm,
+  personName,
   entriesQuery,
   entryIn,
   formEntry,
@@ -153,6 +154,11 @@ describe("the lists", () => {
     expect(totalsOf([entry({ amount: 100 }), entry({ kind: "income", amount: 30 }), entry({ amount: 5 })])).toEqual({ out: 105, in: 30 });
   });
 
+  test("a person is named by the name, else the email", () => {
+    expect(personName({ name: "Ada", email: "ada@example.com" })).toBe("Ada");
+    expect(personName({ name: null, email: "bo@example.com" })).toBe("bo@example.com");
+  });
+
   test("who paid is named, or said to be not recorded or gone", () => {
     const people: Person[] = [
       { user_id: "u1", name: "Ada", email: "ada@example.com", role: "owner" },
@@ -160,7 +166,8 @@ describe("the lists", () => {
     ];
     expect(payerName(people, null)).toBe("Not recorded");
     expect(payerName(people, "u1")).toBe("Ada");
-    expect(payerName(people, "u2")).toBe("Team member");
+    expect(payerName(people, "u2")).toBe("bo@example.com");
+    expect(payerName(people, "u1", "u1")).toBe("You");
     expect(payerName(people, "u9")).toBe("Someone who left");
   });
 
@@ -220,6 +227,7 @@ describe("the form and its changes", () => {
 
   test("a blank form keeps the day and the category", () => {
     expect(emptyForm("2027-01-05", "c1")).toEqual({ amount: "", what: "", category: "c1", day: "2027-01-05", paidBy: "", note: "", split: null, receipt: "" });
+    expect(emptyForm("2027-01-05", "c1", "u1").paidBy).toBe("u1");
   });
 
   test("a form becomes an entry, trimmed, with blanks as null", () => {

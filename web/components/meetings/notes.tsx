@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { api, type ApiError, type Board, type BoardSummary, type Meeting, type MeetingTask, type TeamSummary } from "@/lib/api";
 import { notesWords } from "@/lib/meetings";
+import { SidePanel } from "@/components/side-panel";
 import { Talk } from "@/components/talk";
 
 /** The summary, decisions and tasks. A task becomes a card only when its person picks a board and list. */
-export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Promise<void> }) {
+export function Notes({ meeting, reload, actions }: { meeting: Meeting; reload: () => Promise<void>; actions?: React.ReactNode }) {
   const { fail } = useSession();
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [teams, setTeams] = useState<TeamSummary[]>([]);
@@ -16,6 +17,8 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
   const [board, setBoard] = useState<Board | null>(null);
   const [list, setList] = useState("");
   const [error, setError] = useState("");
+  // A failed save of the corrections is shown in their panel, which covers this page while it is open.
+  const [correctError, setCorrectError] = useState("");
   const [news, setNews] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -87,6 +90,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
   }
 
   function startCorrecting() {
+    setCorrectError("");
     setSummaryDraft(meeting.summary);
     setDecisionsDraft(meeting.decisions.join("\n"));
     setTaskDrafts(Object.fromEntries(meeting.tasks.map((task): [string, string] => [task.id, task.text])));
@@ -97,7 +101,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
   /** Saves the owner's corrections. A save that fails keeps the draft, so nothing typed is lost. */
   async function saveCorrections() {
     setBusy(true);
-    setError("");
+    setCorrectError("");
     setNews("");
     try {
       await api("POST", `/api/meetings/${meeting.id}/notes`, {
@@ -109,24 +113,35 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
       setNews("The notes are saved.");
       await reload();
     } catch (failure) {
-      setError(fail(failure));
+      setCorrectError(fail(failure));
     }
     setBusy(false);
   }
 
   return (
-    <section aria-label="Notes" className="mt-8 flex flex-col gap-4">
+    <section aria-label="Notes" className="flex flex-col gap-6">
+      {/* The actions for the whole of the notes sit in one row at the top right, so they do not take a line each. */}
+      {(actions || (meeting.mine && meeting.notes_state === "ready")) && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {actions}
+          {meeting.mine && meeting.notes_state === "ready" && (
+            <button type="button" className="button-quiet" onClick={startCorrecting}>
+              Correct the notes
+            </button>
+          )}
+        </div>
+      )}
       {meeting.notes_state !== "ready" && <p>{meeting.problem ?? notesWords(meeting.notes_state)}</p>}
       {meeting.summary && (
         <div>
-          <h2>Summary</h2>
-          <p className="mt-2">{meeting.summary}</p>
+          <h2 className="text-base">Summary</h2>
+          <p className="mt-1">{meeting.summary}</p>
         </div>
       )}
       {meeting.decisions.length > 0 && (
         <div>
-          <h2>Decisions</h2>
-          <ul className="mt-2 list-disc pl-6">
+          <h2 className="text-base">Decisions</h2>
+          <ul className="mt-1 list-disc pl-6">
             {meeting.decisions.map((decision, index) => (
               <li key={index}>{decision}</li>
             ))}
@@ -135,10 +150,10 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
       )}
       {meeting.tasks.length > 0 && (
         <div>
-          <h2>Tasks</h2>
-          <ul className="mt-2 flex flex-col gap-2">
+          <h2 className="text-base">Tasks</h2>
+          <ul className="list mt-2">
             {meeting.tasks.map((task) => (
-              <li key={task.id} className="flex items-start gap-2">
+              <li key={task.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2.5">
                 {task.made ? (
                   <span>{task.text}. A card is made.</span>
                 ) : (
@@ -154,14 +169,14 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
           </ul>
           {open.length > 0 && (
             <form
-              className="mt-4 flex flex-wrap items-end gap-3"
+              className="mt-3 flex flex-wrap items-end gap-3"
               aria-label="Make cards"
               onSubmit={(event) => {
                 event.preventDefault();
                 void (board && makeCards(board, list));
               }}
             >
-              <label className="flex flex-col gap-1">
+              <label className="field">
                 <span>Team</span>
                 <select className="input" value={team} onChange={(event) => void chooseTeam(event.target.value)}>
                   <option value="">Choose a team</option>
@@ -172,7 +187,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1">
+              <label className="field">
                 <span>Board</span>
                 <select className="input" value={board?.id ?? ""} onChange={(event) => void chooseBoard(event.target.value)} disabled={boards.length === 0}>
                   <option value="">Choose a board</option>
@@ -183,7 +198,7 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1">
+              <label className="field">
                 <span>List</span>
                 <select className="input" value={list} onChange={(event) => setList(event.target.value)} disabled={!board}>
                   <option value="">Choose a list</option>
@@ -201,39 +216,33 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
           )}
         </div>
       )}
-      {meeting.mine && meeting.notes_state === "ready" && !editing && (
-        <div>
-          <button type="button" className="button-quiet" onClick={startCorrecting}>
-            Correct the notes
-          </button>
-        </div>
-      )}
-      {editing && (
+      <SidePanel title="Correct the notes" open={editing} onClose={() => setEditing(false)} wide>
         <form
           aria-label="Correct the notes"
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             void saveCorrections();
           }}
         >
-          <label className="flex flex-col gap-1">
+          <label className="field">
             <span>Summary</span>
-            <textarea className="input" rows={3} maxLength={2000} value={summaryDraft} onChange={(event) => setSummaryDraft(event.target.value)} />
+            <textarea className="input" rows={4} maxLength={2000} value={summaryDraft} onChange={(event) => setSummaryDraft(event.target.value)} />
             <Talk />
           </label>
-          <label className="flex flex-col gap-1">
+          <label className="field">
             <span>Decisions, one on each line</span>
-            <textarea className="input" rows={3} value={decisionsDraft} onChange={(event) => setDecisionsDraft(event.target.value)} />
+            <textarea className="input" rows={4} value={decisionsDraft} onChange={(event) => setDecisionsDraft(event.target.value)} />
             <Talk />
           </label>
           {meeting.tasks.map((task, index) => (
-            <label key={task.id} className="flex flex-col gap-1">
+            <label key={task.id} className="field">
               <span>{`Task ${index + 1}`}</span>
               <input className="input" maxLength={300} value={taskDrafts[task.id]} onChange={(event) => setTaskDrafts({ ...taskDrafts, [task.id]: event.target.value })} />
               <Talk />
             </label>
           ))}
+          {correctError && <p role="alert">{correctError}</p>}
           <div className="flex flex-wrap gap-3">
             <button type="submit" className="button" disabled={busy}>
               Save the notes
@@ -243,14 +252,14 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
             </button>
           </div>
         </form>
-      )}
+      </SidePanel>
       {news && (
-        <p role="status" className="mt-2">
+        <p role="status">
           {news}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2">
+        <p role="alert">
           {error}
         </p>
       )}

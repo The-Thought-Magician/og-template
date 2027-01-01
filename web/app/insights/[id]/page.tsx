@@ -30,22 +30,22 @@ function Detail({ id }: { id: string }) {
   if (missing) notFound();
 
   return (
-    <Page title={insight ? insight.title : "Insight"}>
+    <Page title={insight ? insight.title : "Insight"} wide>
       {error && (
-        <p role="alert" className="mt-6">
+        <p role="alert" className="mt-4">
           {error}
         </p>
       )}
       {!insight && !error && (
-        <p role="status" className="mt-6">
+        <p role="status" className="mt-4">
           Loading
         </p>
       )}
       {insight && (
-        <>
+        <div className="wrap-break-word">
           <Report insight={insight} />
           <Chat insight={insight} />
-        </>
+        </div>
       )}
     </Page>
   );

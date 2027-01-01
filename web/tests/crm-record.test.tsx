@@ -330,17 +330,20 @@ describe("tasks and links", () => {
     expect(calls.find((call) => call.route === "POST /api/crm-tasks/t1")?.body).toEqual({ done: true });
   });
 
-  test("the words of a task take a line of their own, with its tick beside them", async () => {
+  test("the words of a task open it in a panel, with its tick beside them", async () => {
+    const user = userEvent.setup();
     open(<RecordPage />, routes());
-    const words = await screen.findByText("Call back");
-    expect(words.parentElement).toHaveClass("basis-full");
-    expect(words.parentElement).toContainElement(screen.getByRole("checkbox", { name: "Done: Call back" }));
+    expect(await screen.findByRole("checkbox", { name: "Done: Call back" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Change Call back" }));
+    const panel = screen.getByRole("dialog", { name: "Change the task" });
+    expect(within(panel).getByRole("textbox", { name: "What to do" })).toHaveValue("Call back");
   });
 
   test("a task is removed, and focus goes to the Tasks heading", async () => {
     const user = userEvent.setup();
     open(<RecordPage />, routes({ "DELETE /api/crm-tasks/t1": () => new Response(null, { status: 204 }) }));
-    await user.click(await screen.findByRole("button", { name: "Remove Call back" }));
+    await user.click(await screen.findByRole("button", { name: "Change Call back" }));
+    await user.click(screen.getByRole("button", { name: "Remove Call back" }));
     await user.click(screen.getByRole("button", { name: "Remove the task" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Tasks" })).toHaveFocus());
   });
@@ -348,7 +351,8 @@ describe("tasks and links", () => {
   test("a task added here is about this record", async () => {
     const user = userEvent.setup();
     const calls = open(<RecordPage />, routes({ "POST /api/crm/c1/tasks": () => json({ id: "t2", text: "Send the quote", day: "2027-01-04", done: false, row: null, person: null }, 201) }));
-    const form = await screen.findByRole("form", { name: "Add a task" });
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    const form = screen.getByRole("form", { name: "Add a task" });
     await user.type(within(form).getByRole("textbox", { name: "What to do" }), "Send the quote");
     await user.click(within(form).getByRole("button", { name: "Add the task" }));
     await waitFor(() => expect(calls.some((call) => call.route === "POST /api/crm/c1/tasks")).toBe(true));
@@ -378,5 +382,16 @@ describe("tasks and links", () => {
     expect(await screen.findByText("Call back")).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Add a task" })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Done: Call back" })).toBeNull();
+  });
+});
+
+describe("the panel of a new task", () => {
+  test("New task closes with Close, and nothing is sent", async () => {
+    const user = userEvent.setup();
+    const calls = open(<RecordPage />, routes({ "POST /api/crm/c1/tasks": () => json({ id: "t2", text: "Send the quote", day: "2027-01-04", done: false, row: null, person: null }, 201) }));
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("form", { name: "Add a task" })).toBeNull();
+    expect(calls.some((call) => call.route === "POST /api/crm/c1/tasks")).toBe(false);
   });
 });

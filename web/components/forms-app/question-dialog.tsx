@@ -1,9 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Dialog } from "@/components/forms-app/dialog";
 import { ListEditor } from "@/components/forms-app/list-editor";
 import { LogicEditor, type Target } from "@/components/forms-app/logic-editor";
+import { SidePanel } from "@/components/side-panel";
 import { Talk } from "@/components/talk";
 import type { FormQuestion } from "@/lib/api";
 import { LIST_KINDS, problemWith } from "@/lib/form-design";
@@ -11,9 +11,13 @@ import { namesOf } from "@/lib/form-logic";
 
 const MAX_ROWS = 20;
 
-/** Changes the words, help, required mark, choices and rows of one question. Its kind does not change. */
+/**
+ * Changes the words, help, required mark, choices and rows of one question, or fills in a new one. It is a
+ * side panel, so the page behind keeps its place. Its kind does not change.
+ */
 export function QuestionDialog({
   question,
+  adding = false,
   earlier,
   targets,
   quiz,
@@ -21,6 +25,7 @@ export function QuestionDialog({
   onClose,
 }: {
   question: FormQuestion | null;
+  adding?: boolean;
   earlier: FormQuestion[];
   targets: Target[];
   quiz: boolean;
@@ -28,13 +33,13 @@ export function QuestionDialog({
   onClose: () => void;
 }) {
   return (
-    <Dialog label="Change the question" open={question !== null} onClose={onClose}>
-      {question && <Fields key={question.key} question={question} earlier={earlier} targets={targets} quiz={quiz} onSave={onSave} onClose={onClose} />}
-    </Dialog>
+    <SidePanel title={adding ? "Add a question" : "Change the question"} open={question !== null} onClose={onClose}>
+      {question && <Fields key={question.key} question={question} adding={adding} earlier={earlier} targets={targets} quiz={quiz} onSave={onSave} onClose={onClose} />}
+    </SidePanel>
   );
 }
 
-function Fields({ question, earlier, targets, quiz, onSave, onClose }: { question: FormQuestion; earlier: FormQuestion[]; targets: Target[]; quiz: boolean; onSave: (question: FormQuestion) => void; onClose: () => void }) {
+function Fields({ question, adding, earlier, targets, quiz, onSave, onClose }: { question: FormQuestion; adding: boolean; earlier: FormQuestion[]; targets: Target[]; quiz: boolean; onSave: (question: FormQuestion) => void; onClose: () => void }) {
   const id = useId();
   const [draft, setDraft] = useState(question);
   const [error, setError] = useState("");
@@ -57,8 +62,7 @@ function Fields({ question, earlier, targets, quiz, onSave, onClose }: { questio
   }
 
   return (
-    <form className="grid gap-3" onSubmit={save}>
-      <h2 className="text-lg font-medium">Change the question</h2>
+    <form className="grid gap-4" onSubmit={save}>
       <label htmlFor={`${id}-label`}>{section ? "Title" : "Question"}</label>
       <input id={`${id}-label`} className="input" maxLength={200} value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
       <Talk />
@@ -112,7 +116,7 @@ function Fields({ question, earlier, targets, quiz, onSave, onClose }: { questio
       {error && <p role="alert">{error}</p>}
       <div className="flex gap-3">
         <button type="submit" className="button">
-          Save the question
+          {adding ? "Add the question" : "Save the question"}
         </button>
         <button type="button" className="button-quiet" onClick={onClose}>
           Cancel

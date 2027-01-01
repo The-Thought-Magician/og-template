@@ -71,27 +71,30 @@ export function FilterBar({ board, filter, onChange }: { board: Board; filter: F
   const chosen = filter.labels.length + filter.people.length + filter.due.length;
 
   return (
-    <div className="panel flex flex-col gap-4 p-3 sm:p-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex min-w-48 flex-1 flex-col gap-1">
-          Search titles
-          <input type="search" className="input" value={filter.text} onChange={(event) => set({ text: event.target.value })} />
+    <div className="flex flex-col gap-3">
+      {/* On a phone the search has a row of its own, and the count and the buttons share the next one. */}
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="basis-full sm:min-w-48 sm:flex-1">
+          <span className="sr-only">Search titles</span>
+          <input type="search" className="input" placeholder="Search titles" value={filter.text} onChange={(event) => set({ text: event.target.value })} />
           <Talk />
         </label>
-        <p aria-live="polite" className="flex min-h-11 items-center text-sm">
-          {`Showing ${shown} of ${board.cards.length} cards.`}
-        </p>
-        <button type="button" className="button-quiet" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
-          {chosen === 0 ? "Filters" : `Filters, ${chosen} on`}
-        </button>
-        {isSet(filter) && (
-          <button type="button" className="button-quiet" onClick={() => onChange(empty)}>
-            Clear
+        <div className="flex flex-wrap items-center gap-3">
+          <p aria-live="polite" className="text-sm text-muted tabular-nums">
+            {`Showing ${shown} of ${board.cards.length} cards.`}
+          </p>
+          <button type="button" className="button-quiet" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+            {chosen === 0 ? "Filters" : `Filters, ${chosen} on`}
           </button>
-        )}
+          {isSet(filter) && (
+            <button type="button" className="button-quiet" onClick={() => onChange(empty)}>
+              Clear
+            </button>
+          )}
+        </div>
       </div>
       {open && (
-        <div id={panel} className="flex flex-col gap-4">
+        <div id={panel} className="panel flex flex-col gap-4">
           {board.labels.length > 0 && (
             <Choices
               legend="Labels"

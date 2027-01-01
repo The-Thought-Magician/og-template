@@ -193,7 +193,7 @@ export function Recorder({
           </button>
         </div>
         {problem && (
-          <p role="alert" className="fail">
+          <p role="alert">
             {problem}
           </p>
         )}
@@ -201,8 +201,8 @@ export function Recorder({
     );
   return (
     <div className="flex flex-col gap-3">
-      <p role="status" className="flex items-center gap-2 font-medium">
-        <span aria-hidden className="inline-block size-3 rounded-full bg-red-700" />
+      <p role="status" className="flex items-center gap-2 font-medium tabular-nums">
+        <span aria-hidden className="inline-block size-3 rounded-full bg-danger" />
         Recording {clock(seconds)}
         {paused ? ", paused" : ""}
       </p>

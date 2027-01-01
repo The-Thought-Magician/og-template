@@ -1,7 +1,8 @@
 "use client";
 
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { api, type Book, type BookTable, type TableColumn, type TablePage, type TableView } from "@/lib/api";
 import {
   type Condition,
@@ -42,28 +43,31 @@ export type BarProps = {
   onSearch: (text: string) => void;
   /** Saves the draft as the view's filter and sort. Only members see the button. */
   onSave: (draft: Draft) => void;
+  /** The view's own settings buttons, kept on this one row so that the toolbar is one line. */
+  tools?: React.ReactNode;
 };
 
 /** The filter, sort and search of a table. Changes stay here until they are saved; a viewer may still filter, for themself. */
-export function FilterBar({ book, table, view, ctx, member, draft, onDraft, search, onSearch, onSave }: BarProps) {
+export function FilterBar({ book, table, view, ctx, member, draft, onDraft, search, onSearch, onSave, tools }: BarProps) {
   const { user } = useSession();
   const [open, setOpen] = useState(false);
-  const panel = useId();
   const scope: Scope = { book, table, ctx, member, self: user!.id };
   const unsaved = !sameDraft(draft, draftOf(view));
   const used = itemsOf(draft.filter).length > 0 || draft.sort.length > 0 || search !== "";
 
+  // One row: the search, the filter and sort panel, the view's own buttons and Clear. A change that is not saved says so at the end of the row.
   return (
-    <div className="panel flex flex-col gap-4 p-3 sm:p-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex min-w-48 flex-1 flex-col">
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex min-w-0 basis-full flex-col sm:min-w-48 sm:flex-1 sm:basis-auto">
           <span className="sr-only">Search this table</span>
           <input type="search" className="input" placeholder="Search this table" value={search} onChange={(event) => onSearch(event.target.value)} />
           <Talk />
         </label>
-        <button type="button" className="button-quiet" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+        <button type="button" className="button-quiet" onClick={() => setOpen(true)}>
           Filter and sort
         </button>
+        {tools}
         {used && (
           <button
             type="button"
@@ -76,26 +80,26 @@ export function FilterBar({ book, table, view, ctx, member, draft, onDraft, sear
             Clear
           </button>
         )}
-      </div>
-      {unsaved && (
-        <div className="flex flex-wrap items-center gap-3">
-          <p>Not saved</p>
-          {member && (
-            <button type="button" className="button" onClick={() => onSave(draft)}>
-              Save the view
+        {unsaved && (
+          <>
+            <p className="text-sm text-muted">Not saved</p>
+            {member && (
+              <button type="button" className="button" onClick={() => onSave(draft)}>
+                Save the view
+              </button>
+            )}
+            <button type="button" className="button-quiet" onClick={() => onDraft(draftOf(view))}>
+              Put back
             </button>
-          )}
-          <button type="button" className="button-quiet" onClick={() => onDraft(draftOf(view))}>
-            Put back
-          </button>
-        </div>
-      )}
-      {open && (
-        <div id={panel} className="flex flex-col gap-4">
+          </>
+        )}
+      </div>
+      <SidePanel title="Filter and sort" open={open} onClose={() => setOpen(false)}>
+        <div className="flex flex-col gap-6">
           <GroupBox scope={scope} group={draft.filter} nested={false} onChange={(filter) => onDraft({ ...draft, filter })} />
           <SortRows table={table} sort={draft.sort} onChange={(sort) => onDraft({ ...draft, sort })} />
         </div>
-      )}
+      </SidePanel>
     </div>
   );
 }

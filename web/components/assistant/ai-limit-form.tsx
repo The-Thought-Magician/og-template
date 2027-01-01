@@ -56,13 +56,13 @@ export function LimitForm({ start, assistant }: { start: AiStatus; assistant: bo
 
   return (
     <>
-      <p className="mt-2">
+      <p className="mt-3">
         Used today: {status.requests_used_today} requests
         {assistant && `, and $${status.dollars_used_today} of $${status.dollars_allowed_today} for the assistant`}.
       </p>
-      <form onSubmit={save} noValidate className="mt-4 flex max-w-sm flex-col gap-4">
+      <form onSubmit={save} noValidate className="mt-4 flex max-w-md flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <label className="flex flex-col gap-1">
+          <label className="field">
             Requests a day
             <input
               className="input"
@@ -83,7 +83,7 @@ export function LimitForm({ start, assistant }: { start: AiStatus; assistant: bo
         </div>
         {assistant && (
           <div className="flex flex-col gap-1">
-            <label className="flex flex-col gap-1">
+            <label className="field">
               Dollars a day for the assistant
               <input
                 className="input"

@@ -77,7 +77,7 @@ export function DescribeBook({ team, onMade }: { team: TeamSummary; onMade: () =
   }
 
   return (
-    <section aria-labelledby="describe-heading" className="panel mt-6">
+    <section aria-labelledby="describe-heading" className="flex flex-col">
       <h2 id="describe-heading" className="text-lg font-medium">Describe it</h2>
       <p className="mt-1 text-muted">Say what you want to track. The app makes the tables, columns, views and a few example rows.</p>
       <form

@@ -66,6 +66,7 @@ function show(routes: Parameters<typeof open>[1] = {}) {
 }
 
 async function choose(file = new File(["hello"], "notes.txt", { type: "text/plain" })) {
+  await userEvent.click(await screen.findByRole("button", { name: "Upload a file" }));
   await userEvent.upload(await screen.findByLabelText("Choose a file"), file);
   await userEvent.click(screen.getByRole("button", { name: "Upload" }));
   await waitFor(() => expect(Sent.all).toHaveLength(1));
@@ -168,6 +169,7 @@ test("an empty file has no progress to divide", async () => {
 
 test("says why an upload cannot start", async () => {
   show({ "POST /api/files": () => json({ detail: "This file is too large. The limit is 100 MB." }, 413) });
+  await userEvent.click(await screen.findByRole("button", { name: "Upload a file" }));
   await userEvent.upload(await screen.findByLabelText("Choose a file"), new File(["x"], "big"));
   await userEvent.click(screen.getByRole("button", { name: "Upload" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("This file is too large. The limit is 100 MB.");
@@ -252,4 +254,36 @@ test("says why a delete failed", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Delete notes.txt" }));
   await userEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("That file does not exist.");
+});
+
+test("the upload row opens and closes from its button, and stays open while a file is sent", async () => {
+  const calls = show({ "POST /api/files": started, "POST /api/files/f1/finish": () => json(notes) });
+  const head = await screen.findByRole("button", { name: "Upload a file" });
+  expect(head).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByLabelText("Choose a file")).toBeNull();
+  await userEvent.click(head);
+  expect(head).toHaveAttribute("aria-expanded", "true");
+  await userEvent.upload(screen.getByLabelText("Choose a file"), new File(["hello"], "notes.txt", { type: "text/plain" }));
+  await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+  await waitFor(() => expect(Sent.all).toHaveLength(1));
+  // No closing while a file is sent: the upload keeps its row.
+  expect(head).toBeDisabled();
+  Sent.all[0].answer(200);
+  expect(await screen.findByRole("status")).toHaveTextContent("Uploaded notes.txt.");
+  await waitFor(() => expect((screen.getByLabelText("Choose a file") as HTMLInputElement).value).toBe(""));
+  await userEvent.click(head);
+  expect(screen.queryByLabelText("Choose a file")).toBeNull();
+  expect(calls.map((call) => call.route)).toContain("POST /api/files/f1/finish");
+});
+
+test("searches the files by name, whatever the capitals, and says when none has the name", async () => {
+  show({ "GET /api/files": list([notes, photo]) });
+  const search = await screen.findByLabelText("Search files");
+  await userEvent.type(search, "PHO");
+  expect(screen.getByText("photo.png")).toBeInTheDocument();
+  expect(screen.queryByText("notes.txt")).toBeNull();
+  await userEvent.clear(search);
+  await userEvent.type(search, "zzz");
+  expect(screen.getByText("No file has that name.")).toBeInTheDocument();
+  expect(screen.queryByRole("listitem")).toBeNull();
 });

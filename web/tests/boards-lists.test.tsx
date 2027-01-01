@@ -136,10 +136,11 @@ test("shows each list with its cards in order", async () => {
   expect(titlesIn("Done")).toEqual(["Thank"]);
 });
 
-test("the lists box is the place the words of its cards are hidden in, so it is positioned and scrolls sideways", async () => {
+test("the lists are one region that holds every list and its cards", async () => {
   board(plan());
   expect(await screen.findByRole("heading", { name: "To do" })).toBeInTheDocument();
-  expect(region("Lists")).toHaveClass("relative", "overflow-x-auto");
+  expect(within(region("Lists")).getByRole("region", { name: "Doing" })).toBeInTheDocument();
+  expect(within(region("Lists")).getByRole("button", { name: "Ship" })).toBeInTheDocument();
 });
 
 test("a card shows its labels, due state, checklist, counts and people with names", async () => {
@@ -147,7 +148,7 @@ test("a card shows its labels, due state, checklist, counts and people with name
   await screen.findByRole("heading", { name: "To do" });
   const write = cardOf("Write");
   expect(within(write).getByText("Urgent")).toBeInTheDocument();
-  expect(within(write).getByText(/^Late:/)).toBeInTheDocument();
+  expect(within(write).getByText(/^Late /)).toBeInTheDocument();
   expect(within(write).getByText("2/5")).toBeInTheDocument();
   expect(within(write).getByText("2 of 5 checklist items done")).toBeInTheDocument();
   expect(within(write).getByText("1 comment")).toBeInTheDocument();
@@ -155,8 +156,8 @@ test("a card shows its labels, due state, checklist, counts and people with name
   expect(within(write).getByText("Ada Lovelace")).toBeInTheDocument();
   expect(within(write).getByText("bob@example.com")).toBeInTheDocument();
   expect(within(write).getByText("AL")).toBeInTheDocument();
-  expect(within(cardOf("Ship")).getByText(/^Due soon:/)).toBeInTheDocument();
-  expect(within(cardOf("Thank")).getByText(/^Done:/)).toBeInTheDocument();
+  expect(within(cardOf("Ship")).getByText(/^Due soon /)).toBeInTheDocument();
+  expect(within(cardOf("Thank")).getByText(/^Done /)).toBeInTheDocument();
   expect(within(cardOf("Test")).queryByText(/Late|Due|Done/)).toBeNull();
   expect(within(cardOf("Test")).getByText("2 comments")).toBeInTheDocument();
   expect(within(cardOf("Test")).getByText("1 file")).toBeInTheDocument();
@@ -164,7 +165,7 @@ test("a card shows its labels, due state, checklist, counts and people with name
 
 test("a card that is due later says so", async () => {
   board(plan({}, [card({ id: "a", list_id: "l1", title: "Later", due_at: new Date(Date.now() + 5 * 24 * hour).toISOString() })]));
-  expect(await screen.findByText(/^Due:/)).toBeInTheDocument();
+  expect(await screen.findByText(/^Due /)).toBeInTheDocument();
 });
 
 test("a card's title opens the card", async () => {
@@ -190,6 +191,7 @@ test("a viewer sees the cards and no control that changes something", async () =
 
 test("adds a card, keeps the field focused and empty, and lets several be typed", async () => {
   const { calls } = board(plan(), { "POST /api/lists/l1/cards": () => json(card({ id: "n", list_id: "l1", title: "Deploy" }), 201) });
+  await userEvent.click(within(await screen.findByRole("region", { name: "To do" })).getByRole("button", { name: "Add a card" }));
   const field = await screen.findByRole("textbox", { name: "Title of a new card in To do" });
   await userEvent.type(field, "Deploy");
   await userEvent.click(within(region("To do")).getByRole("button", { name: "Add card" }));
@@ -202,8 +204,21 @@ test("adds a card, keeps the field focused and empty, and lets several be typed"
   expect(sent(calls)[1]).toMatchObject({ body: { title: "Announce" } });
 });
 
+test("Done shuts the field for a card, and for a list, and the button to add comes back", async () => {
+  board(plan());
+  await userEvent.click(within(await screen.findByRole("region", { name: "To do" })).getByRole("button", { name: "Add a card" }));
+  await userEvent.click(within(region("To do")).getByRole("button", { name: "Done" }));
+  expect(screen.queryByRole("textbox", { name: "Title of a new card in To do" })).toBeNull();
+  expect(within(region("To do")).getByRole("button", { name: "Add a card" })).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole("button", { name: "Add a list" }));
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.queryByRole("textbox", { name: "Title of the new list" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Add a list" })).toBeInTheDocument();
+});
+
 test("a card that cannot be added says why and keeps its text", async () => {
   board(plan(), { "POST /api/lists/l1/cards": refused(409, "This list is archived.") });
+  await userEvent.click(within(await screen.findByRole("region", { name: "To do" })).getByRole("button", { name: "Add a card" }));
   const field = await screen.findByRole("textbox", { name: "Title of a new card in To do" });
   await userEvent.type(field, "Deploy");
   await userEvent.click(within(region("To do")).getByRole("button", { name: "Add card" }));
@@ -213,6 +228,7 @@ test("a card that cannot be added says why and keeps its text", async () => {
 
 test("adds a list at the end of the board", async () => {
   const { calls } = board(plan(), { "POST /api/boards/b1/lists": () => json({ id: "l9", title: "Review" }, 201) });
+  await userEvent.click(await screen.findByRole("button", { name: "Add a list" }));
   await userEvent.type(await screen.findByRole("textbox", { name: "Title of the new list" }), "Review");
   await userEvent.click(screen.getByRole("button", { name: "Add list" }));
   await waitFor(() => expect(sent(calls)).toEqual([expect.objectContaining({ route: "POST /api/boards/b1/lists", body: { title: "Review" } })]));
@@ -220,15 +236,16 @@ test("adds a list at the end of the board", async () => {
 
 test("a list that cannot be added says why", async () => {
   board(plan(), { "POST /api/boards/b1/lists": refused(409, "A board holds 100 lists.") });
+  await userEvent.click(await screen.findByRole("button", { name: "Add a list" }));
   await userEvent.type(await screen.findByRole("textbox", { name: "Title of the new list" }), "Review");
   await userEvent.click(screen.getByRole("button", { name: "Add list" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("A board holds 100 lists.");
 });
 
-test("the Actions button of a list and the Move button of a card are small", async () => {
+test("the Actions button of a list and the Move button of a card are named for a keyboard and a screen reader", async () => {
   board(plan());
-  expect(await screen.findByRole("button", { name: "Actions for To do" })).toHaveClass("min-h-8", "px-2", "py-1", "text-sm");
-  expect(within(cardOf("Write")).getByRole("button", { name: "Move Write" })).toHaveClass("ml-auto", "min-h-8", "text-sm");
+  expect(await screen.findByRole("button", { name: "Actions for To do" })).toBeInTheDocument();
+  expect(within(cardOf("Write")).getByRole("button", { name: "Move Write" })).toBeInTheDocument();
 });
 
 test("renames a list from its menu", async () => {
@@ -613,6 +630,7 @@ test("a card dragged out of the last list lands at the end of another list", asy
 
 test("a board with no lists still offers a place to add one", async () => {
   open(<Lists board={plan({ lists: [] }, [])} whole={plan({ lists: [] }, [])} filtered={false} act={async () => true} move={async () => ""} onOpen={() => {}} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Add a list" }));
   expect(await screen.findByRole("textbox", { name: "Title of the new list" })).toBeInTheDocument();
 });
 
@@ -639,12 +657,11 @@ test("archiving a list says it can be brought back from the Archive view", async
   expect(await screen.findByRole("status")).toHaveTextContent("Archived the list. It can be brought back from the Archive view.");
 });
 
-test("the initials of a person sit on a border-coloured chip in the text colour", async () => {
+test("the initials of a person are hidden from a reader, whose name is still read out", async () => {
   board(plan());
   await screen.findByRole("heading", { name: "To do" });
-  const chip = within(cardOf("Write")).getByText("AL").parentElement as HTMLElement;
-  expect(chip).toHaveClass("bg-border", "text-foreground");
-  expect(chip).not.toHaveClass("bg-control");
+  expect(within(cardOf("Write")).getByText("AL")).toHaveAttribute("aria-hidden", "true");
+  expect(within(cardOf("Write")).getByText("Ada Lovelace", { selector: ".sr-only" })).toBeInTheDocument();
 });
 
 test("a press on the Move button does not start a drag", async () => {
@@ -722,6 +739,7 @@ test("a click 100 ms after a drag is no longer swallowed", async () => {
 test("a card that cannot be added gives its text back only when nothing new was typed meanwhile", async () => {
   let answer!: (response: Response) => void;
   board(plan(), { "POST /api/lists/l1/cards": () => new Promise<Response>((resolve) => (answer = resolve)) });
+  await userEvent.click(within(await screen.findByRole("region", { name: "To do" })).getByRole("button", { name: "Add a card" }));
   const field = await screen.findByRole("textbox", { name: "Title of a new card in To do" });
   await userEvent.type(field, "Deploy");
   await userEvent.click(within(region("To do")).getByRole("button", { name: "Add card" }));
@@ -774,6 +792,7 @@ test("focus that went elsewhere while the move was sent is left where it is", as
   board(plan(), { "POST /api/cards/a/move": () => new Promise<Response>((resolve) => (answer = resolve)) });
   await userEvent.click(await screen.findByRole("button", { name: "Move Write" }));
   await userEvent.click(screen.getByRole("button", { name: "Move" }));
+  await userEvent.click(screen.getByRole("button", { name: "Add a list" }));
   const title = screen.getByRole("textbox", { name: "Title of the new list" });
   title.focus();
   await act(async () => answer(new Response(null, { status: 204 })));

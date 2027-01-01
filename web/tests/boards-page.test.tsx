@@ -111,8 +111,8 @@ test("lists each team's boards that are not archived, each a link to the board",
 test("shows each board's colour as a swatch beside its title", async () => {
   overview();
   const link = await within(await region("Crew")).findByRole("link", { name: "Launch" });
-  expect(link.previousElementSibling).toHaveClass(DOTS.green);
-  expect(link.previousElementSibling).toHaveAttribute("aria-hidden", "true");
+  expect(link.firstElementChild).toHaveClass(DOTS.green);
+  expect(link.firstElementChild).toHaveAttribute("aria-hidden", "true");
 });
 
 test("shows how many of a free team's boards are used, without the archived ones", async () => {
@@ -176,19 +176,32 @@ test("a viewer reads the boards and sees no control that changes one", async () 
 test("makes a board in a team and opens it", async () => {
   const calls = overview({ "POST /api/teams/t1/boards": () => json({ ...plan, id: "b9", title: "Day" }, 201) });
   const crewRegion = await region("Crew");
-  await userEvent.type(await within(crewRegion).findByLabelText("Board name"), "Launch day");
-  await userEvent.selectOptions(within(crewRegion).getByLabelText("Colour"), "green");
-  await userEvent.click(within(crewRegion).getByRole("button", { name: "Make the board" }));
+  await userEvent.click(within(crewRegion).getByRole("button", { name: "New board" }));
+  await userEvent.type(await screen.findByLabelText("Board name"), "Launch day");
+  await userEvent.selectOptions(screen.getByLabelText("Colour"), "green");
+  await userEvent.click(within(screen.getByRole("dialog", { name: "New board in Crew" })).getByRole("button", { name: "Make the board" }));
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/boards/b9"));
   expect(sent(calls, "POST /api/teams/t1/boards")[0].body).toEqual({ title: "Launch day", colour: "green" });
+});
+
+test("the New board panel shuts with its Close button, and when the browser closes it", async () => {
+  overview();
+  const crewRegion = await region("Crew");
+  await userEvent.click(within(crewRegion).getByRole("button", { name: "New board" }));
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog", { name: "New board in Crew" })).toBeNull();
+  await userEvent.click(within(crewRegion).getByRole("button", { name: "New board" }));
+  (screen.getByRole("dialog", { name: "New board in Crew" }) as HTMLDialogElement).close();
+  expect(screen.queryByRole("dialog", { name: "New board in Crew" })).toBeNull();
 });
 
 test("says why a board was not made", async () => {
   overview({ "POST /api/teams/t1/boards": refused(409, "Free teams hold 10 boards. Archive one first.") });
   const crewRegion = await region("Crew");
-  await userEvent.type(await within(crewRegion).findByLabelText("Board name"), "Launch day");
-  await userEvent.click(within(crewRegion).getByRole("button", { name: "Make the board" }));
-  expect(await within(crewRegion).findByRole("alert")).toHaveTextContent("Free teams hold 10 boards.");
+  await userEvent.click(within(crewRegion).getByRole("button", { name: "New board" }));
+  await userEvent.type(await screen.findByLabelText("Board name"), "Launch day");
+  await userEvent.click(within(screen.getByRole("dialog", { name: "New board in Crew" })).getByRole("button", { name: "Make the board" }));
+  expect(await within(screen.getByRole("dialog", { name: "New board in Crew" })).findByRole("alert")).toHaveTextContent("Free teams hold 10 boards.");
   expect(router.push).not.toHaveBeenCalled();
 });
 

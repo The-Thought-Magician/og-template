@@ -36,7 +36,7 @@ export function ReceiptField({ label, attached, disabled, onReady }: { label: st
         <input
           ref={input}
           type="file"
-          className="input"
+          className="input text-center"
           disabled={disabled || busy}
           onChange={(event) => {
             const file = event.target.files?.[0];

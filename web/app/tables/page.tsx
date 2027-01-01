@@ -12,6 +12,8 @@ import { Ask } from "@/components/ask";
 import { CsvImport } from "@/components/tables/csv-import";
 import { DescribeBook } from "@/components/tables/describe-book";
 import { Talk } from "@/components/talk";
+import { SidePanel } from "@/components/side-panel";
+import { Icon } from "@/components/icon";
 
 const colours = Object.keys(COLOURS) as BoardColour[];
 
@@ -31,7 +33,7 @@ function Overview() {
   }, [fail]);
 
   return (
-    <Page title="Tables">
+    <Page wide title="Tables">
       {error && (
         <p role="alert" className="mt-4">
           {error}
@@ -63,6 +65,11 @@ function TeamBooks({ team }: { team: TeamSummary }) {
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
   const [busy, setBusy] = useState(false);
+  // The form for a new book opens in a panel, so the list of books stays the page.
+  const [making, setMaking] = useState(false);
+  // The CSV import and the AI description open in panels too, so the list of books stays the page.
+  const [importing, setImporting] = useState(false);
+  const [describing, setDescribing] = useState(false);
   const [templates, setTemplates] = useState<BookTemplates | null>(null);
   // The template a new book starts from: "ours:" and our key, "team:" and the template's id, or "" for an empty book.
   const [start, setStart] = useState("");
@@ -121,8 +128,26 @@ function TeamBooks({ team }: { team: TeamSummary }) {
   const ours = templates?.ours.find((item) => start === `ours:${item.key}`);
 
   return (
-    <section aria-label={team.name} className="mt-10">
-      <h2>{team.name}</h2>
+    <section aria-label={team.name} className="mt-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base">{team.name}</h2>
+        {member && (
+          <div className="flex flex-wrap items-center gap-2">
+            {config.ai && (
+              <button type="button" className="button-quiet" onClick={() => setDescribing(true)}>
+                Describe it
+              </button>
+            )}
+            <button type="button" className="button-quiet" onClick={() => setImporting(true)}>
+              Import a CSV file
+            </button>
+            <button type="button" className="button" onClick={() => setMaking(true)}>
+              <Icon name="plus" />
+              New book
+            </button>
+          </div>
+        )}
+      </div>
       {error && (
         <p role="alert" className="mt-2">
           {error}
@@ -141,12 +166,12 @@ function TeamBooks({ team }: { team: TeamSummary }) {
       {books && (
         <>
           {active.length === 0 && <p className="mt-2">No books yet.</p>}
-          <ul className="mt-2 divide-y divide-border">
+          <ul className="list mt-3">
             {active.map((book) => (
-              <li key={book.id} className="flex items-center gap-2 py-2">
-                <Swatch colour={book.colour} />
-                <Link href={`/tables/${book.id}`} className="link">
-                  {book.title}
+              <li key={book.id}>
+                <Link href={`/tables/${book.id}`} className="list-row">
+                  <Swatch colour={book.colour} />
+                  <span className="min-w-0 truncate">{book.title}</span>
                 </Link>
               </li>
             ))}
@@ -157,10 +182,10 @@ function TeamBooks({ team }: { team: TeamSummary }) {
                 {archivedShown ? "Hide archived books" : "Show archived books"}
               </button>
               {archivedShown && (
-                <ul className="mt-2 divide-y divide-border">
+                <ul className="list mt-3">
                   {archived.map((book) => (
-                    <li key={book.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-                      <span className="flex items-center gap-2">
+                    <li key={book.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+                      <span className="flex min-w-0 items-center gap-2">
                         <Swatch colour={book.colour} />
                         <Link href={`/tables/${book.id}`} className="link">
                           {book.title}
@@ -187,9 +212,9 @@ function TeamBooks({ team }: { team: TeamSummary }) {
               <h3 id={`templates-${team.id}`} className="text-base">
                 Templates of the team
               </h3>
-              <ul className="mt-2 divide-y divide-border">
+              <ul className="list mt-3">
                 {templates.team.map((item) => (
-                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
                     <span className="flex items-center gap-2">
                       <Swatch colour={item.colour} />
                       {item.title}
@@ -212,14 +237,14 @@ function TeamBooks({ team }: { team: TeamSummary }) {
               </ul>
             </section>
           )}
-          {member && (
-            <form className="panel mt-6 flex max-w-sm flex-col gap-4" onSubmit={make}>
-              <label className="flex flex-col gap-1">
+          <SidePanel title="New book" open={making} onClose={() => setMaking(false)}>
+            <form className="flex flex-col gap-4" onSubmit={make}>
+              <label className="field">
                 Book name
                 <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
                 <Talk />
               </label>
-              <label className="flex flex-col gap-1">
+              <label className="field">
                 Colour
                 <select className="input" value={colour} onChange={(event) => setColour(event.target.value as BoardColour)}>
                   {colours.map((name) => (
@@ -229,7 +254,7 @@ function TeamBooks({ team }: { team: TeamSummary }) {
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1">
+              <label className="field">
                 Start from
                 <select className="input" value={start} onChange={(event) => setStart(event.target.value)}>
                   <option value="">An empty book</option>
@@ -256,9 +281,17 @@ function TeamBooks({ team }: { team: TeamSummary }) {
                 Make the book
               </button>
             </form>
+          </SidePanel>
+          {member && config.ai && (
+            <SidePanel title="Describe it" open={describing} onClose={() => setDescribing(false)}>
+              <DescribeBook team={team} onMade={load} />
+            </SidePanel>
           )}
-          {member && config.ai && <DescribeBook team={team} onMade={load} />}
-          {member && <CsvImport team={team} books={all} onMade={load} />}
+          {member && (
+            <SidePanel title="Import a CSV file" wide open={importing} onClose={() => setImporting(false)}>
+              <CsvImport team={team} books={all} onMade={load} />
+            </SidePanel>
+          )}
         </>
       )}
     </section>

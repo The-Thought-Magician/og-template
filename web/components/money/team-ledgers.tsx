@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { changeLedger, listLedgers, type ApiError, type LedgerSummary, type TeamSummary } from "@/lib/api";
 import { NewLedger } from "./new-ledger";
 
-/** One team's ledgers, its archived ones behind a button, and a form for a new ledger. A failure stays in this team. */
+/** One team's ledgers as a list, its archived ones behind a button, and "New ledger" in a panel. A failure stays in this team. */
 export function TeamLedgers({ team }: { team: TeamSummary }) {
   const { fail } = useSession();
   const [ledgers, setLedgers] = useState<LedgerSummary[] | null>(null);
@@ -14,6 +16,7 @@ export function TeamLedgers({ team }: { team: TeamSummary }) {
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const member = team.role !== "viewer";
 
   const load = useCallback(() => listLedgers(team.id).then(setLedgers, (failure: ApiError) => setError(fail(failure))), [team.id, fail]);
@@ -42,7 +45,15 @@ export function TeamLedgers({ team }: { team: TeamSummary }) {
 
   return (
     <section aria-label={team.name} className="mt-10">
-      <h2>{team.name}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base">{team.name}</h2>
+        {member && ledgers && (
+          <button type="button" className="button" onClick={() => setAdding(true)}>
+            <Icon name="plus" />
+            New ledger
+          </button>
+        )}
+      </div>
       {error && (
         <p role="alert" className="mt-2">
           {error}
@@ -60,14 +71,14 @@ export function TeamLedgers({ team }: { team: TeamSummary }) {
       )}
       {ledgers && (
         <>
-          {active.length === 0 && <p className="mt-2">{member ? "No ledgers yet. Make one below." : "No ledgers yet."}</p>}
-          <ul className="mt-2 divide-y divide-border">
+          {active.length === 0 && <p className="mt-3">{member ? "No ledgers yet. Make one with New ledger." : "No ledgers yet."}</p>}
+          <ul className="list mt-3">
             {active.map((ledger) => (
-              <li key={ledger.id} className="flex flex-wrap items-center gap-2 py-2">
-                <Link href={`/money/${ledger.id}`} className="link">
-                  {ledger.title}
+              <li key={ledger.id}>
+                <Link href={`/money/${ledger.id}`} className="list-row">
+                  <span className="min-w-0 flex-1 truncate font-medium">{ledger.title}</span>
+                  <span className="text-xs text-muted">{ledger.currency}</span>
                 </Link>
-                <span className="text-sm text-muted">{ledger.currency}</span>
               </li>
             ))}
           </ul>
@@ -77,9 +88,9 @@ export function TeamLedgers({ team }: { team: TeamSummary }) {
                 {archivedShown ? "Hide archived ledgers" : "Show archived ledgers"}
               </button>
               {archivedShown && (
-                <ul className="mt-2 divide-y divide-border">
+                <ul className="list mt-2">
                   {archived.map((ledger) => (
-                    <li key={ledger.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                    <li key={ledger.id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 px-3 py-2">
                       <span className="flex items-center gap-2">
                         <Link href={`/money/${ledger.id}`} className="link">
                           {ledger.title}
@@ -97,8 +108,12 @@ export function TeamLedgers({ team }: { team: TeamSummary }) {
               )}
             </>
           )}
-          {member && <NewLedger team={team} />}
         </>
+      )}
+      {member && (
+        <SidePanel title="New ledger" open={adding} onClose={() => setAdding(false)}>
+          <NewLedger team={team} />
+        </SidePanel>
       )}
     </section>
   );

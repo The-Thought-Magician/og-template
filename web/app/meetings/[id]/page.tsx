@@ -1,17 +1,26 @@
 "use client";
 
-import { notFound, useParams, useRouter } from "next/navigation";
+import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Ask } from "@/components/ask";
-import { Page } from "@/components/page";
-import { useSession, useSignedIn } from "@/components/session";
 import { Notes } from "@/components/meetings/notes";
 import { Parts } from "@/components/meetings/parts";
 import { Recorder } from "@/components/meetings/recorder";
+import { Page } from "@/components/page";
+import { useSession, useSignedIn } from "@/components/session";
+import { Tabs } from "@/components/tabs";
+import { Talk } from "@/components/talk";
 import { api, type ApiError, type Meeting, type TeamSummary } from "@/lib/api";
 import { network, Outbox, type OutboxState } from "@/lib/meeting-upload";
 import { lengthOf, lengthProblem, missingWords, soundProblem } from "@/lib/meetings";
-import { Talk } from "@/components/talk";
+
+// The sections, in the order of the tabs. Sharing and settings are the owner's only.
+const SECTIONS = [
+  { key: "notes", title: "Notes", ownerOnly: false },
+  { key: "parts", title: "Parts", ownerOnly: false },
+  { key: "sharing", title: "Sharing", ownerOnly: true },
+  { key: "settings", title: "Settings", ownerOnly: true },
+];
 
 export default function MeetingPage() {
   const user = useSignedIn();
@@ -26,10 +35,11 @@ export default function MeetingPage() {
   );
 }
 
-/** One meeting: its title, sharing, recording or upload, parts, notes and deletion. */
+/** One meeting: its recording, then its sections as tabs. The recording stays on top, so a tab change does not end it. */
 function Detail({ id }: { id: string }) {
   const { fail } = useSession();
   const router = useRouter();
+  const params = useSearchParams();
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [error, setError] = useState("");
@@ -88,7 +98,20 @@ function Detail({ id }: { id: string }) {
     }
   }
 
-  if (!meeting) return <Page title="Meeting">{error ? <p role="alert">{error}</p> : <p role="status">Loading</p>}</Page>;
+  if (!meeting)
+    return (
+      <Page title="Meeting" wide>
+        {error ? (
+          <p role="alert" className="mt-4">
+            {error}
+          </p>
+        ) : (
+          <p role="status" className="mt-4">
+            Loading
+          </p>
+        )}
+      </Page>
+    );
   const mine = meeting.mine;
   const shared = teams.find((item) => item.id === meeting.team_id);
   const allHeard = meeting.parts.length > 0 && meeting.parts.every((part) => part.state === "done");
@@ -116,10 +139,15 @@ function Detail({ id }: { id: string }) {
     outbox.add(nextNumber(), file);
   }
 
+  const sections = SECTIONS.filter((section) => mine || !section.ownerOnly);
+  const asked = params.get("show");
+  const show = sections.find((section) => section.key === asked)?.key ?? "notes";
+  const tabs = sections.map((section) => ({ key: section.key, title: section.title, href: `/meetings/${id}?show=${section.key}` }));
+
   return (
-    <Page title={meeting.title}>
-      <div className="flex flex-col gap-10">
-        <p>
+    <Page title={meeting.title} wide tabs={<Tabs label="Meeting sections" items={tabs} current={show} />}>
+      <div className="flex flex-col gap-6 wrap-break-word">
+        <p className="text-muted">
           {meeting.state === "recording" ? "Recording" : "Stopped"}
           {meeting.team_id ? (shared ? `. Shared with ${shared.name}.` : ". Shared with a team.") : ". Only you can see this meeting."}
         </p>
@@ -128,69 +156,9 @@ function Detail({ id }: { id: string }) {
         {news && <p role="status">{news}</p>}
         {meeting.missing.length > 0 && <p role="alert">{missingWords(meeting.missing)}</p>}
 
-        {mine && (
-          <section aria-label="Title" className="flex flex-col gap-3">
-            <form
-              className="flex flex-wrap items-end gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void change(() => api("POST", `/api/meetings/${id}`, { title: title.trim() }), "The title is saved.");
-              }}
-            >
-              <label className="flex flex-col gap-1">
-                <span>Title</span>
-                <input className="input" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} required />
-                <Talk />
-              </label>
-              <button type="submit" className="button-quiet" disabled={title.trim() === "" || title.trim() === meeting.title}>
-                Save the title
-              </button>
-            </form>
-          </section>
-        )}
-
-        {mine && (
-          <section aria-label="Sharing" className="flex flex-col gap-3">
-            <h2>Sharing</h2>
-            {meeting.team_id ? (
-              <Ask
-                label="Make it private"
-                question="Make this meeting private? The team stops seeing it."
-                yes="Make it private"
-                no="Keep it shared"
-                disabled={false}
-                onYes={() => change(() => api("DELETE", `/api/meetings/${id}/share`), "The meeting is private again.")}
-              />
-            ) : (
-              <form
-                className="flex flex-wrap items-end gap-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void change(() => api("POST", `/api/meetings/${id}/share`, { team_id: team }), "The meeting is shared with the team.");
-                }}
-              >
-                <label className="flex flex-col gap-1">
-                  <span>Team</span>
-                  <select className="input" value={team} onChange={(event) => setTeam(event.target.value)}>
-                    <option value="">Choose a team</option>
-                    {teams.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button type="submit" className="button-quiet" disabled={team === ""}>
-                  Share with the team
-                </button>
-              </form>
-            )}
-          </section>
-        )}
-
         {mine && meeting.state === "recording" && (
-          <section aria-label="Recording" className="flex flex-col gap-4">
-            <h2>Record</h2>
+          <section aria-label="Recording" className="panel flex flex-col gap-4">
+            <h2 className="text-base">Record</h2>
             <Recorder
               outbox={outbox}
               nextNumber={nextNumber}
@@ -198,7 +166,7 @@ function Detail({ id }: { id: string }) {
                 void change(() => api("POST", `/api/meetings/${id}/stop`, { seconds }), "The recording has stopped.")
               }
             />
-            <label className="flex flex-col gap-1">
+            <label className="field">
               <span>Or upload an audio file of up to 5 minutes</span>
               <input
                 type="file"
@@ -222,46 +190,120 @@ function Detail({ id }: { id: string }) {
           </p>
         ))}
 
-        <section aria-label="Parts" className="flex flex-col gap-3">
-          <h2>Parts</h2>
-          <Parts meetingId={id} parts={meeting.parts} mine={mine} reload={load} />
-        </section>
-
-        {canWrite && (
-          <div>
-            <button
-              type="button"
-              className="button-quiet"
-              onClick={() => void change(() => api("POST", `/api/meetings/${id}/notes/write`), "The notes are being written.")}
-            >
-              Write the notes again
-            </button>
-          </div>
+        {show === "notes" && (
+          <>
+            <Notes
+              meeting={meeting}
+              reload={load}
+              actions={
+                canWrite && (
+                  <button
+                    type="button"
+                    className="button-quiet"
+                    onClick={() => void change(() => api("POST", `/api/meetings/${id}/notes/write`), "The notes are being written.")}
+                  >
+                    Write the notes again
+                  </button>
+                )
+              }
+            />
+          </>
         )}
 
-        <section aria-label="Notes" className="flex flex-col gap-3">
-          <h2>Notes</h2>
-          <Notes meeting={meeting} reload={load} />
-        </section>
+        {show === "parts" && (
+          <section aria-label="Parts" className="flex flex-col gap-3">
+            <h2 className="text-base">Parts</h2>
+            <Parts meetingId={id} parts={meeting.parts} mine={mine} reload={load} />
+          </section>
+        )}
 
-        {mine && (
-          <div>
-            <Ask
-              label="Delete this meeting"
-              question="Delete this meeting? Its text, notes and audio are removed, and cannot be brought back."
-              yes="Delete the meeting"
-              no="Keep it"
-              disabled={false}
-              onYes={async () => {
-                try {
-                  await api("DELETE", `/api/meetings/${id}`);
-                  router.push("/meetings");
-                } catch (failure) {
-                  setError(fail(failure));
-                }
-              }}
-            />
-          </div>
+        {show === "sharing" && (
+          <section aria-label="Sharing" className="flex flex-col gap-3">
+            <h2 className="text-base">Sharing</h2>
+            {meeting.team_id ? (
+              <div>
+                <Ask
+                  label="Make it private"
+                  question="Make this meeting private? The team stops seeing it."
+                  yes="Make it private"
+                  no="Keep it shared"
+                  disabled={false}
+                  onYes={() => change(() => api("DELETE", `/api/meetings/${id}/share`), "The meeting is private again.")}
+                />
+              </div>
+            ) : (
+              <form
+                className="flex max-w-sm flex-col gap-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void change(() => api("POST", `/api/meetings/${id}/share`, { team_id: team }), "The meeting is shared with the team.");
+                }}
+              >
+                <label className="field">
+                  <span>Team</span>
+                  <select className="input" value={team} onChange={(event) => setTeam(event.target.value)}>
+                    <option value="">Choose a team</option>
+                    {teams.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div>
+                  <button type="submit" className="button" disabled={team === ""}>
+                    Share with the team
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
+
+        {show === "settings" && (
+          <>
+            <section aria-label="Title" className="flex flex-col gap-3">
+              <h2 className="text-base">Title</h2>
+              <form
+                className="flex max-w-sm flex-col gap-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void change(() => api("POST", `/api/meetings/${id}`, { title: title.trim() }), "The title is saved.");
+                }}
+              >
+                <label className="field">
+                  <span>Title</span>
+                  <input className="input" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} required />
+                  <Talk />
+                </label>
+                <div>
+                  <button type="submit" className="button-quiet" disabled={title.trim() === "" || title.trim() === meeting.title}>
+                    Save the title
+                  </button>
+                </div>
+              </form>
+            </section>
+            <section aria-label="Delete" className="flex flex-col gap-3">
+              <h2 className="text-base">Delete</h2>
+              <div>
+                <Ask
+                  label="Delete this meeting"
+                  question="Delete this meeting? Its text, notes and audio are removed, and cannot be brought back."
+                  yes="Delete the meeting"
+                  no="Keep it"
+                  disabled={false}
+                  onYes={async () => {
+                    try {
+                      await api("DELETE", `/api/meetings/${id}`);
+                      router.push("/meetings");
+                    } catch (failure) {
+                      setError(fail(failure));
+                    }
+                  }}
+                />
+              </div>
+            </section>
+          </>
         )}
       </div>
     </Page>

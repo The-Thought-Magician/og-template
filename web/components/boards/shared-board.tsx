@@ -23,8 +23,8 @@ export function SharedBoardView({ board }: { board: SharedBoard }) {
       </div>
       <div className="mt-6 flex gap-4 overflow-x-auto pb-4">
         {board.lists.map((list) => (
-          <section key={list.id} aria-label={list.title} className="panel flex w-72 shrink-0 flex-col gap-3">
-            <h2 className="text-lg font-medium">{list.title}</h2>
+          <section key={list.id} aria-label={list.title} className="flex w-64 shrink-0 flex-col gap-2 self-stretch rounded-lg bg-border/25 p-2 sm:w-72">
+            <h2 className="text-sm font-medium">{list.title}</h2>
             <ul className="flex flex-col gap-3">
               {board.cards
                 .filter((card) => card.list_id === list.id)

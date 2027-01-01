@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useEffect, useId, useRef } from "react";
 import { Time } from "@/components/time";
 import type { SharedBoard, SharedCard } from "@/lib/api";
@@ -22,7 +23,7 @@ export function SharedCardDialog({ board, card, onClose }: { board: SharedBoard;
     <dialog
       ref={shell}
       aria-labelledby={titleId}
-      className="panel m-auto max-h-[90vh] w-[min(48rem,calc(100%-2rem))] overflow-y-auto p-0 backdrop:bg-black/50"
+      className="fixed inset-y-0 right-0 left-auto m-0 hidden h-dvh max-h-dvh w-[44rem] max-w-full flex-col overflow-y-auto border-l border-border bg-surface p-0 text-foreground backdrop:bg-black/40 open:flex"
       onClose={onClose}
       onClick={(event) => {
         if (event.target === shell.current) shell.current.close();
@@ -30,11 +31,11 @@ export function SharedCardDialog({ board, card, onClose }: { board: SharedBoard;
     >
       <div className="flex flex-col gap-6 p-5 sm:p-6">
         <div className="flex items-start justify-between gap-4">
-          <h2 id={titleId} className="break-words text-xl font-medium">
+          <h2 id={titleId} className="break-words text-base font-medium">
             {card.title}
           </h2>
-          <button type="button" className="button-quiet shrink-0" onClick={() => shell.current!.close()}>
-            Close
+          <button type="button" className="icon-button shrink-0" aria-label="Close" onClick={() => shell.current!.close()}>
+            <Icon name="x" />
           </button>
         </div>
         {card.description && <p className="whitespace-pre-wrap break-words">{card.description}</p>}

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import MoneyPage from "@/app/money/page";
@@ -36,8 +36,8 @@ describe("the money page", () => {
 
   test("shows the ledgers of each team", async () => {
     open(<MoneyPage />, base);
-    expect(await screen.findByRole("link", { name: "Flat" })).toHaveAttribute("href", "/money/l1");
-    expect(screen.getByRole("link", { name: "Flat" }).parentElement).toHaveTextContent("INR");
+    expect(await screen.findByRole("link", { name: /^Flat/ })).toHaveAttribute("href", "/money/l1");
+    expect(screen.getByRole("link", { name: /^Flat/ })).toHaveTextContent("INR");
   });
 
   test("says so when the person has no team", async () => {
@@ -60,7 +60,7 @@ describe("the money page", () => {
 describe("a team's ledgers", () => {
   test("the archived ledgers are behind a button, and a viewer cannot bring one back", async () => {
     open(<TeamLedgers team={viewer} />, { "GET /api/teams/t2/ledgers": () => json([flat, trip]) });
-    expect(await screen.findByRole("link", { name: "Flat" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /^Flat/ })).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Show archived ledgers" }));
     expect(screen.getByRole("link", { name: "Trip" })).toBeInTheDocument();
@@ -94,7 +94,8 @@ describe("a team's ledgers", () => {
 
   test("a team with no ledgers says so and offers a new one", async () => {
     open(<TeamLedgers team={owner} />, { "GET /api/teams/t1/ledgers": () => json([]) });
-    expect(await screen.findByText("No ledgers yet. Make one below.")).toBeInTheDocument();
+    expect(await screen.findByText("No ledgers yet. Make one with New ledger.")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "New ledger" }));
     expect(screen.getByRole("form", { name: "A new ledger for Home" })).toBeInTheDocument();
   });
 
@@ -122,7 +123,8 @@ describe("a new ledger", () => {
       "POST /api/teams/t1/ledgers": () => json({ id: "l9", title: "Flat", currency: "USD", decimals: 2, archived: false }, 201),
     });
     const user = userEvent.setup();
-    await user.type(await screen.findByRole("textbox", { name: "Name" }), " Flat ");
+    await user.click(await screen.findByRole("button", { name: "New ledger" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), " Flat ");
     await user.selectOptions(screen.getByRole("combobox", { name: "Currency" }), "USD");
     await user.click(screen.getByRole("button", { name: "Make the ledger" }));
     expect(router.push).toHaveBeenCalledWith("/money/l9");
@@ -135,7 +137,8 @@ describe("a new ledger", () => {
       "POST /api/teams/t1/ledgers": () => json({ id: "l9", title: "Trip", currency: "CHF", decimals: 2, archived: false }, 201),
     });
     const user = userEvent.setup();
-    await user.type(await screen.findByRole("textbox", { name: "Name" }), "Trip");
+    await user.click(await screen.findByRole("button", { name: "New ledger" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Trip");
     await user.selectOptions(screen.getByRole("combobox", { name: "Currency" }), "other");
     await user.type(screen.getByRole("textbox", { name: "Currency code" }), "US1");
     await user.click(screen.getByRole("button", { name: "Make the ledger" }));
@@ -154,11 +157,22 @@ describe("a new ledger", () => {
       "POST /api/teams/t1/ledgers": () => json({ detail: "A free team holds 10 ledgers." }, 409),
     });
     const user = userEvent.setup();
-    const name = await screen.findByRole("textbox", { name: "Name" });
+    await user.click(await screen.findByRole("button", { name: "New ledger" }));
+    const name = screen.getByRole("textbox", { name: "Name" });
     await user.type(name, "Trip");
     await user.click(screen.getByRole("button", { name: "Make the ledger" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A free team holds 10 ledgers.");
     expect(name).toHaveValue("Trip");
     expect(screen.getByRole("button", { name: "Make the ledger" })).toBeEnabled();
   });
+});
+
+test("the New ledger panel closes with Close", async () => {
+  open(<TeamLedgers team={owner} />, { "GET /api/teams/t1/ledgers": () => json([]) });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "New ledger" }));
+  const panel = screen.getByRole("dialog", { name: "New ledger" });
+  await user.click(within(panel).getByRole("button", { name: "Close" }));
+  fireEvent(panel, new Event("close"));
+  expect(screen.queryByRole("dialog", { name: "New ledger" })).toBeNull();
 });

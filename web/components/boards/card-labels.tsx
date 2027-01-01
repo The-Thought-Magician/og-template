@@ -39,7 +39,22 @@ export function Labels({ board, card, run, busy, report }: { board: Board; card:
     );
 
   return (
-    <Part title="Labels" headingRef={heading}>
+    <Part
+      title="Labels"
+      headingRef={heading}
+      action={
+        <button
+          type="button"
+          className="button-plain shrink-0"
+          aria-expanded={open}
+          aria-controls={panel}
+          disabled={busy}
+          onClick={() => setOpen(!open)}
+        >
+          Change the labels
+        </button>
+      }
+    >
       <ul className="flex flex-col gap-2">
         {board.labels.map((label) => (
           <li key={label.id}>
@@ -55,16 +70,6 @@ export function Labels({ board, card, run, busy, report }: { board: Board; card:
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        className="button-quiet self-start"
-        aria-expanded={open}
-        aria-controls={panel}
-        disabled={busy}
-        onClick={() => setOpen(!open)}
-      >
-        Change the labels
-      </button>
       <div id={panel}>
         {open && <LabelChanges board={board} busy={busy} run={run} report={report} onGone={() => heading.current!.focus()} />}
       </div>

@@ -112,6 +112,16 @@ describe("the bar above the rows", () => {
     expect(box).toHaveAttribute("placeholder", "Search this table");
     expect(screen.getByText("Search this table", { selector: "span" })).toHaveClass("sr-only");
   });
+
+  test("the filter and sort panel opens and shuts with its Close button", async () => {
+    const { user } = await setup();
+    await openPanel(user);
+    const panel = screen.getByRole("dialog", { name: "Filter and sort" });
+    expect(within(panel).getByRole("group", { name: "Conditions" })).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Filter and sort" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filter and sort" })).toBeInTheDocument();
+  });
 });
 
 describe("conditions", () => {

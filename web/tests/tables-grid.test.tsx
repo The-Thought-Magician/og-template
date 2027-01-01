@@ -88,9 +88,10 @@ describe("drawing the grid", () => {
   test("draws only the rows near the screen", async () => {
     await setup({}, { rows: many(100) });
     // The grid first draws its opening rows, then keeps only the rows near the screen once it has measured it.
-    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Select row 37" })).not.toBeInTheDocument());
+    // A row is 36px, so the screen of 768px and the rows above and below it reach the 42nd row.
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Select row 43" })).not.toBeInTheDocument());
     expect(screen.getByRole("checkbox", { name: "Select row 1" })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Select row 36" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select row 42" })).toBeInTheDocument();
   });
 
   test("offers more rows when the view has more", async () => {
@@ -541,7 +542,8 @@ describe("rows", () => {
 
   test("a row is laid out with its tick, Move and Open on one line, and a thin line under it", async () => {
     await setup();
-    expect(screen.getByRole("grid").parentElement).toHaveClass("relative", "overflow-x-auto");
+    // The grid scrolls in its own frame, both ways, so its head stays in view.
+    expect(screen.getByRole("grid").parentElement).toHaveClass("relative", "overflow-auto");
     const open = screen.getByRole("button", { name: "Open row 1" });
     const line = open.parentElement!;
     expect(line).toHaveClass("flex", "items-center", "whitespace-nowrap");
@@ -648,5 +650,13 @@ describe("column widths", () => {
     await setup({}, { rows: many(100) });
     fireEvent.scroll(window);
     expect(screen.getByRole("checkbox", { name: "Select row 1" })).toBeInTheDocument();
+  });
+});
+
+describe("a grid shown where each row has its own page", () => {
+  test("each row links to its record, named by its row number", async () => {
+    await setup({ record: (id) => `/records/${id}` });
+    expect(screen.getByRole("link", { name: "Record of row 1" })).toHaveAttribute("href", "/records/r1");
+    expect(screen.getByRole("link", { name: "Record of row 2" })).toHaveAttribute("href", "/records/r2");
   });
 });

@@ -1,7 +1,6 @@
 import { Schibsted_Grotesk } from "next/font/google";
-import { SiteHeader } from "@/components/chrome";
+import { Chrome } from "@/components/chrome";
 import { Consent, PrivacyLink } from "@/components/consent";
-import { Header } from "@/components/header";
 import { Platforms } from "@/components/platforms";
 import { SessionProvider } from "@/components/session";
 import "./globals.css";
@@ -13,11 +12,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={font.variable}>
       <body>
         <SessionProvider>
+          {/* The first thing focus reaches: it jumps over the menus to the page. */}
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-surface focus:px-3 focus:py-2"
+          >
+            Skip to the page
+          </a>
           <Consent />
-          <SiteHeader>
-            <Header />
-          </SiteHeader>
-          <main>{children}</main>
+          <Chrome>{children}</Chrome>
           <PrivacyLink />
           <Platforms />
         </SessionProvider>

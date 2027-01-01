@@ -34,6 +34,9 @@ function page(routes: Parameters<typeof open>[1] = {}, show = "results") {
   });
 }
 
+/** The figure under a label in the row of figures: the label is a term, its value the definition after it. */
+const figure = async (label: string) => (await screen.findByText(label, { selector: "dt" })).nextElementSibling;
+
 describe("the results of a form", () => {
   test("the answers open in their table of the book", async () => {
     page();
@@ -42,11 +45,11 @@ describe("the results of a form", () => {
 
   test("the counts, where people left, the days with activity and each question", async () => {
     page();
-    expect(await screen.findByText("Started: 5")).toBeInTheDocument();
-    expect(screen.getByText("Finished: 2")).toBeInTheDocument();
-    const left = screen.getAllByRole("table")[0];
-    expect(within(left).getByText("Colour")).toBeInTheDocument();
-    expect(within(left).getByText("gone")).toBeInTheDocument();
+    expect(await figure("Started")).toHaveTextContent("5");
+    expect(await figure("Finished")).toHaveTextContent("2");
+    const left = screen.getByRole("heading", { name: "Where people left" }).parentElement as HTMLElement;
+    expect(within(left).getByText("Colour").closest("li")).toHaveTextContent("3");
+    expect(within(left).getByText("gone").closest("li")).toHaveTextContent("1");
     expect(screen.getByText("2027-01-01")).toBeInTheDocument();
     expect(screen.queryByText("2027-01-02")).not.toBeInTheDocument();
     const answers = screen.getByRole("table", { name: "Answers to Colour" });
@@ -58,7 +61,7 @@ describe("the results of a form", () => {
 
   test("Save the form is not offered on the results, where nothing can be saved", async () => {
     page({ "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "owner", title: "Contact", open: true, closed_by: null, shared: false, answers: 2, last_answer: null, design }) });
-    expect(await screen.findByText("Started: 5")).toBeInTheDocument();
+    expect(await figure("Started")).toHaveTextContent("5");
     expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
   });
 
@@ -82,6 +85,21 @@ describe("the results of a form", () => {
     expect(screen.getByText("1 answer")).toBeInTheDocument();
     expect(screen.getByText("3 answers")).toBeInTheDocument();
     expect(screen.getAllByText("No answers yet.")).toHaveLength(2);
+  });
+
+  test("with no answers at all, one line says so and the empty sections are left out", async () => {
+    page({
+      "GET /api/form-apps/f1/results": () =>
+        json({
+          counts: { started: 0, finished: 0, answers: 0, left: {} },
+          days: [],
+          questions: [{ key: "x", column: "c", label: "Why", kind: "text", answered: 0, groups: [] }],
+        }),
+    });
+    expect(await screen.findByText("No answers yet.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing in the last 90 days.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Where people left" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Questions" })).not.toBeInTheDocument();
   });
 
   test("the visitors' words and the files are counted and never charted, whatever groups come", async () => {
@@ -136,7 +154,7 @@ describe("the results of a form", () => {
     page({ "POST /api/tables/k1/export": () => json({ detail: "No export now." }, 500) });
     await user_.click(await screen.findByRole("button", { name: "Download the answers as CSV" }));
     expect(await screen.findByText("No export now.")).toBeInTheDocument();
-    expect(screen.getByText("Started: 5")).toBeInTheDocument();
+    expect(await figure("Started")).toHaveTextContent("5");
   });
 });
 

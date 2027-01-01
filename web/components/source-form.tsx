@@ -38,7 +38,7 @@ export function SourceForm({ source }: { source: Source }) {
     <form onSubmit={submit} className="flex flex-col gap-4">
       <p>{source.description}</p>
       {source.fields.map((field) => (
-        <label key={field.name} className="flex flex-col gap-1">
+        <label key={field.name} className="field">
           {field.label}
           <input
             className="input"
@@ -49,12 +49,16 @@ export function SourceForm({ source }: { source: Source }) {
           <Talk />
         </label>
       ))}
-      {source.notice && <p className="text-sm text-muted">{source.notice}</p>}
+      {source.notice && <p className="text-xs text-muted">{source.notice}</p>}
       {error && <p role="alert">{error}</p>}
-      <button className="button self-start" disabled={busy}>
-        {busy ? "Working" : "Get insight"}
-      </button>
-      <p role="status">{busy && "This can take a minute."}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="button" disabled={busy}>
+          {busy ? "Working" : "Get insight"}
+        </button>
+        <p role="status" className="text-xs text-muted">
+          {busy && "This can take a minute."}
+        </p>
+      </div>
     </form>
   );
 }

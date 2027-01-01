@@ -4,43 +4,45 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell } from "./notices/bell";
 import { useSession } from "./session";
+import { isCurrent, navItems } from "@/lib/nav";
 
 function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
-  const current = usePathname() === href;
+  const current = isCurrent(usePathname(), href);
   return (
     <Link
       href={href}
       aria-current={current ? "page" : undefined}
-      className={`inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline ${current ? "text-foreground" : "text-muted"}`}
+      className={`inline-flex min-h-9 items-center text-sm underline-offset-4 hover:text-foreground hover:underline pointer-coarse:min-h-11 ${current ? "font-medium text-foreground" : "text-muted"}`}
     >
       {children}
     </Link>
   );
 }
 
+/** The top header, for signed out visitors and the public pages. Its links are the same as the side menu's. */
 export function Header() {
   const { config, user } = useSession();
+  const menu = user ? navItems(config, user) : null;
   return (
     <header className="border-b border-border">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2">
-        <Link href="/" className="inline-flex min-h-11 items-center font-medium">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-1">
+        <Link href="/" className="inline-flex min-h-9 items-center font-medium pointer-coarse:min-h-11">
           {config.app_name}
         </Link>
-        <nav aria-label="Main" className="flex flex-wrap gap-x-4">
-          {user ? (
+        <nav aria-label="Main" className="flex flex-wrap gap-x-4 gap-y-1">
+          {menu ? (
             <>
-              {config.insights && <NavLink href="/insights">Insights</NavLink>}
-              {config.files && <NavLink href="/files">Files</NavLink>}
-              {config.boards && <NavLink href="/boards">Boards</NavLink>}
-              {config.tables && <NavLink href="/tables">Tables</NavLink>}
-              {config.forms_app && <NavLink href="/forms">Forms</NavLink>}
-              {config.crm && <NavLink href="/crm">CRM</NavLink>}
-              {config.money && <NavLink href="/money">Money</NavLink>}
-              {config.meetings && <NavLink href="/meetings">Meetings</NavLink>}
-              {config.teams && <NavLink href="/teams">Teams</NavLink>}
-              {user.assistant && <NavLink href="/assistant">Assistant</NavLink>}
-              {config.automations && <Bell />}
-              <NavLink href="/account">Account</NavLink>
+              {menu.main.map((item) => (
+                <NavLink key={item.key} href={item.href}>
+                  {item.title}
+                </NavLink>
+              ))}
+              {menu.notices && <Bell />}
+              {menu.foot.map((item) => (
+                <NavLink key={item.key} href={item.href}>
+                  {item.title}
+                </NavLink>
+              ))}
             </>
           ) : (
             <>

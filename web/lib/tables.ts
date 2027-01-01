@@ -161,8 +161,8 @@ export function widthOf(view: TableView, columnId: string): number {
   return (view.options.widths as Record<string, number> | undefined)?.[columnId] ?? DEFAULT_WIDTH;
 }
 
-/** A row's height in pixels for the view's height. The grid counts rows by it. */
-export const ROW_HEIGHT = { short: 32, medium: 48, tall: 96 } as const;
+/** A row's height in pixels for the view's height. The grid counts rows by it. The medium row is the default, and is 36px to read calm and compact. */
+export const ROW_HEIGHT = { short: 32, medium: 36, tall: 96 } as const;
 
 export function rowHeightOf(view: TableView): number {
   return ROW_HEIGHT[(view.options.height as keyof typeof ROW_HEIGHT | undefined) ?? "medium"];

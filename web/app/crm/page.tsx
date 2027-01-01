@@ -24,19 +24,19 @@ function Overview() {
   }, [fail]);
 
   return (
-    <Page title="CRM">
+    <Page title="CRM" wide>
       {error && (
-        <p role="alert" className="mt-4">
+        <p role="alert">
           {error}
         </p>
       )}
       {!teams && !error && (
-        <p role="status" className="mt-6">
+        <p role="status">
           Loading
         </p>
       )}
       {teams?.length === 0 && (
-        <p className="mt-6">
+        <p>
           You have no team yet. <Link href="/teams" className="link">Make a team</Link> to start a CRM.
         </p>
       )}
@@ -56,36 +56,38 @@ function TeamCrms({ team }: { team: TeamSummary }) {
   }, [team.id, fail]);
 
   return (
-    <section aria-label={team.name} className="mt-10">
-      <h2>{team.name}</h2>
+    <section aria-label={team.name} className="mt-8 flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base">{team.name}</h2>
+        {team.role !== "viewer" && <MakeCrm team={team} />}
+      </div>
       {error && (
-        <p role="alert" className="mt-2">
+        <p role="alert">
           {error}
         </p>
       )}
       {!crms && !error && (
-        <p role="status" className="mt-2">
+        <p role="status">
           Loading
         </p>
       )}
       {crms?.length === 0 && (
-        <p className="mt-2">
-          No CRM yet. {team.role === "viewer" ? "Ask a member to make one." : "Make one below to start."}
+        <p className="text-muted">
+          No CRM yet. {team.role === "viewer" ? "Ask a member to make one." : "Use New CRM to start."}
         </p>
       )}
       {crms && crms.length > 0 && (
-        <ul className="mt-2 divide-y divide-border">
+        <ul className="list">
           {crms.map((crm) => (
-            <li key={crm.id} className="py-2">
-              <Link href={`/crm/${crm.id}`} className="link">
-                {crm.title}
-              </Link>{" "}
-              <span className="text-sm text-muted">{crm.currency}</span>
+            <li key={crm.id}>
+              <Link href={`/crm/${crm.id}`} className="list-row">
+                <span className="min-w-0 flex-1 truncate font-medium">{crm.title}</span>
+                <span className="text-xs text-muted">{crm.currency}</span>
+              </Link>
             </li>
           ))}
         </ul>
       )}
-      {team.role !== "viewer" && <MakeCrm team={team} />}
     </section>
   );
 }

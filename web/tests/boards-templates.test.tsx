@@ -50,11 +50,17 @@ const region = async (name: string) => {
   await area.findByRole("link", { name: "Plan" });
   return area;
 };
+// The form for a new board is in a panel that opens from "New board".
+const making = async (name: string) => {
+  const area = await region(name);
+  await userEvent.click(area.getByRole("button", { name: "New board" }));
+  return within(await screen.findByRole("dialog", { name: `New board in ${name}` }));
+};
 const sent = (calls: ReturnType<typeof open>, route: string) => calls.filter((call) => call.route === route);
 
 test("offers three empty lists, our templates or the team's own to start from", async () => {
   overview();
-  const choice = (await region("Crew")).getByRole("combobox", { name: "Start from" });
+  const choice = (await making("Crew")).getByRole("combobox", { name: "Start from" });
   expect(within(choice).getAllByRole("option").map((option) => option.textContent)).toEqual([
     "Three empty lists",
     "Weekly plan",
@@ -65,14 +71,14 @@ test("offers three empty lists, our templates or the team's own to start from", 
 
 test("leaves out the team group when every template of the team is archived", async () => {
   overview({ "GET /api/teams/t1/templates": () => json({ ours: [ours, event], team: [old] }) });
-  const choice = (await region("Crew")).getByRole("combobox", { name: "Start from" });
+  const choice = (await making("Crew")).getByRole("combobox", { name: "Start from" });
   expect(within(choice).queryByRole("group", { name: "Your team" })).toBeNull();
   expect(within(choice).queryByRole("option", { name: "Old template" })).toBeNull();
 });
 
 test("shows what the chosen template of ours is about", async () => {
   overview();
-  const choice = (await region("Crew")).getByRole("combobox", { name: "Start from" });
+  const choice = (await making("Crew")).getByRole("combobox", { name: "Start from" });
   await userEvent.selectOptions(choice, "weekly");
   expect(screen.getByText("A plan for each week.")).toBeInTheDocument();
   await userEvent.selectOptions(choice, "");
@@ -81,7 +87,7 @@ test("shows what the chosen template of ours is about", async () => {
 
 test("makes the board from the chosen template and opens it", async () => {
   const calls = overview({ "POST /api/teams/t1/boards": () => json({ id: "b9", title: "New", colour: "blue", archived: false }, 201) });
-  const area = await region("Crew");
+  const area = await making("Crew");
   await userEvent.type(area.getByRole("textbox", { name: "Board name" }), "New");
   await userEvent.selectOptions(area.getByRole("combobox", { name: "Start from" }), "weekly");
   await userEvent.click(area.getByRole("button", { name: "Make the board" }));
@@ -91,7 +97,7 @@ test("makes the board from the chosen template and opens it", async () => {
 
 test("makes an empty board, with no template sent, when none is chosen", async () => {
   const calls = overview({ "POST /api/teams/t1/boards": () => json({ id: "b9", title: "New", colour: "blue", archived: false }, 201) });
-  const area = await region("Crew");
+  const area = await making("Crew");
   await userEvent.type(area.getByRole("textbox", { name: "Board name" }), "New");
   await userEvent.click(area.getByRole("button", { name: "Make the board" }));
   const body = sent(calls, "POST /api/teams/t1/boards")[0].body as object;

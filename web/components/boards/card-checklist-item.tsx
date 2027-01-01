@@ -63,12 +63,12 @@ export function ItemRow({
 
   if (draft === null)
     return (
-      <li className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2">
+      <li className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-1 items-center gap-2 break-words">
           <input type="checkbox" checked={item.done} disabled={busy} onChange={(event) => tick(event.target.checked)} />
           {item.text}
         </label>
-        <button type="button" className="button-quiet" aria-label={`Edit the item ${item.text}`} disabled={busy} onClick={() => setDraft(item.text)}>
+        <button type="button" className="button-plain shrink-0" aria-label={`Edit the item ${item.text}`} disabled={busy} onClick={() => setDraft(item.text)}>
           Edit
         </button>
       </li>
@@ -88,20 +88,21 @@ export function ItemRow({
           onChange={(event) => setDraft(event.target.value)}
         />
         <Talk />
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-1">
           <button className="button-quiet" aria-label={`Save the text of ${item.text}`} disabled={busy || draft === item.text}>
             Save
           </button>
-          <button type="button" className="button-quiet" onClick={() => setDraft(null)}>
+          <button type="button" className="button-plain" onClick={() => setDraft(null)}>
             Cancel
           </button>
-          <button type="button" className="button-quiet" aria-label={`Move ${item.text} up`} disabled={busy || first} onClick={() => move(above)}>
+          <button type="button" className="button-plain" aria-label={`Move ${item.text} up`} disabled={busy || first} onClick={() => move(above)}>
             Up
           </button>
-          <button type="button" className="button-quiet" aria-label={`Move ${item.text} down`} disabled={busy || last} onClick={() => move(below)}>
+          <button type="button" className="button-plain" aria-label={`Move ${item.text} down`} disabled={busy || last} onClick={() => move(below)}>
             Down
           </button>
           <Ask
+            plain
             label="Delete"
             name={`Delete the item ${item.text}`}
             question={`Delete the item ${item.text}? This cannot be undone.`}

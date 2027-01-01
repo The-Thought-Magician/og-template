@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Board } from "@/lib/api";
-import { Column, NewTitle } from "./column";
+import { AddButton, Column, NewTitle } from "./column";
 import { stays } from "./drop";
 import { type Act, type Move } from "./use-board";
 import { useDrag } from "./use-drag";
@@ -33,6 +33,7 @@ export function Lists({
   const editable = board.role !== "viewer";
   const area = useRef<HTMLDivElement>(null);
   const back = useRef<Return | null>(null);
+  const [addingList, setAddingList] = useState(false);
   const { drag, start, cancel, ghost } = useDrag(area, editable, (cardId, spot) => {
     const card = board.cards.find((item) => item.id === cardId);
     if (card && !stays(board, card, spot)) void move(cardId, spot.listId, spot.before);
@@ -65,12 +66,12 @@ export function Lists({
   const dragged = drag ? board.cards.find((card) => card.id === drag.cardId) : undefined;
 
   return (
-    <div role="region" aria-label="Lists" tabIndex={-1} ref={area} className="relative flex items-start gap-4 overflow-x-auto pb-2">
+    <div role="region" aria-label="Lists" tabIndex={-1} ref={area} className="relative flex min-h-[60dvh] flex-1 items-stretch gap-3 overflow-x-auto pb-2 lg:min-h-0">
       <div
         ref={ghost}
         aria-hidden="true"
         hidden={!drag}
-        className="pointer-events-none fixed top-0 left-0 z-50 max-w-48 rounded-md border border-border bg-background px-3 py-2 text-sm shadow-lg"
+        className="pointer-events-none fixed top-0 left-0 z-50 max-w-48 rounded-md border border-border bg-surface px-3 py-2 text-sm"
       >
         {dragged?.title}
       </div>
@@ -91,16 +92,22 @@ export function Lists({
           onArchived={() => area.current!.focus()}
         />
       ))}
-      {editable && (
-        <NewTitle
-          label="Title of the new list"
-          button="Add list"
-          path={`/api/boards/${board.id}/lists`}
-          done="Added the list."
-          act={act}
-          className="panel flex w-72 shrink-0 flex-col gap-2 sm:w-80"
-        />
-      )}
+      {editable &&
+        (addingList ? (
+          <NewTitle
+            label="Title of the new list"
+            button="Add list"
+            path={`/api/boards/${board.id}/lists`}
+            done="Added the list."
+            act={act}
+            className="flex w-64 shrink-0 flex-col gap-2 self-start rounded-lg border border-border p-2 sm:w-72"
+            onDone={() => setAddingList(false)}
+          />
+        ) : (
+          <div className="w-64 shrink-0 self-start sm:w-72">
+            <AddButton label="Add a list" open={addingList} onOpen={() => setAddingList(true)} />
+          </div>
+        ))}
     </div>
   );
 }

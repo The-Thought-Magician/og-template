@@ -29,9 +29,11 @@ beforeEach(() => {
   url.search = "";
 });
 
-const note = () => within(screen.getByRole("region", { name: "Read a note" }));
+const note = () => within(screen.getByRole("dialog", { name: "Read a note" }));
 
+// The reader is a panel that a person opens from the Tasks tab.
 async function readTheNote(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Read a note" }));
   const box = await screen.findByRole("textbox", { name: "Paste a signature, an email or a note" });
   await user.type(box, "Ada Lovelace, ada@example.com, Acme");
   await user.click(screen.getByRole("button", { name: "Read the note" }));
@@ -64,6 +66,7 @@ describe("reading a note", () => {
   test("a failed reading is said", async () => {
     const user = userEvent.setup();
     open(<CrmPage />, routes({ "POST /api/crm/c1/suggest": () => json({ detail: "Today's AI requests are used up." }, 429) }));
+    await user.click(await screen.findByRole("button", { name: "Read a note" }));
     const box = await screen.findByRole("textbox", { name: "Paste a signature, an email or a note" });
     await user.type(box, "Hi");
     await user.click(screen.getByRole("button", { name: "Read the note" }));
@@ -132,7 +135,7 @@ describe("reading a note", () => {
     expect(screen.getAllByRole("textbox", { name: "Name" })).toHaveLength(1);
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada");
     expect(screen.getByRole("checkbox", { name: "Save this person" })).toBeChecked();
-    expect(screen.getByRole("heading", { name: "Read a note" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Save the ticked lines" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Saved 1 line.");
     expect(calls.filter((call) => call.route === "POST /api/tables/t3/rows")).toHaveLength(3);
@@ -187,12 +190,24 @@ describe("reading a note", () => {
   test("the note reader is off with AI off, and a viewer has none", async () => {
     open(<CrmPage />, routes({ "GET /api/config": () => on(false) }));
     await screen.findByRole("heading", { name: "Tasks" });
-    expect(screen.queryByRole("region", { name: "Read a note" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read a note" })).toBeNull();
   });
 
   test("a viewer does not see the note reader", async () => {
     open(<CrmPage />, routes({}, "viewer"));
     await screen.findByRole("heading", { name: "Tasks" });
-    expect(screen.queryByRole("region", { name: "Read a note" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read a note" })).toBeNull();
+  });
+});
+
+describe("the reader's panel", () => {
+  test("Close shuts it, and the lines read are still there when it is opened again", async () => {
+    const user = userEvent.setup();
+    open(<CrmPage />, routes({ "POST /api/crm/c1/suggest": () => json(proposal) }));
+    await readTheNote(user);
+    await user.click(note().getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Read a note" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Read a note" }));
+    expect(screen.getByRole("button", { name: "Save the ticked lines" })).toBeInTheDocument();
   });
 });

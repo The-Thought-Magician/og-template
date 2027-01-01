@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import BookPage from "@/app/tables/[id]/page";
@@ -40,9 +40,17 @@ test.each([
   url.search = "table=t1";
   open(<BookPage />, { ...on(ai), ...rows, "GET /api/books/i1": () => json(book(role)) });
   await screen.findByRole("heading", { name: "Plan" });
-  expect(screen.queryByRole("heading", { name: "Change it" }) !== null).toBe(shown);
-  expect(screen.queryByRole("button", { name: "Undo the last AI change" }) !== null).toBe(shown);
+  expect(screen.queryByRole("button", { name: "Change it" }) !== null).toBe(shown);
+  if (shown) {
+    await openPanel("Change it");
+    expect(screen.getByRole("button", { name: "Undo the last AI change" })).toBeInTheDocument();
+  }
 });
+
+/** Opens a panel of the book page's head, such as Ask the book. */
+async function openPanel(name: string) {
+  await userEvent.click(await screen.findByRole("button", { name }));
+}
 
 test("sample rows are marked Sample", async () => {
   url.search = "table=t1";
@@ -58,8 +66,9 @@ test("a change adds at once and says what it made", async () => {
     "GET /api/books/i1": () => json(book()),
     "POST /api/books/i1/change": () => json({ done: "Made 1 table.", left_out: ["Form Join: is not in this book."], plan: null, remove: [] }),
   });
+  await openPanel("Change it");
   await userEvent.type(await screen.findByLabelText("What should change?"), "Add a table");
-  await userEvent.click(screen.getByRole("button", { name: "Change it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Change it" })).getByRole("button", { name: "Change it" }));
   expect(await screen.findByText("Made 1 table.")).toBeInTheDocument();
   expect(screen.getByText("Form Join: is not in this book.")).toBeInTheDocument();
   expect(calls.find((call) => call.route === "POST /api/books/i1/change")?.body).toEqual({ text: "Add a table" });
@@ -77,8 +86,9 @@ test("removals are listed with their counts and run only after a yes", async () 
       () => json({ done: "Removed table Plans.", left_out: [], plan: null, remove: [] }),
     ],
   });
+  await openPanel("Change it");
   await userEvent.type(await screen.findByLabelText("What should change?"), "Drop Plans");
-  await userEvent.click(screen.getByRole("button", { name: "Change it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Change it" })).getByRole("button", { name: "Change it" }));
   expect(await screen.findByText("Remove table Plans with 2 rows.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Make these changes" }));
   await userEvent.click(screen.getByRole("button", { name: "Make them" }));
@@ -95,8 +105,9 @@ test("Keep the book sends nothing more", async () => {
     "GET /api/books/i1": () => json(book()),
     "POST /api/books/i1/change": () => json({ done: null, left_out: [], plan: "p1", remove: ["Remove table Plans with 0 rows."] }),
   });
+  await openPanel("Change it");
   await userEvent.type(await screen.findByLabelText("What should change?"), "Drop Plans");
-  await userEvent.click(screen.getByRole("button", { name: "Change it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Change it" })).getByRole("button", { name: "Change it" }));
   await userEvent.click(await screen.findByRole("button", { name: "Make these changes" }));
   await userEvent.click(screen.getByRole("button", { name: "Keep the book" }));
   expect(calls.filter((call) => call.route === "POST /api/books/i1/change")).toHaveLength(1);
@@ -110,6 +121,7 @@ test("Undo shows the sentence the server refuses with", async () => {
     "GET /api/books/i1": () => json(book()),
     "POST /api/books/i1/undo": () => json({ detail: "Someone changed these since, so Undo cannot take them back." }, 409),
   });
+  await openPanel("Change it");
   await userEvent.click(await screen.findByRole("button", { name: "Undo the last AI change" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Someone changed these since, so Undo cannot take them back.");
 });
@@ -122,6 +134,7 @@ test("Undo that works says so", async () => {
     "GET /api/books/i1": () => json(book()),
     "POST /api/books/i1/undo": () => new Response(null, { status: 204 }),
   });
+  await openPanel("Change it");
   await userEvent.click(await screen.findByRole("button", { name: "Undo the last AI change" }));
   expect(await screen.findByText("Undid the last AI change.")).toBeInTheDocument();
   expect(calls.some((call) => call.route === "POST /api/books/i1/undo")).toBe(true);
@@ -135,6 +148,7 @@ test("Remove the samples asks first and removes only the samples", async () => {
     "GET /api/books/i1": () => json({ ...book(), samples: 2 }),
     "DELETE /api/books/i1/samples": () => new Response(null, { status: 204 }),
   });
+  await openPanel("Change it");
   await userEvent.click(await screen.findByRole("button", { name: "Remove the sample rows" }));
   expect(screen.getByText("Remove the sample rows? Other rows stay.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Remove them" }));

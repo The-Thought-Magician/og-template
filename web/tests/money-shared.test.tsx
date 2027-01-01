@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { SharedCosts } from "@/components/money/shared-costs";
@@ -28,14 +28,14 @@ afterEach(() => vi.restoreAllMocks());
 describe("who owes whom", () => {
   test("each person is said to be owed, to owe, or to be square", async () => {
     open(<SharedCosts ctx={ctxOf()} />, reads);
-    expect(await screen.findByText(/^Ada: is owed .*50\.00$/)).toBeInTheDocument();
-    expect(screen.getByText(/^Team member: owes .*50\.00$/)).toBeInTheDocument();
-    expect(screen.getByText("Someone who left: is square")).toBeInTheDocument();
+    expect(await screen.findByText(/^You are owed .*50\.00$/)).toBeInTheDocument();
+    expect(screen.getByText(/^bo@example\.com owes .*50\.00$/)).toBeInTheDocument();
+    expect(screen.getByText("Someone who left is square")).toBeInTheDocument();
   });
 
   test("the payments that settle it are listed, and a payment with someone who left cannot be settled here", async () => {
     open(<SharedCosts ctx={ctxOf()} />, reads);
-    expect(await screen.findByText(/^Team member pays Ada .*50\.00$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^bo@example\.com pays You .*50\.00$/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Settle up" })).toHaveLength(1);
   });
 
@@ -123,12 +123,12 @@ describe("past payments", () => {
       "DELETE /api/settlements/s1": () => new Response(null, { status: 204 }),
     });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Remove the payment from Team member to Ada" }));
+    await user.click(await screen.findByRole("button", { name: "Remove the payment from bo@example.com to You" }));
     await user.click(screen.getByRole("button", { name: "Keep it" }));
     expect(calls.some((call) => call.route === "DELETE /api/settlements/s1")).toBe(false);
-    await user.click(screen.getByRole("button", { name: "Remove the payment from Team member to Ada" }));
+    await user.click(screen.getByRole("button", { name: "Remove the payment from bo@example.com to You" }));
     await user.click(screen.getByRole("button", { name: "Remove it" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Removed the payment from Team member to Ada.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Removed the payment from bo@example.com to You.");
     expect(screen.getByRole("heading", { name: "Past payments" })).toHaveFocus();
   });
 
@@ -137,7 +137,7 @@ describe("past payments", () => {
       ...reads,
       "DELETE /api/settlements/s1": () => json({ detail: "Not yours." }, 403),
     });
-    expect(await screen.findByText(/^Team member paid Ada .*20\.00 on /)).toBeInTheDocument();
+    expect(await screen.findByText(/^bo@example\.com paid Ada .*20\.00 on /)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Remove the payment/ })).not.toBeInTheDocument();
   });
 
@@ -147,8 +147,19 @@ describe("past payments", () => {
       "DELETE /api/settlements/s1": () => json({ detail: "Not yours." }, 403),
     });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Remove the payment from Team member to Ada" }));
+    await user.click(await screen.findByRole("button", { name: "Remove the payment from bo@example.com to Ada" }));
     await user.click(screen.getByRole("button", { name: "Remove it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not yours.");
   });
+});
+
+test("the Settle up panel closes with Close, and nothing is recorded", async () => {
+  const calls = open(<SharedCosts ctx={ctxOf()} />, reads);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Settle up" }));
+  const panel = screen.getByRole("dialog", { name: "Settle up" });
+  await user.click(within(panel).getByRole("button", { name: "Close" }));
+  fireEvent(panel, new Event("close"));
+  expect(screen.queryByRole("dialog", { name: "Settle up" })).toBeNull();
+  expect(calls.some((call) => call.route === "POST /api/ledgers/l1/settle")).toBe(false);
 });

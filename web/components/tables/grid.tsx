@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { Ask } from "@/components/ask";
 import { Here, usePresence } from "@/components/presence";
+import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
 import { api, type Book, type BookTable, type TableColumn, type TableRow, type TableView } from "@/lib/api";
 import { editorOf, gridWords } from "@/lib/presence";
-import { cellText, counted, type Context, copyText, fromTsv, isEmpty, isWorkedOut, orderedColumns, parseText, rowHeightOf, shownColumns, toTsv, widthOf, WIDTH_LIMITS } from "@/lib/tables";
+import { cellText, counted, type Context, copyText, fromTsv, isEmpty, isWorkedOut, KIND_NAMES, orderedColumns, parseText, rowHeightOf, shownColumns, toTsv, widthOf, WIDTH_LIMITS } from "@/lib/tables";
 import { ColumnMenu } from "./column-menu";
 import { Editor } from "./editors";
 import { LinkNames } from "./link-names";
@@ -266,20 +267,21 @@ export function Grid(props: GridProps) {
   const cols = columns.length + 1;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <Here words={(person) => gridWords(person, rows.map((item) => item.id), Object.fromEntries(columns.map((column) => [column.id, column.title])))} />
-      <div className="relative overflow-x-auto rounded-lg border border-border">
+      {/* The grid scrolls inside its own frame, so the head and the first column stay in view while the rows move. */}
+      <div className="relative min-h-0 flex-1 overflow-auto rounded-lg border border-border">
         <table role="grid" aria-rowcount={total + 1} aria-colcount={cols} className="w-max min-w-full border-collapse text-left" onKeyDown={onKeyDown} onCopy={onCopy} onPaste={(event) => void onPaste(event)}>
           <thead>
             <tr role="row" aria-rowindex={1}>
-              <th role="columnheader" className="sm:sticky sm:left-0 bg-surface px-2 py-2 font-medium">
+              <th role="columnheader" className="sticky top-0 left-0 z-20 bg-surface px-2 py-2 font-medium">
                 <span className="sr-only">Select rows</span>
               </th>
               {columns.map((column) => (
                 <th
                   key={column.id}
                   role="columnheader"
-                  className="relative bg-surface px-2 py-2 font-medium"
+                  className="sticky top-0 z-10 bg-surface px-2 py-2 font-medium"
                   style={{ width: widthOf(view, column.id), minWidth: widthOf(view, column.id), maxWidth: widthOf(view, column.id) }}
                   aria-sort={sortOf(column) === undefined ? undefined : sortOf(column) === "desc" ? "descending" : "ascending"}
                 >
@@ -291,6 +293,8 @@ export function Grid(props: GridProps) {
                   ) : (
                     <span className="px-2">{column.title}</span>
                   )}
+                  {/* The kind in small words, so that a column's values can be read without opening it. */}
+                  <span className="block truncate px-2 text-xs font-normal text-muted">{KIND_NAMES[column.kind]}</span>
                 </th>
               ))}
             </tr>
@@ -303,39 +307,43 @@ export function Grid(props: GridProps) {
               const index = first + offset;
               return (
                 <tr key={row.id} role="row" aria-rowindex={index + 2} aria-selected={picked.has(row.id)} style={{ height }} className="border-t border-border">
-                  <td role="gridcell" className="sm:sticky sm:left-0 bg-background px-2">
-                    <span className="flex items-center gap-2 whitespace-nowrap">
+                  <td role="gridcell" className="sticky left-0 z-[1] bg-background px-2">
+                    <span className="flex items-center gap-1 whitespace-nowrap">
                       {row.sample && <span className="text-xs text-muted">Sample</span>}
                       {member && (
-                        <span className="flex items-center gap-2">
+                        <span className="flex items-center gap-1">
                           <input type="checkbox" aria-label={`Select row ${index + 1}`} className="size-5 accent-accent" checked={picked.has(row.id)} onChange={(event) => {
                             const next = new Set(picked);
                             if (event.target.checked) next.add(row.id);
                             else next.delete(row.id);
                             setPicked(next);
                           }} />
-                          <select aria-label={`Move row ${index + 1}`} className="w-20 rounded border border-control bg-surface text-sm" value="" onChange={(event) => {
-                            const target = event.target.value;
-                            if (target === "top") void move(row.id, rows[0].id);
-                            else if (target === "up") void move(row.id, rows[index - 1].id);
-                            else if (target === "down") void move(row.id, rows[index + 2]?.id ?? null);
-                            else void move(row.id, null);
-                          }}>
-                            <option value="">Move</option>
-                            {index > 0 && <option value="top">To the top</option>}
-                            {index > 0 && <option value="up">Up</option>}
-                            {index < rows.length - 1 && <option value="down">Down</option>}
-                            {index < rows.length - 1 && <option value="bottom">To the bottom</option>}
-                          </select>
+                          {/* The rare move is a native list laid over a more icon, so a row shows few controls. */}
+                          <span className="icon-button relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+                            <Icon name="ellipsis" />
+                            <select aria-label={`Move row ${index + 1}`} className="absolute inset-0 size-full cursor-pointer opacity-0" value="" onChange={(event) => {
+                              const target = event.target.value;
+                              if (target === "top") void move(row.id, rows[0].id);
+                              else if (target === "up") void move(row.id, rows[index - 1].id);
+                              else if (target === "down") void move(row.id, rows[index + 2]?.id ?? null);
+                              else void move(row.id, null);
+                            }}>
+                              <option value="">Move</option>
+                              {index > 0 && <option value="top">To the top</option>}
+                              {index > 0 && <option value="up">Up</option>}
+                              {index < rows.length - 1 && <option value="down">Down</option>}
+                              {index < rows.length - 1 && <option value="bottom">To the bottom</option>}
+                            </select>
+                          </span>
                         </span>
                       )}
                       {record && (
-                        <Link href={record(row.id)} className="link min-h-9 px-2 py-1 text-sm" aria-label={`Record of row ${index + 1}`}>
+                        <Link href={record(row.id)} className="link px-2 text-sm" aria-label={`Record of row ${index + 1}`}>
                           Record
                         </Link>
                       )}
-                      <button type="button" className="button-quiet min-h-9 px-2 py-1 text-sm" aria-label={`Open row ${index + 1}`} onClick={() => open(row.id)}>
-                        Open
+                      <button type="button" className="icon-button" aria-label={`Open row ${index + 1}`} title="Open" onClick={() => open(row.id)}>
+                        <Icon name="expand" />
                       </button>
                     </span>
                   </td>
@@ -394,35 +402,36 @@ export function Grid(props: GridProps) {
         </table>
       </div>
       {note && <p role="status">{note}</p>}
-      <p className="text-sm text-muted">
-        {total === 1 ? "1 row" : `${total} rows`}
-        {hasMore ? ", and more below" : ""}.
-      </p>
-      {hasMore && (
-        <button type="button" className="button-quiet self-start" onClick={more}>
-          Show more rows
-        </button>
-      )}
-      {member && (
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="button-quiet" onClick={() => void add(1)}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {member && (
+          <button type="button" className="button-plain" onClick={() => void add(1)}>
+            <Icon name="plus" />
             Add a row
           </button>
-          {selectedRows.length > 0 && (
-            <Ask
-              label={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
-              name={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
-              question={`Remove ${counted(selectedRows.length, "row", "rows")}? They cannot be brought back.`}
-              yes="Remove the rows"
-              no="Keep them"
-              disabled={false}
-              onYes={async () => {
-                if (await remove(selectedRows.map((row) => row.id), `Removed ${counted(selectedRows.length, "row", "rows")}.`)) setPicked(new Set());
-              }}
-            />
-          )}
-        </div>
-      )}
+        )}
+        <p className="text-sm text-muted">
+          {total === 1 ? "1 row" : `${total} rows`}
+          {hasMore ? ", and more below" : ""}.
+        </p>
+        {hasMore && (
+          <button type="button" className="button-plain" onClick={more}>
+            Show more rows
+          </button>
+        )}
+        {member && selectedRows.length > 0 && (
+          <Ask
+            label={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
+            name={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
+            question={`Remove ${counted(selectedRows.length, "row", "rows")}? They cannot be brought back.`}
+            yes="Remove the rows"
+            no="Keep them"
+            disabled={false}
+            onYes={async () => {
+              if (await remove(selectedRows.map((row) => row.id), `Removed ${counted(selectedRows.length, "row", "rows")}.`)) setPicked(new Set());
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

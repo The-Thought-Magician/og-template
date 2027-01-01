@@ -12,7 +12,7 @@ export function SignInProblem() {
   const problem = useSearchParams().get("problem");
   if (!problem) return null;
   return (
-    <p role="alert" className="mt-6 max-w-sm">
+    <p role="alert">
       {MESSAGES.get(problem) ?? "The sign-in did not work. Try again."}
     </p>
   );

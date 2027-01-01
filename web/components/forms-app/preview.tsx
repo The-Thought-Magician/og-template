@@ -6,7 +6,8 @@ import type { FormPage, FormQuestion } from "@/lib/api";
 /** How the page looks to a visitor. Nothing here can be typed in; it shows the layout only. */
 export function Preview({ page, button }: { page: FormPage; button: string }) {
   return (
-    <section aria-label="How it looks" className="panel min-w-0">
+    // The preview keeps its own scroll, so it stays in view beside a long list of questions.
+    <section aria-label="How it looks" className="panel min-h-0 min-w-0 overflow-y-auto lg:h-full">
       {page.title && <h3 className="text-lg font-medium">{page.title}</h3>}
       {page.text && <p className="mt-1">{page.text}</p>}
       {page.questions.length === 0 && <p className="mt-4 text-muted">This page is empty.</p>}
