@@ -282,3 +282,85 @@ async def test_the_deal_stage_move_is_recorded_with_the_person_who_made_it(
     async with app.state.sessions() as session:
         saved = await session.get(CrmEntry, UUID(entry["id"]))
     assert saved is not None and saved.user_id == await user_id(app, "mia")
+
+
+async def test_the_writer_or_an_owner_corrects_and_removes_a_note_call_email_or_meeting(
+    join: Join, app: FastAPI
+) -> None:
+    ada, team, crm = await crm_with_roles(join, app)
+    people = await people_and_deals(app, ada, crm)
+    mia = await join("mia")
+    await add(app, team, "mia", "member")
+    ana = people["ana"]
+    url = f"/api/crm/{crm['id']}/rows/{ana}/entries"
+    mine = (await ok(ada.post(url, json={"kind": "note", "text": "Wrong"}))).json()
+    theirs = (await ok(mia.post(url, json={"kind": "call", "text": "Called"}))).json()
+    changed = await mia.post(
+        f"/api/crm/{crm['id']}/entries/{mine['id']}", json={"text": "Mine, changed"}
+    )
+    assert changed.status_code == 403
+    assert changed.json() == {"detail": "Only who wrote a line, or an owner, can change it."}
+    fixed = await ok(
+        mia.post(
+            f"/api/crm/{crm['id']}/entries/{theirs['id']}",
+            json={"text": "Called twice", "when": "2026-02-03T10:00:00Z"},
+        )
+    )
+    assert fixed.json()["text"] == "Called twice"
+    assert fixed.json()["at"].startswith("2026-02-03T10:00:00")
+    await ok(ada.post(f"/api/crm/{crm['id']}/entries/{theirs['id']}", json={"text": "Owner fix"}))
+    edited = await ok(
+        ada.post(f"/api/crm/{crm['id']}/entries/{mine['id']}", json={"text": "Right"})
+    )
+    assert edited.json()["text"] == "Right"
+    texts = [entry["text"] for entry in await timeline(ada, crm["id"], ana)]
+    assert "Right" in texts and "Owner fix" in texts
+    removed = await mia.delete(f"/api/crm/{crm['id']}/entries/{mine['id']}")
+    assert removed.status_code == 403
+    await ok(mia.delete(f"/api/crm/{crm['id']}/entries/{theirs['id']}"))
+    await ok(ada.delete(f"/api/crm/{crm['id']}/entries/{mine['id']}"))
+    assert await timeline(ada, crm["id"], ana) == []
+
+
+async def test_stage_and_joined_lines_cannot_be_changed_or_removed(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    people = await people_and_deals(app, ada, crm)
+    deals = crm["roles"]["deals"]
+    book = await shown(ada, crm["book_id"])
+    await change(ada, deals, people["deal"], {crm["roles"]["deals.stage"]: stage_id(book, "Offer")})
+    stage_line = (await timeline(ada, crm["id"], people["deal"]))[0]
+    other = await add_row(app, ada, crm["roles"]["people"], "Name", "Cy")
+    await ok(
+        ada.post(
+            f"/api/crm/{crm['id']}/merge",
+            json={"keep": other, "drop": people["bob"]},
+        )
+    )
+    joined = [e for e in await timeline(ada, crm["id"], other) if e["kind"] == "joined"]
+    for line in (stage_line, *joined):
+        for method in ("POST", "DELETE"):
+            response = await ada.request(
+                method, f"/api/crm/{crm['id']}/entries/{line['id']}", json={"text": "x"}
+            )
+            assert response.status_code == 409, (method, line["kind"])
+            assert response.json() == {
+                "detail": "Only notes, calls, emails and meetings can be changed or removed."
+            }
+
+
+async def test_a_line_of_another_crm_or_an_outsider_is_not_found(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    people = await people_and_deals(app, ada, crm)
+    line = await note(ada, crm["id"], people["ana"], "Hello")
+    other_crm = await make_crm(ada, crm["team_id"], "EUR")
+    wrong = await ada.post(f"/api/crm/{other_crm['id']}/entries/{line['id']}", json={"text": "x"})
+    assert wrong.status_code == 404
+    oli = await join("oli")
+    assert (await oli.delete(f"/api/crm/{crm['id']}/entries/{line['id']}")).status_code == 404
+    missing = await ada.delete(f"/api/crm/{crm['id']}/entries/{uuid4()}")
+    assert missing.status_code == 404
+    vic = await join("vic")
+    await add(app, crm["team_id"], "vic", "viewer")
+    assert (await vic.delete(f"/api/crm/{crm['id']}/entries/{line['id']}")).status_code == 403

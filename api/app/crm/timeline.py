@@ -27,6 +27,10 @@ NEEDS_TEXT = "Write what happened."
 NEEDS_MEETING = "Pick the meeting to put on the timeline."
 ONLY_MEETING = "Only a meeting can name a meeting."
 NOT_SHARED = "Pick a meeting that is shared with this team."
+NO_LINE = "No such line in this CRM."
+NOT_CHANGEABLE = "Only notes, calls, emails and meetings can be changed or removed."
+NOT_YOURS = "Only who wrote a line, or an owner, can change it."
+CHANGEABLE = ("note", "call", "email", "meeting")
 
 
 class Named(BaseModel):
@@ -39,6 +43,11 @@ class NewEntry(BaseModel):
     text: Comment | None = None
     when: Due | None = None
     meeting: UUID | None = None
+
+
+class EntryChange(BaseModel):
+    text: Comment | None = None
+    when: Due | None = None
 
 
 class Entry(BaseModel):
@@ -125,6 +134,60 @@ async def add_entry(
     await session.commit()
     tell(book.team_id, book.id)
     return shown
+
+
+async def own_line(
+    session: AsyncSession, crm: CrmBook, user_id: UUID, role: str, line_id: UUID
+) -> CrmEntry:
+    """A line of this CRM that the person may change: a note, call, email or meeting they wrote,
+    or any of them for an owner. Stage moves and joins are kept as they happened."""
+    entry = await session.scalar(
+        select(CrmEntry).where(CrmEntry.id == line_id, CrmEntry.crm_id == crm.id)
+    )
+    if entry is None:
+        raise HTTPException(404, NO_LINE)
+    if entry.kind not in CHANGEABLE:
+        raise HTTPException(409, NOT_CHANGEABLE)
+    if role != "owner" and entry.user_id != user_id:
+        raise HTTPException(403, NOT_YOURS)
+    return entry
+
+
+@router.post("/crm/{crm_id}/entries/{entry_id}")
+async def change_entry(
+    crm_id: UUID,
+    entry_id: UUID,
+    body: EntryChange,
+    user: CurrentUser,
+    session: Session,
+    tell: BookTeller,
+) -> Entry:
+    crm, book, role = await find(session, CrmBook, crm_id, user.id, "member")
+    entry = await own_line(session, crm, user.id, role, entry_id)
+    if body.text is not None:
+        entry.text = body.text
+    if body.when is not None:
+        entry.at = body.when.astimezone(UTC)
+    await session.flush()
+    shown = (await shown_entries(session, [entry]))[0]
+    await session.commit()
+    tell(book.team_id, book.id)
+    return shown
+
+
+@router.delete("/crm/{crm_id}/entries/{entry_id}", status_code=204)
+async def remove_entry(
+    crm_id: UUID,
+    entry_id: UUID,
+    user: CurrentUser,
+    session: Session,
+    tell: BookTeller,
+) -> None:
+    crm, book, role = await find(session, CrmBook, crm_id, user.id, "member")
+    entry = await own_line(session, crm, user.id, role, entry_id)
+    await session.delete(entry)
+    await session.commit()
+    tell(book.team_id, book.id)
 
 
 async def timeline_of(session: AsyncSession, crm: CrmBook, row: TableRow) -> list[CrmEntry]:
