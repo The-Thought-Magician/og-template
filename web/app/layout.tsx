@@ -1,4 +1,5 @@
 import { Schibsted_Grotesk } from "next/font/google";
+import { SiteHeader } from "@/components/chrome";
 import { Consent, PrivacyLink } from "@/components/consent";
 import { Header } from "@/components/header";
 import { Platforms } from "@/components/platforms";
@@ -13,7 +14,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <SessionProvider>
           <Consent />
-          <Header />
+          <SiteHeader>
+            <Header />
+          </SiteHeader>
           <main>{children}</main>
           <PrivacyLink />
           <Platforms />

@@ -2,11 +2,12 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { TeamForms } from "@/components/forms-app/team-forms";
+import type { Role } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
 import { config, json, open, user } from "./server";
 import { router } from "./navigation";
 
-const team = (role: string) => ({ id: "t1", name: "Acme", role, pro: false });
+const team = (role: Role) => ({ id: "t1", name: "Acme", role, pro: false });
 const templates = [{ key: "contact", title: "Contact us", about: "Name, email and a message." }];
 const question = (key: string, label: string) => ({ key, kind: "text" as const, label, help: "", required: false, column: null, choices: [], rows: [], show_when: null, logic: [] });
 const draft = {
@@ -14,7 +15,7 @@ const draft = {
   design: { ...blankDesign(), pages: [{ key: "p1", title: "", text: "", questions: [question("name", "Your name"), question("mail", "Your email")] }] },
 };
 
-function page(role = "member", ai = false, routes: Parameters<typeof open>[1] = {}) {
+function page(role: Role = "member", ai = false, routes: Parameters<typeof open>[1] = {}) {
   return open(<TeamForms team={team(role)} />, {
     "GET /api/config": () => json({ ...config, forms_app: true, ai }),
     "GET /api/auth/me": () => json(user),
