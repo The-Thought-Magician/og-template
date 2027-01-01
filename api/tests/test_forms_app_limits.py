@@ -409,3 +409,41 @@ async def test_a_count_goes_up_once_for_each_event_of_the_day(join: Join, app: F
     async with app.state.sessions() as session:
         assert await session.scalar(select(FormCount.count).where(FormCount.event == "answer")) == 2
         assert await answers_total(session, UUID(made)) == 2
+
+
+async def test_an_address_waits_for_at_most_three_links_to_one_form(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, made, table = await setup(join)
+    await ok(change(ada, made, design_with(EMAIL, one_answer_an_email=True)))
+    token = await token_of(ada, made)
+    mail = await column_of(app, table, "Mail")
+    for _ in range(3):
+        assert (await send(ada, token, {mail: "ada@example.com"})).status_code == 201
+    mails = len(app.state.email.sent)
+    over = await send(ada, token, {mail: "ADA@example.com"})
+    assert over.status_code == 201
+    assert over.json()["thanks"] == CHECK_MAIL
+    assert len(app.state.email.sent) == mails
+    async with app.state.sessions() as session:
+        assert await session.scalar(select(func.count()).select_from(FormPending)) == 3
+
+
+async def test_an_address_waits_for_at_most_ten_links_over_all_forms(
+    join: Join, app: FastAPI
+) -> None:
+    ada, team, _, _ = await setup(join)
+    tokens: list[tuple[str, str]] = []
+    for number in range(4):
+        path = f"/api/teams/{team}/form-apps"
+        made = (await ok(ada.post(path, json={"title": f"Form {number}"}))).json()
+        await ok(change(ada, made["id"], design_with(EMAIL, one_answer_an_email=True)))
+        mail = await column_of(app, made["table_id"], "Mail")
+        tokens.append((await token_of(ada, made["id"]), mail))
+    mails = len(app.state.email.sent)
+    for token, mail in tokens:
+        for _ in range(3):
+            assert (await send(ada, token, {mail: "ada@example.com"})).status_code == 201
+    assert len(app.state.email.sent) - mails == 10
+    async with app.state.sessions() as session:
+        assert await session.scalar(select(func.count()).select_from(FormPending)) == 10

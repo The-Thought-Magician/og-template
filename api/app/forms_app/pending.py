@@ -6,9 +6,10 @@ written when the link is opened (see app/forms_app/confirm.py).
 
 import secrets
 from datetime import timedelta
+from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.boards.share import TOKEN_BYTES, digest
@@ -20,6 +21,10 @@ from app.platforms.email import Email, Sender
 from app.tables.form_rules import FULL
 
 LIFETIME = timedelta(days=1)
+# Links waiting for one address: at most this many for each form, and this many over all forms. A
+# link waits for a day, so this also caps what one address is sent in a day.
+LINKS_PER_FORM = 3
+LINKS_PER_ADDRESS = 10
 CHECK_MAIL = "Check your email. Open the link in it to send your answer."
 EMAIL_NEEDED = "Give an email address, so that the answer can be confirmed."
 EMAIL_OFF = "Email is off here, so this form cannot take one answer an email."
@@ -61,12 +66,20 @@ async def hold(
     await session.execute(
         delete(FormPending).where(FormPending.form_id == form.id, FormPending.expires_at <= moment)
     )
+    key = email_key(settings, address)
+    if (
+        await links_waiting(session, key, form.id) >= LINKS_PER_FORM
+        or await links_waiting(session, key) >= LINKS_PER_ADDRESS
+    ):
+        # Over the limit the visitor is told the same, and no mail is sent.
+        await session.commit()
+        return CHECK_MAIL
     token = secrets.token_urlsafe(TOKEN_BYTES)
     session.add(
         FormPending(
             token_hash=digest(token),
             form_id=form.id,
-            address_hash=email_key(settings, address),
+            address_hash=key,
             cells=cells,
             expires_at=moment + LIFETIME,
         )
@@ -80,6 +93,17 @@ async def hold(
         await session.commit()
         raise HTTPException(502, NOT_SENT) from None
     return CHECK_MAIL
+
+
+async def links_waiting(session: AsyncSession, key: str, form_id: UUID | None = None) -> int:
+    """How many links wait for an address, for one form or for all of them: sent, not opened and
+    not out of date."""
+    query = select(func.count()).where(
+        FormPending.address_hash == key, FormPending.expires_at > now()
+    )
+    if form_id is not None:
+        query = query.where(FormPending.form_id == form_id)
+    return int(await session.scalar(query) or 0)
 
 
 async def pending_of(session: AsyncSession, token: str) -> FormPending | None:
