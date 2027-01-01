@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { api, type ApiError, type Crm, type CrmNamed, crmApi, type TablePage } from "@/lib/api";
 import type { Act } from "./use-act";
+
+type Props = { crm: Crm; row: string; own: boolean; busy: boolean; act: Act };
 
 // The most people the list of people to pick from holds. A longer list says so.
 const LISTED = 200;
@@ -18,11 +20,46 @@ function readPeople(crm: Crm, term: string) {
 }
 
 /**
+ * A button that opens the form to log an email. The form is closed at first; when it opens, the paste box takes the focus,
+ * and when it closes, the button takes it back.
+ */
+export function LogEmail(props: Props) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const back = useRef(false);
+
+  useEffect(() => {
+    if (!open && back.current) {
+      back.current = false;
+      button.current?.focus();
+    }
+  }, [open]);
+
+  if (!open) {
+    return (
+      <button ref={button} type="button" className="button-quiet min-h-11 self-start" onClick={() => setOpen(true)}>
+        Log an email
+      </button>
+    );
+  }
+  return (
+    <EmailForm
+      {...props}
+      onClose={() => {
+        back.current = true;
+        setOpen(false);
+      }}
+    />
+  );
+}
+
+/**
  * Logs an email on each person in it: a pasted text, or an .eml file. A text with no addresses in it goes to the people
  * ticked here, from any person of the CRM. On a person's own record, that person is ticked from the start.
  */
-export function LogEmail({ crm, row, own, busy, act }: { crm: Crm; row: string; own: boolean; busy: boolean; act: Act }) {
+function EmailForm({ crm, row, own, busy, act, onClose }: Props & { onClose: () => void }) {
   const { fail } = useSession();
+  const paste = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileKey, setFileKey] = useState(0);
@@ -35,6 +72,10 @@ export function LogEmail({ crm, row, own, busy, act }: { crm: Crm; row: string; 
   const [finding, setFinding] = useState(false);
   const [listing, setListing] = useState("");
   const [logged, setLogged] = useState<CrmNamed[] | null>(null);
+
+  useEffect(() => {
+    paste.current?.focus();
+  }, []);
 
   useEffect(() => {
     readPeople(crm, "").then(
@@ -84,7 +125,7 @@ export function LogEmail({ crm, row, own, busy, act }: { crm: Crm; row: string; 
       <form aria-label="Log an email" className="flex flex-col gap-4" onSubmit={save}>
         <label className="flex flex-col gap-1">
           Paste the email
-          <textarea className="input min-h-28" maxLength={200000} value={text} disabled={file !== null || busy} onChange={(event) => setText(event.target.value)} />
+          <textarea ref={paste} className="input min-h-28" maxLength={200000} value={text} disabled={file !== null || busy} onChange={(event) => setText(event.target.value)} />
         </label>
         <label className="flex flex-col gap-1">
           Or pick an .eml file
@@ -140,9 +181,14 @@ export function LogEmail({ crm, row, own, busy, act }: { crm: Crm; row: string; 
           </fieldset>
         )}
         {logged && <p role="status">Logged on {logged.map((person) => person.name).join(", ") || "no one"}.</p>}
-        <button className="button self-start" disabled={busy || (file === null && text.trim() === "")}>
-          Log the email
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button className="button" disabled={busy || (file === null && text.trim() === "")}>
+            Log the email
+          </button>
+          <button type="button" className="button-quiet min-h-11" disabled={busy} onClick={onClose}>
+            Close
+          </button>
+        </div>
       </form>
     </section>
   );
