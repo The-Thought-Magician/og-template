@@ -2,9 +2,9 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import FormPageRoute from "@/app/forms/[id]/page";
-import { type FormDesign, type FormQuestion } from "@/lib/api";
+import { type FormDesign, type FormQuestion, type Role } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
-import { Boundary, config, inTeam, json, notFoundDigest, open, user } from "./server";
+import { Boundary, config, json, notFoundDigest, open, user } from "./server";
 import { router, url } from "./navigation";
 
 const on = { "GET /api/config": () => json({ ...config, forms_app: true }), "GET /api/auth/me": () => json(user) };
@@ -20,15 +20,17 @@ const question = (key: string, label: string, kind: FormQuestion["kind"] = "text
   show_when: null,
   logic: [],
 });
-const formWith = (design: FormDesign) => ({
+const formWith = (design: FormDesign, role: Role = "owner") => ({
   id: "f1",
   table_id: "k1",
+  book_id: "b1",
   title: "Contact",
   open: true,
   closed_by: null,
   shared: false,
   answers: 0,
   last_answer: null,
+  role,
   design,
 });
 const twoPages = (): FormDesign => ({
@@ -39,9 +41,9 @@ const twoPages = (): FormDesign => ({
   ],
 });
 
-function builder(design: FormDesign = twoPages(), routes: Parameters<typeof open>[1] = {}) {
+function builder(design: FormDesign = twoPages(), routes: Parameters<typeof open>[1] = {}, role: Role = "owner") {
   Object.assign(url, { id: "f1" });
-  return open(<FormPageRoute />, { ...on, ...inTeam(), "GET /api/form-apps/f1": () => json(formWith(design)), ...routes });
+  return open(<FormPageRoute />, { ...on, "GET /api/form-apps/f1": () => json(formWith(design, role)), ...routes });
 }
 
 const rows = () => screen.getAllByRole("listitem").filter((item) => item.querySelector("button[aria-label^='Change']"));
@@ -59,13 +61,13 @@ describe("the builder of a form", () => {
 
   test("says why a form cannot be read", async () => {
     Object.assign(url, { id: "f1" });
-    open(<FormPageRoute />, { ...on, ...inTeam(), "GET /api/form-apps/f1": () => json({ detail: "Not found." }, 404) });
+    open(<FormPageRoute />, { ...on, "GET /api/form-apps/f1": () => json({ detail: "Not found." }, 404) });
     expect(await screen.findByRole("alert")).toHaveTextContent("Not found.");
   });
 
   test("shows a loading line until the form comes", async () => {
     Object.assign(url, { id: "f1" });
-    open(<FormPageRoute />, { ...on, ...inTeam(), "GET /api/form-apps/f1": () => new Promise<Response>(() => {}) });
+    open(<FormPageRoute />, { ...on, "GET /api/form-apps/f1": () => new Promise<Response>(() => {}) });
     expect(await screen.findByRole("status")).toHaveTextContent("Loading");
   });
 
@@ -433,7 +435,7 @@ describe("the focus and the drag of the builder", () => {
 
 describe("a viewer and a member of the team", () => {
   test("a viewer reads the questions but sees no control to change them", async () => {
-    builder(twoPages(), inTeam("viewer"));
+    builder(twoPages(), {}, "viewer");
     expect(await screen.findByText("Only a member of the team can change the questions.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add question" })).not.toBeInTheDocument();
@@ -445,7 +447,7 @@ describe("a viewer and a member of the team", () => {
     const design = twoPages();
     design.pages[0].text = "Start here";
     design.pages[0].questions = [{ ...question("sec", "About you", "section") }, { ...question("req", "Needed", "text"), required: true }];
-    builder(design, inTeam("viewer"));
+    builder(design, {}, "viewer");
     expect(await screen.findByText("Start here")).toBeInTheDocument();
     expect(screen.getByText("Section: About you (Section title)")).toBeInTheDocument();
     expect(screen.getByText(/Needed \(Short text, required\)/)).toBeInTheDocument();
@@ -453,7 +455,7 @@ describe("a viewer and a member of the team", () => {
 
   test("a member changes the questions, but only the owner may share", async () => {
     Object.assign(url, { id: "f1", search: "?show=share" });
-    builder(twoPages(), inTeam("member"));
+    builder(twoPages(), {}, "member");
     expect(await screen.findByText("Only the owner of the team can share the form.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Make the link" })).not.toBeInTheDocument();
     Object.assign(url, { search: "" });
@@ -461,12 +463,12 @@ describe("a viewer and a member of the team", () => {
 
   test("a viewer is told that settings are for members, and the owner sees the share", async () => {
     Object.assign(url, { id: "f1", search: "?show=settings" });
-    builder(twoPages(), inTeam("viewer"));
+    builder(twoPages(), {}, "viewer");
     expect(await screen.findByText("Only a member of the team can change the settings.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
     Object.assign(url, { search: "?show=share" });
     cleanup();
-    builder(twoPages(), inTeam("owner"));
+    builder(twoPages(), {}, "owner");
     expect(await screen.findByRole("button", { name: "Make the link" })).toBeInTheDocument();
     Object.assign(url, { search: "" });
   });

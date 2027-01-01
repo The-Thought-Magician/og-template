@@ -85,6 +85,8 @@ def chosen_design(body: AppIn) -> Design:
 class AppSummary(BaseModel):
     id: UUID
     table_id: UUID
+    # The book the form app's table is in, and the caller's role in its team.
+    book_id: UUID
     title: str
     # Whether it takes answers now. When it does not, `closed_by` says why.
     open: bool
@@ -92,13 +94,21 @@ class AppSummary(BaseModel):
     shared: bool
     answers: int
     last_answer: datetime | None
+    role: Role
 
 
 class AppOut(AppSummary):
     design: dict[str, Any]
 
 
-def summary(form: TableForm, answers: int, last: datetime | None, taken: int) -> AppSummary:
+def summary(
+    form: TableForm,
+    book_id: UUID,
+    role: Role,
+    answers: int,
+    last: datetime | None,
+    taken: int,
+) -> AppSummary:
     """`taken` is the answers in all, counted by the day, which the limit of answers is set on."""
     reason: Literal["hand", "time", "number"] | None = (
         "hand" if not form.open else closed_reason(form.design, taken, now())
@@ -106,12 +116,14 @@ def summary(form: TableForm, answers: int, last: datetime | None, taken: int) ->
     return AppSummary(
         id=form.id,
         table_id=form.table_id,
+        book_id=book_id,
         title=form.title,
         open=reason is None,
         closed_by=reason,
         shared=form.token_hash is not None,
         answers=answers,
         last_answer=last,
+        role=role,
     )
 
 
@@ -162,7 +174,7 @@ async def form_book(session: AsyncSession, team_id: UUID) -> Book:
 
 @router.get("/teams/{team_id}/form-apps")
 async def list_apps(team_id: UUID, user: CurrentUser, session: Session) -> list[AppSummary]:
-    await find_team(session, team_id, user.id, "viewer")
+    _, role = await find_team(session, team_id, user.id, "viewer")
     counted = (
         select(
             TableRow.table_id,
@@ -185,6 +197,7 @@ async def list_apps(team_id: UUID, user: CurrentUser, session: Session) -> list[
     found = await session.execute(
         select(
             TableForm,
+            Book.id,
             func.coalesce(counted.c.answers, 0),
             counted.c.last,
             func.coalesce(taken.c.taken, 0),
@@ -201,7 +214,10 @@ async def list_apps(team_id: UUID, user: CurrentUser, session: Session) -> list[
         )
         .order_by(TableForm.created_at, TableForm.id)
     )
-    return [summary(form, answers, last, sent) for form, answers, last, sent in found.all()]
+    return [
+        summary(form, book_id, role, answers, last, sent)
+        for form, book_id, answers, last, sent in found.all()
+    ]
 
 
 @router.get("/teams/{team_id}/form-app-templates")
@@ -223,7 +239,7 @@ async def make_app(
     settings: AppSettings,
     tell: BookTeller,
 ) -> AppSummary:
-    await find_team(session, team_id, user.id, "member", lock=True)
+    _, role = await find_team(session, team_id, user.id, "member", lock=True)
     design = chosen_design(body)
     check_gates(request, settings, design)
     book = await form_book(session, team_id)
@@ -262,19 +278,19 @@ async def make_app(
     form.fields = saved.fields
     await session.commit()
     tell(team_id, book.id)
-    return summary(form, 0, None, 0)
+    return summary(form, book.id, role, 0, None, 0)
 
 
 @router.get("/form-apps/{app_id}")
 async def show_app(app_id: UUID, user: CurrentUser, session: Session) -> AppOut:
-    form, _, _ = await app_of(session, app_id, user.id, "viewer")
+    form, book, role = await app_of(session, app_id, user.id, "viewer")
     answers = await session.scalar(select(func.count()).where(TableRow.table_id == form.table_id))
     last = await session.scalar(
         select(func.max(TableRow.created_at)).where(TableRow.table_id == form.table_id)
     )
     taken = await answers_total(session, form.id)
     return AppOut(
-        **summary(form, answers or 0, last, taken).model_dump(),
+        **summary(form, book.id, role, answers or 0, last, taken).model_dump(),
         design=await design_out(session, form),
     )
 
@@ -285,7 +301,7 @@ async def copy_app(
 ) -> AppSummary:
     """A copy of a form app: its own table with its columns and its design, in the same book. It has
     no answers and no public link."""
-    form, book, _ = await app_of(session, app_id, user.id, "member", lock=True)
+    form, book, role = await app_of(session, app_id, user.id, "member", lock=True)
     held = await session.scalar(select(func.count()).where(BookTable.book_id == book.id))
     if (held or 0) >= TABLES_PER_BOOK:
         raise HTTPException(409, f"A book holds {TABLES_PER_BOOK} tables.")
@@ -331,7 +347,7 @@ async def copy_app(
     session.add(copy)
     await session.commit()
     tell(book.team_id, book.id)
-    return summary(copy, 0, None, 0)
+    return summary(copy, book.id, role, 0, None, 0)
 
 
 class OpenIn(BaseModel):

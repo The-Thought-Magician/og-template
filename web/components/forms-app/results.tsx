@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AnswersList } from "@/components/forms-app/answers-list";
 import { QuestionResults } from "@/components/forms-app/question-results";
@@ -8,7 +9,7 @@ import { type ApiError, formApps, type FormDesign, type FormResults } from "@/li
 import { choiceNames, downloadAnswers } from "@/lib/form-results";
 
 /** What the people who came to the form did: the counts, where they left, each question's answers, and the CSV. */
-export function Results({ formId, tableId, title, design }: { formId: string; tableId: string; title: string; design: FormDesign }) {
+export function Results({ formId, bookId, tableId, title, design }: { formId: string; bookId: string; tableId: string; title: string; design: FormDesign }) {
   const { fail } = useSession();
   const [results, setResults] = useState<FormResults | null>(null);
   const [error, setError] = useState("");
@@ -136,6 +137,9 @@ export function Results({ formId, tableId, title, design }: { formId: string; ta
         <button type="button" className="button" disabled={busy} onClick={() => void download()}>
           Download the answers as CSV
         </button>
+        <Link href={`/tables/${bookId}?table=${tableId}`} className="link">
+          Open the answers in the table
+        </Link>
         {problem && <p role="alert">{problem}</p>}
       </div>
     </div>

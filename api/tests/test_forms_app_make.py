@@ -50,8 +50,10 @@ async def test_a_form_app_is_a_table_and_a_form_in_the_form_answers_book(
     assert made["shared"] is False
     assert made["answers"] == 0
     assert made["last_answer"] is None
+    assert made["role"] == "owner"
     books = await books_titled(ada, team, FORM_BOOK)
     assert len(books) == 1
+    assert made["book_id"] == books[0]["id"]
     async with app.state.sessions() as session:
         table = await session.get(BookTable, UUID(str(made["table_id"])))
         form = await session.get(TableForm, UUID(str(made["id"])))
@@ -102,6 +104,8 @@ async def test_the_list_shows_form_apps_oldest_first_with_their_answers(
     listed = (await ok(ada.get(f"/api/teams/{team}/form-apps"))).json()
     assert [item["id"] for item in listed] == [first["id"], second["id"]]
     assert [item["answers"] for item in listed] == [0, 1]
+    assert [item["book_id"] for item in listed] == [first["book_id"], second["book_id"]]
+    assert [item["role"] for item in listed] == ["owner", "owner"]
     assert listed[0]["last_answer"] is None
     assert listed[1]["last_answer"] is not None
 
@@ -132,7 +136,10 @@ async def test_one_form_app_is_read_by_the_team_only(join: Join, app: FastAPI) -
     team = await make_team(ada)
     await add(app, team, "bob", "viewer")
     made = await make_app(ada, team)
-    assert (await ok(bob.get(f"/api/form-apps/{made['id']}"))).json()["title"] == "Sign up"
+    shown = (await ok(bob.get(f"/api/form-apps/{made['id']}"))).json()
+    assert shown["title"] == "Sign up"
+    assert shown["book_id"] == made["book_id"]
+    assert shown["role"] == "viewer"
     assert (await bob.get(f"/api/form-apps/{uuid4()}")).status_code == 404
     outsider = await join("eve")
     assert (await outsider.get(f"/api/form-apps/{made['id']}")).status_code == 404
@@ -330,6 +337,7 @@ async def test_a_copy_of_a_form_app_has_its_own_table_design_and_no_answers(
     copied = (await ok(ada.post(f"/api/form-apps/{made['id']}/copy"))).json()
     assert copied["table_id"] != made["table_id"]
     assert (copied["title"], copied["answers"], copied["shared"]) == ("Sign up copy", 0, False)
+    assert (copied["book_id"], copied["role"]) == (made["book_id"], "owner")
     original = await stored_form(app, str(made["table_id"]))
     copy = await stored_form(app, copied["table_id"])
     assert copy.id != original.id and copy.token_hash is None

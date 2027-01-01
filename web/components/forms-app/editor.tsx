@@ -11,17 +11,17 @@ import { Results } from "@/components/forms-app/results";
 import { Share } from "@/components/forms-app/share";
 import { Settings } from "@/components/forms-app/settings";
 import { useSession } from "@/components/session";
-import { ApiError, formApps, type FormApp, type FormClosedBy, type FormDesign, type Role } from "@/lib/api";
+import { ApiError, formApps, type FormApp, type FormClosedBy, type FormDesign } from "@/lib/api";
 import { settingsProblem } from "@/lib/form-design";
-import { canChange, canShare } from "@/lib/form-role";
 
 /**
  * The builder of one form: the questions at the left, how it looks at the right. It keeps the design until
  * Save sends the whole of it. Leaving with changes that are not saved asks first.
  */
-export function Editor({ form, show, role }: { form: FormApp; show: string; role: Role | null }) {
+export function Editor({ form, show }: { form: FormApp; show: string }) {
   const { fail } = useSession();
-  const editable = canChange(role);
+  // A viewer reads the form only. Only an owner makes the public link.
+  const editable = form.role !== "viewer";
   const router = useRouter();
   const [saved, setSaved] = useState<FormDesign>(form.design);
   const [design, setDesign] = useState<FormDesign>(form.design);
@@ -123,11 +123,11 @@ export function Editor({ form, show, role }: { form: FormApp; show: string; role
       )}
       {show === "results" && (
         <div className="mt-6">
-          <Results formId={form.id} tableId={form.table_id} title={form.title} design={design} />
+          <Results formId={form.id} bookId={form.book_id} tableId={form.table_id} title={form.title} design={design} />
         </div>
       )}
       {show === "share" && (
-        <div className="mt-6">{canShare(role) ? <Share form={form} sites={design.embed_sites} /> : <p>Only the owner of the team can share the form.</p>}</div>
+        <div className="mt-6">{form.role === "owner" ? <Share form={form} sites={design.embed_sites} /> : <p>Only the owner of the team can share the form.</p>}</div>
       )}
       {show === "questions" &&
         (editable ? (

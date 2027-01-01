@@ -5,7 +5,7 @@ import { AnswersList } from "@/components/forms-app/answers-list";
 import FormPageRoute from "@/app/forms/[id]/page";
 import { type FormDesign, type FormResults } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
-import { config, inTeam, json, open, user } from "./server";
+import { config, json, open, user } from "./server";
 import { url } from "./navigation";
 
 const design: FormDesign = {
@@ -28,14 +28,18 @@ function page(routes: Parameters<typeof open>[1] = {}, show = "results") {
   return open(<FormPageRoute />, {
     "GET /api/config": () => json({ ...config, forms_app: true }),
     "GET /api/auth/me": () => json(user),
-    ...inTeam("viewer"),
-    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", title: "Contact", open: true, closed_by: null, shared: false, answers: 2, last_answer: null, design }),
+        "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "viewer", title: "Contact", open: true, closed_by: null, shared: false, answers: 2, last_answer: null, design }),
     "GET /api/form-apps/f1/results": () => json(results),
     ...routes,
   });
 }
 
 describe("the results of a form", () => {
+  test("the answers open in their table of the book", async () => {
+    page();
+    expect(await screen.findByRole("link", { name: "Open the answers in the table" })).toHaveAttribute("href", "/tables/b1?table=k1");
+  });
+
   test("the counts, where people left, the days with activity and each question", async () => {
     page();
     expect(await screen.findByText("Started: 5")).toBeInTheDocument();

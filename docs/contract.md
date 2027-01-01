@@ -1141,7 +1141,7 @@ A form app is a form with pages, questions and settings. Its answers are the row
 | `GET /api/form-apps/{id}/results` | viewer | | `FormResults` | 401, 403, 404 |
 
 ```ts
-type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; closed_by: "hand" | "time" | "number" | null; shared: boolean; answers: number; last_answer: string | null }
+type FormAppSummary = { id: string; table_id: string; book_id: string; title: string; open: boolean; closed_by: "hand" | "time" | "number" | null; shared: boolean; answers: number; last_answer: string | null; role: "owner" | "member" | "viewer" }
 type FormApp = FormAppSummary & { design: FormDesign }
 type FormDesign = { pages: { key: string; title: string; text: string; questions: FormQuestion[] }[]; step: "question" | "page"; colour: string; cover: string; button: string; end: { title: string; text: string }; go_to: string | null; opens_at: string | null; closes_at: string | null; most_answers: number | null; one_answer_an_email: boolean; closed_text: string }
 type FormQuestion = { key: string; kind: string; label: string; help: string; required: boolean; column: string | null; choices: { id?: string; name: string; colour: string }[]; rows: { label: string; column?: string }[]; show_when: { question: string; op: string; value: string | number | boolean } | null; logic: { op: string; value: string | number | boolean; goto: string }[] }
@@ -1149,6 +1149,7 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 
 - A form app is a form whose `design` has pages. A plain form is never listed here, and its id answers 404.
 - Each form app makes its own table, with one first column "Answer" that is not asked, filled on each answer with its first text answer (a text, long text or email question), or else with the day, in the team's book "Form answers". The book is made when it is missing and counts as a book.
+- `book_id` is the book the table is in, and `role` is the caller's role in the team that holds it.
 - `answers` counts the rows of the table, and `last_answer` is the newest one's time. The list counts only the tables of the team's books that are not archived.
 - `open` is false when a form takes no answers now, and `closed_by` says why: `hand` (closed with the open route), `time` (before `opens_at` or from `closes_at`) or `number` (`most_answers` reached). `closed_by` is null while it is open.
 - `POST /api/form-apps/{id}/open` closes or opens a form app by hand. A closed form takes no answers and its link answers 404.
