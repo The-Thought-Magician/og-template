@@ -7,6 +7,7 @@ import {
   budgetWords,
   changesOf,
   currencyCode,
+  draftPatch,
   dayWords,
   emptyForm,
   entriesQuery,
@@ -207,6 +208,12 @@ describe("the form and its changes", () => {
     expect(formEntry({ ...form, what: " " }, 2, "spending")).toEqual({ problem: "Say what it was for." });
     expect(formEntry({ ...form, category: "" }, 2, "spending")).toEqual({ problem: "Pick a category." });
     expect(formEntry({ ...form, day: "5/1" }, 2, "spending")).toEqual({ problem: "Pick a day." });
+  });
+
+  test("a read note fills only the fields it names", () => {
+    const draft = { kind: "spending" as const, amount: 1250, day: null, category: "c2", what: "Lunch", paid_by: null, split: null };
+    expect(draftPatch(draft, 2)).toEqual({ amount: "12.50", category: "c2", what: "Lunch", paidBy: "", split: null });
+    expect(draftPatch({ ...draft, amount: null, day: "2027-01-02", category: null }, 2)).toEqual({ day: "2027-01-02", what: "Lunch", paidBy: "", split: null });
   });
 
   test("only the fields that changed are sent", () => {

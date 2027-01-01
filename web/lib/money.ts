@@ -1,4 +1,4 @@
-import { api, listLedgers, request, showLedger, type BudgetRow, type Entry, type EntryIn, type LedgerOut, type Person, type Split, type Team, type TeamSummary } from "./api";
+import { api, listLedgers, request, showLedger, type BudgetRow, type Draft, type Entry, type EntryIn, type LedgerOut, type Person, type Split, type Team, type TeamSummary } from "./api";
 import { put } from "./files";
 
 /** What a ledger page knows: the ledger, the team it belongs to, its people, and what the person may do. */
@@ -181,6 +181,15 @@ export function formEntry(form: EntryForm, decimals: number, kind: "spending" | 
   };
 }
 
+/** The form fields a read note fills. Only what the draft names is changed; the person still saves. */
+export function draftPatch(draft: Draft, decimals: number): Partial<EntryForm> {
+  const patch: Partial<EntryForm> = { what: draft.what, paidBy: draft.paid_by ?? "", split: draft.split };
+  if (draft.amount !== null) patch.amount = amountText(draft.amount, decimals);
+  if (draft.day !== null) patch.day = draft.day;
+  if (draft.category !== null) patch.category = draft.category;
+  return patch;
+}
+
 /** The fields that differ between two entries to send. Nothing is sent that is the same. */
 export function changesOf(before: EntryIn, after: EntryIn): Partial<EntryIn> {
   const changed: Partial<EntryIn> = {};
@@ -197,6 +206,16 @@ export function changesOf(before: EntryIn, after: EntryIn): Partial<EntryIn> {
 export function splitOf(shares: { user_id: string | null; amount: number }[]): Split | null {
   if (shares.length === 0 || shares.some((share) => share.user_id === null)) return null;
   return { mode: "exact", people: shares.map((share) => ({ user: share.user_id!, value: share.amount })) };
+}
+
+/** An entry as the form starts from it. The receipt is kept unless the person attaches another one. */
+export function formOf(entry: Entry, decimals: number): EntryForm {
+  return { amount: amountText(entry.amount, decimals), what: entry.what, category: entry.category_id, day: entry.day, paidBy: entry.paid_by ?? "", note: entry.note ?? "", split: splitOf(entry.shares), receipt: entry.receipt_id ?? "" };
+}
+
+/** An entry as the API holds it, to compare a form with. */
+export function entryIn(entry: Entry): EntryIn {
+  return { kind: entry.kind, amount: entry.amount, day: entry.day, category: entry.category_id, what: entry.what, note: entry.note, paid_by: entry.paid_by, receipt: entry.receipt_id, split: splitOf(entry.shares) };
 }
 
 /** The ledgers of a team list, with the team of one ledger and its people, or null when the person cannot see it. */
