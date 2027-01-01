@@ -39,6 +39,16 @@ from app.forms_app import embed as form_embed
 from app.forms_app import progress as form_progress
 from app.forms_app import results as form_results
 from app.forms_app import uploads as form_uploads
+from app.crm import assist as crm_assist
+from app.crm import books as crm_books
+from app.crm import duplicates as crm_duplicates
+from app.crm import emails as crm_emails
+from app.crm import imports as crm_imports
+from app.crm import numbers as crm_numbers
+from app.crm import pipeline as crm_pipeline
+from app.crm import row_page as crm_row_page
+from app.crm import tasks as crm_tasks
+from app.crm import timeline as crm_timeline
 from app.insights import routes as insights
 from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
@@ -111,6 +121,7 @@ class Config(BaseModel):
     boards: bool
     tables: bool
     forms_app: bool
+    crm: bool
     meetings: bool
     talk: bool
     automations: bool
@@ -322,6 +333,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(form_builder.router)
         app.include_router(form_results.router)
         app.include_router(form_draft.router)
+    if settings.crm_enabled:
+        app.include_router(crm_books.router)
+        app.include_router(crm_timeline.router)
+        app.include_router(crm_tasks.router)
+        app.include_router(crm_pipeline.router)
+        app.include_router(crm_duplicates.router)
+        app.include_router(crm_emails.router)
+        app.include_router(crm_assist.router)
+        app.include_router(crm_row_page.router)
+        app.include_router(crm_numbers.router)
+        app.include_router(crm_imports.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.meetings_enabled:
@@ -365,6 +387,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             boards=settings.boards_enabled,
             tables=settings.tables_enabled,
             forms_app=settings.forms_enabled,
+            crm=settings.crm_enabled,
             meetings=settings.meetings_enabled,
             talk=settings.talk_enabled and app.state.transcriber is not None,
             automations=settings.automations_enabled,

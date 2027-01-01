@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     tables_enabled: bool = False
     # Form apps, see docs/contract.md "Form apps": off until true. They need TABLES_ENABLED.
     forms_enabled: bool = False
+    # The CRM is a book made with People, Companies and Deals. It needs TABLES_ENABLED.
+    crm_enabled: bool = False
     # Meetings are off until this is true. They also need storage, a queue and TRANSCRIBE_PROVIDER.
     meetings_enabled: bool = False
     # The audio of a meeting is deleted this many days after it was recorded.
@@ -162,6 +164,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Set TABLES_ENABLED when FORMS_ENABLED is true: a form app is a table."
             )
+        return self
+
+    @model_validator(mode="after")
+    def crm_needs_tables(self) -> Self:
+        if self.crm_enabled and not self.tables_enabled:
+            raise ValueError("Set TABLES_ENABLED=true when CRM_ENABLED is true: a CRM is a book.")
         return self
 
     @model_validator(mode="after")

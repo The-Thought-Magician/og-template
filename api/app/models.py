@@ -1457,3 +1457,63 @@ class FormUpload(Base):
     question: Mapped[str]
     secret_hash: Mapped[str]
     day: Mapped[date]
+
+
+class CrmBook(Base):
+    """A CRM: a book with the tables People, Companies and Deals. `roles` holds the ids of the
+    tables and columns that have a meaning, by name: "people", "deals.stage" and so on."""
+
+    __tablename__ = "crm_books"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), unique=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    roles: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    # The chance of each stage, in per cent, set by an owner.
+    chances: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    # A deal standing longer than this many days in one open stage is marked.
+    stale_days: Mapped[int] = mapped_column(default=14, server_default=text("14"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CrmEntry(Base):
+    """One line of a CRM timeline on a person, company or deal: a note, call, email, meeting, a
+    move to another stage (with the days it stood in the last one), or a joined row."""
+
+    __tablename__ = "crm_entries"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    crm_id: Mapped[UUID] = mapped_column(ForeignKey("crm_books.id", ondelete="CASCADE"), index=True)
+    row_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str]
+    text: Mapped[str]
+    days: Mapped[int | None]
+    meeting_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("meetings.id", ondelete="SET NULL"), index=True
+    )
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CrmTask(Base):
+    """A task of a CRM: its day, the person row or deal it is about, and the team member who does
+    it. No person means everybody's."""
+
+    __tablename__ = "crm_tasks"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    crm_id: Mapped[UUID] = mapped_column(ForeignKey("crm_books.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str]
+    day: Mapped[date] = mapped_column(index=True)
+    done: Mapped[bool] = mapped_column(default=False, server_default=false())
+    row_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("table_rows.id", ondelete="SET NULL"), index=True
+    )
+    person_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

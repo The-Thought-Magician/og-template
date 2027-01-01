@@ -1209,3 +1209,194 @@ type FormDraft = { title: string; design: FormDesign }
 ```
 - `embed_sites` lists the https sites that may show the form in a frame: each is `https://name` or `https://name:port`, with no path, user, query or fragment (422 otherwise), at most 20. A form app's `show` answers `frame_ancestors`, the policy those sites make (`frame-ancestors https://a.example ...`), or `frame-ancestors 'none'` when none are listed. A plain form's `show` has no `frame_ancestors`.
 - The public page `/form` is a web page and takes its headers from the web app. Its token is in the fragment, which no server sees, so a per-form header on that page needs a web change that this API does not make.
+
+## CRM
+
+Only when `CRM_ENABLED=true`, which needs `TABLES_ENABLED=true` (the server does not start without it); `config.crm` is then true.
+A CRM is a book with three tables, People, Companies and Deals, made by the code of our templates, so its views, filters, CSV, history and automations work on them.
+Its roles name the tables and columns that have a meaning. They are stored with the CRM and answered as `roles`, by name: `people`, `companies`, `deals`, `people.name`, `people.email`, `people.phone`, `people.company`, `people.owner`, `companies.name`, `companies.site`, `companies.owner`, `deals.title`, `deals.company`, `deals.people`, `deals.stage`, `deals.value`, `deals.close_day`, `deals.owner`, `deals.lost_because`, `deals.won` and `deals.lost`. `deals.won` and `deals.lost` hold the ids of the Won and Lost choices of the stage column.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/teams/{id}/crm` | member | `{title, currency}` | 201 `Crm` | 401, 403, 404, 409 a team holds 100 books, 422 |
+| `GET /api/teams/{id}/crm` | viewer | | `Crm[]`, oldest first | 401, 404 |
+| `GET /api/crm/{id}` | viewer | | `Crm` | 401, 404 |
+
+```ts
+type Crm = { id: string; book_id: string; team_id: string; title: string; currency: string; role: Role; roles: Record<string, string>; chances: Record<string, number>; stale_days: number }
+```
+
+- `currency` is a three letter code in capitals (422 otherwise). It sets the decimals and the sign of `deals.value`: JPY has 0 decimals, KWD 3, any other 2; USD shows `$`, EUR `€`, GBP `£` and INR `₹`.
+- The book has the stages New, Talking, Offer, Won and Lost. `chances` is keyed by the id of each stage choice and starts at New 10, Talking 30, Offer 60, Won 100 and Lost 0 (per cent), and `stale_days` at 14.
+- Won and Lost cannot be removed from the stage column (409 "Won and Lost stay in the pipeline, so their stage cannot be removed."); every stage can be renamed, and a stage added later is open with chance 0.
+- A CRM is deleted with its book (`DELETE /api/books/{id}`, owner).
+- A table or column with a role cannot be removed, and a role column cannot change its kind (409 with a sentence, dry runs too). It can be renamed. Its partner column, the other side of a link, is kept the same way.
+- Without `CRM_ENABLED` the routes do not exist (404), and `/api/config` says `crm: false`.
+
+### Timeline
+
+A timeline is kept on each person, company and deal. Each line is a note, call, email, meeting, a stage move or a joined row (`kind`).
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/rows/{row_id}/entries` | member | `{kind, text?, when?, meeting?}` | 201 `Entry` | 401, 403, 404, 422 |
+| `GET /api/crm/{id}/rows/{row_id}/timeline` | viewer | | `Entry[]`, newest first, at most 200 | 401, 404, 422 |
+| `POST /api/crm/{id}/entries/{entry_id}` | member | `{text?, when?}` | 200 `Entry` | 401, 403, 404, 409 |
+| `DELETE /api/crm/{id}/entries/{entry_id}` | member | | 204 | 401, 403, 404, 409 |
+
+```ts
+type Named = { id: string; name: string }
+type Entry = { id: string; kind: "note" | "call" | "email" | "meeting" | "stage" | "joined"; text: string; days: number | null; at: string; by: string; row: Named; meeting: Named | null }
+```
+
+- `kind` is `note`, `call`, `email` or `meeting` when it is written. `text` is required for the first three (422 "Write what happened."), and `meeting` is required for `meeting` (422). A `meeting` names a meeting of its team (`app/meetings`) that the person can see and that is shared with this CRM's team; another team's answers 422, a meeting the person cannot see 404. Its text is the meeting's title at the time.
+- `when` is a time with a zone, default now (for a meeting, its start). It is stored and answered in UTC.
+- `row` must be a person, company or deal of this CRM (422 "Pick a person, company or deal of this CRM.").
+- A note, call, email or meeting can be corrected (`text`, `when`) and removed by the person who wrote it, or by an owner (403 otherwise). A stage move or a joined line cannot be changed or removed (409 "Only notes, calls, emails and meetings can be changed or removed.").
+- A row's timeline holds its own entries and those of the rows it links to through any link column of its table. So a deal shows its people and company, and a person or a company shows the deals it links to.
+- `by` is the person's name, "Team member" when they have none, or "Former member" when they left the team. No email address is ever shown.
+- A move of a deal to another stage writes a `stage` line by itself, in the same change: its text is "Moved to {stage}", and `days` is how many days the deal stood in the stage it left (from its last move, or from when it was made). A change that keeps the stage, or clears it, writes nothing.
+- Stage moves by an automation are written with the automation's maker as `by`.
+
+### Tasks
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/tasks` | member | `{text, day, row?, person?}` | 201 `Task` | 401, 403, 404, 422 |
+| `GET /api/crm/{id}/tasks?everyone=false` | viewer | | `Today` | 401, 404 |
+| `POST /api/crm-tasks/{id}` | member | `{text?, day?, done?, row?, person?}` | 204 | 401, 403, 404, 422 |
+| `DELETE /api/crm-tasks/{id}` | member | | 204 | 401, 403, 404 |
+
+```ts
+type Task = { id: string; text: string; day: string; done: boolean; row: Named | null; person: Named | null }
+type Today = { late: Task[]; today: Task[]; next: Task[] }
+```
+
+- `person` is a team member. It defaults to the person who makes the task; `null` makes it everybody's (a task that is no one's in particular). Someone outside the team answers 422 "Pick someone in the team.".
+- `row` is a person, company or deal of this CRM (422 otherwise), or `null` for none.
+- `text` is 1 to 200 readable characters; `day` is a date (`2026-12-31`), in UTC for "today".
+- `GET .../tasks` lists the open tasks only: `late` before today, `today`, and `next` for the seven days after today. With `everyone=false` (the default) only the person's own tasks are listed; `everyone=true` lists every task of the CRM. Each list is in day order.
+- A task with `done: true` is not listed any more, and is kept until it is deleted.
+
+### Pipeline
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/crm/{id}/pipeline` | viewer | | `Pipeline` | 401, 404 |
+| `POST /api/crm/{id}/pipeline` | owner | `{chances?, stale_days?}` | 204 | 401, 403, 404, 422 |
+
+```ts
+type StaleDeal = { id: string; name: string; days: number }
+type StageLine = { id: string; stage: string; count: number; total: string; expected: string; stale: StaleDeal[]; stale_count: number }
+type Pipeline = { stages: StageLine[]; chances: Record<string, number>; stale_days: number }
+```
+
+- `stages` are the choices of the stage column in their order, each with its `id`, its name as `stage`, its count, its total value and its expected value as text (an amount in the currency of the CRM, without an exponent).
+- `expected` is each deal's value times its stage's chance, in per cent, added up.
+- `stale` lists at most 50 of the open deals that stood longer than `stale_days` in their stage, the longest standing first, with the days; `stale_count` is the count of all of them. A deal's days run from its last stage move, or from when it was made. Won and Lost have none.
+- Deals without a stage are counted nowhere.
+- `POST` sets the chances of the stages it names by their ids (each 0 to 100, any other id else 422 "Pick a stage of this pipeline.") and `stale_days` (1 to 365). Only an owner may set them.
+- Moving a deal to **Lost** needs its reason, `deals.lost_because`: in the same change, or already kept. Without it the whole change is refused with 422 "Say why the deal was lost.".
+- A deal made or imported without a stage gets the first stage of the pipeline. A deal made by hand as Lost needs its reason too, in the same request (422 "Say why the deal was lost."); a file imported into the deals table does not.
+- Moving a deal to **Won** sets its close day (`deals.close_day`) to today in UTC, when the close day is empty.
+- The rules find the stages by their names, so a stage that is renamed loses them; keep Won and Lost as they are.
+
+### Duplicates
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/crm/{id}/duplicates?table=people` | viewer | | `Duplicates` | 401, 404, 422 |
+| `POST /api/crm/{id}/merge` | member | `{keep, drop, take?}` | 204 | 401, 403, 404, 422 |
+
+```ts
+type Duplicates = { groups: { why: string; rows: Row[] }[]; more: number }
+```
+
+- `table` is `people` (the default) or `companies`.
+- People are likely duplicates when they share an email (in any letter case), a phone with the same digits, or a name (in any letter case) at the same company. Companies are likely duplicates when their websites match, without the scheme, a leading `www.` or a final slash, in any letter case.
+- A row may be in several groups. At most 100 groups are listed; `more` counts the rest.
+- Nothing is joined by itself. `merge` joins `drop` into `keep`, both of one table of this CRM (422 otherwise).
+- Only people and companies can be joined (422 "Only people and companies can be joined."). A plain cell of `keep` keeps its value, unless `take` says `drop`; an empty cell of `keep` takes the value of `drop`, unless `take` says `keep`. `take` cannot name a link or a file column (422).
+- The values that are not kept are written in the "Joined with" line of the timeline, as "Lost: Title: value; ...".
+- Links and files of both rows move to `keep`, with their comments, timeline lines and tasks. A cell would hold more than 100 rows or more than 20 files after the join: 409, and nothing is changed.
+- `take` names, for a column that is not a link, `keep` (the default) or `drop`: the value of that cell is the dropped row's, or empty when it has none. Links are always joined: every link of both rows stays, once each.
+- The kept row gets every link, file, comment, timeline line and task of the dropped row, and a timeline line "Joined with {name}". Its history gets the cells that changed. The dropped row is then deleted, in one transaction, under the book's lock.
+- A pair of one row is 422. Rows of two tables are 422. A link column in `take` is 422 "Pick a column that is not a link, to keep its value.".
+
+### Email log
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/emails` | member | `{text, rows?}`, a pasted email | 201 `{people}` | 401, 403, 404, 413, 422 |
+| `POST /api/crm/{id}/emails/eml` | member | the .eml file, as the raw body | 201 `{people}` | 401, 403, 404, 413, 422 |
+
+```ts
+type Logged = { people: Named[] }
+```
+
+- The email goes on the timeline of each person whose address is in its From, To or Cc (`kind` `email`), in any letter case. Nothing else is kept: no attachment, and no address of anyone else.
+- The text is the subject, a blank line, then the plain text of the email, or else its HTML read as text without scripts and styles. It is kept up to 20,000 characters. An email with neither is kept as "Email with no text".
+- An email of more than 5 MB answers 413, and the file is refused while it is read. An email with no address of a person in this CRM answers 422 "No person in this CRM has an address in this email.". A file that cannot be read answers 422 "That email cannot be read.". Any other broken email is read as far as it can be; it never answers 500.
+- `rows` (at most 100 people of this CRM) names the people for a pasted text with no headers; then no address is needed. Each row must be a person of this CRM (422 otherwise).
+- The entry is dated by the email's Date header, and by now when that is missing, unreadable or in the future.
+- The text of an HTML email is read as the assistant reads mail (`app/html_text.py`): hidden parts and scripts are left out.
+- Nothing is read from a mailbox. The date of the email is not used: the entry is dated when it is logged.
+
+### AI
+
+Needs AI to be on (`config.ai`); without it, 404. Nothing is saved by the model: the answers are suggestions, and the person saves what they tick with the routes above. The model never picks an id.
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/suggest` | member | `{text}` | 200 `Proposal` | 401, 403, 404, 422, 429, 502 |
+| `POST /api/crm/{id}/rows/{row_id}/briefing` | viewer | | 200 `Briefing` | 401, 403, 404, 422, 429, 502 |
+
+```ts
+type Proposal = { people: { name: string; email: string | null; phone: string | null; company: string | null }[]; company: { name: string; site: string | null } | null; task: { text: string; day: string | null } | null; stage: "New" | "Talking" | "Offer" | "Won" | "Lost" | null }
+type Briefing = { summary: string }
+```
+
+- `suggest` reads a pasted signature, email or note, and proposes the people, company, task and stage it names. The text is at most 20,000 characters. An answer that does not fit the shape is asked again once, then 502.
+- `briefing` sums up a row's timeline, with the timeline of the rows it links to, for "What should I know before the call?". It answers 403 "The team's owner has not let the AI read its rows." unless the team's owner has turned on `ai_reads_rows` (`POST /api/teams/{id}/ai-reads-rows`). A row with nothing written on it answers "Nothing is written on this yet." without asking the model. At most the newest 60,000 characters of the timeline go to the model; the older lines are left out.
+- Each request counts against the person's daily AI limit, as every AI route does.
+
+### Numbers
+
+| Route | Who | Answer | Errors |
+|---|---|---|---|
+| `GET /api/crm/{id}/numbers` | viewer | `Numbers` | 401, 404 |
+
+```ts
+type Numbers = { months: { month: string; won: number; lost: number; won_total: string; lost_total: string }[]; share_won: number | null; mean_days_to_win: number | null; by_person: { name: string; won: number; lost: number }[] }
+```
+
+- A deal counts when it is in Won or Lost. Its month is the UTC month of its last stage move, or of the day it was made when it never moved (`month` is `YYYY-MM`).
+- `share_won` is the won deals over the won and lost ones, or `null` when none is decided.
+- `mean_days_to_win` is the mean of the days from when each won deal was made to its win, to one decimal; `null` when none is won.
+- `by_person` counts by each deal's owner, by name ("Team member" when they have none); deals with no owner are "No owner". Nobody's email is shown.
+- Open deals count nowhere.
+
+### CSV of people or companies
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/crm/{id}/import?into=...` | member | the file, as the raw body; `into` as JSON in the query | 201 `{imported, duplicates}` | 401, 403, 404, 413, 422 |
+
+- `into` is the Tables import's `existing` form (`{"into":"existing","table":"<id>","columns":[{"from":"Name","to":"<column id>"}]}`), and its `table` must be the People or the Companies table of this CRM (422 otherwise, as for a file of another kind). The rules, limits and answers are those of `POST /api/teams/{id}/import/csv`, and `imported` is its answer.
+- `duplicates` is the listing of `GET /api/crm/{id}/duplicates` for that table, taken after the import. Nothing is joined by the import.
+
+### Row page
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/crm/{id}/rows/{row_id}` | viewer | | `RowPage` | 401, 404, 422 |
+
+```ts
+type CellOut = { column_id: string; title: string; kind: string; meaning: string | null; value: unknown }
+type Linked = { id: string; name: string; table: "people" | "companies" | "deals" }
+type RowPage = { id: string; table: "people" | "companies" | "deals"; name: string; cells: CellOut[]; links: Linked[]; tasks: Task[] }
+```
+
+- `row_id` is a person, company or deal of this CRM (422 otherwise). `cells` has every column of its table in order, with its value as the table gives it and `meaning` as the role name of the column (`people.email`, `deals.stage` and so on), or null.
+- `links` are the people, companies and deals it links to, in either direction, with their names. `tasks` are its open tasks, in day order, as `GET .../tasks` gives them.
+- A row's name is the text of the first column of its table that is not a link.

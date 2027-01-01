@@ -21,6 +21,7 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "teams": False,
         "tables": False,
         "forms_app": False,
+        "crm": False,
         "meetings": False,
         "talk": False,
         "automations": False,

@@ -31,6 +31,8 @@ from app.models import (
     MoneyLedger,
     MoneyRepeat,
     MoneySettlement,
+    CrmBook,
+    CrmTask,
     RowComment,
     TableColumn,
     TableForm,
@@ -100,6 +102,12 @@ PATHS: dict[
         Book,
         ((BookTable, BookTable.id == TableForm.table_id), (Book, Book.id == BookTable.book_id)),
     ),
+    CrmBook: ("crm", Book, ((Book, Book.id == CrmBook.book_id),)),
+    CrmTask: (
+        "crm task",
+        Book,
+        ((CrmBook, CrmBook.id == CrmTask.crm_id), (Book, Book.id == CrmBook.book_id)),
+    ),
     RowComment: (
         "row comment",
         Book,
@@ -148,7 +156,19 @@ async def find[
     also: UUID | None = None,
 ) -> tuple[Row, Board, Role]: ...
 @overload
-async def find[Row: (Book, BookTable, TableColumn, TableForm, TableRow, TableView, RowComment)](
+async def find[
+    Row: (
+        Book,
+        BookTable,
+        TableColumn,
+        TableForm,
+        TableRow,
+        TableView,
+        RowComment,
+        CrmBook,
+        CrmTask,
+    )
+](
     session: AsyncSession,
     model: type[Row],
     id: UUID,
@@ -194,6 +214,8 @@ async def find[
         MoneyBudget,
         MoneyRepeat,
         MoneySettlement,
+        CrmBook,
+        CrmTask,
     )
 ](
     session: AsyncSession,

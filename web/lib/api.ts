@@ -185,6 +185,49 @@ export type CsvLook = { columns: { title: string; kind: string; samples: string[
 export type CsvInto = { into: "book"; title: string; colour: string } | { into: "table"; book: string; title: string } | { into: "existing"; table: string; columns: { from: string; to: string }[] };
 export type CsvImported = { book_id: string; table_id: string; rows: number; left_out: Record<string, number> };
 
+/** A CRM: a team's book with People, Companies and Deals. `roles` maps the role names to ids, and `chances` the stage choice ids to per cent. */
+export type Crm = { id: string; book_id: string; team_id: string; title: string; currency: string; role: Role; roles: Record<string, string>; chances: Record<string, number>; stale_days: number };
+export type CrmNamed = { id: string; name: string };
+export type CrmEntryKind = "note" | "call" | "email" | "meeting" | "stage" | "joined";
+export type CrmEntry = { id: string; kind: CrmEntryKind; text: string; days: number | null; at: string; by: string; row: CrmNamed; meeting: CrmNamed | null };
+export type CrmTask = { id: string; text: string; day: string; done: boolean; row: CrmNamed | null; person: CrmNamed | null };
+export type CrmToday = { late: CrmTask[]; today: CrmTask[]; next: CrmTask[] };
+export type CrmStaleDeal = { id: string; name: string; days: number };
+export type CrmStage = { id: string; stage: string; count: number; total: string; expected: string; stale: CrmStaleDeal[]; stale_count: number };
+export type CrmPipeline = { stages: CrmStage[]; chances: Record<string, number>; stale_days: number };
+export type CrmDuplicates = { groups: { why: string; rows: TableRow[] }[]; more: number };
+export type CrmNumbers = { months: { month: string; won: number; lost: number; won_total: string; lost_total: string }[]; share_won: number | null; mean_days_to_win: number | null; by_person: { name: string; won: number; lost: number }[] };
+export type CrmProposal = { people: { name: string; email?: string | null; phone?: string | null; company?: string | null }[]; company: { name: string; site?: string | null } | null; task: { text: string; day?: string | null } | null; stage: string | null };
+export type CrmCellOut = { column_id: string; title: string; kind: string; meaning: string | null; value: unknown };
+export type CrmLinked = CrmNamed & { table: "people" | "companies" | "deals" };
+export type CrmRowPage = { id: string; table: "people" | "companies" | "deals"; name: string; cells: CrmCellOut[]; links: CrmLinked[]; tasks: CrmTask[] };
+export type CrmImported = { imported: CsvImported; duplicates: CrmDuplicates };
+export type CrmChange = { text?: string; when?: string };
+
+/** Calls to the CRM routes. Raw-body routes (an .eml file, a CSV file) are not here. */
+export const crmApi = {
+  make: (team: string, title: string, currency: string) => api<Crm>("POST", `/api/teams/${team}/crm`, { title, currency }),
+  list: (team: string) => api<Crm[]>("GET", `/api/teams/${team}/crm`),
+  show: (crm: string) => api<Crm>("GET", `/api/crm/${crm}`),
+  rowPage: (crm: string, row: string) => api<CrmRowPage>("GET", `/api/crm/${crm}/rows/${row}`),
+  timeline: (crm: string, row: string) => api<CrmEntry[]>("GET", `/api/crm/${crm}/rows/${row}/timeline`),
+  addEntry: (crm: string, row: string, body: { kind: "note" | "call" | "email" | "meeting"; text?: string; when?: string; meeting?: string }) => api<CrmEntry>("POST", `/api/crm/${crm}/rows/${row}/entries`, body),
+  changeEntry: (crm: string, entry: string, body: CrmChange) => api<CrmEntry>("POST", `/api/crm/${crm}/entries/${entry}`, body),
+  removeEntry: (crm: string, entry: string) => api<void>("DELETE", `/api/crm/${crm}/entries/${entry}`),
+  briefing: (crm: string, row: string) => api<{ summary: string }>("POST", `/api/crm/${crm}/rows/${row}/briefing`),
+  addTask: (crm: string, body: { text: string; day: string; row?: string | null; person?: string | null }) => api<CrmTask>("POST", `/api/crm/${crm}/tasks`, body),
+  today: (crm: string, everyone = false) => api<CrmToday>("GET", `/api/crm/${crm}/tasks?everyone=${everyone}`),
+  changeTask: (task: string, body: { text?: string; day?: string; done?: boolean; row?: string | null; person?: string | null }) => api<void>("POST", `/api/crm-tasks/${task}`, body),
+  removeTask: (task: string) => api<void>("DELETE", `/api/crm-tasks/${task}`),
+  pipeline: (crm: string) => api<CrmPipeline>("GET", `/api/crm/${crm}/pipeline`),
+  setPipeline: (crm: string, body: { chances?: Record<string, number>; stale_days?: number }) => api<void>("POST", `/api/crm/${crm}/pipeline`, body),
+  duplicates: (crm: string, table: "people" | "companies" = "people") => api<CrmDuplicates>("GET", `/api/crm/${crm}/duplicates?table=${table}`),
+  merge: (crm: string, body: { keep: string; drop: string; take?: Record<string, "keep" | "drop"> }) => api<void>("POST", `/api/crm/${crm}/merge`, body),
+  pasteEmail: (crm: string, body: { text: string; rows?: string[] }) => api<{ people: CrmNamed[] }>("POST", `/api/crm/${crm}/emails`, body),
+  suggest: (crm: string, text: string) => api<CrmProposal>("POST", `/api/crm/${crm}/suggest`, { text }),
+  numbers: (crm: string) => api<CrmNumbers>("GET", `/api/crm/${crm}/numbers`),
+};
+
 export type MeetingSummary = { id: string; title: string; mine: boolean; team_id: string | null; started_at: string; seconds: number; state: "recording" | "stopped"; notes_state: "none" | "writing" | "ready" | "failed" };
 export type MeetingListing = { meetings: MeetingSummary[]; missing: string[] };
 export type MeetingPartState = "uploading" | "uploaded" | "transcribing" | "done" | "failed";
@@ -251,7 +294,6 @@ export const decideClaim = (entry: string, body: { decision: "approve" | "refuse
 export type BankPlan = { day: number; text: number; amount?: number | null; in?: number | null; out?: number | null; order?: "dmy" | "mdy" | null; also?: number[]; categories?: Record<string, string>; spending_category?: string | null; income_category?: string | null };
 export type BankLook = { columns: { title: string; samples: string[] }[]; rows: number; plan: BankPlan | null; needs_order: boolean; counts: { new: number; already_here: number; invalid: number }; lines: { row: number; day: string | null; what: string; kind: "spending" | "income" | null; amount: string | null; category: string | null; status: "new" | "already_here" | "invalid"; problem: string | null }[] };
 export type BankImported = { imported: number; left_out: { already_here: number; invalid: number } };
-/** The file as the raw body. `plan` is JSON, sent in the query. */
 // The body of a look or an import: four bytes give the plan's length, then the plan as JSON (none
 // when the plan is not sent, so the look guesses it), then the file.
 const withPlan = (plan: BankPlan | undefined, file: Blob) => {
