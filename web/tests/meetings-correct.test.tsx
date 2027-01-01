@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { Notes } from "@/components/meetings/notes";
@@ -62,6 +62,7 @@ test("a save that fails says why and keeps what was typed", async () => {
   await userEvent.type(summary, " More.");
   await userEvent.click(screen.getByRole("button", { name: "Save the notes" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Correct each task of the notes once, and no other.");
+  expect(within(screen.getByRole("dialog", { name: "Correct the notes" })).getByRole("alert")).toBeInTheDocument();
   expect(screen.getByLabelText("Summary")).toHaveValue("Plan the launch. More.");
 });
 
@@ -72,6 +73,14 @@ test("cancel closes the correction and keeps the notes as they were", async () =
   expect(screen.queryByRole("form", { name: "Correct the notes" })).toBeNull();
   expect(screen.getByText("Plan the launch.")).toBeInTheDocument();
   expect(calls.some((call) => call.route === "POST /api/meetings/m1/notes")).toBe(false);
+});
+
+test("the Close button also closes the correction, and keeps the notes", async () => {
+  open(<Notes meeting={meeting()} reload={async () => {}} />, on);
+  await userEvent.click(await screen.findByRole("button", { name: "Correct the notes" }));
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Correct the notes" })).toBeNull());
+  expect(screen.getByText("Plan the launch.")).toBeInTheDocument();
 });
 
 test.each([

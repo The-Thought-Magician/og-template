@@ -1,11 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import MeetingsPage from "@/app/meetings/page";
 import MeetingPage from "@/app/meetings/[id]/page";
 import { Header } from "@/components/header";
 import type { Meeting, MeetingSummary } from "@/lib/api";
-import { router } from "./navigation";
+import { router, url } from "./navigation";
 import { Boundary, config, json, notFoundDigest, open } from "./server";
 
 const on = () => json({ ...config, meetings: true });
@@ -52,6 +52,18 @@ const plan = {
 
 const crew = [{ id: "t1", name: "Crew", role: "member", pro: false }];
 
+// A section of the meeting is on show when the address says so, as in the page's tabs.
+const tab = (name: string) => {
+  url.search = `show=${name}`;
+};
+
+// The new meeting form is made in a panel, which the New meeting button opens.
+const startPanel = async () => userEvent.click(await screen.findByRole("button", { name: "New meeting" }));
+
+afterEach(() => {
+  url.search = "";
+});
+
 describe("the header", () => {
   test("links to meetings while they are on", async () => {
     open(<Header />, { "GET /api/config": () => json({ ...config, meetings: true }) });
@@ -66,7 +78,20 @@ describe("the meetings list", () => {
       "GET /api/meetings": () => json({ meetings: [], missing: ["STORAGE_PROVIDER"] }),
     });
     expect(await screen.findByText("Meetings need these settings first: STORAGE_PROVIDER.")).toBeTruthy();
+    await startPanel();
     expect(screen.getByRole("button", { name: "Start a meeting" })).toBeDisabled();
+  });
+
+  test("the missing settings are said inside the New meeting panel, and only there once it is open", async () => {
+    open(<MeetingsPage />, {
+      "GET /api/config": on,
+      "GET /api/meetings": () => json({ meetings: [], missing: ["STORAGE_PROVIDER"] }),
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Meetings need these settings first: STORAGE_PROVIDER.");
+    await startPanel();
+    const panel = screen.getByRole("dialog", { name: "New meeting" });
+    expect(within(panel).getByRole("alert")).toHaveTextContent("Meetings need these settings first: STORAGE_PROVIDER.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
   test("the list is not there while meetings are off", async () => {
@@ -91,9 +116,11 @@ describe("the meetings list", () => {
       "GET /api/meetings": () => json({ meetings: [summary], missing: [] }),
       "POST /api/meetings": () => json({ detail: "The title is taken." }, 409),
     });
-    await userEvent.type(await screen.findByRole("textbox"), "Plan");
+    await startPanel();
+    await userEvent.type(screen.getByRole("textbox"), "Plan");
     await userEvent.click(screen.getByRole("button", { name: "Start a meeting" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The title is taken.");
+    expect(within(screen.getByRole("dialog", { name: "New meeting" })).getByRole("alert")).toHaveTextContent("The title is taken.");
     expect(screen.getByRole("button", { name: "Start a meeting" })).toBeEnabled();
     expect(router.push).not.toHaveBeenCalled();
   });
@@ -110,7 +137,7 @@ describe("the meetings list", () => {
           missing: [],
         }),
     });
-    expect(await screen.findByRole("link", { name: "Standup" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Standup/ })).toBeInTheDocument();
     expect(screen.getByText(/Recording/)).toHaveTextContent("Only you.");
     expect(screen.getByText(/Shared with you/)).toHaveTextContent("Shared with a team.");
     expect(screen.getByText(/Shared with you/)).toHaveTextContent("Stopped");
@@ -122,7 +149,8 @@ describe("the meetings list", () => {
       "GET /api/meetings": () => json({ meetings: [summary], missing: [] }),
       "POST /api/meetings": () => json({ id: "m3" }, 201),
     });
-    expect(await screen.findByRole("link", { name: "Weekly" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /Weekly/ })).toBeTruthy();
+    await startPanel();
     await userEvent.type(screen.getByRole("textbox"), "  Plan  ");
     await userEvent.click(screen.getByRole("button", { name: "Start a meeting" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/meetings/m3"));
@@ -145,6 +173,7 @@ describe("one meeting", () => {
   });
 
   test("the owner tries a failed part again", async () => {
+    tab("parts");
     const calls = open(<MeetingPage />, {
       "GET /api/config": on,
       "GET /api/teams": () => json(crew),
@@ -188,13 +217,14 @@ describe("one meeting", () => {
   });
 
   test("deleting asks first, then removes the meeting and goes to the list", async () => {
+    tab("settings");
     const calls = open(<MeetingPage />, {
       "GET /api/config": on,
       "GET /api/teams": () => json(crew),
       "GET /api/meetings/i1": () => json(meeting({ parts: [] })),
       "DELETE /api/meetings/i1": empty,
     });
-    expect(await screen.findByText("Plan the launch.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Weekly" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Delete this meeting" }));
     expect(calls.some((call) => call.route === "DELETE /api/meetings/i1")).toBe(false);
     await userEvent.click(screen.getByRole("button", { name: "Delete the meeting" }));
@@ -226,6 +256,7 @@ describe("one meeting, when things go wrong", () => {
   });
 
   test("a team the person cannot see is named as a team, and a team list that fails does not stop the page", async () => {
+    tab("sharing");
     open(<MeetingPage />, {
       "GET /api/config": on,
       "GET /api/teams": () => json({ detail: "Busy." }, 500),
@@ -236,6 +267,7 @@ describe("one meeting, when things go wrong", () => {
   });
 
   test("a title that cannot be saved says why", async () => {
+    tab("settings");
     open(<MeetingPage />, { ...base(), "GET /api/meetings/i1": () => json(meeting({ parts: [] })), "POST /api/meetings/i1": () => json({ detail: "The title is taken." }, 409) });
     const title = await screen.findByRole("textbox", { name: "Title" });
     await userEvent.clear(title);
@@ -245,8 +277,9 @@ describe("one meeting, when things go wrong", () => {
   });
 
   test("a meeting that cannot be deleted says why, and stays", async () => {
+    tab("settings");
     open(<MeetingPage />, { ...base(), "GET /api/meetings/i1": () => json(meeting({ parts: [] })), "DELETE /api/meetings/i1": () => json({ detail: "Try again later." }, 500) });
-    expect(await screen.findByText("Plan the launch.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Weekly" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Delete this meeting" }));
     await userEvent.click(screen.getByRole("button", { name: "Delete the meeting" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Try again later.");
@@ -359,6 +392,7 @@ describe("one meeting, when things go wrong", () => {
 
 describe("the meeting page rules", () => {
   test("the owner renames the meeting and the title is saved", async () => {
+    tab("settings");
     const calls = open(<MeetingPage />, {
       "GET /api/config": on,
       "GET /api/teams": () => json(crew),
@@ -374,6 +408,7 @@ describe("the meeting page rules", () => {
   });
 
   test("the owner shares the meeting with a team, then makes it private after a yes", async () => {
+    tab("sharing");
     const shared = meeting({ team_id: "t1", parts: [] });
     const calls = open(<MeetingPage />, {
       "GET /api/config": on,
@@ -404,6 +439,7 @@ describe("the meeting page rules", () => {
   });
 
   test("a part left being heard can be tried again, and notes left being written can be written again", async () => {
+    tab("parts");
     open(<MeetingPage />, {
       "GET /api/config": on,
       "GET /api/teams": () => json(crew),
@@ -425,6 +461,7 @@ describe("the meeting page rules", () => {
   });
 
   test("a part that cannot be tried again says why", async () => {
+    tab("parts");
     open(<MeetingPage />, {
       "GET /api/config": on,
       "GET /api/teams": () => json(crew),
@@ -436,6 +473,7 @@ describe("the meeting page rules", () => {
   });
 
   test("the owner corrects the text of a heard part, and saves it", async () => {
+    tab("parts");
     const done = { number: 1, state: "done" as const, text: "Hello", problem: null, audio_until: null };
     const calls = open(<MeetingPage />, {
       "GET /api/config": on,
@@ -450,6 +488,7 @@ describe("the meeting page rules", () => {
   });
 
   test("a viewer reads the text of a heard part and cannot change it", async () => {
+    tab("parts");
     const done = { number: 1, state: "done" as const, text: "Hello", problem: null, audio_until: null };
     open(<MeetingPage />, {
       "GET /api/config": on,
@@ -501,3 +540,20 @@ function fakeAudio(seconds: number | null) {
     }
   };
 }
+
+describe("the new meeting panel and the parts", () => {
+  test("the New meeting panel closes with its Close button", async () => {
+    open(<MeetingsPage />, { "GET /api/config": on, "GET /api/meetings": () => json({ meetings: [summary], missing: [] }) });
+    await startPanel();
+    expect(await screen.findByRole("textbox")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  });
+
+  test("says when no audio has arrived yet", async () => {
+    tab("parts");
+    open(<MeetingPage />, { "GET /api/config": on, "GET /api/teams": () => json(crew), "GET /api/meetings/i1": () => json(meeting({ parts: [] })) });
+    expect(await screen.findByText("No audio has arrived yet.")).toBeInTheDocument();
+  });
+});
+

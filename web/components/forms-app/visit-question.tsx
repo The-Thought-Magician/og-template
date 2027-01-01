@@ -6,6 +6,9 @@ import { NUMBERS, NumberRow } from "@/components/forms-app/number-row";
 import type { FormQuestion } from "@/lib/api";
 import { FILES_PER_QUESTION, filesOf, gridOf, type SentFile } from "@/lib/form-visit";
 
+// The letter a choice takes on screen and on the keyboard: A is the first choice.
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
 const TYPES: Record<string, string> = { text: "text", url: "url", email: "email", phone: "tel", number: "number", date: "date" };
 
 /** The same list with two items swapped, as a ranking moves one choice up or down. */
@@ -13,6 +16,17 @@ function swapped(order: string[], at: number, to: number): string[] {
   const next = [...order];
   [next[at], next[to]] = [next[to], next[at]];
   return next;
+}
+
+// A choice is a large row to press, with its letter at the right.
+const CHOICE = "flex min-h-12 cursor-pointer items-center gap-3 rounded-md border border-control px-3 py-2 text-base has-[:checked]:border-accent hover:bg-border/40 motion-reduce:transition-none";
+
+function Letter({ at }: { at: number }) {
+  return (
+    <kbd aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border font-sans text-xs text-muted">
+      {LETTERS[at] ?? ""}
+    </kbd>
+  );
 }
 
 /**
@@ -71,33 +85,32 @@ export function VisitQuestion({
     );
   } else if (question.kind === "choice" || question.kind === "yes_no") {
     control = (
-      <fieldset aria-describedby={described} className="grid gap-2">
+      <fieldset aria-describedby={described} data-letters="" className="grid gap-2">
         <legend className="font-medium">
           {question.label}
           {required}
         </legend>
         {names.map((choice, at) => (
-          <label key={choice.id} className="flex items-center gap-2">
+          <label key={choice.id} className={CHOICE}>
             <input type="radio" name={id} value={choice.id} checked={chosen === choice.id} className="size-5 accent-accent" onChange={() => onChange(choice.id)} />
-            <span>
-              {`${at + 1}. `}
-              {choice.name}
-            </span>
+            <span className="min-w-0 flex-1 break-words">{choice.name}</span>
+            <Letter at={at} />
           </label>
         ))}
       </fieldset>
     );
   } else if (question.kind === "choices") {
     control = (
-      <fieldset aria-describedby={described} className="grid gap-2">
+      <fieldset aria-describedby={described} data-letters="" className="grid gap-2">
         <legend className="font-medium">
           {question.label}
           {required}
         </legend>
-        {names.map((choice) => (
-          <label key={choice.id} className="flex items-center gap-2">
+        {names.map((choice, at) => (
+          <label key={choice.id} className={CHOICE}>
             <input type="checkbox" value={choice.id} checked={ticked.includes(choice.id)} className="size-5 accent-accent" onChange={(event) => onChange(event.target.checked ? [...ticked, choice.id] : ticked.filter((item) => item !== choice.id))} />
-            {choice.name}
+            <span className="min-w-0 flex-1 break-words">{choice.name}</span>
+            <Letter at={at} />
           </label>
         ))}
       </fieldset>

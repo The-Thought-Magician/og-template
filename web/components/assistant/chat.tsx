@@ -11,7 +11,7 @@ import { Talk } from "@/components/talk";
 function Line({ role, text }: { role: Said["role"]; text: string }) {
   const mine = role === "user";
   return (
-    <li className={mine ? "ml-auto w-fit max-w-[85%] rounded-xl border border-border bg-surface px-4 py-3" : "max-w-prose"}>
+    <li className={mine ? "ml-auto w-fit max-w-[85%] rounded-lg border border-border bg-surface px-3 py-2" : "max-w-prose"}>
       <span className="sr-only">{mine ? "You: " : "Assistant: "}</span>
       <span className="whitespace-pre-wrap">{text}</span>
     </li>
@@ -67,15 +67,18 @@ export function AssistantChat({ messages, stopped, voiceSeconds, reload }: Props
   }
 
   return (
-    <section aria-labelledby="chat" className="mt-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="chat">Chat</h2>
-        <button className="button-quiet" disabled={pending !== null} onClick={newChat}>
+    // On a computer the chat fills the rest of the section: the messages scroll and the box stays at the bottom.
+    <section aria-labelledby="chat" className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <h2 id="chat" className="sr-only">
+          Chat
+        </h2>
+        <button className="button-quiet ml-auto" disabled={pending !== null} onClick={newChat}>
           New chat
         </button>
       </div>
-      <div role="log" aria-live="polite" aria-busy={pending !== null}>
-        <ul className="mt-3 flex flex-col gap-4">
+      <div role="log" aria-live="polite" aria-busy={pending !== null} className="min-h-0 flex-1 overflow-y-auto">
+        <ul className="flex flex-col gap-4 py-1">
           {/* A live update can bring the saved question while it is still being answered. */}
           {(pending?.before ?? messages).map((message) => (
             <Line key={message.id} role={message.role} text={message.text} />
@@ -89,18 +92,18 @@ export function AssistantChat({ messages, stopped, voiceSeconds, reload }: Props
         </ul>
       </div>
       {error && (
-        <p role="alert" className="mt-4">
+        <p role="alert" className="shrink-0">
           {error}
         </p>
       )}
       <form
-        className="mt-4 flex flex-wrap items-end gap-2"
+        className="flex shrink-0 flex-wrap items-end gap-2 border-t border-border pt-3"
         onSubmit={(event) => {
           event.preventDefault();
           send();
         }}
       >
-        <label className="flex min-w-0 flex-1 flex-col gap-1">
+        <label className="field min-w-0 flex-1">
           Your message
           <input className="input" maxLength={10000} readOnly={pending !== null} value={draft} onChange={(e) => setDraft(e.target.value)} />
           <Talk />

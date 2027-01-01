@@ -43,17 +43,19 @@ export type BarProps = {
   onSearch: (text: string) => void;
   /** Saves the draft as the view's filter and sort. Only members see the button. */
   onSave: (draft: Draft) => void;
+  /** The view's own settings buttons, kept on this one row so that the toolbar is one line. */
+  tools?: React.ReactNode;
 };
 
 /** The filter, sort and search of a table. Changes stay here until they are saved; a viewer may still filter, for themself. */
-export function FilterBar({ book, table, view, ctx, member, draft, onDraft, search, onSearch, onSave }: BarProps) {
+export function FilterBar({ book, table, view, ctx, member, draft, onDraft, search, onSearch, onSave, tools }: BarProps) {
   const { user } = useSession();
   const [open, setOpen] = useState(false);
   const scope: Scope = { book, table, ctx, member, self: user!.id };
   const unsaved = !sameDraft(draft, draftOf(view));
   const used = itemsOf(draft.filter).length > 0 || draft.sort.length > 0 || search !== "";
 
-  // One row: the search, the filter and sort panel, and Clear. A change that is not saved says so at the end of the row.
+  // One row: the search, the filter and sort panel, the view's own buttons and Clear. A change that is not saved says so at the end of the row.
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -65,6 +67,7 @@ export function FilterBar({ book, table, view, ctx, member, draft, onDraft, sear
         <button type="button" className="button-quiet" onClick={() => setOpen(true)}>
           Filter and sort
         </button>
+        {tools}
         {used && (
           <button
             type="button"

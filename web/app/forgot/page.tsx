@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Page } from "@/components/page";
+import { PublicPage } from "@/components/public-page";
 import { request } from "@/lib/api";
 
 export default function Forgot() {
@@ -24,23 +24,23 @@ export default function Forgot() {
   }
 
   return (
-    <Page title="Forgot your password">
+    <PublicPage title="Forgot your password">
       {sent ? (
-        <p role="status" className="mt-6 max-w-sm">
+        <p role="status">
           If there is an account for {sent}, a link is on its way. It works for one hour.
         </p>
       ) : (
-        <form onSubmit={send} className="panel mt-6 flex max-w-sm flex-col gap-4">
-          <label className="flex flex-col gap-1">
+        <form onSubmit={send} className="panel flex flex-col gap-4">
+          <label className="field">
             Email
             <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
           {error && <p role="alert">{error}</p>}
-          <button className="button" disabled={busy}>
+          <button className="button w-full" disabled={busy}>
             Send the link
           </button>
         </form>
       )}
-    </Page>
+    </PublicPage>
   );
 }

@@ -150,16 +150,16 @@ describe("the order of the page", () => {
     const tables = await screen.findByRole("navigation", { name: "Tables" });
     const rows = await screen.findByRole("searchbox", { name: "Search this table" });
     const grid = await screen.findByRole("grid");
-    const menu = screen.getByRole("button", { name: "Change this view" });
+    const menu = screen.getByRole("button", { name: "More" });
     const exported = screen.getByRole("button", { name: "Export as CSV" });
     const change = screen.getByRole("heading", { name: "Change it" });
     expect(tables.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(menu.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(menu.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(grid.compareDocumentPosition(exported) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(grid.compareDocumentPosition(change) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test("keeps one 'Change this view' when the book is read again, with no duplicate-key warning", async () => {
+  test("keeps one 'More' button when the book is read again, with no duplicate-key warning", async () => {
     const user = userEvent.setup();
     url.search = "table=t1";
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -167,7 +167,7 @@ describe("the order of the page", () => {
     await user.click(await screen.findByText("Change the tables"));
     await user.click(screen.getByRole("button", { name: "Move the table right" }));
     expect(await screen.findByText("Moved Tasks.")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Change this view" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "More" })).toHaveLength(1);
     expect(error.mock.calls.some((args) => String(args[0]).includes("same key"))).toBe(false);
   });
 });

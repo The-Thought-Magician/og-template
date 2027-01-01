@@ -652,3 +652,11 @@ describe("column widths", () => {
     expect(screen.getByRole("checkbox", { name: "Select row 1" })).toBeInTheDocument();
   });
 });
+
+describe("a grid shown where each row has its own page", () => {
+  test("each row links to its record, named by its row number", async () => {
+    await setup({ record: (id) => `/records/${id}` });
+    expect(screen.getByRole("link", { name: "Record of row 1" })).toHaveAttribute("href", "/records/r1");
+    expect(screen.getByRole("link", { name: "Record of row 2" })).toHaveAttribute("href", "/records/r2");
+  });
+});

@@ -42,7 +42,7 @@ describe("the forms list", () => {
       "GET /api/teams/t1/form-apps": () => json(forms),
       "GET /api/teams/t1/form-app-templates": () => json([]),
     });
-    expect(await screen.findByRole("link", { name: "Contact" })).toHaveAttribute("href", "/forms/f1");
+    expect(await screen.findByRole("link", { name: /Contact/ })).toHaveAttribute("href", "/forms/f1");
     expect(screen.getByText("Open")).toBeInTheDocument();
     expect(screen.getByText("1 answer")).toBeInTheDocument();
     expect(screen.getByText("Closed by hand")).toBeInTheDocument();
@@ -58,9 +58,9 @@ describe("the forms list", () => {
       "GET /api/teams/t1/form-apps": () => json(forms),
       "GET /api/teams/t1/form-app-templates": () => json([]),
     });
-    expect(await screen.findByRole("link", { name: "Contact" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Make the form" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Write a draft" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Contact/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make a form" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Describe a form" })).not.toBeInTheDocument();
   });
 
   test("a team with no form says what to do, and a viewer is told who can make one", async () => {
@@ -72,7 +72,7 @@ describe("the forms list", () => {
       "GET /api/teams/t1/form-app-templates": () => json([]),
       "GET /api/teams/t2/form-app-templates": () => json([]),
     });
-    expect(await screen.findByText("No forms yet. Make one below.")).toBeInTheDocument();
+    expect(await screen.findByText("No forms yet. Make one to start.")).toBeInTheDocument();
     expect(screen.getByText("No forms yet. A member of the team can make one.")).toBeInTheDocument();
   });
 
@@ -86,6 +86,6 @@ describe("the forms list", () => {
       "GET /api/teams/t2/form-app-templates": () => json([]),
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("Not now.");
-    expect(await screen.findByRole("link", { name: "Sign up" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Sign up/ })).toBeInTheDocument();
   });
 });

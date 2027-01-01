@@ -10,9 +10,10 @@ import { FilterBar } from "./filter-bar";
 import { TableBody } from "./table-body";
 import type { BookAct } from "./use-book";
 import { ViewBody } from "./view-body";
+import { ViewMenu } from "./view-menu";
 
 /**
- * The open view, whatever its kind: the filter bar, the rows and the export. The filter and sort the person works on, and
+ * The open view, whatever its kind: the toolbar, the rows and the export. The filter and sort the person works on, and
  * the search, are kept here, so every kind of view reads them. They stay until the view is saved; the search is never saved.
  */
 export function ViewShell({ book, table, view, act, version, record }: { book: Book; table: BookTable; view: TableView; act: BookAct; version: number; record?: (id: string) => string }) {
@@ -30,7 +31,19 @@ export function ViewShell({ book, table, view, act, version, record }: { book: B
 
   return (
     <div className="flex flex-col gap-4">
-      <FilterBar book={book} table={table} view={view} ctx={ctx} member={member} draft={draft} onDraft={setDraft} search={search} onSearch={setSearch} onSave={save} />
+      <FilterBar
+        book={book}
+        table={table}
+        view={view}
+        ctx={ctx}
+        member={member}
+        draft={draft}
+        onDraft={setDraft}
+        search={search}
+        onSearch={setSearch}
+        onSave={save}
+        tools={<ViewMenu book={book} table={table} view={view} act={act} />}
+      />
       {view.kind === "grid" ? (
         <TableBody book={book} table={table} view={view} act={act} version={version} draft={draft} search={search} record={record} />
       ) : (

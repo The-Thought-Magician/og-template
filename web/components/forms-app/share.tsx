@@ -68,8 +68,8 @@ export function Share({ form, sites }: { form: FormApp; sites: string[] }) {
   const embed = made?.embed ? `<iframe src="${attribute(made.embed)}#token=${attribute(new URL(made.link).hash.slice("#token=".length))}" width="100%" height="700" title="${attribute(form.title)}"></iframe>` : null;
 
   return (
-    <section ref={scope} aria-labelledby={`${id}-heading`} className="grid gap-6">
-      <h2 id={`${id}-heading`} data-focus="heading" tabIndex={-1} className="text-lg font-medium">
+    <section ref={scope} aria-labelledby={`${id}-heading`} className="grid max-w-xl gap-6">
+      <h2 id={`${id}-heading`} data-focus="heading" tabIndex={-1} className="text-base font-medium">
         Share the form
       </h2>
       <p>{shared ? "The form has a public link." : "The form has no public link yet."}</p>

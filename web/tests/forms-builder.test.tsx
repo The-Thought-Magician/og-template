@@ -78,31 +78,32 @@ describe("the builder of a form", () => {
     expect(screen.getAllByText("Email").length).toBeGreaterThan(0);
   });
 
-  test("each question's words take a full line, and its buttons come below them", async () => {
+  test("each question shows its words, its kind and its Change button", async () => {
     builder();
     const item = (await screen.findByRole("button", { name: "Change Your name" })).closest("li") as HTMLElement;
-    expect(within(item).getByText("Your name").parentElement).toHaveClass("basis-full");
+    expect(within(item).getByText("Your name")).toBeInTheDocument();
+    expect(within(item).getByText("Short text")).toBeInTheDocument();
   });
 
   test("an empty page says what to do next", async () => {
     const user_ = userEvent.setup();
     builder();
     await user_.selectOptions(await screen.findByLabelText("Page"), "1");
-    expect(screen.getByText("No questions on this page yet. Add one below.")).toBeInTheDocument();
+    expect(screen.getByText("No questions on this page yet. Add one above.")).toBeInTheDocument();
     expect(screen.getByText("This page is empty.")).toBeInTheDocument();
   });
 
   test("a question is added to the page with its kind and its words", async () => {
     const user_ = userEvent.setup();
     builder();
-    const add = await screen.findByRole("button", { name: "Add question" });
-    expect(add).toBeDisabled();
-    await user_.selectOptions(screen.getByLabelText("Kind of question"), "number");
-    await user_.type(screen.getByLabelText("Question"), "Age");
-    await user_.click(add);
+    await user_.click(await screen.findByRole("button", { name: "Add a question" }));
+    await user_.click(screen.getByRole("button", { name: "Number" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a question" });
+    await user_.type(within(dialog).getByLabelText("Question"), "Age");
+    await user_.click(within(dialog).getByRole("button", { name: "Add the question" }));
+    expect(screen.queryByRole("dialog", { name: "Add a question" })).not.toBeInTheDocument();
     expect(screen.getAllByText("Age").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Number").length).toBeGreaterThan(0);
-    expect(screen.getByLabelText("Question")).toHaveValue("");
   });
 
   test("a form takes at most 100 questions", async () => {
@@ -110,7 +111,7 @@ describe("the builder of a form", () => {
     full.pages[1].questions = Array.from({ length: 100 - full.pages[0].questions.length }, (_, at) => question(`q${at}`, `Q${at}`));
     builder(full);
     expect(await screen.findByText("A form has at most 100 questions.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add question" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add a question" })).toBeDisabled();
   });
 
   test("a page is added, its title is set, and a page with no questions is removed", async () => {
@@ -139,19 +140,20 @@ describe("the builder of a form", () => {
   test("the only page has no page list to move to, and a question moves up and down", async () => {
     const user_ = userEvent.setup();
     builder({ ...blankDesign(), pages: [{ key: "p", title: "", text: "", questions: [question("a", "First"), question("b", "Second")] }] });
-    expect((await screen.findAllByRole("button", { name: "Move up" }))[0]).toBeDisabled();
-    expect(screen.queryByLabelText("Move to page")).not.toBeInTheDocument();
-    await user_.click(screen.getAllByRole("button", { name: "Move down" })[0]);
+    const first = (await screen.findByRole("combobox", { name: "More actions for First" })) as HTMLSelectElement;
+    expect(within(first).getByRole("option", { name: "Move up" })).toBeDisabled();
+    expect(within(first).queryByRole("option", { name: /Move to page/ })).not.toBeInTheDocument();
+    await user_.selectOptions(first, "down");
     expect(rows()[0]).toHaveTextContent("Second");
-    await user_.click(screen.getAllByRole("button", { name: "Move up" })[1]);
+    await user_.selectOptions(screen.getByRole("combobox", { name: "More actions for First" }), "up");
     expect(rows()[0]).toHaveTextContent("First");
   });
 
   test("a question moves to another page from the list", async () => {
     const user_ = userEvent.setup();
     builder();
-    await user_.selectOptions((await screen.findAllByLabelText("Move to page"))[0], "1");
-    expect(screen.getByRole("option", { name: "Page 2" })).toBeInTheDocument();
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "page-1");
+    expect(screen.getByRole("option", { name: "Page 2: About" })).toBeInTheDocument();
     await user_.selectOptions(screen.getByLabelText("Page"), "1");
     expect(screen.getAllByText("Your name").length).toBeGreaterThan(0);
   });
@@ -159,7 +161,7 @@ describe("the builder of a form", () => {
   test("a question is removed from its page", async () => {
     const user_ = userEvent.setup();
     builder();
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     expect(screen.queryByText("Your name")).not.toBeInTheDocument();
     expect(screen.getAllByText("Your email").length).toBeGreaterThan(0);
   });
@@ -169,7 +171,6 @@ describe("the builder of a form", () => {
     builder();
     await user_.click(await screen.findByRole("button", { name: "Change Your name" }));
     const dialog = screen.getByRole("dialog", { name: "Change the question" });
-    expect(dialog).toHaveClass("m-auto");
     await user_.clear(within(dialog).getByLabelText("Question"));
     await user_.type(within(dialog).getByLabelText("Question"), "Full name");
     await user_.click(within(dialog).getByLabelText("Required"));
@@ -239,7 +240,7 @@ describe("saving the design", () => {
   test("says what is not saved, sends the whole design, then says it is saved", async () => {
     const user_ = userEvent.setup();
     const calls = builder(twoPages(), { "POST /api/form-apps/f1/design": () => new Response(null, { status: 204 }) });
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     expect(screen.getByRole("status")).toHaveTextContent("You have changes that are not saved.");
     await user_.click(screen.getByRole("button", { name: "Save the form" }));
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
@@ -258,12 +259,12 @@ describe("saving the design", () => {
         () => new Response(null, { status: 204 }),
       ],
     });
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     await user_.click(screen.getByRole("button", { name: "Save the form" }));
     expect(await screen.findByText('The question "Your name" has 2 answers. Keep them or delete them.')).toBeInTheDocument();
     await user_.click(screen.getByRole("button", { name: "Keep the answers" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
-    await user_.click(screen.getByRole("button", { name: "Remove Your email" }));
+    await user_.selectOptions(screen.getByRole("combobox", { name: "More actions for Your email" }), "remove");
     await user_.click(screen.getByRole("button", { name: "Save the form" }));
     await user_.click(await screen.findByRole("button", { name: "Delete the answers too" }));
     await waitFor(() => expect(calls.filter((call) => call.route === "POST /api/form-apps/f1/design")).toHaveLength(4));
@@ -276,7 +277,7 @@ describe("saving the design", () => {
   test("the answers question can be cancelled, and the design stays unsaved", async () => {
     const user_ = userEvent.setup();
     builder(twoPages(), { "POST /api/form-apps/f1/design": () => json({ detail: "Answers." }, 409) });
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     await user_.click(screen.getByRole("button", { name: "Save the form" }));
     await user_.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("status")).toHaveTextContent("You have changes that are not saved.");
@@ -285,7 +286,7 @@ describe("saving the design", () => {
   test("a save that the server refuses says why and keeps the changes", async () => {
     const user_ = userEvent.setup();
     builder(twoPages(), { "POST /api/form-apps/f1/design": () => json({ detail: "Too many pages." }, 422) });
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     await user_.click(screen.getByRole("button", { name: "Save the form" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many pages.");
     expect(screen.getByRole("status")).toHaveTextContent("You have changes that are not saved.");
@@ -294,7 +295,7 @@ describe("saving the design", () => {
   test("a refusal after Keep the answers says why", async () => {
     const user_ = userEvent.setup();
     builder(twoPages(), { "POST /api/form-apps/f1/design": () => json({ detail: "Gone." }, 409) });
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     await user_.click(screen.getByRole("button", { name: "Save the form" }));
     await user_.click(await screen.findByRole("button", { name: "Keep the answers" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Gone.");
@@ -305,7 +306,7 @@ describe("leaving with changes", () => {
   test("asks first, and stays when asked to", async () => {
     const user_ = userEvent.setup();
     builder();
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     await user_.click(screen.getByRole("link", { name: "Back to forms" }));
     expect(await screen.findByRole("button", { name: "Leave without saving" })).toBeInTheDocument();
     await user_.click(screen.getByRole("button", { name: "Stay here" }));
@@ -315,7 +316,7 @@ describe("leaving with changes", () => {
   test("leaves when asked to", async () => {
     const user_ = userEvent.setup();
     builder();
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     await user_.click(screen.getByRole("link", { name: "Back to forms" }));
     await user_.click(await screen.findByRole("button", { name: "Leave without saving" }));
     expect(router.push).toHaveBeenCalledWith("/forms");
@@ -328,7 +329,7 @@ describe("leaving with changes", () => {
     window.dispatchEvent(clean);
     expect(clean.defaultPrevented).toBe(false);
     const user_ = userEvent.setup();
-    await user_.click(screen.getByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(screen.getByRole("combobox", { name: "More actions for Your name" }), "remove");
     const dirty = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(dirty);
     expect(dirty.defaultPrevented).toBe(true);
@@ -383,19 +384,19 @@ describe("the focus and the drag of the builder", () => {
   test("after a question moves, the focus stays on its move button, or on the other one when it cannot move on", async () => {
     const user_ = userEvent.setup();
     builder(two());
-    await screen.findByRole("button", { name: "Remove First" });
-    await user_.click(within(rows()[0]).getByRole("button", { name: "Move down" }));
+    await screen.findByRole("combobox", { name: "More actions for First" });
+    await user_.selectOptions(screen.getByRole("combobox", { name: "More actions for First" }), "down");
     expect(rows()[0]).toHaveTextContent("Second");
     expect(rows()[1]).toHaveTextContent("First");
-    expect(within(rows()[1]).getByRole("button", { name: "Move up" })).toHaveFocus();
-    await user_.click(within(rows()[1]).getByRole("button", { name: "Move up" }));
+    expect(screen.getByRole("combobox", { name: "More actions for First" })).toHaveFocus();
+    await user_.selectOptions(screen.getByRole("combobox", { name: "More actions for First" }), "up");
     expect(rows()[0]).toHaveTextContent("First");
-    expect(within(rows()[0]).getByRole("button", { name: "Move down" })).toHaveFocus();
+    expect(screen.getByRole("combobox", { name: "More actions for First" })).toHaveFocus();
   });
 
   test("a question dragged onto another takes its place, and a drop with no drag does nothing", async () => {
     builder(two());
-    await screen.findByRole("button", { name: "Remove First" });
+    await screen.findByRole("combobox", { name: "More actions for First" });
     fireEvent.drop(rows()[1], { dataTransfer: dragging() });
     expect(rows()[0]).toHaveTextContent("First");
     fireEvent.dragStart(rows()[0], { dataTransfer: dragging() });
@@ -413,19 +414,20 @@ describe("the focus and the drag of the builder", () => {
   test("a removed question sends the focus to the next one, or to the add form when none is left", async () => {
     const user_ = userEvent.setup();
     builder(two());
-    await user_.click(await screen.findByRole("button", { name: "Remove First" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for First" }), "remove");
     expect(rows()[0]).toHaveFocus();
     expect(rows()[0]).toHaveTextContent("Second");
-    await user_.click(screen.getByRole("button", { name: "Remove Second" }));
-    expect(screen.getByRole("heading", { name: "Add a question" })).toHaveFocus();
+    await user_.selectOptions(screen.getByRole("combobox", { name: "More actions for Second" }), "remove");
+    expect(screen.getByRole("button", { name: "Add a question" })).toHaveFocus();
   });
 
   test("a question added takes the focus, and a page added or removed moves it to the page list", async () => {
     const user_ = userEvent.setup();
     builder();
-    await user_.selectOptions(await screen.findByLabelText("Kind of question"), "number");
-    await user_.type(screen.getByLabelText("Question"), "Age");
-    await user_.click(screen.getByRole("button", { name: "Add question" }));
+    await user_.click(await screen.findByRole("button", { name: "Add a question" }));
+    await user_.click(screen.getByRole("button", { name: "Number" }));
+    await user_.type(within(screen.getByRole("dialog", { name: "Add a question" })).getByLabelText("Question"), "Age");
+    await user_.click(screen.getByRole("button", { name: "Add the question" }));
     expect(rows().at(-1)).toHaveFocus();
     expect(rows().at(-1)).toHaveTextContent("Age");
     await user_.click(screen.getByRole("button", { name: "Add a page" }));
@@ -437,8 +439,8 @@ describe("the focus and the drag of the builder", () => {
   test("a question moved to another page takes the focus to the page list", async () => {
     const user_ = userEvent.setup();
     builder(twoOnTwo());
-    await screen.findByRole("button", { name: "Remove First" });
-    await user_.selectOptions(within(rows()[0]).getByLabelText("Move to page"), "1");
+    await screen.findByRole("combobox", { name: "More actions for First" });
+    await user_.selectOptions(within(rows()[0]).getByRole("combobox", { name: "More actions for First" }), "page-1");
     expect(screen.getByLabelText("Page")).toHaveFocus();
   });
 });
@@ -448,8 +450,8 @@ describe("a viewer and a member of the team", () => {
     builder(twoPages(), {}, "viewer");
     expect(await screen.findByText("Only a member of the team can change the questions.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save the form" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add question" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Move up" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add a question" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /More actions/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Your name/)).toBeInTheDocument();
   });
 
@@ -486,7 +488,7 @@ describe("a viewer and a member of the team", () => {
   test("a link to another page of the site asks before it leaves, and a link inside the form does not", async () => {
     const user_ = userEvent.setup();
     builder();
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     await user_.click(screen.getByRole("link", { name: "Settings" }));
     expect(screen.queryByRole("button", { name: "Leave without saving" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save the form" })).toBeEnabled();
@@ -509,7 +511,7 @@ describe("changes that were not saved when the page was left", () => {
     expect(await screen.findByText("You have changes that are not saved.")).toBeInTheDocument();
     await user_.click(screen.getByRole("button", { name: "Bring them back" }));
     expect(screen.getByRole("status")).toHaveTextContent("You have changes that are not saved.");
-    expect(screen.queryByRole("button", { name: "Remove Your name" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "More actions for Your name" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save the form" })).toBeEnabled();
   });
 
@@ -518,7 +520,7 @@ describe("changes that were not saved when the page was left", () => {
     window.sessionStorage.setItem("form-unsaved-f1", JSON.stringify(withoutName()));
     builder(twoPages());
     await user_.click(await screen.findByRole("button", { name: "Throw them away" }));
-    expect(await screen.findByRole("button", { name: "Remove Your name" })).toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "More actions for Your name" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save the form" })).toBeDisabled();
     expect(window.sessionStorage.getItem("form-unsaved-f1")).toBeNull();
   });
@@ -526,10 +528,43 @@ describe("changes that were not saved when the page was left", () => {
   test("a change is kept under the form's id until it is saved", async () => {
     const user_ = userEvent.setup();
     builder(twoPages(), { "POST /api/form-apps/f1/design": () => new Response(null, { status: 204 }) });
-    await user_.click(await screen.findByRole("button", { name: "Remove Your name" }));
+    await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
     expect(window.sessionStorage.getItem("form-unsaved-f1")).toContain('"key":"mail"');
     await user_.click(screen.getByRole("button", { name: "Save the form" }));
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
     expect(window.sessionStorage.getItem("form-unsaved-f1")).toBeNull();
+  });
+});
+
+describe("the kinds of a new question", () => {
+  test("the menu closes with Escape, and a new question can be cancelled", async () => {
+    const user_ = userEvent.setup();
+    builder();
+    const add = await screen.findByRole("button", { name: "Add a question" });
+    await user_.click(add);
+    expect(screen.getByRole("group", { name: "Kind of question" })).toBeInTheDocument();
+    add.focus();
+    await user_.keyboard("a");
+    screen.getByRole("button", { name: "Short text" }).focus();
+    await user_.keyboard("a");
+    expect(screen.getByRole("group", { name: "Kind of question" })).toBeInTheDocument();
+    await user_.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Kind of question" })).not.toBeInTheDocument();
+    await user_.click(add);
+    screen.getByRole("button", { name: "Short text" }).focus();
+    await user_.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Kind of question" })).not.toBeInTheDocument();
+    await user_.click(add);
+    add.focus();
+    await user_.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Kind of question" })).not.toBeInTheDocument();
+    await user_.click(add);
+    await user_.click(screen.getByRole("button", { name: "Short text" }));
+    expect(screen.getByRole("dialog", { name: "Add a question" })).toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Add a question" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Your name").length).toBeGreaterThan(0);
+    // The menu closed when a kind was chosen, so the panel hands the focus back to the button that opened it.
+    expect(screen.getByRole("button", { name: "Add a question" })).toHaveFocus();
   });
 });

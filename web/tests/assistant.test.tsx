@@ -1,10 +1,10 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import Assistant from "@/app/assistant/page";
 import { Header } from "@/components/header";
 import { SessionProvider } from "@/components/session";
-import { router } from "./navigation";
+import { router, url } from "./navigation";
 import { Boundary, config, json, notFoundDigest, open, serve, signedOut, stream, user } from "./server";
 
 const owner = () => json({ ...user, assistant: true });
@@ -50,6 +50,11 @@ const full = {
   ],
 };
 
+// Each section is on show when the address says so, as in the page's tabs.
+const tab = (name: string) => {
+  url.search = `show=${name}`;
+};
+
 const get = "GET /api/assistant";
 const said = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 
@@ -57,10 +62,14 @@ function show(routes: Parameters<typeof open>[1] = {}, data: object = full) {
   return open(<Assistant />, { "GET /api/auth/me": owner, [get]: () => json(data), "GET /api/assistant/google": () => json({ ready: false, grants: [] }), ...routes });
 }
 
+afterEach(() => {
+  url.search = "";
+});
+
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const posted = (calls: ReturnType<typeof serve>) => calls.filter((call) => call.route.startsWith("POST")).map((call) => [call.route.slice("POST /api/assistant/".length), call.body]);
 
-test("shows everything the assistant holds, as plain text", async () => {
+test("shows the chat, what is waiting, and what is spent", async () => {
   show();
   expect(await screen.findByText(/AI spending today: \$0.01234 of \$1/)).toBeInTheDocument();
   expect(document.title).toBe("Assistant · Acme");
@@ -70,21 +79,55 @@ test("shows everything the assistant holds, as plain text", async () => {
   expect(log.queryByRole("img")).not.toBeInTheDocument();
   expect(screen.getByText(/To: bob@example.com/).textContent).toBe("Send an email\nTo: bob@example.com");
   expect(screen.getByRole("button", { name: "Approve" })).toHaveAccessibleDescription(/bob@example.com/);
-  expect(screen.getByText(/repeats daily, the assistant runs this/)).toBeInTheDocument();
+});
+
+test("shows the reminders and the calendar on the schedule", async () => {
+  tab("schedule");
+  show();
+  expect(await screen.findByText(/repeats daily, the assistant runs this/)).toBeInTheDocument();
   expect(screen.getByText("Room 2")).toBeInTheDocument();
-  expect(screen.getByText(/written after reading text from others/)).toBeInTheDocument();
-  expect(screen.getByText(/May not have arrived on Telegram/)).toBeInTheDocument();
-  expect(screen.getByText("An account is linked.")).toBeInTheDocument();
+  // A waiting approval is kept in view on every section, not only in the chat.
+  expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+});
+
+test("shows the memory, and an entry opens to be read", async () => {
+  tab("memory");
+  show();
+  await press(/Likes tea/);
+  expect(await screen.findByText(/written after reading text from others/)).toBeInTheDocument();
+});
+
+test("shows the activity, with the messages sent and the tools used", async () => {
+  tab("activity");
+  show();
+  expect(await screen.findByText(/May not have arrived on Telegram/)).toBeInTheDocument();
   expect(screen.getAllByText("Details")).toHaveLength(1);
 });
 
-test("says when there is nothing yet", async () => {
+test("shows the Telegram link", async () => {
+  tab("telegram");
+  show();
+  expect(await screen.findByText("An account is linked.")).toBeInTheDocument();
+});
+
+test.each([
+  ["chat", ["Nothing is waiting."]],
+  ["schedule", ["No reminders. Ask for one in the chat.", "No events."]],
+  ["memory", ["Nothing is saved yet."]],
+  ["activity", ["None yet.", "The assistant has not used a tool yet."]],
+  ["telegram", ["No account is linked.", "The bot token is not set. See docs/assistant.md."]],
+])("says when there is nothing yet on %s", async (section, texts) => {
+  tab(section);
   show({}, empty);
-  expect(await screen.findByText("Nothing is waiting.")).toBeInTheDocument();
-  for (const text of ["No reminders. Ask for one in the chat.", "No events.", "None yet.", "The assistant has not used a tool yet.", "No account is linked."]) {
-    expect(screen.getByText(text)).toBeInTheDocument();
+  for (const text of texts) {
+    expect(await screen.findByText(text)).toBeInTheDocument();
   }
-  expect(screen.getByText(/bot token is not set/)).toBeInTheDocument();
+});
+
+test("offers no unlink when no account is linked", async () => {
+  tab("telegram");
+  show({}, empty);
+  expect(await screen.findByText("No account is linked.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Unlink" })).not.toBeInTheDocument();
 });
 
@@ -120,30 +163,62 @@ test("loads again when the window gets the focus", async () => {
   expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
 });
 
-test("posts what the owner presses", async () => {
+test("posts what the owner presses in the chat", async () => {
   const ok = () => new Response(null, { status: 204 });
-  const paths = ["approvals/a1/approve", "approvals/a1/refuse", "stop", "actions/x1/undo", "reminders/r1/delete", "events/e1/delete", "notes/n1/delete", "notes/n1", "telegram/unlink"];
   const decided = () => json({ status: "done" });
-  const calls = show(Object.fromEntries(paths.map((path) => [`POST /api/assistant/${path}`, path.startsWith("approvals/") ? decided : ok])));
+  const calls = show({ "POST /api/assistant/approvals/a1/approve": decided, "POST /api/assistant/approvals/a1/refuse": decided, "POST /api/assistant/stop": ok });
   await press("Approve");
   await press("Refuse");
   await press("Stop everything");
+  await waitFor(() => expect(posted(calls)).toHaveLength(3));
+  expect(posted(calls)).toEqual([
+    ["approvals/a1/approve", undefined],
+    ["approvals/a1/refuse", undefined],
+    ["stop", { stopped: true }],
+  ]);
+});
+
+test("posts an undo from the activity", async () => {
+  tab("activity");
+  const calls = show({ "POST /api/assistant/actions/x1/undo": () => new Response(null, { status: 204 }) });
   await press(/^Undo/);
-  for (const what of ["Stretch", "Dentist", "Likes tea"]) {
+  await waitFor(() => expect(posted(calls)).toHaveLength(1));
+  expect(posted(calls)).toEqual([["actions/x1/undo", undefined]]);
+});
+
+test("posts a reminder or an event that is deleted after a second press", async () => {
+  tab("schedule");
+  const ok = () => new Response(null, { status: 204 });
+  const calls = show({ "POST /api/assistant/reminders/r1/delete": ok, "POST /api/assistant/events/e1/delete": ok });
+  for (const what of ["Stretch", "Dentist"]) {
     await press(`Delete: ${what}`);
     await press(`Confirm delete: ${what}`);
   }
-  const box = screen.getByDisplayValue("Likes tea");
-  await userEvent.type(box, " a lot");
+  await waitFor(() => expect(posted(calls)).toHaveLength(2));
+  expect(posted(calls)).toEqual([
+    ["reminders/r1/delete", undefined],
+    ["events/e1/delete", undefined],
+  ]);
+});
+
+test("saves and deletes a memory entry after a second press", async () => {
+  tab("memory");
+  const ok = () => new Response(null, { status: 204 });
+  const calls = show({ "POST /api/assistant/notes/n1": ok, "POST /api/assistant/notes/n1/delete": ok });
+  await press(/Likes tea/);
+  await userEvent.type(screen.getByDisplayValue("Likes tea"), " a lot");
   await press(/^Save/);
-  await press("Unlink");
-  await waitFor(() => expect(posted(calls)).toHaveLength(9));
-  expect(posted(calls)).toEqual(
-    paths.map((path) => [path, path === "stop" ? { stopped: true } : path === "notes/n1" ? { content: "Likes tea a lot" } : undefined]),
-  );
+  await press("Delete: Likes tea");
+  await press("Confirm delete: Likes tea");
+  await waitFor(() => expect(posted(calls)).toHaveLength(2));
+  expect(posted(calls)).toEqual([
+    ["notes/n1", { content: "Likes tea a lot" }],
+    ["notes/n1/delete", undefined],
+  ]);
 });
 
 test("a delete needs a second press that is not undone by leaving", async () => {
+  tab("schedule");
   const calls = show();
   await press("Delete: Walk");
   await userEvent.tab();
@@ -165,21 +240,24 @@ test("turns a stopped assistant on again", async () => {
   expect(posted(calls)).toEqual([["stop", { stopped: false }]]);
 });
 
-test("adds a note and keeps the text when that fails", async () => {
+test("adds a note in its own panel, and keeps the text when that fails", async () => {
+  tab("memory");
   const add = "POST /api/assistant/notes";
   const calls = show({ [add]: [() => json({ detail: "Too long." }, 422), () => new Response(null, { status: 201 })] }, empty);
-  const box = await screen.findByLabelText("New entry");
+  await press("New entry");
+  const box = await screen.findByRole("textbox", { name: "New entry" });
   await userEvent.selectOptions(screen.getByLabelText("Kind"), "draft");
   await userEvent.type(box, "Dear Bob");
   await press("Add");
   expect(await screen.findByRole("alert")).toHaveTextContent("Too long.");
   expect(box).toHaveValue("Dear Bob");
   await press("Add");
-  await waitFor(() => expect(box).toHaveValue(""));
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "New entry" })).not.toBeInTheDocument());
   expect(posted(calls)[0]).toEqual(["notes", { kind: "draft", content: "Dear Bob" }]);
 });
 
 test("gives a link code, or says why not", async () => {
+  tab("telegram");
   const route = "POST /api/assistant/telegram/code";
   show({ [route]: [() => json({ detail: "Try later." }, 500), () => json({ code: "abc123" })] });
   await press("Get a link code");
@@ -253,6 +331,7 @@ test.each([
 });
 
 test("shows the Google connections on the page", async () => {
+  url.search = "google=mail-connected";
   show({ "GET /api/assistant/google": () => json({ ready: false, grants: [] }) });
   expect(await screen.findByRole("heading", { name: "Google" })).toBeInTheDocument();
   expect(await screen.findByText(/Google is not set up on this server/)).toBeInTheDocument();
@@ -265,3 +344,24 @@ test("keeps every line of a long approval, and breaks a long word instead of cut
   expect(text.textContent).toBe(preview);
   expect(text).toHaveClass("wrap-break-word");
 });
+
+test("closes a memory entry and a new entry with their Close buttons", async () => {
+  tab("memory");
+  show();
+  await press(/Likes tea/);
+  expect(await screen.findByText(/written after reading text from others/)).toBeInTheDocument();
+  await press("Close");
+  await waitFor(() => expect(screen.queryByText(/written after reading text from others/)).not.toBeInTheDocument());
+  await press("New entry");
+  await press("Close");
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "New entry" })).not.toBeInTheDocument());
+});
+
+test("unlinks the Telegram account", async () => {
+  tab("telegram");
+  const calls = show({ "POST /api/assistant/telegram/unlink": () => new Response(null, { status: 204 }) });
+  await press("Unlink");
+  await waitFor(() => expect(posted(calls)).toHaveLength(1));
+  expect(posted(calls)).toEqual([["telegram/unlink", undefined]]);
+});
+

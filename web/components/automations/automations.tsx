@@ -2,15 +2,21 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Ask } from "@/components/ask";
+import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
 import { api, type Automation, type AutomationRun, type MadeAutomation } from "@/lib/api";
 import { automationsBase, isOwnerStep, lastRunWords, mayTurnOn, type Place, RUN_WORDS, titlesOf, triggerWords, turnOnWords } from "@/lib/automations";
 import { DescribeAutomation, MakeAutomation } from "./make";
 
-/** The automations of one book or board: the list, the way to make one, and the secret of a web step, shown once. */
+/**
+ * The automations of one book or board: the list, the button that opens the way to make one, and the secret of a web
+ * step, shown once. Making and changing happen in a panel, so the list stays short.
+ */
 export function Automations({ place }: { place: Place }) {
   const { config, fail } = useSession();
   const [list, setList] = useState<Automation[] | null>(null);
+  const [making, setMaking] = useState(false);
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
   const [secret, setSecret] = useState<{ title: string; value: string } | null>(null);
@@ -44,6 +50,7 @@ export function Automations({ place }: { place: Place }) {
   }
 
   function made(automation: MadeAutomation) {
+    setMaking(false);
     saved(automation, `Made ${automation.title}. It is in test mode.`);
   }
 
@@ -52,20 +59,24 @@ export function Automations({ place }: { place: Place }) {
   }
 
   return (
-    <section aria-labelledby="automations-heading" className="panel">
-      <h2 id="automations-heading" className="text-lg font-medium">
-        Automations
-      </h2>
-      <p role="status" className="mt-2 empty:hidden">
+    <section aria-labelledby="automations-heading" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="automations-heading" className="text-base font-medium">
+          Automations
+        </h2>
+        {member && (
+          <button type="button" className="button" onClick={() => setMaking(true)}>
+            <Icon name="plus" />
+            New automation
+          </button>
+        )}
+      </div>
+      <p role="status" className="empty:hidden">
         {news}
       </p>
-      {error && (
-        <p role="alert" className="mt-2">
-          {error}
-        </p>
-      )}
+      {error && <p role="alert">{error}</p>}
       {secret && (
-        <div role="group" aria-label="Secret of a web step" className="mt-3 flex flex-col gap-2 rounded-lg border border-border p-3">
+        <div role="group" aria-label="Secret of a web step" className="flex flex-col gap-2 rounded-lg border border-border p-3">
           <p>
             Copy the secret for {secret.title} now. It is shown only once, and it signs what the web step sends.
           </p>
@@ -78,26 +89,21 @@ export function Automations({ place }: { place: Place }) {
           </div>
         </div>
       )}
-      {list === null && !error && <p role="status" className="mt-2">Loading</p>}
-      {list?.length === 0 && <p className="mt-2 text-muted">No automations yet.</p>}
+      {list === null && !error && <p role="status">Loading</p>}
+      {list?.length === 0 && <p className="text-muted">No automations yet.</p>}
       {list && list.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-4">
+        <ul className="list">
           {list.map((automation) => (
             <AutomationRow key={automation.id} automation={automation} place={place} titles={titles} onChanged={reload} onSaved={changed} onNews={setNews} />
           ))}
         </ul>
       )}
-      {member && (
-        <div className="mt-6 flex flex-col gap-6">
+      <SidePanel title="New automation" wide open={making && member} onClose={() => setMaking(false)}>
+        <div className="flex flex-col gap-8">
           {config.ai && <DescribeAutomation base={base} onMade={made} />}
-          <details>
-            <summary className="link cursor-pointer">Make an automation</summary>
-            <div className="mt-4">
-              <MakeAutomation place={place} base={base} onMade={made} />
-            </div>
-          </details>
+          <MakeAutomation place={place} base={base} onMade={made} />
         </div>
-      )}
+      </SidePanel>
     </section>
   );
 }
@@ -175,19 +181,19 @@ function AutomationRow({
   const switching = (turnedOn: boolean, test: boolean) => run(() => api("POST", `/api/automations/${automation.id}/switch`, { turned_on: turnedOn, test }), turnedOn ? `Turned on ${automation.title}.` : `Turned off ${automation.title}.`);
 
   return (
-    <li className="flex flex-col gap-3 border-b border-border pb-4">
+    <li className="flex flex-col gap-2 p-3 text-sm">
       <h3 className="font-medium">{automation.title}</h3>
       <p>
         {automation.turned_on ? "On" : "Off"}
         {automation.test && <span> · Test mode</span>}
         {automation.failures >= 10 && <span> · Turned off after failed runs</span>}
       </p>
-      <p className="text-sm text-muted">{trigger}</p>
-      <p className="text-sm text-muted">
+      <p className="text-muted">{trigger}</p>
+      <p className="text-muted">
         {automation.steps.length} {automation.steps.length === 1 ? "step" : "steps"}. Last run: {lastRunWords(runs)}
       </p>
       {error && <p role="alert">{error}</p>}
-      {member && !mayChange && <p className="text-sm text-muted">Only an owner can change this automation. It sends an email or calls a web address.</p>}
+      {member && !mayChange && <p className="text-muted">Only an owner can change this automation. It sends an email or calls a web address.</p>}
       {member && (
         <div className="flex flex-wrap gap-3">
           {mayChange && !changing && (
@@ -238,7 +244,7 @@ function AutomationRow({
           />
         </div>
       )}
-      {changing && (
+      <SidePanel title={`Change ${automation.title}`} wide open={changing} onClose={() => setChanging(false)}>
         <MakeAutomation
           place={place}
           base={automationsBase(place)}
@@ -249,12 +255,12 @@ function AutomationRow({
           }}
           onCancel={() => setChanging(false)}
         />
-      )}
+      </SidePanel>
       <details>
         <summary className="link cursor-pointer">Runs</summary>
         {runs.length === 0 && <p className="mt-2 text-muted">No runs yet.</p>}
         {runs.length > 0 && (
-          <ul className="mt-2 flex flex-col gap-2 text-sm">
+          <ul className="mt-2 flex flex-col gap-2">
             {runs.map((item) => (
               <li key={item.id}>
                 {RUN_WORDS[item.state]}. {item.what}

@@ -11,7 +11,7 @@ export default function Form() {
   const { config } = useSession();
   if (!config.tables) notFound();
   return (
-    <div className="px-4 py-10">
+    <div className="min-h-dvh">
       <title>{`Form · ${config.app_name}`}</title>
       {ready && <Answer />}
     </div>

@@ -17,7 +17,6 @@ import { FormsPanel } from "@/components/tables/forms";
 import { PublicNote } from "@/components/tables/view-share";
 import { TableChanges } from "@/components/tables/table-tabs";
 import { useBook } from "@/components/tables/use-book";
-import { ViewMenu } from "@/components/tables/view-menu";
 import { ViewShell } from "@/components/tables/view-shell";
 import { useSession, useSignedIn } from "@/components/session";
 import { bookPlace } from "@/lib/automations";
@@ -51,6 +50,7 @@ function Detail({ id }: { id: string }) {
   return (
     <Page
       wide
+      fill
       title={book ? book.title : "Book"}
       // The table changes are a member's job, so only a member sees the button that opens them.
       actions={
@@ -94,7 +94,6 @@ function Detail({ id }: { id: string }) {
             </nav>
           )}
           {table && view && <PublicNote table={table} view={view} />}
-          {table && view && <ViewMenu key={`menu-${view.id}`} book={book} table={table} view={view} act={act} />}
           {table && view && <ViewShell key={`rows-${view.id}`} book={book} table={table} view={view} act={act} version={version} />}
           {config.ai && <AskBook book={book} />}
           {config.ai && book.role !== "viewer" && <ChangeBook book={book} act={act} />}

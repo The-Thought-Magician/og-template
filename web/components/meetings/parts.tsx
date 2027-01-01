@@ -20,7 +20,7 @@ export function Parts({
 }) {
   if (parts.length === 0) return <p>No audio has arrived yet.</p>;
   return (
-    <ol className="flex flex-col divide-y divide-border">
+    <ol className="list">
       {parts.map((part) => (
         <PartRow key={part.number} meetingId={meetingId} part={part} mine={mine} reload={reload} />
       ))}
@@ -48,9 +48,9 @@ function PartRow({ meetingId, part, mine, reload }: { meetingId: string; part: M
   }
 
   return (
-    <li className="flex flex-col gap-2 py-3">
-      <h3>{`Part ${part.number}: ${partWords(part.state)}`}</h3>
-      <p>{audioWords(part.audio_until)}</p>
+    <li className="flex flex-col gap-2 p-3">
+      <h3 className="text-base">{`Part ${part.number}: ${partWords(part.state)}`}</h3>
+      <p className="text-xs text-muted">{audioWords(part.audio_until)}</p>
       {part.problem && <p role="alert">{part.problem}</p>}
       {mine && (part.state === "failed" || part.state === "transcribing") && (
         <div>
@@ -68,7 +68,7 @@ function PartRow({ meetingId, part, mine, reload }: { meetingId: string; part: M
               void act(() => api("POST", `${base}/text`, { text }));
             }}
           >
-            <label className="flex flex-col gap-1">
+            <label className="field">
               <span>{`Text of part ${part.number}`}</span>
               <textarea className="input" rows={4} value={text} onChange={(event) => setText(event.target.value)} />
               <Talk />

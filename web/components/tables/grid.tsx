@@ -8,7 +8,7 @@ import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
 import { api, type Book, type BookTable, type TableColumn, type TableRow, type TableView } from "@/lib/api";
 import { editorOf, gridWords } from "@/lib/presence";
-import { cellText, counted, type Context, copyText, fromTsv, isEmpty, isWorkedOut, orderedColumns, parseText, rowHeightOf, shownColumns, toTsv, widthOf, WIDTH_LIMITS } from "@/lib/tables";
+import { cellText, counted, type Context, copyText, fromTsv, isEmpty, isWorkedOut, KIND_NAMES, orderedColumns, parseText, rowHeightOf, shownColumns, toTsv, widthOf, WIDTH_LIMITS } from "@/lib/tables";
 import { ColumnMenu } from "./column-menu";
 import { Editor } from "./editors";
 import { LinkNames } from "./link-names";
@@ -293,6 +293,8 @@ export function Grid(props: GridProps) {
                   ) : (
                     <span className="px-2">{column.title}</span>
                   )}
+                  {/* The kind in small words, so that a column's values can be read without opening it. */}
+                  <span className="block truncate px-2 text-xs font-normal text-muted">{KIND_NAMES[column.kind]}</span>
                 </th>
               ))}
             </tr>

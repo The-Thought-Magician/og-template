@@ -53,8 +53,9 @@ async function setup(options: { role?: Role; views?: TableView[]; view?: TableVi
   return { act, calls, user: userEvent.setup() };
 }
 
-async function openMenu(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Change this view" }));
+/** Opens the panel of the toolbar: Columns for the columns, More for the rest of the view's settings. */
+async function openMenu(user: ReturnType<typeof userEvent.setup>, name: "Columns" | "More" = "More") {
+  await user.click(await screen.findByRole("button", { name }));
 }
 
 describe("who sees the menu", () => {
@@ -150,7 +151,7 @@ describe("the view itself", () => {
 describe("the columns of the view", () => {
   test("a column is hidden and shown again, and the name column cannot be hidden", async () => {
     const hiding = await setup({ view: { ...grid, options: { hidden: ["a1"] } } });
-    await openMenu(hiding.user);
+    await openMenu(hiding.user, "Columns");
     expect(screen.getByRole("checkbox", { name: "Name" })).toBeDisabled();
     await hiding.user.click(screen.getByRole("checkbox", { name: "Amount" }));
     expect(hiding.act).toHaveBeenCalledWith(expect.any(Function), "Showed Amount.");
@@ -159,7 +160,7 @@ describe("the columns of the view", () => {
 
   test("a column is hidden, keeping the other options", async () => {
     const { user, calls, act } = await setup({ view: { ...grid, options: { widths: { d1: 200 } } } });
-    await openMenu(user);
+    await openMenu(user, "Columns");
     await user.click(screen.getByRole("checkbox", { name: "Due" }));
     expect(act).toHaveBeenCalledWith(expect.any(Function), "Hid Due.");
     expect(calls.find((call) => call.route === "POST /api/views/v1")!.body).toEqual({ options: { widths: { d1: 200 }, hidden: ["d1"] } });
@@ -167,7 +168,7 @@ describe("the columns of the view", () => {
 
   test("a column moves down, and the name and the last column cannot move past their places", async () => {
     const { user, calls } = await setup();
-    await openMenu(user);
+    await openMenu(user, "Columns");
     expect(screen.getByRole("button", { name: "Move Amount up" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move Notes down" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move Files down" })).toBeEnabled();
@@ -178,7 +179,7 @@ describe("the columns of the view", () => {
 
   test("a column moves up, past the one above it", async () => {
     const { user, calls } = await setup();
-    await openMenu(user);
+    await openMenu(user, "Columns");
     await user.click(screen.getByRole("button", { name: "Move Status up" }));
     expect(calls.find((call) => call.route === "POST /api/views/v1")!.body).toEqual({ options: { order: ["n1", "a1", "s1", "d1", "f1", "l1"] } });
   });
@@ -290,5 +291,20 @@ describe("a new view", () => {
     await user.click(screen.getByRole("button", { name: "Add the view" }));
     await vi.waitFor(() => expect(calls.some((call) => call.route === "POST /api/tables/t1/views")).toBe(true));
     expect(calls.find((call) => call.route === "POST /api/tables/t1/views")!.body).toEqual({ title: "Split", kind: "chart", options: { chart: "pie", measure: "count", split: "s1" } });
+  });
+});
+
+describe("the settings panels", () => {
+  test("Columns and More close with their Close button", async () => {
+    const { user } = await setup();
+    await openMenu(user, "Columns");
+    expect(screen.getByRole("checkbox", { name: "Amount" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("checkbox", { name: "Amount" })).toBeNull();
+
+    await openMenu(user);
+    expect(screen.getByRole("textbox", { name: "View name" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("textbox", { name: "View name" })).toBeNull();
   });
 });

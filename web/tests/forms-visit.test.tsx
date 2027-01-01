@@ -76,11 +76,11 @@ describe("a form app, answered one question at a time", () => {
     const design = two();
     design.pages[0].questions = [q("pick", "choice", { choices: [{ id: "s1", name: "Basic", colour: "blue" }, { id: "s2", name: "Pro", colour: "blue" }] })];
     open(<Form />, routes(pub(design)));
-    await screen.findByRole("radio", { name: "1. Basic" });
+    await screen.findByRole("radio", { name: "Basic" });
     fireEvent.keyDown(screen.getByRole("form", { name: "Contact" }), { key: "2" });
-    expect(screen.getByRole("radio", { name: "2. Pro" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Pro" })).toBeChecked();
     fireEvent.keyDown(screen.getByRole("form", { name: "Contact" }), { key: "0" });
-    expect(screen.getByRole("radio", { name: "1. Basic" })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Basic" })).not.toBeChecked();
     void user_;
   });
 
@@ -95,7 +95,7 @@ describe("a form app, answered one question at a time", () => {
     }));
     await user_.type(await screen.findByLabelText("Name (required)"), " Ada ");
     await user_.click(screen.getByRole("button", { name: "Next" }));
-    await user_.click(screen.getByRole("radio", { name: "1. Basic" }));
+    await user_.click(screen.getByRole("radio", { name: "Basic" }));
     await user_.click(screen.getByRole("button", { name: design.button }));
     expect(await screen.findByRole("heading", { name: "Well done" })).toBeInTheDocument();
     expect(screen.getByText("Your score: 1 of 2.")).toBeInTheDocument();
@@ -257,10 +257,10 @@ describe("a form app, answered one question at a time", () => {
       q("two", "choice", { label: "Second plan", choices: [{ id: "b", name: "Beta", colour: "blue" }] }),
     ];
     open(<Form />, routes(pub(design)));
-    await screen.findByLabelText("1. Alpha");
+    await screen.findByLabelText(/^Alpha/);
     await user_.keyboard("1");
-    expect(screen.getByLabelText("1. Alpha")).not.toBeChecked();
-    expect(screen.getByLabelText("1. Beta")).not.toBeChecked();
+    expect(screen.getByLabelText(/^Alpha/)).not.toBeChecked();
+    expect(screen.getByLabelText(/^Beta/)).not.toBeChecked();
   });
 
   test("a scale is a row of boxes from 0 to 10, a rating one from 1 to 5, and a click or a number key picks one", async () => {
@@ -300,13 +300,13 @@ describe("a form app, answered one question at a time", () => {
       q("amount", "number", { label: "Amount", column: "c-amount" }),
     ];
     open(<Form />, routes(pub(design)));
-    await screen.findByLabelText("2. Pro");
+    await screen.findByRole("radio", { name: "Pro" });
     await user_.keyboard("2");
-    expect(screen.getByLabelText("2. Pro")).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Pro" })).toBeChecked();
     await user_.type(screen.getByLabelText("Amount"), "3");
     expect(screen.getByLabelText("Amount")).toHaveValue(3);
-    expect(screen.getByLabelText("2. Pro")).toBeChecked();
-    expect(screen.getByLabelText("1. Basic")).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Pro" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Basic" })).not.toBeChecked();
   });
 });
 
@@ -479,7 +479,7 @@ describe("the edges of a form app", () => {
     const design = two();
     design.pages[0].questions = [q("pick", "choice", { label: "Plan", choices: [{ name: "Basic", colour: "blue" }, { id: "s2", name: "Pro", colour: "blue" }] })];
     open(<Form />, routes(pub(design)));
-    expect(await screen.findByRole("radio", { name: "1. Pro" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Pro" })).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: /Basic/ })).not.toBeInTheDocument();
   });
 
@@ -520,5 +520,79 @@ describe("the edges of a form app", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Thank you, Ada.");
     expect(calls.some((call) => call.route === "POST /api/forms/send")).toBe(true);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("the keys and the steps of a form app", () => {
+  // Each answer is kept in this browser until it is sent, so a test starts with none kept.
+  beforeEach(() => window.sessionStorage.clear());
+
+  const picks = (count: number, extra: Partial<FormDesign> = {}): FormDesign => ({
+    ...blankDesign(),
+    ...extra,
+    pages: [{ key: "one", title: "", text: "", questions: [q("pick", "choice", { choices: Array.from({ length: count }, (_, at) => ({ id: `c${at}`, name: `Choice ${at + 1}`, colour: "blue" })) })] }],
+  });
+
+  test("a letter picks the choice with that letter, which is shown beside it", async () => {
+    open(<Form />, routes(pub(picks(3))));
+    await screen.findByRole("radio", { name: "Choice 2" });
+    const form = screen.getByRole("form", { name: "Contact" });
+    expect(screen.getByRole("radio", { name: "Choice 2" }).closest("label")).toHaveTextContent("B");
+    fireEvent.keyDown(form, { key: "b" });
+    expect(screen.getByRole("radio", { name: "Choice 2" })).toBeChecked();
+    fireEvent.keyDown(form, { key: "C" });
+    expect(screen.getByRole("radio", { name: "Choice 3" })).toBeChecked();
+    fireEvent.keyDown(form, { key: "z" });
+    expect(screen.getByRole("radio", { name: "Choice 3" })).toBeChecked();
+    fireEvent.keyDown(form, { key: "Shift" });
+    fireEvent.keyDown(form, { key: "7" });
+    expect(screen.getByRole("radio", { name: "Choice 3" })).toBeChecked();
+  });
+
+  test("a choice past the twenty-sixth has no letter, and a letter key does nothing where there are no letters", async () => {
+    open(<Form />, routes(pub(picks(27))));
+    await screen.findByRole("radio", { name: "Choice 27" });
+    expect(screen.getByRole("radio", { name: "Choice 27" }).closest("label")?.querySelector("kbd")).toBeEmptyDOMElement();
+    fireEvent.keyDown(screen.getByRole("form", { name: "Contact" }), { key: "a" });
+    expect(screen.getByRole("radio", { name: "Choice 1" })).toBeChecked();
+  });
+
+  test("Enter on a chosen choice sends the step", async () => {
+    const calls = open(<Form />, routes(pub(picks(2)), { "POST /api/forms/send": () => thanked() }));
+    await screen.findByRole("radio", { name: "Choice 1" });
+    const choice = screen.getByRole("radio", { name: "Choice 2" });
+    fireEvent.click(choice);
+    fireEvent.keyDown(choice, { key: "Enter" });
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(calls.some((call) => call.route === "POST /api/forms/send")).toBe(true);
+  });
+
+  test("the progress bar shows the step, and the cover words stay on the first step", async () => {
+    const user_ = userEvent.setup();
+    open(<Form />, routes(pub(two()), {}));
+    await screen.findByRole("progressbar", { name: "Progress" });
+    expect(screen.getByRole("progressbar", { name: "Progress" })).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.getByRole("progressbar", { name: "Progress" })).toHaveAttribute("aria-valuemax", "2");
+    await user_.type(screen.getByLabelText(/Name/), "Ada");
+    await user_.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("progressbar", { name: "Progress" })).toHaveAttribute("aria-valuenow", "2");
+  });
+
+  test("a form in a colour the page does not know still shows its progress", async () => {
+    const design = two();
+    design.colour = "nope";
+    open(<Form />, routes(pub(design)));
+    expect(await screen.findByRole("progressbar", { name: "Progress" })).toBeInTheDocument();
+  });
+
+  test("the cover words are large on the first step and go after it", async () => {
+    const user_ = userEvent.setup();
+    const design = two();
+    design.cover = "Welcome words";
+    open(<Form />, routes(pub(design)));
+    expect(await screen.findByText("Welcome words")).toBeInTheDocument();
+    await user_.type(screen.getByLabelText(/Name/), "Ada");
+    await user_.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.queryByText("Welcome words")).not.toBeInTheDocument();
   });
 });

@@ -2,7 +2,7 @@ import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import BookPage from "@/app/tables/[id]/page";
-import type { Book, BookTable, TableRow } from "@/lib/api";
+import type { Book, BookTable, TableRow, TableView } from "@/lib/api";
 import { listen } from "@/lib/live";
 import { router, url } from "./navigation";
 import { config, json, open } from "./server";
@@ -83,4 +83,19 @@ test("the row panel moves through the rows the view shows", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Next row" }));
   // The test's router does not draw the page again, so the row that opens is the address it asks for.
   expect(router.push).toHaveBeenLastCalledWith("/tables/i1?table=t1&view=v2&row=r2");
+});
+
+test("a grid view says which row and column each person is on", async () => {
+  const grid: TableView = { id: "v1", title: "All", kind: "grid", options: {}, shared: null };
+  url.search = "table=t1&view=v1";
+  url.pathname = "/tables/i1";
+  page({
+    "GET /api/books/i1": () => json({ ...book(), tables: [{ ...people, views: [grid] }] }),
+    "POST /api/tables/t1/query": () => json({ rows: [ana, ben], total: 2, next: null }),
+  });
+  await screen.findByRole("button", { name: "Open row 1" });
+  deliver({ kind: "presence", id: "u2", name: "Bob", box: "i1", row: "r1", column: "c1", card: "", editing: "0", time: "2026-12-31T10:00:00Z" });
+  expect(await screen.findByText("Bob is on row 1, Name")).toBeInTheDocument();
+  deliver({ kind: "presence", id: "u2", name: "Bob", box: "i1", row: "r1", column: "c1", card: "", editing: "1", time: "2026-12-31T10:00:01Z" });
+  expect(await screen.findByText("Bob is editing this")).toBeVisible();
 });

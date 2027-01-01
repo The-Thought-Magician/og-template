@@ -216,6 +216,18 @@ test("a platform that cannot start is left out and named", async () => {
   expect(outside).toEqual([]);
 });
 
+test("a service that cannot be loaded is named by its key on the choices page", async () => {
+  start({ captcha: "turnstile", chat_widget: "nobody" });
+  expect(await screen.findByText("nobody")).toBeInTheDocument();
+  expect(screen.getByText("Cloudflare Turnstile")).toBeInTheDocument();
+});
+
+test("our own flags are not named as an optional service", async () => {
+  start({ analytics: "plausible", captcha: "turnstile", flags: "own" });
+  expect(await screen.findByText("Plausible")).toBeInTheDocument();
+  expect(screen.queryByText("own")).toBeNull();
+});
+
 test.each([
   [{ analytics: "plausible" }, 1],
   [{ captcha: "turnstile" }, 0],

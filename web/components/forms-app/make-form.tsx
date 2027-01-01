@@ -36,10 +36,8 @@ export function MakeForm({ team }: { team: TeamSummary }) {
   }
 
   return (
-    <form className="panel mt-6 flex flex-col gap-3" onSubmit={make} aria-labelledby={`${id}-heading`}>
-      <h3 id={`${id}-heading`} className="text-lg font-medium">
-        Make a form
-      </h3>
+    // The heading is the side panel's title, so the form only carries its fields.
+    <form className="flex flex-col gap-4" onSubmit={make} aria-label="Make a form">
       <label htmlFor={`${id}-title`}>Form name</label>
       <input id={`${id}-title`} className="input" maxLength={200} value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} />
       <Talk />
@@ -53,9 +51,7 @@ export function MakeForm({ team }: { team: TeamSummary }) {
         ))}
       </select>
       {chosen && <p className="text-muted">{chosen.about}</p>}
-      {error && (
-        <p role="alert">{error}</p>
-      )}
+      {error && <p role="alert">{error}</p>}
       <div>
         <button type="submit" className="button" disabled={busy || title.trim() === ""}>
           Make the form

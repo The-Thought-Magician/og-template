@@ -1,15 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Ask } from "@/components/ask";
+import { SidePanel } from "@/components/side-panel";
+import { Talk } from "@/components/talk";
 import { api, type Book, type BookTable, type TableView } from "@/lib/api";
 import { groupable } from "@/lib/table-views";
 import { contextOf, orderedColumns } from "@/lib/tables";
 import { NewView } from "./view-form";
 import { ViewShare } from "./view-share";
 import type { BookAct } from "./use-book";
-import { Talk } from "@/components/talk";
 
 const HEIGHTS = [
   ["short", "Short"],
@@ -18,13 +19,13 @@ const HEIGHTS = [
 ];
 
 /**
- * The settings of the open view: its name, its place among the views, the columns it shows and their order, and for a
- * grid its grouping and row height. A new view is made here too. Viewers see none of it.
+ * The two settings buttons of the open view, for the toolbar: Columns shows and orders the columns, and More holds
+ * the rest, the name, the place, the grouping, the row height, the public link and a new view. Each opens in a panel.
+ * Viewers see neither button.
  */
 export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTable; view: TableView; act: BookAct }) {
   const router = useRouter();
-  const panel = useId();
-  const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<"columns" | "more" | null>(null);
   const [title, setTitle] = useState(view.title);
   if (book.role === "viewer") return null;
 
@@ -54,42 +55,15 @@ export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTa
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <button type="button" className="button-quiet self-start" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
-        Change this view
+    <>
+      <button type="button" className="button-quiet" aria-haspopup="dialog" onClick={() => setPanel("columns")}>
+        Columns
       </button>
-      {open && (
-        <div id={panel} className="panel flex flex-col gap-6 p-4">
-          <form className="flex flex-wrap items-end gap-2" onSubmit={rename}>
-            <label className="flex flex-col gap-1">
-              View name
-              <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
-              <Talk />
-            </label>
-            <button className="button-quiet" disabled={title.trim() === ""}>
-              Rename the view
-            </button>
-          </form>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="button-quiet"
-              onClick={() => void act(() => api<TableView>("POST", `/api/views/${view.id}/copy`).then((made) => router.push(`/tables/${book.id}?table=${table.id}&view=${made.id}`)), "Copied the view.")}
-            >
-              Copy this view
-            </button>
-            <button type="button" className="button-quiet" disabled={at === 0} onClick={() => void act(() => api("POST", `/api/views/${view.id}/move`, { before: views[at - 1].id }), "Moved the view left.")}>
-              Move the view left
-            </button>
-            <button
-              type="button"
-              className="button-quiet"
-              disabled={at >= views.length - 1}
-              onClick={() => void act(() => api("POST", `/api/views/${view.id}/move`, { before: views[at + 2]?.id ?? null }), "Moved the view right.")}
-            >
-              Move the view right
-            </button>
-          </div>
+      <button type="button" className="button-quiet" aria-haspopup="dialog" onClick={() => setPanel("more")}>
+        More
+      </button>
+      <SidePanel title="Columns" open={panel === "columns"} onClose={() => setPanel(null)}>
+        <div className="flex flex-col gap-6">
           <fieldset className="flex flex-col gap-2">
             <legend className="font-medium">Columns shown</legend>
             {table.columns.map((column) => (
@@ -127,9 +101,43 @@ export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTa
               </div>
             ))}
           </div>
+        </div>
+      </SidePanel>
+      <SidePanel title="Change this view" open={panel === "more"} onClose={() => setPanel(null)}>
+        <div className="flex flex-col gap-6">
+          <form className="field" onSubmit={rename}>
+            <label className="field">
+              View name
+              <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+              <Talk />
+            </label>
+            <button className="button-quiet self-start" disabled={title.trim() === ""}>
+              Rename the view
+            </button>
+          </form>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="button-quiet"
+              onClick={() => void act(() => api<TableView>("POST", `/api/views/${view.id}/copy`).then((made) => router.push(`/tables/${book.id}?table=${table.id}&view=${made.id}`)), "Copied the view.")}
+            >
+              Copy this view
+            </button>
+            <button type="button" className="button-quiet" disabled={at === 0} onClick={() => void act(() => api("POST", `/api/views/${view.id}/move`, { before: views[at - 1].id }), "Moved the view left.")}>
+              Move the view left
+            </button>
+            <button
+              type="button"
+              className="button-quiet"
+              disabled={at >= views.length - 1}
+              onClick={() => void act(() => api("POST", `/api/views/${view.id}/move`, { before: views[at + 2]?.id ?? null }), "Moved the view right.")}
+            >
+              Move the view right
+            </button>
+          </div>
           {view.kind === "grid" && (
             <div className="flex flex-wrap items-end gap-3">
-              <label className="flex flex-col gap-1">
+              <label className="field">
                 Group rows by
                 <select
                   className="input w-auto"
@@ -144,7 +152,7 @@ export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTa
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1">
+              <label className="field">
                 Row height
                 <select className="input w-auto" value={(view.options.height as string | undefined) ?? "medium"} onChange={(event) => void saveView({ height: event.target.value }, "Changed the row height.")}>
                   {HEIGHTS.map(([value, words]) => (
@@ -167,7 +175,7 @@ export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTa
           />
           <NewView book={book} table={table} ctx={ctx} act={act} />
         </div>
-      )}
-    </div>
+      </SidePanel>
+    </>
   );
 }

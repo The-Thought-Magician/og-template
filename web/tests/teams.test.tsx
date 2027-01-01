@@ -22,6 +22,8 @@ const list = (routes: Routes = {}) => open(<Teams />, { "GET /api/config": on, .
 const team = (routes: Routes = {}) => open(<TeamPage />, { "GET /api/config": on, "GET /api/teams/i1": shown(), ...routes });
 const click = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const sent = (calls: ReturnType<typeof open>) => calls.filter((call) => !call.route.startsWith("GET"));
+// Bob's row is a button for an owner; it opens his details in a panel.
+const openBob = () => click(/Bob B/);
 
 test.each([
   [Teams, "teams"],
@@ -58,20 +60,43 @@ test("lists the teams with the role and plan", async () => {
         { id: "t2", name: "Band", role: "viewer", pro: true },
       ]),
   });
-  expect(screen.queryByRole("link", { name: "Crew" })).toBeNull();
-  expect(await screen.findByRole("link", { name: "Crew" })).toHaveAttribute("href", "/teams/t1");
+  expect(screen.queryByRole("link", { name: /Crew/ })).toBeNull();
+  expect(await screen.findByRole("link", { name: /Crew/ })).toHaveAttribute("href", "/teams/t1");
   const [first, second] = screen.getAllByRole("listitem");
   expect(first).toHaveTextContent("Owner");
-  expect(second).toHaveTextContent("Viewer, Pro");
+  expect(second).toHaveTextContent("Viewer");
+  expect(second).toHaveTextContent("Pro");
   expect(document.title).toBe("Teams · Acme");
 });
 
-test("says when there is no team, then makes one and opens it", async () => {
+test("filters the teams by name, whatever the capitals, and says when none has the name", async () => {
+  list({
+    "GET /api/teams": () =>
+      json([
+        { id: "t1", name: "Crew", role: "owner", pro: false },
+        { id: "t2", name: "Band", role: "viewer", pro: true },
+      ]),
+  });
+  const search = await screen.findByLabelText("Search teams");
+  await userEvent.type(search, "  cRe ");
+  expect(screen.getByRole("link", { name: /Crew/ })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Band/ })).toBeNull();
+  await userEvent.clear(search);
+  await userEvent.type(search, "zzz");
+  expect(screen.getByText("No team has that name.")).toBeInTheDocument();
+  expect(screen.queryByRole("link")).toBeNull();
+});
+
+test("says when there is no team, then makes one in a panel and opens it", async () => {
   const calls = list({
     "GET /api/teams": () => json([]),
     "POST /api/teams": [refused(422, "name: Use a name made of ordinary characters."), () => json({ id: "t1" }, 201)],
   });
   expect(await screen.findByText("No teams yet. Make one to work with others.")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Team name")).toBeNull();
+  await click("New team");
+  // The name box takes focus when the panel opens, not the close button.
+  expect(screen.getByLabelText("Team name")).toHaveFocus();
   await userEvent.type(screen.getByLabelText("Team name"), "Crew");
   await click("Make the team");
   expect(await screen.findByRole("alert")).toHaveTextContent("Use a name made of ordinary characters.");
@@ -102,24 +127,40 @@ test("shows loading, then why the team did not load", async () => {
   expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
 });
 
-test("an owner sees people, places and open invites", async () => {
+test("an owner sees people and open invites, and the reader is marked", async () => {
   team();
   expect(await screen.findByRole("heading", { level: 1, name: "Crew" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("3 of 10 places used on the free plan.")).toBeInTheDocument();
   expect(screen.getByText("Bob B")).toBeInTheDocument();
   expect(screen.getByText("bob@example.com")).toBeInTheDocument();
-  expect(screen.getByLabelText("Role of Bob B")).toHaveValue("member");
+  expect(screen.getByText("You").closest("li")).toHaveTextContent("ada@example.com");
   expect(screen.getByText("cyd@example.com").closest("li")).toHaveTextContent("Viewer");
+  expect(screen.getByRole("button", { name: "Invite someone" })).toBeInTheDocument();
+  await openBob();
+  expect(screen.getByLabelText("Role of Bob B")).toHaveValue("member");
   // Leaving is how an owner removes themselves.
   expect(screen.queryByRole("button", { name: "Remove ada@example.com" })).toBeNull();
 });
 
-test.each(["member", "viewer"])("a %s can only read and leave", async (role) => {
-  const calls = team({ "GET /api/teams/i1": shown({ role, invites: [] }), "DELETE /api/teams/i1/people/u1": empty });
+test.each(["member", "viewer"])("a %s reads the people and cannot change them", async (role) => {
+  const calls = team({ "GET /api/teams/i1": shown({ role, invites: [] }) });
   expect(await screen.findByText("A free team holds 10 people.")).toBeInTheDocument();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(screen.getByText("bob@example.com").closest("li")).toHaveTextContent("Member");
+  expect(screen.queryByRole("button", { name: /Bob B/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Invite someone" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Invites" })).toBeNull();
+  expect(sent(calls)).toEqual([]);
+});
+
+test.each(["member", "viewer"])("a %s can only read the settings and leave", async (role) => {
+  url.search = "show=settings";
+  const calls = team({ "GET /api/teams/i1": shown({ role, invites: [] }), "DELETE /api/teams/i1/people/u1": empty });
+  expect(await screen.findByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByLabelText("Team name")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Invite someone" })).toBeNull();
   await click("Leave the team");
   await click("Stay");
   expect(sent(calls)).toEqual([]);
@@ -135,6 +176,7 @@ test("a pro team has no limit to show", async () => {
 });
 
 test("the last owner is told why they cannot leave", async () => {
+  url.search = "show=settings";
   team({ "DELETE /api/teams/i1/people/u1": refused(409, "A team needs an owner.") });
   await click("Leave the team");
   await click("Yes, leave");
@@ -143,6 +185,7 @@ test("the last owner is told why they cannot leave", async () => {
 });
 
 test("renames the team", async () => {
+  url.search = "show=settings";
   const calls = team({
     "GET /api/teams/i1": [shown(), shown({ name: "Band" })],
     "POST /api/teams/i1": empty,
@@ -156,8 +199,9 @@ test("renames the team", async () => {
   expect(sent(calls)[0]).toMatchObject({ body: { name: "Band" } });
 });
 
-test("changes a role", async () => {
+test("changes a role in the person's panel", async () => {
   const calls = team({ "POST /api/teams/i1/people/u2": empty });
+  await openBob();
   const role = await screen.findByLabelText("Role of Bob B");
   expect(screen.getByRole("button", { name: "Save role of Bob B" })).toBeDisabled();
   await userEvent.selectOptions(role, "viewer");
@@ -166,11 +210,20 @@ test("changes a role", async () => {
   expect(sent(calls)[0]).toMatchObject({ body: { role: "viewer" } });
 });
 
+test("closing a person's panel returns focus to their row", async () => {
+  team();
+  await openBob();
+  await click("Close");
+  await waitFor(() => expect(screen.getByRole("button", { name: /Bob B/ })).toHaveFocus());
+  expect(screen.queryByLabelText("Role of Bob B")).toBeNull();
+});
+
 test("removes a person after asking, and moves focus to the list", async () => {
   const calls = team({
     "GET /api/teams/i1": [shown(), shown({ people: [ada] })],
     "DELETE /api/teams/i1/people/u2": empty,
   });
+  await openBob();
   await click("Remove Bob B");
   expect(screen.getByRole("group", { name: "Remove Bob B from the team?" })).toBeInTheDocument();
   await click("Keep them");
@@ -184,6 +237,7 @@ test("removes a person after asking, and moves focus to the list", async () => {
 
 test("a removal that fails says why and returns to its button", async () => {
   team({ "DELETE /api/teams/i1/people/u2": refused(500, "Something went wrong. Try again.") });
+  await openBob();
   await click("Remove Bob B");
   await click("Yes, remove");
   expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
@@ -204,17 +258,20 @@ test("a role changed elsewhere shows after the next read", async () => {
     "DELETE /api/teams/i1/invites/v1": empty,
   });
   await click("Remove the invite for cyd@example.com");
-  await waitFor(() => expect(screen.getByLabelText("Role of Bob B")).toHaveValue("viewer"));
+  await waitFor(() => expect(screen.getByText("bob@example.com").closest("li")).toHaveTextContent("Viewer"));
+  await openBob();
+  expect(screen.getByLabelText("Role of Bob B")).toHaveValue("viewer");
   expect(screen.getByRole("button", { name: "Save role of Bob B" })).toBeDisabled();
 });
 
-test("invites by email, shows the link once and copies it", async () => {
+test("invites by email in a panel, shows the link once and copies it", async () => {
   const link = "http://localhost:3000/invite#token=abc";
   const calls = team({
     "GET /api/teams/i1": [shown({ invites: [] }), shown()],
     "POST /api/teams/i1/invites": () => json({ link, emailed: true }, 201),
   });
   expect(await screen.findByText("No open invites.")).toBeInTheDocument();
+  await click("Invite someone");
   await userEvent.type(screen.getByLabelText("Email"), "cyd@example.com");
   await userEvent.selectOptions(screen.getByLabelText("Role"), "viewer");
   const person = userEvent.setup();
@@ -242,7 +299,8 @@ test("says when the link was not emailed, and why an invite failed", async () =>
       refused(409, "A free team holds 10 people."),
     ],
   });
-  await userEvent.type(await screen.findByLabelText("Email"), "cyd@example.com");
+  await click("Invite someone");
+  await userEvent.type(screen.getByLabelText("Email"), "cyd@example.com");
   await click("Make an invite link");
   expect(await screen.findByText("It was not emailed. Send it to cyd@example.com yourself.")).toBeInTheDocument();
   await userEvent.type(screen.getByLabelText("Email"), "dee@example.com");
@@ -267,6 +325,7 @@ test("removes an invite", async () => {
 
 test("deletes the team only after its name is typed", async () => {
   url.id = "i1";
+  url.search = "show=settings";
   const calls = team({ "DELETE /api/teams/i1": empty });
   const box = await screen.findByLabelText("Type Crew to delete the team");
   const button = screen.getByRole("button", { name: "Delete the team" });
@@ -277,4 +336,36 @@ test("deletes the team only after its name is typed", async () => {
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/teams"));
   expect(within(document.body).queryByRole("alert")).toBeNull();
   expect(sent(calls)).toHaveLength(1);
+});
+
+test("the New team and Invite panels close with their Close button", async () => {
+  team();
+  await click("Invite someone");
+  expect(await screen.findByLabelText("Email")).toBeInTheDocument();
+  await click("Close");
+  await waitFor(() => expect(screen.queryByLabelText("Email")).toBeNull());
+  list({ "GET /api/teams": () => json([]) });
+  await click("New team");
+  expect(await screen.findByLabelText("Team name")).toBeInTheDocument();
+  await click("Close");
+  await waitFor(() => expect(screen.queryByLabelText("Team name")).toBeNull());
+});
+
+test("an owner switches the AI's reading of rows, and the answer is read again", async () => {
+  url.search = "show=settings";
+  const calls = team({
+    "GET /api/config": () => json({ ...config, teams: true, ai: true, tables: true }),
+    "GET /api/ai/usage?team=i1": () => json({ limit: 10, left: 10 }),
+    "POST /api/teams/i1/ai-reads-rows": empty,
+  });
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Let the AI read rows to answer questions" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved the AI setting."));
+  expect(sent(calls)[0]).toMatchObject({ route: "POST /api/teams/i1/ai-reads-rows", body: { on: true } });
+});
+
+test("an owner opens their own role by their email, and cannot remove themself", async () => {
+  team();
+  await click(/ada@example\.com/);
+  expect(await screen.findByLabelText("Role of ada@example.com")).toHaveValue("owner");
+  expect(screen.queryByRole("button", { name: "Remove ada@example.com" })).toBeNull();
 });

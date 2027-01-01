@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { notFound, useParams, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Editor } from "@/components/forms-app/editor";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
+import { Tabs } from "@/components/tabs";
 import { type ApiError, formApps, type FormApp } from "@/lib/api";
 
 export default function FormBuilder() {
@@ -46,7 +46,7 @@ function Loaded({ id }: { id: string }) {
   }, [load]);
 
   return (
-    <Page title={form?.title ?? "Form"}>
+    <Page title={form?.title ?? "Form"} wide fill tabs={<Tabs label="Sections of the form" items={SECTIONS.map(([key, title]) => ({ key, title, href: key === "questions" ? `/forms/${id}` : `/forms/${id}?show=${key}` }))} current={show} />}>
       {error && (
         <p role="alert" className="mt-4">
           {error}
@@ -57,18 +57,7 @@ function Loaded({ id }: { id: string }) {
           Loading
         </p>
       )}
-      {form && (
-        <>
-          <nav aria-label="Sections of the form" className="mt-4 flex flex-wrap gap-2">
-            {SECTIONS.map(([key, words]) => (
-              <Link key={key} href={key === "questions" ? `/forms/${id}` : `/forms/${id}?show=${key}`} aria-current={show === key ? "page" : undefined} className={show === key ? "button" : "button-quiet"}>
-                {words}
-              </Link>
-            ))}
-          </nav>
-          <Editor form={form} show={show} />
-        </>
-      )}
+      {form && <Editor form={form} show={show} />}
     </Page>
   );
 }

@@ -1,15 +1,19 @@
 "use client";
 
-import { notFound, useParams, useRouter } from "next/navigation";
+import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AiLeft } from "@/components/ai-left";
 import { Ask } from "@/components/ask";
+import { Icon } from "@/components/icon";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
+import { SidePanel } from "@/components/side-panel";
+import { Tabs } from "@/components/tabs";
+import { Talk } from "@/components/talk";
 import { Time } from "@/components/time";
 import { api, type ApiError, type Invite, type Person, type Role, type Team } from "@/lib/api";
+import { colourOf, initials } from "@/lib/presence";
 import { roleName, ROLES } from "@/lib/roles";
-import { Talk } from "@/components/talk";
 
 /** Runs one change, says what happened and reads the team again. False when it failed. */
 type Act = (change: () => Promise<unknown>, done?: string) => Promise<boolean>;
@@ -24,11 +28,13 @@ export default function TeamPage() {
 function Detail({ id, userId }: { id: string; userId: string }) {
   const { config, fail } = useSession();
   const router = useRouter();
+  const params = useSearchParams();
   const [team, setTeam] = useState<Team | null>(null);
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [inviting, setInviting] = useState(false);
 
   const load = useCallback(
     () =>
@@ -76,8 +82,31 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   }
 
   const owner = team?.role === "owner";
+  // Two sections, each with its own address. Members see People and Settings too; only owners change things.
+  const show = params.get("show") === "settings" ? "settings" : "people";
   return (
-    <Page title={team ? team.name : "Team"}>
+    <Page
+      wide
+      title={team ? team.name : "Team"}
+      actions={
+        owner && show === "people" ? (
+          <button type="button" className="button" onClick={() => setInviting(true)}>
+            <Icon name="plus" />
+            Invite someone
+          </button>
+        ) : undefined
+      }
+      tabs={
+        <Tabs
+          label="Team sections"
+          current={show}
+          items={[
+            { key: "people", title: "People", href: `/teams/${id}?show=people` },
+            { key: "settings", title: "Settings", href: `/teams/${id}?show=settings` },
+          ]}
+        />
+      }
+    >
       <p role="status" className="mt-4">
         {news}
       </p>
@@ -87,14 +116,21 @@ function Detail({ id, userId }: { id: string; userId: string }) {
         </p>
       )}
       {!team && !error && <p className="mt-6">Loading</p>}
-      {team && (
+      {team && show === "people" && (
         <>
-          {owner && <Rename team={team} busy={busy} act={act} />}
           <People team={team} userId={userId} busy={busy} act={act} />
+          {owner && <Invites team={team} busy={busy} act={act} />}
+        </>
+      )}
+      {team && show === "settings" && (
+        <div className="flex max-w-xl flex-col gap-10">
+          {owner && <Rename team={team} busy={busy} act={act} />}
           {config.ai && <AiLeft team={id} />}
           {config.ai && config.tables && <AiRows team={team} owner={owner} busy={busy} act={act} />}
-          {owner && <Invites team={team} busy={busy} act={act} />}
-          <div className="mt-10 flex flex-col gap-6 border-t border-border pt-6">
+          <section aria-labelledby="leave-heading" className="flex flex-col gap-6 border-t border-border pt-6">
+            <h2 id="leave-heading" className="text-lg font-medium">
+              Leave or delete
+            </h2>
             <Ask
               label="Leave the team"
               question={`Leave ${team.name}?`}
@@ -104,8 +140,13 @@ function Detail({ id, userId }: { id: string; userId: string }) {
               onYes={() => end(`/api/teams/${id}/people/${userId}`)}
             />
             {owner && <Delete team={team} busy={busy} onDelete={() => end(`/api/teams/${id}`)} />}
-          </div>
-        </>
+          </section>
+        </div>
+      )}
+      {team && (
+        <SidePanel title="Invite someone" open={owner && inviting} onClose={() => setInviting(false)}>
+          <InviteForm team={team} busy={busy} act={act} />
+        </SidePanel>
       )}
     </Page>
   );
@@ -115,13 +156,13 @@ function Rename({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
   const [name, setName] = useState(team.name);
   return (
     <form
-      className="mt-2 flex max-w-sm flex-col gap-2"
+      className="flex max-w-md flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         act(() => api("POST", `/api/teams/${team.id}`, { name }), "Saved the name.");
       }}
     >
-      <label className="flex flex-col gap-1">
+      <label className="field">
         Team name
         <input className="input" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
         <Talk />
@@ -136,7 +177,7 @@ function Rename({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
 /** Whether the AI may read up to 200 matching rows of the team's books. Off by default; the sentence says what it sends. Members read it; only an owner changes it. */
 function AiRows({ team, owner, busy, act }: { team: Team; owner: boolean; busy: boolean; act: Act }) {
   return (
-    <section aria-labelledby="ai-rows-heading" className="mt-10">
+    <section aria-labelledby="ai-rows-heading">
       <h2 id="ai-rows-heading" className="text-lg font-medium">
         AI and rows
       </h2>
@@ -164,7 +205,7 @@ function AiRows({ team, owner, busy, act }: { team: Team; owner: boolean; busy: 
 
 function RoleField({ label = "Role", value, onChange }: { label?: string; value: Role; onChange: (role: Role) => void }) {
   return (
-    <select aria-label={label} className="input" value={value} onChange={(e) => onChange(e.target.value as Role)}>
+    <select aria-label={label} className="input w-auto" value={value} onChange={(e) => onChange(e.target.value as Role)}>
       {ROLES.map((role) => (
         <option key={role} value={role}>
           {roleName(role)}
@@ -174,13 +215,25 @@ function RoleField({ label = "Role", value, onChange }: { label?: string; value:
   );
 }
 
+/** A person's initials in a small circle, in the colour that their id always gets. */
+function Avatar({ id, name }: { id: string; name: string }) {
+  return (
+    <span aria-hidden="true" className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-medium ${colourOf(id)}`}>
+      {initials(name)}
+    </span>
+  );
+}
+
 function People({ team, userId, busy, act }: { team: Team; userId: string; busy: boolean; act: Act }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  // The person whose details are open. Their details come from the team as it is read now, so a change shows at once.
+  const [picked, setPicked] = useState<string | null>(null);
   const owner = team.role === "owner";
   const limit = team.limits?.people;
+  const picking = team.people.find((person) => person.user_id === picked);
 
   return (
-    <section className="mt-10">
+    <section>
       <h2 ref={heading} tabIndex={-1}>
         People
       </h2>
@@ -191,25 +244,54 @@ function People({ team, userId, busy, act }: { team: Team; userId: string; busy:
             : `A free team holds ${limit} people.`}
         </p>
       )}
-      <ul className="mt-2 divide-y divide-border">
-        {team.people.map((person) => (
-          <Row
-            key={`${person.user_id} ${person.role}`}
+      <ul className="list mt-3">
+        {team.people.map((person) => {
+          const words = (
+            <>
+              <Avatar id={person.user_id} name={person.name ?? person.email} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{person.name ?? person.email}</span>
+                {person.name && <span className="block truncate text-xs text-muted">{person.email}</span>}
+              </span>
+              {person.user_id === userId && <span className="badge">You</span>}
+              <span className="badge">{roleName(person.role)}</span>
+            </>
+          );
+          return (
+            <li key={`${person.user_id} ${person.role}`}>
+              {owner ? (
+                <button type="button" className="list-row" onClick={() => setPicked(person.user_id)}>
+                  {words}
+                </button>
+              ) : (
+                <div className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm">{words}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <SidePanel title={picking ? (picking.name ?? picking.email) : ""} open={owner && picking !== undefined} onClose={() => setPicked(null)}>
+        {picking && (
+          <PersonDetails
+            key={`${picking.user_id} ${picking.role}`}
             team={team}
-            person={person}
-            self={person.user_id === userId}
+            person={picking}
+            self={picking.user_id === userId}
             busy={busy}
             act={act}
-            // The row with the focused button is about to go.
-            onRemoved={() => heading.current?.focus()}
+            onRemoved={() => {
+              setPicked(null);
+              heading.current?.focus();
+            }}
           />
-        ))}
-      </ul>
+        )}
+      </SidePanel>
     </section>
   );
 }
 
-function Row({
+/** One person's role, and removing them. Opened from the People list by an owner. */
+function PersonDetails({
   team,
   person,
   self,
@@ -229,49 +311,83 @@ function Row({
   const path = `/api/teams/${team.id}/people/${person.user_id}`;
 
   return (
-    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <div className="min-w-0">
-        <p className="font-medium">{who}</p>
-        {person.name && <p className="text-sm text-muted">{person.email}</p>}
+    <div className="flex flex-col gap-4">
+      {person.name && <p className="text-muted">{person.email}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <RoleField label={`Role of ${who}`} value={role} onChange={setRole} />
+        <button
+          type="button"
+          className="button-quiet"
+          aria-label={`Save role of ${who}`}
+          disabled={busy || role === person.role}
+          onClick={() => act(() => api("POST", path, { role }), `Saved the role of ${who}.`)}
+        >
+          Save role
+        </button>
       </div>
-      {team.role !== "owner" ? (
-        <p className="text-muted">{roleName(person.role)}</p>
-      ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          <RoleField label={`Role of ${who}`} value={role} onChange={setRole} />
-          <button
-            className="button-quiet"
-            aria-label={`Save role of ${who}`}
-            disabled={busy || role === person.role}
-            onClick={() => act(() => api("POST", path, { role }), `Saved the role of ${who}.`)}
-          >
-            Save role
-          </button>
-          {!self && (
-            <Ask
-              label="Remove"
-              name={`Remove ${who}`}
-              question={`Remove ${who} from the team?`}
-              yes="Yes, remove"
-              no="Keep them"
-              disabled={busy}
-              onYes={async () => {
-                if (await act(() => api("DELETE", path), `Removed ${who}.`)) onRemoved();
-              }}
-            />
-          )}
-        </div>
+      {!self && (
+        <Ask
+          label="Remove"
+          name={`Remove ${who}`}
+          question={`Remove ${who} from the team?`}
+          yes="Yes, remove"
+          no="Keep them"
+          disabled={busy}
+          onYes={async () => {
+            if (await act(() => api("DELETE", path), `Removed ${who}.`)) onRemoved();
+          }}
+        />
       )}
-    </li>
+    </div>
   );
 }
 
 function Invites({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  async function remove(invite: Invite) {
+    const path = `/api/teams/${team.id}/invites/${invite.id}`;
+    if (await act(() => api("DELETE", path), `Removed the invite for ${invite.email}.`)) heading.current?.focus();
+  }
+
+  return (
+    <section className="mt-10">
+      <h2 ref={heading} tabIndex={-1}>
+        Invites
+      </h2>
+      {team.invites.length === 0 && <p className="mt-3 text-muted">No open invites.</p>}
+      {team.invites.length > 0 && (
+        <ul className="list mt-3">
+          {team.invites.map((invite) => (
+            <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate font-medium">{invite.email}</p>
+                <p className="text-xs text-muted">
+                  {roleName(invite.role)}, ends <Time at={invite.expires_at} />
+                </p>
+              </div>
+              <button
+                className="button-quiet"
+                aria-label={`Remove the invite for ${invite.email}`}
+                disabled={busy}
+                onClick={() => remove(invite)}
+              >
+                Remove invite
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The form that invites someone by email, in a panel. The link is shown here once, after it is made. */
+function InviteForm({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("member");
   const [made, setMade] = useState<{ email: string; link: string; emailed: boolean } | null>(null);
   const [copied, setCopied] = useState("");
-  const heading = useRef<HTMLHeadingElement>(null);
 
   async function invite(event: React.FormEvent) {
     event.preventDefault();
@@ -293,23 +409,14 @@ function Invites({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
     }
   }
 
-  async function remove(invite: Invite) {
-    setMade(null);
-    const path = `/api/teams/${team.id}/invites/${invite.id}`;
-    if (await act(() => api("DELETE", path), `Removed the invite for ${invite.email}.`)) heading.current?.focus();
-  }
-
   return (
-    <section className="mt-10">
-      <h2 ref={heading} tabIndex={-1}>
-        Invites
-      </h2>
-      <form onSubmit={invite} className="panel mt-4 flex max-w-sm flex-col gap-4">
-        <label className="flex flex-col gap-1">
+    <div className="flex flex-col gap-4">
+      <form onSubmit={invite} className="flex flex-col gap-4">
+        <label className="field">
           Email
           <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="field">
           Role
           <RoleField value={role} onChange={setRole} />
         </label>
@@ -318,45 +425,24 @@ function Invites({ team, busy, act }: { team: Team; busy: boolean; act: Act }) {
         </button>
       </form>
       {made && (
-        <div className="panel mt-4 flex max-w-sm flex-col gap-3">
+        <div className="flex flex-col gap-3 border-t border-border pt-4">
           <p>
             {made.emailed
               ? `We emailed the link to ${made.email}.`
               : `It was not emailed. Send it to ${made.email} yourself.`}
           </p>
-          <label className="flex flex-col gap-1">
+          <label className="field">
             Invite link
             <input className="input" readOnly value={made.link} onFocus={(e) => e.target.select()} />
           </label>
-          <p className="text-sm text-muted">The link is shown only now.</p>
+          <p className="text-xs text-muted">The link is shown only now.</p>
           <button className="button-quiet self-start" onClick={() => copy(made.link)}>
             Copy the link
           </button>
           <p role="status">{copied}</p>
         </div>
       )}
-      {team.invites.length === 0 && <p className="mt-4">No open invites.</p>}
-      <ul className="mt-2 divide-y divide-border">
-        {team.invites.map((invite) => (
-          <li key={invite.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-            <div className="min-w-0">
-              <p className="font-medium">{invite.email}</p>
-              <p className="text-sm text-muted">
-                {roleName(invite.role)}, ends <Time at={invite.expires_at} />
-              </p>
-            </div>
-            <button
-              className="button-quiet self-start"
-              aria-label={`Remove the invite for ${invite.email}`}
-              disabled={busy}
-              onClick={() => remove(invite)}
-            >
-              Remove invite
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+    </div>
   );
 }
 
@@ -364,13 +450,13 @@ function Delete({ team, busy, onDelete }: { team: Team; busy: boolean; onDelete:
   const [typed, setTyped] = useState("");
   return (
     <form
-      className="flex max-w-sm flex-col gap-2"
+      className="flex max-w-md flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         onDelete();
       }}
     >
-      <label className="flex flex-col gap-1">
+      <label className="field">
         Type {team.name} to delete the team
         <input className="input" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <Talk />

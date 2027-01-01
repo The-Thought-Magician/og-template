@@ -51,7 +51,7 @@ test("the header links to every feature that is on for a signed in visitor with 
   open(<Header />, { "GET /api/config": () => json(all), "GET /api/auth/me": () => json({ ...user, assistant: true }) });
   await screen.findByRole("link", { name: "Account" });
   const names = screen.getAllByRole("link").map((link) => link.textContent);
-  expect(names).toEqual(["Acme", "Insights", "Files", "Boards", "Tables", "Forms", "CRM", "Money", "Meetings", "Teams", "Assistant", "Account"]);
+  expect(names).toEqual(["Acme", "Insights", "Files", "Boards", "Tables", "Forms", "CRM", "Money", "Meetings", "Assistant", "Teams", "Account"]);
 });
 
 test.each([

@@ -108,14 +108,14 @@ test("shows the sentence for the result Google sent back, and cleans the address
   open(<Google />, { "GET /api/assistant/google": grants(listed) });
   await screen.findAllByRole("listitem");
   expect(screen.getByRole("status")).toHaveTextContent("Mail is connected.");
-  expect(router.replace).toHaveBeenCalledWith("/assistant");
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/assistant?show=google"));
 });
 
 test("a result that says a box was not ticked is an alert", async () => {
   url.search = "google=calendar-not-ticked";
   open(<Google />, { "GET /api/assistant/google": grants(listed) });
   expect(await screen.findByRole("alert")).toHaveTextContent(/Tick the calendar access on Google's page/);
-  expect(router.replace).toHaveBeenCalledWith("/assistant");
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/assistant?show=google"));
 });
 
 test("leaves the address alone when there is no result", async () => {
@@ -129,6 +129,6 @@ test("cleans the address of a result it does not know, and shows no sentence for
   url.search = "google=something-new";
   open(<Google />, { "GET /api/assistant/google": grants(listed) });
   await screen.findAllByRole("listitem");
-  expect(router.replace).toHaveBeenCalledWith("/assistant");
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/assistant?show=google"));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

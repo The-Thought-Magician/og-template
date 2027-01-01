@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AnswersList } from "@/components/forms-app/answers-list";
+import { Empty } from "@/components/empty";
 import { QuestionResults } from "@/components/forms-app/question-results";
 import { useSession } from "@/components/session";
 import { type ApiError, formApps, type FormDesign, type FormResults } from "@/lib/api";
@@ -34,14 +35,14 @@ export function Results({ formId, bookId, tableId, title, design }: { formId: st
 
   if (error) {
     return (
-      <p role="alert" className="mt-4">
+      <p role="alert">
         {error}
       </p>
     );
   }
   if (!results) {
     return (
-      <p role="status" className="mt-4">
+      <p role="status">
         Loading
       </p>
     );
@@ -49,52 +50,58 @@ export function Results({ formId, bookId, tableId, title, design }: { formId: st
 
   const names = choiceNames(design);
   const active = results.days.filter((day) => day.started + day.finished + day.answers > 0);
+  // The bar of the question where most people left is the full width; the others are shares of it.
+  const maxLeft = Math.max(1, ...Object.values(results.counts.left));
 
   return (
     <div className="grid gap-8">
-      <section aria-labelledby="results-counts">
-        <h2 id="results-counts" className="text-lg font-medium">
+      <section aria-labelledby="results-counts" className="grid gap-2">
+        <h2 id="results-counts" className="sr-only">
           Visits
         </h2>
-        <ul className="mt-2 grid gap-1">
-          <li>Started: {results.counts.started}</li>
-          <li>Finished: {results.counts.finished}</li>
-          <li>Answers: {results.counts.answers}</li>
-        </ul>
+        <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border">
+          {[
+            ["Started", results.counts.started],
+            ["Finished", results.counts.finished],
+            ["Answers", results.counts.answers],
+          ].map(([label, value]) => (
+            <div key={label} className="p-3 sm:p-4">
+              <dt className="text-xs text-muted">{label}</dt>
+              <dd className="text-xl tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
-      <section aria-labelledby="results-left">
-        <h2 id="results-left" className="text-lg font-medium">
+      <section aria-labelledby="results-left" className="grid gap-2">
+        <h2 id="results-left" className="text-base font-medium">
           Where people left
         </h2>
         {Object.keys(results.counts.left).length === 0 ? (
-          <p className="mt-2">Nobody has left at a question.</p>
+          <Empty icon="chart-column" title="Nobody has left at a question." />
         ) : (
-          <table className="mt-2 w-full text-left">
-            <thead>
-              <tr>
-                <th scope="col">Question</th>
-                <th scope="col">Left here</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(results.counts.left).map(([key, count]) => (
-                <tr key={key}>
-                  <td>{results.questions.find((question) => question.key === key)?.label ?? key}</td>
-                  <td>{count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="list">
+            {Object.entries(results.counts.left).map(([key, count]) => (
+              <li key={key} className="grid gap-1 px-3 py-2">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 break-words">{results.questions.find((question) => question.key === key)?.label ?? key}</span>
+                  <span className="tabular-nums">{count}</span>
+                </span>
+                <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full bg-border">
+                  <span className="block h-full rounded-full bg-accent" style={{ width: `${(count / maxLeft) * 100}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
-      <section aria-labelledby="results-days">
-        <h2 id="results-days" className="text-lg font-medium">
+      <section aria-labelledby="results-days" className="grid gap-2">
+        <h2 id="results-days" className="text-base font-medium">
           By day
         </h2>
         {active.length === 0 ? (
-          <p className="mt-2">Nothing in the last 90 days.</p>
+          <p>Nothing in the last 90 days.</p>
         ) : (
-          <div className="mt-2 overflow-x-auto">
+          <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr>
@@ -119,13 +126,13 @@ export function Results({ formId, bookId, tableId, title, design }: { formId: st
         )}
       </section>
       <section aria-labelledby="results-single" className="grid gap-2">
-        <h2 id="results-single" className="text-lg font-medium">
+        <h2 id="results-single" className="text-base font-medium">
           Single answers
         </h2>
         <AnswersList tableId={tableId} design={design} />
       </section>
       <section aria-labelledby="results-questions" className="grid gap-2">
-        <h2 id="results-questions" className="text-lg font-medium">
+        <h2 id="results-questions" className="text-base font-medium">
           Questions
         </h2>
         {results.questions.length === 0 && <p>No questions with answers yet.</p>}

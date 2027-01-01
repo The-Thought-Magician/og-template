@@ -15,7 +15,7 @@ export default function Shared() {
   const { config } = useSession();
   if (!config.boards) notFound();
   return (
-    <div className="px-4 py-10">
+    <div className="px-4 py-5 sm:px-6">
       <title>{`Shared board · ${config.app_name}`}</title>
       {ready && <Read />}
     </div>
@@ -38,7 +38,7 @@ function Read() {
   if (reading?.board) return <SharedBoardView board={reading.board} />;
   return (
     <>
-      <h1>Shared board</h1>
+      <h1 className="text-xl">Shared board</h1>
       {!token || reading?.failure ? <p role="alert">{reading?.failure ?? DEAD}</p> : <p role="status">Loading</p>}
     </>
   );

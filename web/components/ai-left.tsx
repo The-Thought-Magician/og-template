@@ -13,10 +13,10 @@ export function AiLeft({ team }: { team?: string }) {
     api<Left>("GET", `/api/ai/usage${query}`).then(setLeft, () => setFailed(true));
   }, [team]);
 
-  if (failed) return <p role="alert" className="mt-4">Could not read the AI requests left today.</p>;
+  if (failed) return <p role="alert" className="mt-4 text-sm">Could not read the AI requests left today.</p>;
   if (!left) return null;
   return (
-    <p className="mt-4">
+    <p className="mt-4 text-sm text-muted">
       AI requests left today: {left.left} of {left.limit}.
     </p>
   );

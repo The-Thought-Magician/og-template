@@ -99,17 +99,19 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
   }
 
   return (
-    <>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/forms" className="link">
           Back to forms
         </Link>
-        {editable && (show === "questions" || show === "settings") && (
-          <button type="button" className="button" disabled={busy || !dirty || problem !== null} onClick={() => void save()}>
-            Save the form
-          </button>
-        )}
-        <p role="status">{dirty ? "You have changes that are not saved." : news}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="status">{dirty ? "You have changes that are not saved." : news}</p>
+          {editable && (show === "questions" || show === "settings") && (
+            <button type="button" className="button" disabled={busy || !dirty || problem !== null} onClick={() => void save()}>
+              Save the form
+            </button>
+          )}
+        </div>
       </div>
       {error && (
         <p role="alert" className="mt-2">
@@ -145,7 +147,7 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
         ]}
       />
       {show === "settings" && (
-        <div className="mt-6">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {editable ? (
             <Settings design={design} closedBy={closedBy} busy={busy} onDesign={setDesign} onOpen={(open) => void toggle(open)} />
           ) : (
@@ -154,21 +156,23 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
         </div>
       )}
       {show === "results" && (
-        <div className="mt-6">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <Results formId={form.id} bookId={form.book_id} tableId={form.table_id} title={form.title} design={design} />
         </div>
       )}
       {show === "share" && (
-        <div className="mt-6">{form.role === "owner" ? <Share form={form} sites={design.embed_sites} /> : <p>Only the owner of the team can share the form.</p>}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto">{form.role === "owner" ? <Share form={form} sites={design.embed_sites} /> : <p>Only the owner of the team can share the form.</p>}</div>
       )}
       {show === "questions" &&
         (editable ? (
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <Builder design={design} index={index} disabled={busy} onDesign={setDesign} onPage={setIndex} />
+          <div className="grid min-h-0 flex-1 gap-6 lg:grid-cols-2">
+            <div className="min-h-0 lg:overflow-y-auto">
+              <Builder design={design} index={index} disabled={busy} onDesign={setDesign} onPage={setIndex} />
+            </div>
             <Preview page={design.pages[index]} button={design.button} />
           </div>
         ) : (
-          <div className="mt-6">
+          <div className="min-h-0 flex-1 overflow-y-auto">
             <Outline design={design} />
           </div>
         ))}
@@ -194,6 +198,6 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
           { label: "Stay here", choose: () => setLeaving(""), quiet: true },
         ]}
       />
-    </>
+    </div>
   );
 }

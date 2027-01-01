@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { Frame } from "@/components/form/frame";
 import { Visit } from "@/components/forms-app/visit";
 import { useSession } from "@/components/session";
 import { api, ApiError, type FormThanks, type PublicForm, type PublicFormField } from "@/lib/api";
@@ -72,29 +73,27 @@ export function Answer() {
 
   if (thanks !== null) {
     return (
-      <>
+      <Frame>
         <h1>{form?.title}</h1>
-        <p role="status" className="mt-6">
-          {thanks}
-        </p>
-      </>
+        <p role="status">{thanks}</p>
+      </Frame>
     );
   }
   if (!form) {
     return (
-      <>
+      <Frame>
         <h1>Form</h1>
         {failure || !token ? <p role="alert">{failure || NO_LINK}</p> : <p role="status">Loading</p>}
-      </>
+      </Frame>
     );
   }
   // A form is only loaded with its token, so the token is there by now.
   if (form.design) return <Visit token={token as string} title={form.title} design={form.design} closed={form.closed} />;
   return (
-    <>
+    <Frame>
       <h1 tabIndex={-1}>{form.title}</h1>
-      {form.about && <p className="mt-4 whitespace-pre-line">{form.about}</p>}
-      <form noValidate aria-label={form.title} className="mt-6 flex max-w-xl flex-col gap-6" onSubmit={(event) => send(event, form)}>
+      {form.about && <p className="whitespace-pre-line">{form.about}</p>}
+      <form noValidate aria-label={form.title} className="flex max-w-xl flex-col gap-6" onSubmit={(event) => send(event, form)}>
         {form.fields.map((field) => (
           <Question key={field.id} field={field} error={errors[field.id]} />
         ))}
@@ -110,7 +109,7 @@ export function Answer() {
           Send the answer
         </button>
       </form>
-    </>
+    </Frame>
   );
 }
 
