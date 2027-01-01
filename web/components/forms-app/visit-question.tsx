@@ -3,7 +3,7 @@
 import { useId, useRef } from "react";
 import { useFocusAfter } from "@/components/forms-app/focus-after";
 import type { FormQuestion } from "@/lib/api";
-import { gridOf } from "@/lib/form-visit";
+import { FILES_PER_QUESTION, filesOf, gridOf, type SentFile } from "@/lib/form-visit";
 
 const TYPES: Record<string, string> = { text: "text", url: "url", email: "email", phone: "tel", number: "number", date: "date", scale: "number" };
 
@@ -15,8 +15,8 @@ function swapped(order: string[], at: number, to: number): string[] {
 }
 
 /**
- * One question as a visitor answers it. Errors sit next to the question they are about. `sending` is the words of
- * a file that is on its way; it is empty when nothing is sent.
+ * One question as a visitor answers it. Errors sit next to the question they are about. `sending` is the file that
+ * is on its way, with the words of its progress; it is empty when nothing is sent.
  */
 export function VisitQuestion({
   question,
@@ -26,14 +26,16 @@ export function VisitQuestion({
   sending,
   onChange,
   onFile,
+  onRemove,
 }: {
   question: FormQuestion;
   value: unknown;
   error?: string;
   busy: boolean;
-  sending: string;
+  sending?: { name: string; words: string };
   onChange: (value: unknown) => void;
   onFile: (file: File) => void;
+  onRemove: (id: string) => void;
 }) {
   const id = useId();
   const scope = useRef<HTMLDivElement>(null);
@@ -47,7 +49,6 @@ export function VisitQuestion({
   const ranked = (Array.isArray(value) ? (value as string[]) : names.map((choice) => choice.id)).flatMap((choiceId) => names.filter((choice) => choice.id === choiceId));
   const order = ranked.map((choice) => choice.id);
   const grid = gridOf(value);
-  const attached = Object.keys(grid).length > 0;
 
   if (question.kind === "section") {
     return (
@@ -174,17 +175,38 @@ export function VisitQuestion({
       </fieldset>
     );
   } else if (question.kind === "file") {
+    const files: SentFile[] = filesOf(value);
+    const full = files.length >= FILES_PER_QUESTION;
     control = (
       <div className="flex flex-col gap-2">
         <label htmlFor={id} className="flex flex-col gap-1">
           {question.label}
           {required}
         </label>
+        {(files.length > 0 || sending) && (
+          <ul className="grid gap-2">
+            {files.map((file) => (
+              <li key={file.id} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-words">{file.name}</span>
+                <span>Attached</span>
+                <button type="button" className="button-quiet" disabled={busy} aria-label={`Remove ${file.name}`} onClick={() => onRemove(file.id)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+            {sending && (
+              <li className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-words">{sending.name}</span>
+                <span role="status">{sending.words}</span>
+              </li>
+            )}
+          </ul>
+        )}
         <input
           id={id}
           type="file"
           className="input"
-          disabled={busy}
+          disabled={busy || full}
           aria-describedby={described}
           aria-invalid={error ? true : undefined}
           onChange={(event) => {
@@ -193,7 +215,7 @@ export function VisitQuestion({
             if (file) onFile(file);
           }}
         />
-        {sending ? <p role="status">{sending}</p> : attached && <p role="status">A file is attached. Choose another file to replace it.</p>}
+        {full && <p>{`A question takes at most ${FILES_PER_QUESTION} files. Remove one to add another.`}</p>}
       </div>
     );
   } else {

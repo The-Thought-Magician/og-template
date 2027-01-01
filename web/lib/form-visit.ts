@@ -3,6 +3,17 @@ import { reachedKeys } from "./form-logic";
 
 const NUMBERS = ["number", "scale", "rating"];
 
+/** The most files one file question takes. */
+export const FILES_PER_QUESTION = 5;
+
+/** A file a visitor sent to a file question: the id and secret that the answer names, and the name to show. */
+export type SentFile = { id: string; secret: string; name: string };
+
+/** The files a file question holds, in the order they were sent. */
+export function filesOf(raw: unknown): SentFile[] {
+  return Array.isArray(raw) ? (raw as SentFile[]) : [];
+}
+
 /** The key of a visitor's half-finished answers: a hash of the token, so the token is not kept as a key. */
 export function draftKey(token: string): string {
   let hash = 0x811c9dc5;
@@ -81,6 +92,10 @@ export function problemsOf(step: FormQuestion[], values: Record<string, unknown>
 export function cellFor(question: FormQuestion, raw: unknown): unknown {
   if (question.kind === "section") return undefined;
   if (question.kind === "checkbox") return raw === true ? true : undefined;
+  if (question.kind === "file") {
+    const files = filesOf(raw).map(({ id, secret }) => ({ id, secret }));
+    return files.length > 0 ? files : undefined;
+  }
   const value = typeof raw === "string" ? raw.trim() : raw;
   if (isEmpty(value)) return undefined;
   if (NUMBERS.includes(question.kind)) return Number(value);

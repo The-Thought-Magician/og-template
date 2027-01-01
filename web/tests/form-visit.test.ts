@@ -1,6 +1,6 @@
 import type { FormDesign, FormQuestion } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
-import { cellFor, cellsFor, clearDraft, draftKey, isAnswered, isEmpty, problemsOf, progressWords, readDraft, stepsOf, writeDraft } from "@/lib/form-visit";
+import { cellFor, cellsFor, clearDraft, draftKey, filesOf, isAnswered, isEmpty, problemsOf, progressWords, readDraft, stepsOf, writeDraft } from "@/lib/form-visit";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 const q = (key: string, kind: FormQuestion["kind"] = "text", extra: Partial<FormQuestion> = {}): FormQuestion => ({
@@ -131,11 +131,23 @@ describe("a grid and a file in a visit", () => {
     expect(cellsFor(loose, { "": "x" })).toEqual([]);
   });
 
-  test("a ranking and a file send their value as it is, and a question with no column sends nothing", () => {
+  test("a ranking sends its value as it is, and a question with no column sends nothing", () => {
     expect(cellsFor(q("rank", "ranking", { column: "c-rank" }), ["b", "a"])).toEqual([["c-rank", ["b", "a"]]]);
     expect(cellsFor(q("rank", "ranking", { column: "c-rank" }), [])).toEqual([]);
-    expect(cellsFor(q("file", "file", { column: "c-file" }), { id: "f1", secret: "s" })).toEqual([["c-file", { id: "f1", secret: "s" }]]);
     expect(cellsFor(q("say", "text", { column: null }), "hi")).toEqual([]);
     expect(cellsFor(q("part", "section"), "x")).toEqual([]);
+  });
+
+  test("a file question sends the id and secret of every file it holds, and nothing when it holds none", () => {
+    const file = q("file", "file", { column: "c-file" });
+    const held = [
+      { id: "f1", secret: "s1", name: "cv.pdf" },
+      { id: "f2", secret: "s2", name: "letter.docx" },
+    ];
+    expect(cellsFor(file, held)).toEqual([["c-file", [{ id: "f1", secret: "s1" }, { id: "f2", secret: "s2" }]]]);
+    expect(cellsFor(file, [])).toEqual([]);
+    expect(cellsFor(file, undefined)).toEqual([]);
+    expect(filesOf({ id: "f1" })).toEqual([]);
+    expect(filesOf(held)).toEqual(held);
   });
 });

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import Form from "@/app/form/page";
 import type { FormDesign, FormQuestion, PublicForm } from "@/lib/api";
+import { put } from "@/lib/files";
 import { blankDesign } from "@/lib/form-design";
 import { config, json, open } from "./server";
 
@@ -300,11 +301,54 @@ describe("a file in a form app", () => {
     );
     const input = await screen.findByLabelText("Your CV");
     await user_.upload(input, new File(["hello"], "cv.pdf", { type: "application/pdf" }));
-    expect(await screen.findByText("A file is attached. Choose another file to replace it.")).toBeInTheDocument();
+    expect(await screen.findByText("Attached")).toBeInTheDocument();
+    expect(screen.getByText("cv.pdf")).toBeInTheDocument();
     expect(calls.find((call) => call.route === "POST /api/forms/file")?.body).toMatchObject({ question: "cv", name: "cv.pdf", size: 5, type: "application/pdf" });
     expect(calls.find((call) => call.route === "POST /api/forms/file/finish")?.body).toEqual({ token: "abc", id: "f1", secret: "s1" });
     await user_.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-cv": { id: "f1", secret: "s1" } } }));
+    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-cv": [{ id: "f1", secret: "s1" }] } }));
+  });
+
+  test("a question takes up to five files, each with its name and a way to remove it", async () => {
+    const user_ = userEvent.setup();
+    let made = 0;
+    const calls = open(
+      <Form />,
+      routes(pub(withFile()), {
+        "POST /api/forms/file": () => {
+          made += 1;
+          return json({ id: `f${made}`, secret: `s${made}`, upload: { url: "https://store.example/put", headers: {} } }, 201);
+        },
+        "POST /api/forms/file/finish": () => new Response(null, { status: 204 }),
+        "POST /api/forms/send": () => thanked(),
+      }),
+    );
+    const input = await screen.findByLabelText("Your CV");
+    for (let at = 1; at <= 5; at += 1) {
+      await user_.upload(input, new File(["hello"], `part-${at}.pdf`, { type: "application/pdf" }));
+      expect(await screen.findByText(`part-${at}.pdf`)).toBeInTheDocument();
+    }
+    expect(input).toBeDisabled();
+    expect(screen.getByText("A question takes at most 5 files. Remove one to add another.")).toBeInTheDocument();
+    await user_.click(screen.getByRole("button", { name: "Remove part-2.pdf" }));
+    expect(screen.queryByText("part-2.pdf")).not.toBeInTheDocument();
+    expect(input).toBeEnabled();
+    await user_.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls.find((call) => call.route === "POST /api/forms/send")?.body).toMatchObject({ cells: { "c-cv": [{ id: "f1", secret: "s1" }, { id: "f3", secret: "s3" }, { id: "f4", secret: "s4" }, { id: "f5", secret: "s5" }] } }));
+  });
+
+  test("a file on its way shows its name and the words of its progress", async () => {
+    const user_ = userEvent.setup();
+    vi.mocked(put).mockImplementationOnce(() => new Promise<void>(() => {}));
+    open(
+      <Form />,
+      routes(pub(withFile()), {
+        "POST /api/forms/file": () => json({ id: "f1", secret: "s1", upload: { url: "https://store.example/put", headers: {} } }, 201),
+      }),
+    );
+    await user_.upload(await screen.findByLabelText("Your CV"), new File(["hello"], "cv.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText("Sending the file...")).toBeInTheDocument();
+    expect(screen.getByText("cv.pdf")).toBeInTheDocument();
   });
 
   test("a file picker with no file chosen changes nothing", async () => {

@@ -7,7 +7,7 @@ import { VisitQuestion } from "@/components/forms-app/visit-question";
 import { useSession } from "@/components/session";
 import { put } from "@/lib/files";
 import { ApiError, api, formVisit, type FormDesign, type FormQuestion, type FormThanks } from "@/lib/api";
-import { cellsFor, clearDraft, problemsOf, progressWords, readDraft, stepsOf, writeDraft } from "@/lib/form-visit";
+import { cellsFor, clearDraft, filesOf, problemsOf, progressWords, readDraft, stepsOf, writeDraft } from "@/lib/form-visit";
 
 const NONE: FormQuestion[] = [];
 const SEND_WORDS = "Check the answer marked below.";
@@ -37,7 +37,7 @@ export function Visit({ token, title, design, closed }: { token: string; title: 
   const [values, setValues] = useState<Record<string, unknown>>(() => readDraft(token));
   const [at, setAt] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [sending, setSending] = useState<Record<string, string>>({});
+  const [sending, setSending] = useState<Record<string, { name: string; words: string }>>({});
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [thanks, setThanks] = useState<FormThanks | null>(null);
@@ -82,11 +82,16 @@ export function Visit({ token, title, design, closed }: { token: string; title: 
     setErrors((all) => ({ ...all, [key]: "" }));
   }
 
+  // A file question holds its files in a list; each one is taken off the list by its id.
+  function removeFile(key: string, id: string) {
+    setValues((all) => ({ ...all, [key]: filesOf(all[key]).filter((file) => file.id !== id) }));
+  }
+
   // The file goes to the storage in the answer's own steps: its address, the bytes, then the check that it arrived.
   async function attach(question: FormQuestion, file: File) {
     const controller = new AbortController();
     uploading.current = controller;
-    const words = (text: string) => setSending({ [question.key]: text });
+    const words = (text: string) => setSending({ [question.key]: { name: file.name, words: text } });
     setBusy(true);
     setErrors((all) => ({ ...all, [question.key]: "" }));
     try {
@@ -95,7 +100,7 @@ export function Visit({ token, title, design, closed }: { token: string; title: 
       await put(sent.upload, file, (percent) => words(`Sending the file: ${percent}%`), controller.signal);
       words("Checking the file...");
       await formVisit.finishFile({ token, id: sent.id, secret: sent.secret });
-      change(question.key, { id: sent.id, secret: sent.secret });
+      setValues((all) => ({ ...all, [question.key]: [...filesOf(all[question.key]), { id: sent.id, secret: sent.secret, name: file.name }] }));
     } catch (failure) {
       setErrors((all) => ({ ...all, [question.key]: fail(failure) }));
     } finally {
@@ -175,9 +180,10 @@ export function Visit({ token, title, design, closed }: { token: string; title: 
             value={values[question.key]}
             error={errors[question.key] || undefined}
             busy={busy}
-            sending={sending[question.key] ?? ""}
+            sending={sending[question.key]}
             onChange={(value) => change(question.key, value)}
             onFile={(file) => void attach(question, file)}
+            onRemove={(id) => removeFile(question.key, id)}
           />
         ))}
         {problem && <p role="alert">{problem}</p>}
