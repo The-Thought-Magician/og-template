@@ -8,6 +8,8 @@ export type Config = {
   automation_email?: boolean;
   /** Whether form apps are on here. Absent or false: their routes are not there. */
   forms_app?: boolean;
+  /** Whether an email provider is set here. Absent or false: one answer an email is off. */
+  email?: boolean;
   /** Whether the expenses app and the CRM are on here. Absent or false: their routes are not there. */
   money?: boolean; crm?: boolean };
 /** What is left of a day's AI requests, for a team or for the person. */

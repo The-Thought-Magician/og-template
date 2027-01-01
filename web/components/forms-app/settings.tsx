@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { ListEditor } from "@/components/forms-app/list-editor";
+import { useSession } from "@/components/session";
 import { colourName, COLOURS } from "@/lib/boards";
 import type { BoardColour, FormClosedBy, FormDesign } from "@/lib/api";
 import { CLOSED_WORDS, isoTime, localTime } from "@/lib/form-design";
@@ -11,6 +12,8 @@ const colours = Object.keys(COLOURS) as BoardColour[];
 /** How the form looks, what it says at the end, where it goes and when it takes answers. */
 export function Settings({ design, closedBy, busy, onDesign, onOpen }: { design: FormDesign; closedBy: FormClosedBy | null; busy: boolean; onDesign: (design: FormDesign) => void; onOpen: (open: boolean) => void }) {
   const id = useId();
+  const { config } = useSession();
+  const emailOff = `${id}-email-off`;
   const set = (change: Partial<FormDesign>) => onDesign({ ...design, ...change });
   const field = (name: string) => `${id}-${name}`;
 
@@ -60,9 +63,14 @@ export function Settings({ design, closedBy, busy, onDesign, onOpen }: { design:
         <label htmlFor={field("closed")}>What a visitor reads when the form is closed</label>
         <textarea id={field("closed")} className="input" rows={2} maxLength={2000} value={design.closed_text} disabled={busy} onChange={(event) => set({ closed_text: event.target.value })} />
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={design.one_answer_an_email} disabled={busy} onChange={(event) => set({ one_answer_an_email: event.target.checked })} />
+          <input type="checkbox" checked={design.one_answer_an_email} disabled={busy || !config.email} aria-describedby={config.email ? undefined : emailOff} onChange={(event) => set({ one_answer_an_email: event.target.checked })} />
           One answer an email: each address may answer once, after it confirms by email. Needs an email question.
         </label>
+        {!config.email && (
+          <p id={emailOff} className="text-sm text-muted">
+            Email is off here, so this cannot be used.
+          </p>
+        )}
       </fieldset>
       <fieldset className="grid gap-3">
         <legend className="text-lg font-medium">Quiz</legend>

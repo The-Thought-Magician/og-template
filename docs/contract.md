@@ -300,6 +300,7 @@ type Column = { id: string; title: string; kind: Kind; options: Record<string, u
 - Every change in a book tells the team's open pages with live kind `book` and the book's id, after the commit.
 - `GET /api/config` says `tables`.
 - `GET /api/config` says `automation_email`, which is `AUTOMATION_EMAIL`: when false, an email step's run says "Email is off here."
+- `GET /api/config` says `email`: true when an email provider is set. When it is false, the form builder's "one answer an email" is off, with "Email is off here, so this cannot be used.".
 
 ### Rows and queries
 

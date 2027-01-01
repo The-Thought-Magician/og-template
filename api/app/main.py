@@ -128,6 +128,8 @@ class Config(BaseModel):
     talk: bool
     automations: bool
     automation_email: bool
+    # Whether an email provider is set, so that a form app can ask for one answer an email.
+    email: bool
     money: bool
     teams: bool
     files: bool
@@ -397,6 +399,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             talk=settings.talk_enabled and app.state.transcriber is not None,
             automations=settings.automations_enabled,
             automation_email=settings.automation_email,
+            email=app.state.email is not None,
             money=settings.money_enabled,
             teams=settings.teams,
             files=settings.storage_provider is not None,

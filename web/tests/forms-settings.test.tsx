@@ -12,9 +12,9 @@ const choice = (name: string, label: string): FormQuestion => ({ ...newQuestion(
 function settings(design: FormDesign = blankDesign(), closed: FormClosedBy | null = null, routes: Parameters<typeof open>[1] = {}) {
   Object.assign(url, { id: "f1", search: "?show=settings" });
   return open(<FormPageRoute />, {
-    "GET /api/config": () => json({ ...config, forms_app: true }),
+    "GET /api/config": () => json({ ...config, forms_app: true, email: true }),
     "GET /api/auth/me": () => json(user),
-        "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "member", title: "Contact", open: closed === null, closed_by: closed, shared: false, answers: 0, last_answer: null, design }),
+    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "member", title: "Contact", open: closed === null, closed_by: closed, shared: false, answers: 0, last_answer: null, design }),
     "POST /api/form-apps/f1/design": () => new Response(null, { status: 204 }),
     "POST /api/form-apps/f1/open": () => new Response(null, { status: 204 }),
     ...routes,
@@ -48,6 +48,12 @@ describe("the settings of a form", () => {
     await user_.click(screen.getByLabelText(/One answer an email/));
     const sent = await save(calls);
     expect(sent.design).toMatchObject({ colour: "green", cover: "Hello", button: "Go", end: { title: "Thank you!", text: "Done" }, closed_text: "This form is closed. Later", one_answer_an_email: true });
+  });
+
+  test("one answer an email cannot be chosen while no email is set here", async () => {
+    settings(blankDesign(), null, { "GET /api/config": () => json({ ...config, forms_app: true, email: false }) });
+    expect(await screen.findByLabelText(/One answer an email/)).toBeDisabled();
+    expect(screen.getByText("Email is off here, so this cannot be used.")).toBeInTheDocument();
   });
 
   test("a button with no words, or a closing before the opening, cannot be saved", async () => {
