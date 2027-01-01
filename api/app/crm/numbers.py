@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from app.auth import CurrentUser
 from app.boards.access import find
-from app.crm.pipeline import choice_names, moves, text_of
+from app.crm.pipeline import moves, text_of
 from app.crm.scope import NO_PERSON, people_names, table_of
 from app.db import Session
 from app.models import CrmBook, TableRow
@@ -56,8 +56,8 @@ class Tally:
 @router.get("/crm/{crm_id}/numbers")
 async def show_numbers(crm_id: UUID, user: CurrentUser, session: Session) -> Numbers:
     crm, _, _ = await find(session, CrmBook, crm_id, user.id, "viewer")
-    names = await choice_names(session, crm)
     stage_key = crm.roles["deals.stage"]
+    won, lost = crm.roles["deals.won"], crm.roles["deals.lost"]
     value_key = crm.roles["deals.value"]
     owner_key = crm.roles["deals.owner"]
     deals = list(
@@ -67,9 +67,10 @@ async def show_numbers(crm_id: UUID, user: CurrentUser, session: Session) -> Num
     by_month: dict[str, Tally] = {}
     by_owner: dict[UUID | None, Tally] = {}
     for deal in deals:
-        outcome = names.get(str(deal.cells.get(stage_key)))
-        if outcome not in ("Won", "Lost"):
+        stage = str(deal.cells.get(stage_key))
+        if stage not in (won, lost):
             continue
+        outcome = "Won" if stage == won else "Lost"
         decided: datetime = since.get(deal.id, deal.created_at)
         amount = Decimal(str(deal.cells.get(value_key) or 0))
         owner = deal.cells.get(owner_key)

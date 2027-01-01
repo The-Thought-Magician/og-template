@@ -13,6 +13,8 @@ from test_teams import Join, add, make_team
 from app.config import Settings
 from app.crm import books as crm_books
 from app.crm.currency import shown as currency_shown
+from app.crm.guard import STAGE_KEPT
+from app.crm.sample import CHANCES
 from app.main import create_app
 
 ROLE_KEYS = {
@@ -35,6 +37,8 @@ ROLE_KEYS = {
     "deals.close_day",
     "deals.owner",
     "deals.lost_because",
+    "deals.won",
+    "deals.lost",
 }
 
 
@@ -59,6 +63,12 @@ async def crm_with_roles(join: Join, app: FastAPI) -> tuple[AsyncClient, str, di
     return ada, team, await make_crm(ada, team)
 
 
+def stage_choices(book: dict[str, Any]) -> list[dict[str, Any]]:
+    tables = {found["title"]: found for found in book["tables"]}
+    columns = {found["title"]: found for found in tables["Deals"]["columns"]}
+    return list(columns["Stage"]["options"]["choices"])
+
+
 async def column_of(app: FastAPI, crm: dict[str, Any], table: str, title: str) -> str:
     return await column_named(app, crm["roles"][table], title)
 
@@ -78,7 +88,11 @@ async def test_a_member_makes_a_crm_with_three_tables_and_their_roles(
     assert crm["role"] == "owner"
     assert crm["team_id"] == team
     assert set(crm["roles"]) == ROLE_KEYS
-    assert crm["chances"] == {"New": 10, "Talking": 30, "Offer": 60, "Won": 100, "Lost": 0}
+    book = await shown(ada, crm["book_id"])
+    ids = {choice["name"]: choice["id"] for choice in stage_choices(book)}
+    assert crm["chances"] == {ids[name]: chance for name, chance in CHANCES.items()}
+    assert crm["roles"]["deals.won"] == ids["Won"]
+    assert crm["roles"]["deals.lost"] == ids["Lost"]
     assert crm["stale_days"] == 14
     book = await shown(ada, crm["book_id"])
     assert [found["title"] for found in book["tables"]] == ["People", "Companies", "Deals"]
@@ -264,3 +278,26 @@ async def test_the_crm_routes_and_setting_are_off_until_crm_is_turned_on(
             assert response.status_code == (401 if enabled else 404)
             config = (await client.get("/api/config")).json()
             assert config["crm"] is enabled
+
+
+async def test_won_and_lost_keep_their_ids_and_cannot_be_removed_from_the_stages(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    stage = crm["roles"]["deals.stage"]
+    choices = stage_choices(await shown(ada, crm["book_id"]))
+
+    def options(kept: list[dict[str, Any]]) -> dict[str, Any]:
+        sent = [{"id": c["id"], "name": c["name"], "colour": c["colour"]} for c in kept]
+        return {"kind": "choice", "options": {"choices": sent}}
+
+    without_won = [c for c in choices if c["name"] != "Won"]
+    refused = await ada.post(f"/api/columns/{stage}", json=options(without_won))
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == STAGE_KEPT
+    renamed = [dict(c, name="Closed won") if c["name"] == "Won" else c for c in choices]
+    assert (await ada.post(f"/api/columns/{stage}", json=options(renamed))).status_code == 204
+    dry = await ada.post(f"/api/columns/{stage}?dry=true", json=options(choices[:4]))
+    assert dry.status_code == 409
+    book = await shown(ada, crm["book_id"])
+    assert "Closed won" in [c["name"] for c in stage_choices(book)]

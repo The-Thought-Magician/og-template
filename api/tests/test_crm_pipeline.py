@@ -8,12 +8,13 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import update
-from test_crm_books import crm_with_roles
+from test_crm_books import crm_with_roles, stage_choices
 from test_crm_timeline import change, stage_id
 from test_tables_books import ok, shown
 from test_teams import Join, add
 
 from app.config import Settings
+from app.crm.sample import CHANCES
 from app.models import CrmEntry, TableRow
 
 
@@ -81,7 +82,7 @@ async def test_each_stage_counts_and_sums_its_deals_with_the_expected_value(
     assert line(body, "Offer")["expected"] == "120"
     assert line(body, "Won")["expected"] == "10"
     assert line(body, "Lost")["expected"] == "0"
-    assert body["chances"] == {"New": 10, "Talking": 30, "Offer": 60, "Won": 100, "Lost": 0}
+    assert {name: body["chances"][stage_id(book, name)] for name in CHANCES} == CHANCES
 
 
 async def test_an_empty_pipeline_counts_nothing(join: Join, app: FastAPI) -> None:
@@ -131,6 +132,7 @@ async def test_a_moved_deal_counts_its_days_from_the_move(join: Join, app: FastA
 
 async def test_the_owner_sets_the_chances_and_the_stale_days(join: Join, app: FastAPI) -> None:
     ada, team, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
     vic = await join("vic")
     await add(app, team, "vic", "viewer")
     mia = await join("mia")
@@ -143,13 +145,14 @@ async def test_the_owner_sets_the_chances_and_the_stale_days(join: Join, app: Fa
     assert (await oli.get(url)).status_code == 404
     assert (await oli.post(url, json={"stale_days": 5})).status_code == 404
     assert (await ada.post(url, json={"chances": {"Maybe": 5}})).status_code == 422
-    assert (await ada.post(url, json={"chances": {"Offer": 101}})).status_code == 422
+    offer = stage_id(book, "Offer")
+    assert (await ada.post(url, json={"chances": {offer: 101}})).status_code == 422
     assert (await ada.post(url, json={"stale_days": 0})).status_code == 422
     assert (await ada.post(url, json={"stale_days": 366})).status_code == 422
-    saved = await ada.post(url, json={"chances": {"Offer": 80}, "stale_days": 21})
+    saved = await ada.post(url, json={"chances": {offer: 80}, "stale_days": 21})
     assert saved.status_code == 204
     body = await pipeline(ada, crm["id"])
-    assert body["chances"]["Offer"] == 80 and body["chances"]["New"] == 10
+    assert body["chances"][offer] == 80 and body["chances"][stage_id(book, "New")] == 10
     assert body["stale_days"] == 21
 
 
@@ -209,3 +212,46 @@ async def test_a_move_to_won_sets_the_close_day_when_it_is_empty(join: Join, app
 async def test_a_pipeline_of_an_unknown_crm_is_not_found(join: Join) -> None:
     ada = await join("ada")
     assert (await ada.get(f"/api/crm/{uuid4()}/pipeline")).status_code == 404
+
+
+async def set_stage_choices(
+    client: AsyncClient, column: str, choices: list[dict[str, Any]]
+) -> None:
+    sent = [{"id": c.get("id"), "name": c["name"], "colour": c["colour"]} for c in choices]
+    response = await client.post(
+        f"/api/columns/{column}", json={"kind": "choice", "options": {"choices": sent}}
+    )
+    assert response.status_code == 204, response.text
+
+
+async def test_a_renamed_stage_keeps_its_deals_and_its_chance(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
+    await deal(ada, crm, book, "A", "Talking", "100")
+    url = f"/api/crm/{crm['id']}/pipeline"
+    assert (
+        await ada.post(url, json={"chances": {stage_id(book, "Talking"): 50}})
+    ).status_code == 204
+    renamed = [dict(c, name="Call") if c["name"] == "Talking" else c for c in stage_choices(book)]
+    await set_stage_choices(ada, crm["roles"]["deals.stage"], renamed)
+    body = await pipeline(ada, crm["id"])
+    assert [found["stage"] for found in body["stages"]] == ["New", "Call", "Offer", "Won", "Lost"]
+    assert (line(body, "Call")["count"], line(body, "Call")["expected"]) == (1, "50")
+
+
+async def test_an_added_stage_is_open_in_its_place_with_chance_zero(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
+    choices = stage_choices(book)
+    added = [*choices[:3], {"name": "Demo", "colour": "pink"}, *choices[3:]]
+    await set_stage_choices(ada, crm["roles"]["deals.stage"], added)
+    book = await shown(ada, crm["book_id"])
+    demo = stage_id(book, "Demo")
+    await deal(ada, crm, book, "A", "Demo", "10")
+    body = await pipeline(ada, crm["id"])
+    assert [found["stage"] for found in body["stages"]][3] == "Demo"
+    assert body["chances"][demo] == 0
+    assert line(body, "Demo")["count"] == 1
+    assert line(body, "Demo")["expected"] == "0"

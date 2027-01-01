@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUser
 from app.boards.access import find
 from app.config import AppSettings
-from app.crm.guard import refuse_column_in_crm
+from app.crm.guard import refuse_column_in_crm, refuse_stage_removed
 from app.db import Session
 from app.inputs import Title
 from app.live_changes import BookTeller
@@ -434,6 +434,7 @@ async def change_kind(
     lost, changes = 0, []
     if kind != column.kind:
         await refuse_column_in_crm(session, column, kind=True)
+    await refuse_stage_removed(session, column, options)
     if kind != column.kind or options != column.options:
         changed = TableColumn(
             id=column.id,

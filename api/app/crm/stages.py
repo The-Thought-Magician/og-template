@@ -49,9 +49,9 @@ async def after_change(
             continue
         days = (now - await last_move(session, row)).days
         moved_to = names.get(new, REMOVED)
-        if moved_to == "Lost" and not row.cells.get(crm.roles["deals.lost_because"]):
+        if new == crm.roles["deals.lost"] and not row.cells.get(crm.roles["deals.lost_because"]):
             raise HTTPException(422, WHY_LOST)
-        if moved_to == "Won" and row.cells.get(crm.roles["deals.close_day"]) is None:
+        if new == crm.roles["deals.won"] and row.cells.get(crm.roles["deals.close_day"]) is None:
             row.cells = {**row.cells, crm.roles["deals.close_day"]: now.date().isoformat()}
         session.add(
             CrmEntry(

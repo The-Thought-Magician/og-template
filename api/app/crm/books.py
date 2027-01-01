@@ -12,6 +12,7 @@ from app.boards.access import find
 from app.config import AppSettings
 from app.crm.currency import shown
 from app.crm.sample import BOOK_COLOUR, CHANCES, COLUMN_ROLES, TABLE_ROLES, crm_sample
+from app.crm.scope import stage_choices
 from app.db import Session
 from app.inputs import Title
 from app.live_changes import BookTeller
@@ -86,11 +87,15 @@ async def create_crm(
     book = await make_book(
         session, settings, team_id, user.id, body.title, BOOK_COLOUR, crm_sample(decimals, sign)
     )
+    roles = await roles_of(session, book.id)
+    ids = {choice["name"]: choice["id"] for choice in await stage_choices(session, roles)}
+    roles["deals.won"] = ids["Won"]
+    roles["deals.lost"] = ids["Lost"]
     crm = CrmBook(
         book_id=book.id,
         currency=body.currency,
-        roles=await roles_of(session, book.id),
-        chances=dict(CHANCES),
+        roles=roles,
+        chances={ids[name]: chance for name, chance in CHANCES.items()},
     )
     session.add(crm)
     await session.commit()

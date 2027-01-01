@@ -30,6 +30,13 @@ def table_of(crm: CrmBook, key: str) -> UUID:
     return UUID(crm.roles[key])
 
 
+async def stage_choices(session: AsyncSession, roles: dict[str, str]) -> list[dict[str, str]]:
+    """The choices of the pipeline's stage column, in their order: the stages."""
+    stage = await session.get(TableColumn, UUID(roles["deals.stage"]))
+    assert stage is not None
+    return list(stage.options["choices"])
+
+
 async def crm_row(session: AsyncSession, crm: CrmBook, row_id: UUID) -> TableRow:
     """A person, company or deal of this CRM, else 422."""
     row = await session.scalar(

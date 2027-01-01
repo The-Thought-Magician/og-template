@@ -889,7 +889,7 @@ The types are in `web/lib/api.ts`: `Automation`, `MadeAutomation`, `AutomationTr
 
 Only when `CRM_ENABLED=true`, which needs `TABLES_ENABLED=true` (the server does not start without it); `config.crm` is then true.
 A CRM is a book with three tables, People, Companies and Deals, made by the code of our templates, so its views, filters, CSV, history and automations work on them.
-Its roles name the tables and columns that have a meaning. They are stored with the CRM and answered as `roles`, by name: `people`, `companies`, `deals`, `people.name`, `people.email`, `people.phone`, `people.company`, `people.owner`, `companies.name`, `companies.site`, `companies.owner`, `deals.title`, `deals.company`, `deals.people`, `deals.stage`, `deals.value`, `deals.close_day`, `deals.owner` and `deals.lost_because`.
+Its roles name the tables and columns that have a meaning. They are stored with the CRM and answered as `roles`, by name: `people`, `companies`, `deals`, `people.name`, `people.email`, `people.phone`, `people.company`, `people.owner`, `companies.name`, `companies.site`, `companies.owner`, `deals.title`, `deals.company`, `deals.people`, `deals.stage`, `deals.value`, `deals.close_day`, `deals.owner`, `deals.lost_because`, `deals.won` and `deals.lost`. `deals.won` and `deals.lost` hold the ids of the Won and Lost choices of the stage column.
 
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
@@ -902,7 +902,8 @@ type Crm = { id: string; book_id: string; team_id: string; title: string; curren
 ```
 
 - `currency` is a three letter code in capitals (422 otherwise). It sets the decimals and the sign of `deals.value`: JPY has 0 decimals, KWD 3, any other 2; USD shows `$`, EUR `€`, GBP `£` and INR `₹`.
-- The book has the stages New, Talking, Offer, Won and Lost. `chances` starts at New 10, Talking 30, Offer 60, Won 100 and Lost 0 (per cent), and `stale_days` at 14.
+- The book has the stages New, Talking, Offer, Won and Lost. `chances` is keyed by the id of each stage choice and starts at New 10, Talking 30, Offer 60, Won 100 and Lost 0 (per cent), and `stale_days` at 14.
+- Won and Lost cannot be removed from the stage column (409 "Won and Lost stay in the pipeline, so their stage cannot be removed."); every stage can be renamed, and a stage added later is open with chance 0.
 - A CRM is deleted with its book (`DELETE /api/books/{id}`, owner).
 - A table or column with a role cannot be removed, and a role column cannot change its kind (409 with a sentence, dry runs too). It can be renamed. Its partner column, the other side of a link, is kept the same way.
 - Without `CRM_ENABLED` the routes do not exist (404), and `/api/config` says `crm: false`.
@@ -958,15 +959,15 @@ type Today = { late: Task[]; today: Task[]; next: Task[] }
 
 ```ts
 type StaleDeal = { id: string; name: string; days: number }
-type StageLine = { stage: string; count: number; total: string; expected: string; stale: StaleDeal[] }
+type StageLine = { id: string; stage: string; count: number; total: string; expected: string; stale: StaleDeal[] }
 type Pipeline = { stages: StageLine[]; chances: Record<string, number>; stale_days: number }
 ```
 
-- `stages` are New, Talking, Offer, Won and Lost, in that order, each with its count, its total value and its expected value as text (an amount in the currency of the CRM, without an exponent).
+- `stages` are the choices of the stage column in their order, each with its `id`, its name as `stage`, its count, its total value and its expected value as text (an amount in the currency of the CRM, without an exponent).
 - `expected` is each deal's value times its stage's chance, in per cent, added up.
 - `stale` lists the open deals (New, Talking, Offer) that stood longer than `stale_days` in their stage, with the days. A deal's days run from its last stage move, or from when it was made. Won and Lost have none.
 - Deals without a stage are counted nowhere.
-- `POST` sets the chances of the stages it names (each 0 to 100, any stage else 422 "Pick a stage of this pipeline.") and `stale_days` (1 to 365). Only an owner may set them.
+- `POST` sets the chances of the stages it names by their ids (each 0 to 100, any other id else 422 "Pick a stage of this pipeline.") and `stale_days` (1 to 365). Only an owner may set them.
 - Moving a deal to **Lost** needs its reason, `deals.lost_because`: in the same change, or already kept. Without it the whole change is refused with 422 "Say why the deal was lost.".
 - Moving a deal to **Won** sets its close day (`deals.close_day`) to today in UTC, when the close day is empty.
 - The rules find the stages by their names, so a stage that is renamed loses them; keep Won and Lost as they are.
