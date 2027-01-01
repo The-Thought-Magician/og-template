@@ -151,6 +151,12 @@ export function budgetNote(row: BudgetRow): string | null {
   return null;
 }
 
+/** The question before a budget is removed. A budget set for an earlier month says since when it holds. */
+export function removeBudgetQuestion(row: BudgetRow, month: string): string {
+  if (row.from !== null && row.from < month) return `This budget holds since ${monthWords(row.from)}. Removing it takes it away from every month since then.`;
+  return "Removing it takes it away from this month and every month after it, until the next budget.";
+}
+
 /** The address, when it is one a link may open. Anything else is null. */
 export function safeLink(address: string): string | null {
   try {

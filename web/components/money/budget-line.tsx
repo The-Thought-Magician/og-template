@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
+import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
-import { setBudget, type BudgetRow } from "@/lib/api";
-import { amountText, budgetNote, budgetWords, parseAmount, type Ctx } from "@/lib/money";
+import { deleteBudget, setBudget, type BudgetRow } from "@/lib/api";
+import { amountText, budgetNote, budgetWords, parseAmount, removeBudgetQuestion, type Ctx } from "@/lib/money";
 
 /** One category's budget: its bar, what it says in words, and a form to set it when the person may. */
 export function BudgetLine({ ctx, month, row, onSaved }: { ctx: Ctx; month: string; row: BudgetRow; onSaved: () => Promise<void> }) {
@@ -14,11 +16,32 @@ export function BudgetLine({ ctx, month, row, onSaved }: { ctx: Ctx; month: stri
   const available = (row.budget ?? 0) + row.carried;
   const percent = available > 0 ? Math.min(100, Math.round((row.spent * 100) / available)) : row.spent > 0 ? 100 : 0;
   const [amount, setAmount] = useState(row.budget === null ? "" : amountText(row.budget, decimals));
-  const [carry, setCarry] = useState(false);
+  const [carry, setCarry] = useState(row.carry_over ?? false);
   const [busy, setBusy] = useState(false);
   const [news, setNews] = useState("");
   const [error, setError] = useState("");
+  const amountBox = useRef<HTMLInputElement>(null);
   const canSet = ctx.writable && !row.archived;
+  const budgetId = row.budget_id;
+
+  async function remove(budget: string) {
+    setBusy(true);
+    setError("");
+    setNews("");
+    try {
+      await deleteBudget(budget);
+      setAmount("");
+      setCarry(false);
+      setNews(`Removed the budget for ${row.title}.`);
+      await onSaved();
+      // The amount box is disabled until the save ends, and a disabled box cannot take focus.
+      flushSync(() => setBusy(false));
+      amountBox.current?.focus();
+    } catch (failure) {
+      setError(fail(failure));
+      setBusy(false);
+    }
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -57,7 +80,7 @@ export function BudgetLine({ ctx, month, row, onSaved }: { ctx: Ctx; month: stri
         <form className="flex flex-wrap items-end gap-3" onSubmit={save} aria-label={`Set the budget for ${row.title}`}>
           <label className="flex flex-col gap-1">
             Budget for {row.title}
-            <input className="input w-40" inputMode="decimal" required disabled={busy} value={amount} onChange={(event) => setAmount(event.target.value)} />
+            <input ref={amountBox} className="input w-40" inputMode="decimal" required disabled={busy} value={amount} onChange={(event) => setAmount(event.target.value)} />
           </label>
           <label className="flex items-center gap-2">
             <input type="checkbox" disabled={busy} checked={carry} onChange={(event) => setCarry(event.target.checked)} />
@@ -67,6 +90,17 @@ export function BudgetLine({ ctx, month, row, onSaved }: { ctx: Ctx; month: stri
             Save the budget
           </button>
         </form>
+      )}
+      {canSet && budgetId !== null && (
+        <Ask
+          label="Remove this budget"
+          name={`Remove this budget for ${row.title}`}
+          question={removeBudgetQuestion(row, month)}
+          yes="Remove it"
+          no="Keep it"
+          disabled={busy}
+          onYes={() => remove(budgetId)}
+        />
       )}
       {news && <p role="status">{news}</p>}
       {error && <p role="alert">{error}</p>}

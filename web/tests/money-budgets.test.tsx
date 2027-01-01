@@ -6,12 +6,12 @@ import type { BudgetRow } from "@/lib/api";
 import { url } from "./navigation";
 import { json, open } from "./server";
 import { ctxOf, viewerCtx } from "./money-fixtures";
-import { monthOf, todayText } from "@/lib/money";
+import { monthOf, monthWords, todayText } from "@/lib/money";
 
 const BUDGETS = "GET /api/ledgers/l1/budgets?month=2027-01";
-const food: BudgetRow = { category_id: "c1", title: "Food", colour: "blue", archived: false, budget: 200000, carried: 0, spent: 120000, left: 80000, near: false, over: false };
-const home: BudgetRow = { category_id: "c2", title: "Home", colour: "green", archived: false, budget: null, carried: 0, spent: 0, left: null, near: false, over: false };
-const old: BudgetRow = { category_id: "c4", title: "Old", colour: "grey", archived: true, budget: null, carried: 0, spent: 500, left: null, near: false, over: false };
+const food: BudgetRow = { category_id: "c1", title: "Food", colour: "blue", archived: false, budget: 200000, carried: 0, spent: 120000, left: 80000, near: false, over: false, budget_id: "b1", carry_over: false, from: "2027-01" };
+const home: BudgetRow = { category_id: "c2", title: "Home", colour: "green", archived: false, budget: null, carried: 0, spent: 0, left: null, near: false, over: false, budget_id: null, carry_over: null, from: null };
+const old: BudgetRow = { category_id: "c4", title: "Old", colour: "grey", archived: true, budget: null, carried: 0, spent: 500, left: null, near: false, over: false, budget_id: null, carry_over: null, from: null };
 const listed = (rows: BudgetRow[]) => () => json({ month: "2027-01", rows });
 
 afterEach(() => {
@@ -130,5 +130,65 @@ describe("setting a budget", () => {
     await user.type(await screen.findByRole("textbox", { name: "Budget for Home" }), "10");
     await user.click(screen.getByRole("button", { name: "Save the budget" }));
     expect(screen.getByRole("button", { name: "Save the budget" })).toBeDisabled();
+  });
+});
+
+describe("removing a budget", () => {
+  test("the stored carry-over tick is shown as it was saved", async () => {
+    url.search = "month=2027-01";
+    open(<Budgets ctx={ctxOf()} />, { [BUDGETS]: listed([{ ...food, carry_over: true }]) });
+    expect(await screen.findByRole("checkbox", { name: "Carry money over from earlier months" })).toBeChecked();
+  });
+
+  test("a budget set this month is removed when the person says so", async () => {
+    url.search = "month=2027-01";
+    const calls = open(<Budgets ctx={ctxOf()} />, {
+      [BUDGETS]: [listed([food]), listed([{ ...food, budget_id: null, budget: null, left: null }])],
+      "DELETE /api/budgets/b1": () => new Response(null, { status: 204 }),
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Remove this budget for Food" }));
+    expect(screen.getByText("Removing it takes it away from this month and every month after it, until the next budget.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove it" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Removed the budget for Food.");
+    expect(calls.some((call) => call.route === "DELETE /api/budgets/b1")).toBe(true);
+    await waitFor(() => expect(calls.filter((call) => call.route === BUDGETS)).toHaveLength(2));
+    expect(screen.getByRole("textbox", { name: "Budget for Food" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Remove this budget for Food" })).not.toBeInTheDocument();
+  });
+
+  test("a budget set for an earlier month says since when it holds", async () => {
+    url.search = "month=2027-01";
+    open(<Budgets ctx={ctxOf()} />, { [BUDGETS]: listed([{ ...food, from: "2026-11" }]) });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Remove this budget for Food" }));
+    expect(screen.getByText(`This budget holds since ${monthWords("2026-11")}. Removing it takes it away from every month since then.`)).toBeInTheDocument();
+  });
+
+  test("keeping the budget sends nothing", async () => {
+    url.search = "month=2027-01";
+    const calls = open(<Budgets ctx={ctxOf()} />, { [BUDGETS]: listed([food]), "DELETE /api/budgets/b1": () => new Response(null, { status: 204 }) });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Remove this budget for Food" }));
+    await user.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.getByRole("button", { name: "Remove this budget for Food" })).toBeInTheDocument();
+    expect(calls.some((call) => call.route === "DELETE /api/budgets/b1")).toBe(false);
+  });
+
+  test("a refused removal is said and the budget stays", async () => {
+    url.search = "month=2027-01";
+    open(<Budgets ctx={ctxOf()} />, { [BUDGETS]: listed([food]), "DELETE /api/budgets/b1": () => json({ detail: "The ledger is archived." }, 409) });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Remove this budget for Food" }));
+    await user.click(screen.getByRole("button", { name: "Remove it" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The ledger is archived.");
+    expect(screen.getByRole("button", { name: "Remove this budget for Food" })).toBeInTheDocument();
+  });
+
+  test("a viewer and a row with no budget see no removal", async () => {
+    url.search = "month=2027-01";
+    open(<Budgets ctx={viewerCtx()} />, { [BUDGETS]: listed([food, home]) });
+    expect(await screen.findByRole("img", { name: /left/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove this budget for Food" })).not.toBeInTheDocument();
   });
 });

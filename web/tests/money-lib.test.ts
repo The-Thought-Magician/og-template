@@ -5,6 +5,7 @@ import {
   amountText,
   budgetNote,
   budgetWords,
+  removeBudgetQuestion,
   changesOf,
   currencyCode,
   draftPatch,
@@ -59,7 +60,7 @@ const entry = (patch: Partial<Entry>): Entry => ({
   ...patch,
 });
 
-const row: BudgetRow = { category_id: "c1", title: "Food", colour: "blue", archived: false, budget: 2000, carried: 0, spent: 1200, left: 800, near: false, over: false };
+const row: BudgetRow = { category_id: "c1", title: "Food", colour: "blue", archived: false, budget: 2000, carried: 0, spent: 1200, left: 800, near: false, over: false, budget_id: "b1", carry_over: false, from: "2027-01" };
 
 describe("money typed and shown", () => {
   test("a currency code is three capital letters", () => {
@@ -175,6 +176,12 @@ describe("budgets in words", () => {
 
   test("carried money is part of what is available", () => {
     expect(budgetWords({ ...row, carried: 500, spent: 2300, left: 200 }, "JPY", 0)).toMatch(/2,300 of .*2,500, .*200 left/);
+  });
+
+  test("removing a budget says since when it holds when it was set for an earlier month", () => {
+    expect(removeBudgetQuestion(row, "2027-01")).toBe("Removing it takes it away from this month and every month after it, until the next budget.");
+    const earlier = { ...row, from: "2026-11" };
+    expect(removeBudgetQuestion(earlier, "2027-01")).toBe(`This budget holds since ${monthWords("2026-11")}. Removing it takes it away from every month since then.`);
   });
 
   test("over the budget is said as over", () => {
