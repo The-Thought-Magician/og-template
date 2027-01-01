@@ -4,6 +4,7 @@ import json
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlencode
 from xml.etree import ElementTree
@@ -14,6 +15,7 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import text
 
+from app.cloud import server
 from app.cloud.auth import add_key
 from app.cloud.server import create_app
 from app.config import Settings
@@ -118,6 +120,20 @@ def arn(name: str) -> str:
 @pytest.fixture
 def cloud_settings(settings: Settings) -> Settings:
     return settings.model_copy(update={"cloud_secret": SecretStr(SECRET)})
+
+
+@pytest.fixture(autouse=True)
+def no_purge_by_itself(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The secrets tests read a secret past its time before the background loop removes it. On a
+    slow machine the loop's first round could come in between, so there it removes none."""
+    if not request.node.path.name.startswith("test_secrets_"):
+        return
+
+    async def nothing(*_: object) -> None:
+        pass
+
+    monkeypatch.setattr(server, "secret_store", SimpleNamespace(purge=nothing))
+    monkeypatch.setattr(server, "purge_secret_versions", nothing)
 
 
 @pytest.fixture
