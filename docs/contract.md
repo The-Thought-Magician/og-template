@@ -899,6 +899,7 @@ A form app is a form with pages, questions and settings. Its answers are the row
 | `POST /api/teams/{id}/form-apps` | member | `{title, template?, design?}` | 201 `FormAppSummary` | 401, 403, 404, 409 100 books or 50 tables in the book, 422 a template that does not exist, a template and a design together, a design that does not fit, a file question with files off, or one answer an email with email off |
 | `GET /api/form-apps/{id}` | viewer | | `FormApp` | 401, 403, 404 |
 | `GET /api/teams/{id}/form-app-templates` | viewer | | `FormTemplate[]` | 401, 404 |
+| `POST /api/teams/{id}/form-apps/describe` | member | `{text}` | 201 `FormDraft`, not saved | 401, 403, 404 AI off, 422 the text or the draft's file questions, 429, 502 the draft does not fit after one more try |
 | `POST /api/form-apps/{id}/design` | member | `{design, confirm?, delete_columns?}` | 204 | 401, 403, 404, 409 a removed question has answers, or 100 columns, or the title is taken, 422 |
 
 ```ts
@@ -972,3 +973,8 @@ type FormTemplate = { key: string; title: string; about: string }
 - A question's `correct` is the name of its right choice (a choice or yes/no question only). `quiz` scores the right answers among the questions a visitor reaches, and `quiz_answers` shows them too (it needs `quiz`, else 422).
 - `POST /api/forms/send` of a quiz answers `{thanks, score, out_of}`, and `right` (question key to the right choice's name) when `quiz_answers` is on. A form that is not a quiz answers `{thanks}` only. A quiz's pending answer (one answer an email) answers the check-email words, with no score.
 - `POST /api/forms/show` keeps each `correct` back: a visitor never sees the right answers before the end.
+- `describe` drafts a form from a sentence with the AI. The draft is shown and not saved: the person makes the form by sending its `design` and `title` to `POST /api/teams/{id}/form-apps`. A draft names no column and no choice id, whatever the model answers. Each draft takes one of the day's AI requests.
+
+```ts
+type FormDraft = { title: string; design: FormDesign }
+```

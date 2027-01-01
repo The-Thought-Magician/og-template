@@ -349,6 +349,33 @@ def canonical(design: Design, placed: dict[str, Placed]) -> dict[str, Any]:
     return stored
 
 
+def unbound(design: Design) -> Design:
+    """The design with every id taken out: a draft names no column and no choice id."""
+    pages = [
+        page.model_copy(
+            update={
+                "questions": [
+                    question.model_copy(
+                        update={
+                            "column": None,
+                            "choices": [
+                                choice.model_copy(update={"id": None})
+                                for choice in question.choices
+                            ],
+                            "rows": [
+                                row.model_copy(update={"column": None}) for row in question.rows
+                            ],
+                        }
+                    )
+                    for question in page.questions
+                ]
+            }
+        )
+        for page in design.pages
+    ]
+    return design.model_copy(update={"pages": pages})
+
+
 def for_visitors(stored: dict[str, Any]) -> dict[str, Any]:
     """The design as a visitor sees it: the right answers are kept back until the end."""
     out = deepcopy(stored)

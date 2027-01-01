@@ -34,6 +34,7 @@ from app.config import AppSettings, Settings
 from app.forms_app import apps as form_apps
 from app.forms_app import builder as form_builder
 from app.forms_app import confirm as form_confirm
+from app.forms_app import draft as form_draft
 from app.forms_app import progress as form_progress
 from app.forms_app import results as form_results
 from app.insights import routes as insights
@@ -302,6 +303,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(form_apps.router)
         app.include_router(form_builder.router)
         app.include_router(form_results.router)
+        app.include_router(form_draft.router)
     if settings.storage_provider:
         app.include_router(files.router)
     if settings.meetings_enabled:
