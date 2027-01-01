@@ -1312,7 +1312,7 @@ type StageLine = { id: string; stage: string; count: number; total: string; expe
 type Pipeline = { stages: StageLine[]; chances: Record<string, number>; stale_days: number }
 ```
 
-- `stages` are the choices of the stage column in their order, each with its `id`, its name as `stage`, its count, its total value and its expected value as text (an amount in the currency of the CRM, without an exponent).
+- `stages` are the choices of the stage column in their order, each with its `id`, its name as `stage`, its count, its total value and its expected value as decimal text in units of the currency (`"1099"`, `"50.5"`), never in smallest units, and without an exponent.
 - `expected` is each deal's value times its stage's chance, in per cent, added up.
 - `stale` lists at most 50 of the open deals that stood longer than `stale_days` in their stage, the longest standing first, with the days; `stale_count` is the count of all of them. A deal's days run from its last stage move, or from when it was made. Won and Lost have none.
 - Deals without a stage are counted nowhere.
@@ -1392,8 +1392,9 @@ type Numbers = { months: { month: string; won: number; lost: number; won_total: 
 ```
 
 - A deal counts when it is in Won or Lost. Its month is the UTC month of its last stage move, or of the day it was made when it never moved (`month` is `YYYY-MM`).
-- `share_won` is the won deals over the won and lost ones, or `null` when none is decided.
+- `share_won` is the won deals over the won and lost ones: a fraction from 0 to 1 (0.5 is half), or `null` when none is decided.
 - `mean_days_to_win` is the mean of the days from when each won deal was made to its win, to one decimal; `null` when none is won.
+- `months[].won_total` and `lost_total` are decimal text in units of the currency, as the pipeline's totals are (`"1099"`, never smallest units).
 - `by_person` counts by each deal's owner, by name ("Team member" when they have none); deals with no owner are "No owner". Nobody's email is shown.
 - Open deals count nowhere.
 
