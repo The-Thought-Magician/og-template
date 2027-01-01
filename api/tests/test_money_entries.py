@@ -410,9 +410,13 @@ async def test_a_paid_back_entry_keeps_its_kind_amount_day_and_payer_even_for_an
     assert (
         refused.json()["detail"] == "A paid back entry's kind, amount, day and payer cannot change."
     )
-    kept = await ada.post(url, json={"note": "Shared", "category": paid["category_id"]})
+    receipt = await file_of(app, "ada")
+    kept = await ada.post(
+        url, json={"note": "Shared", "category": paid["category_id"], "receipt": receipt}
+    )
     assert kept.status_code == 200
     assert kept.json()["note"] == "Shared"
+    assert kept.json()["receipt_id"] == receipt
     same = await ada.post(url, json={"amount": paid["amount"], "day": paid["day"]})
     assert same.status_code == 200
 
