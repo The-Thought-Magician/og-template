@@ -39,6 +39,8 @@ describe("the form in another site's page", () => {
     open(<Embed />, { "GET /api/config": () => json({ ...config, forms_app: true }), "POST /api/forms/show": show });
     expect(await screen.findByLabelText("Name")).toBeInTheDocument();
     expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+    expect(document.querySelectorAll(".p-2")).toHaveLength(1);
+    expect(screen.getByLabelText("Name").closest(".p-2")).not.toBeNull();
   });
 
   test("works where the browser refuses to keep anything", async () => {
