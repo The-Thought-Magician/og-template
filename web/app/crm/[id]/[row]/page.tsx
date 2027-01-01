@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { Page } from "@/components/page";
 import { RecordDetails } from "@/components/crm/record-details";
 import { TaskForm } from "@/components/crm/task-form";
+import { Briefing } from "@/components/crm/briefing";
+import { LogEmail } from "@/components/crm/log-email";
 import { TaskItem } from "@/components/crm/task-item";
 import { Timeline } from "@/components/crm/timeline";
 import { useAct } from "@/components/crm/use-act";
@@ -17,6 +19,12 @@ import { type ApiError, type Crm, type CrmRowPage, crmApi } from "@/lib/api";
 const SECTION: Record<string, string> = { people: "people", companies: "companies", deals: "pipeline" };
 const KIND: Record<string, string> = { people: "Person", companies: "Company", deals: "Deal" };
 
+/** The people an email can be logged on from this record: its own person, and the people it links to. */
+function peopleOf(page: CrmRowPage) {
+  const own = page.table === "people" ? [{ id: page.id, name: page.name }] : [];
+  return [...own, ...page.links.filter((link) => link.table === "people").map((link) => ({ id: link.id, name: link.name }))];
+}
+
 export default function RecordPage() {
   const user = useSignedIn();
   if (!useSession().config.crm) notFound();
@@ -24,7 +32,7 @@ export default function RecordPage() {
 }
 
 function Detail() {
-  const { fail } = useSession();
+  const { config, fail } = useSession();
   const { id, row } = useParams<{ id: string; row: string }>();
   const [crm, setCrm] = useState<Crm | null>(null);
   const [page, setPage] = useState<CrmRowPage | null>(null);
@@ -70,6 +78,8 @@ function Detail() {
       {crm && page && (
         <div className="mt-6 flex flex-col gap-10">
           {member && <WriteNote crm={crm} row={row} busy={busy} act={act} />}
+          {config.ai && <Briefing crm={crm} row={row} />}
+          {member && <LogEmail crm={crm} row={row} people={peopleOf(page)} busy={busy} act={act} />}
           <Timeline crm={crm} row={row} version={version} busy={busy} act={act} />
           <section aria-labelledby="details-title" className="flex max-w-3xl flex-col gap-3">
             <h2 id="details-title" className="text-base">
