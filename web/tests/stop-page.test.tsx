@@ -13,7 +13,7 @@ test("the token leaves the address bar, nobody is asked who they are, and the pa
   link("#token=test-token");
   const calls = open(<StopPage />, { "POST /api/automation-stops": () => new Response(null, { status: 204 }) });
   expect(await screen.findByRole("button", { name: "Stop these emails" })).toBeInTheDocument();
-  expect(window.location.hash).toBe("");
+  await waitFor(() => expect(window.location.hash).toBe(""));
   expect(calls.some((call) => call.route === "GET /api/auth/me")).toBe(false);
   expect(screen.getAllByRole("button")).toHaveLength(1);
 });

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { readNote } from "@/lib/api";
 import { draftPatch, type EntryForm } from "@/lib/money";
 
@@ -34,6 +35,7 @@ export function WriteWords({ ledger, decimals, disabled, onDraft }: { ledger: st
       <label className="flex flex-col gap-1">
         What happened, in words
         <textarea className="input" rows={2} required maxLength={2000} value={text} onChange={(event) => setText(event.target.value)} />
+        <Talk />
       </label>
       <button className="button-quiet self-start" disabled={disabled || busy}>
         Write it in words

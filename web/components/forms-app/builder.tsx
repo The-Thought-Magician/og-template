@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { QuestionDialog } from "@/components/forms-app/question-dialog";
 import { QuestionRow } from "@/components/forms-app/question-row";
 import { useFocusAfter } from "@/components/forms-app/focus-after";
+import { Talk } from "@/components/talk";
 import type { FormDesign, FormQuestion, FormQuestionKind } from "@/lib/api";
 import {
   addPage,
@@ -113,10 +114,12 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
         <div>
           <label htmlFor={`${id}-title`}>Page title</label>
           <input id={`${id}-title`} className="input w-full" maxLength={200} value={page.title} disabled={disabled} onChange={(event) => onDesign(editPage(design, index, { title: event.target.value }))} />
+          <Talk />
         </div>
         <div>
           <label htmlFor={`${id}-text`}>Page text</label>
           <textarea id={`${id}-text`} className="input w-full" rows={2} value={page.text} disabled={disabled} onChange={(event) => onDesign(editPage(design, index, { text: event.target.value }))} />
+          <Talk />
         </div>
       </div>
       {page.questions.length === 0 && <p className="mt-4">No questions on this page yet. Add one below.</p>}
@@ -161,6 +164,7 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
         </select>
         <label htmlFor={`${id}-label`}>Question</label>
         <input id={`${id}-label`} className="input" maxLength={200} value={label} disabled={disabled} onChange={(event) => setLabel(event.target.value)} />
+        <Talk />
         {total >= MAX_QUESTIONS && <p>A form has at most {MAX_QUESTIONS} questions.</p>}
         <div>
           <button type="submit" className="button" disabled={disabled || label.trim() === "" || total >= MAX_QUESTIONS}>

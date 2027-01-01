@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import Shared from "@/app/shared/page";
@@ -62,7 +62,7 @@ test("reads the token from the fragment, posts it, and keeps it out of the addre
   expect(await screen.findByRole("heading", { name: "Launch" })).toBeInTheDocument();
   expect(calls.at(-1)).toMatchObject({ route: "POST /api/shared", body: { token: "test-token" } });
   expect(calls.map((call) => call.route).filter((route) => route.includes("/api/teams"))).toEqual([]);
-  expect(window.location.hash).toBe("");
+  await waitFor(() => expect(window.location.hash).toBe(""));
   expect(sessionStorage.length).toBe(0);
   expect(router.replace).not.toHaveBeenCalled();
   expect(document.title).toBe("Shared board · Acme");

@@ -1,5 +1,6 @@
 "use client";
 
+import { Talk } from "@/components/talk";
 import type { EntryFilter } from "@/lib/money";
 import type { Ctx } from "@/lib/money";
 
@@ -11,6 +12,7 @@ export function EntryFilters({ ctx, filter, onChange }: { ctx: Ctx; filter: Entr
       <label className="flex flex-col gap-1">
         Words in what
         <input type="search" className="input" value={filter.text ?? ""} onChange={(event) => set({ text: event.target.value })} />
+        <Talk />
       </label>
       <label className="flex flex-col gap-1">
         Category

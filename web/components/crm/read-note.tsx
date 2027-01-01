@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { type Crm, crmApi } from "@/lib/api";
 import { todayUtc } from "@/lib/crm";
 import { hasLines, type Lines, linesOf, saveLines } from "@/lib/crm-note";
@@ -75,6 +76,7 @@ export function ReadNote({ crm }: { crm: Crm }) {
       <label className="flex flex-col gap-1">
         Paste a signature, an email or a note
         <textarea className="input min-h-28" maxLength={20000} value={text} disabled={busy} onChange={(event) => setText(event.target.value)} />
+        <Talk />
       </label>
       <button type="button" className="button self-start" disabled={busy || text.trim() === ""} onClick={() => void read()}>
         Read the note
@@ -92,14 +94,15 @@ export function ReadNote({ crm }: { crm: Crm }) {
               <label className="flex flex-col gap-1">
                 Name
                 <input className="input" value={person.name} disabled={busy} onChange={(event) => update((next) => (next.people[index].name = event.target.value))} />
+                <Talk />
               </label>
               <label className="flex flex-col gap-1">
                 Email
-                <input className="input" value={person.email} disabled={busy} onChange={(event) => update((next) => (next.people[index].email = event.target.value))} />
+                <input className="input" inputMode="email" value={person.email} disabled={busy} onChange={(event) => update((next) => (next.people[index].email = event.target.value))} />
               </label>
               <label className="flex flex-col gap-1">
                 Phone
-                <input className="input" value={person.phone} disabled={busy} onChange={(event) => update((next) => (next.people[index].phone = event.target.value))} />
+                <input className="input" inputMode="tel" value={person.phone} disabled={busy} onChange={(event) => update((next) => (next.people[index].phone = event.target.value))} />
               </label>
             </fieldset>
           ))}
@@ -113,10 +116,11 @@ export function ReadNote({ crm }: { crm: Crm }) {
               <label className="flex flex-col gap-1">
                 Name
                 <input className="input" value={lines.company.name} disabled={busy} onChange={(event) => update((next) => (next.company!.name = event.target.value))} />
+                <Talk />
               </label>
               <label className="flex flex-col gap-1">
                 Site
-                <input className="input" value={lines.company.site} disabled={busy} onChange={(event) => update((next) => (next.company!.site = event.target.value))} />
+                <input className="input" inputMode="url" value={lines.company.site} disabled={busy} onChange={(event) => update((next) => (next.company!.site = event.target.value))} />
               </label>
             </fieldset>
           )}
@@ -130,6 +134,7 @@ export function ReadNote({ crm }: { crm: Crm }) {
               <label className="flex flex-col gap-1">
                 What to do
                 <input className="input" maxLength={200} value={lines.task.text} disabled={busy} onChange={(event) => update((next) => (next.task!.text = event.target.value))} />
+                <Talk />
               </label>
               <label className="flex flex-col gap-1">
                 Day

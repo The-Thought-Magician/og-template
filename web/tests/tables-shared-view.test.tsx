@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import Shared from "@/app/shared/view/page";
@@ -49,7 +49,7 @@ describe("the public view page", () => {
     expect(screen.getByRole("cell", { name: "Ada" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Ben" })).toBeInTheDocument();
     expect(calls.find((call) => call.route === "POST /api/shared/view")?.body).toEqual({ token: "abc", search: null, after: null });
-    expect(window.location.hash).toBe("");
+    await waitFor(() => expect(window.location.hash).toBe(""));
   });
 
   test("says there are no rows when the view has none", async () => {

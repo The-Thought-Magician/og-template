@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Dialog } from "@/components/forms-app/dialog";
 import { ListEditor } from "@/components/forms-app/list-editor";
 import { LogicEditor, type Target } from "@/components/forms-app/logic-editor";
+import { Talk } from "@/components/talk";
 import type { FormQuestion } from "@/lib/api";
 import { LIST_KINDS, problemWith } from "@/lib/form-design";
 import { namesOf } from "@/lib/form-logic";
@@ -60,8 +61,10 @@ function Fields({ question, earlier, targets, quiz, onSave, onClose }: { questio
       <h2 className="text-lg font-medium">Change the question</h2>
       <label htmlFor={`${id}-label`}>{section ? "Title" : "Question"}</label>
       <input id={`${id}-label`} className="input" maxLength={200} value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
+      <Talk />
       <label htmlFor={`${id}-help`}>{section ? "Text" : "Help text"}</label>
       <textarea id={`${id}-help`} className="input" rows={2} maxLength={500} value={draft.help} onChange={(event) => setDraft({ ...draft, help: event.target.value })} />
+      <Talk />
       {!section && (
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={draft.required} onChange={(event) => setDraft({ ...draft, required: event.target.checked })} />

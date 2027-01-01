@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { decideClaim, type Entry } from "@/lib/api";
 import { dayWords, moneyWords, payerName, type Ctx } from "@/lib/money";
 
@@ -62,6 +63,7 @@ export function ClaimRow({ ctx, entry, decidable, onDone }: { ctx: Ctx; entry: E
           <label className="flex flex-col gap-1">
             Why is it refused?
             <textarea className="input" rows={2} required maxLength={500} disabled={busy} value={reason} onChange={(event) => setReason(event.target.value)} />
+            <Talk />
           </label>
           <div className="flex flex-wrap gap-3">
             <button className="button" disabled={busy}>

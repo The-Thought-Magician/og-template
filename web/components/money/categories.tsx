@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { addCategory, type BoardColour } from "@/lib/api";
 import { colourName, COLOURS } from "@/lib/boards";
 import type { Ctx } from "@/lib/money";
@@ -62,6 +63,7 @@ export function Categories({ ctx }: { ctx: Ctx }) {
           <label className="flex flex-col gap-1">
             Name
             <input className="input" required maxLength={200} disabled={busy} value={title} onChange={(event) => setTitle(event.target.value)} />
+            <Talk />
           </label>
           <label className="flex flex-col gap-1">
             Colour

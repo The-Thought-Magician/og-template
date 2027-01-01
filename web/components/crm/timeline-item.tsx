@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Ask } from "@/components/ask";
 import { Time } from "@/components/time";
+import { Talk } from "@/components/talk";
 import { type Crm, type CrmEntry, crmApi, type CrmEntryKind } from "@/lib/api";
 import { daysText } from "@/lib/crm";
 import { fromZoned, zonedInput } from "@/lib/tables";
@@ -59,6 +60,7 @@ export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm;
           <label className="flex flex-col gap-1">
             What happened
             <textarea className="input min-h-20" required={entry.kind !== "meeting"} maxLength={20000} value={text} onChange={(event) => setText(event.target.value)} />
+            <Talk />
           </label>
           <label className="flex flex-col gap-1">
             When

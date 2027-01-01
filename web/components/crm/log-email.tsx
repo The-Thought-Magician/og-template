@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { api, type ApiError, type Crm, type CrmNamed, crmApi, type TablePage } from "@/lib/api";
 import type { Act } from "./use-act";
 
@@ -126,6 +127,7 @@ function EmailForm({ crm, row, own, busy, act, onClose }: Props & { onClose: () 
         <label className="flex flex-col gap-1">
           Paste the email
           <textarea ref={paste} className="input min-h-28" maxLength={200000} value={text} disabled={file !== null || busy} onChange={(event) => setText(event.target.value)} />
+          <Talk />
         </label>
         <label className="flex flex-col gap-1">
           Or pick an .eml file
@@ -157,6 +159,7 @@ function EmailForm({ crm, row, own, busy, act, onClose }: Props & { onClose: () 
                   if (event.key === "Enter") find(event);
                 }}
               />
+              <Talk />
             </label>
             <button type="button" className="button-quiet min-h-11" disabled={busy || finding} onClick={() => find()}>
               Find

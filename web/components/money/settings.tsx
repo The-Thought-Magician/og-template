@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { changeLedger, deleteLedger } from "@/lib/api";
 import { COMMON_CURRENCIES, currencyCode, OTHER, type Ctx } from "@/lib/money";
 import { Categories } from "./categories";
@@ -70,6 +71,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
           <label className="flex flex-col gap-1">
             Name
             <input className="input" required maxLength={200} disabled={busy} value={title} onChange={(event) => setTitle(event.target.value)} />
+            <Talk />
           </label>
           <button className="button self-start" disabled={busy}>
             Save the name

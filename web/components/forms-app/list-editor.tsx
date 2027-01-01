@@ -2,6 +2,7 @@
 
 import { useId, useRef } from "react";
 import { useFocusAfter } from "@/components/forms-app/focus-after";
+import { Talk } from "@/components/talk";
 
 /** A list of names, such as the choices of a question or the rows of a grid. Each item keeps what it was when it is renamed. */
 export function ListEditor<T>({
@@ -40,6 +41,7 @@ export function ListEditor<T>({
             value={text(item)}
             onChange={(event) => onChange(items.map((old, i) => (i === at ? rename(old, event.target.value) : old)))}
           />
+          <Talk />
           <button
             type="button"
             className="button-quiet"

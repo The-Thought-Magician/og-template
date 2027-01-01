@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { type ApiError, api, type Crm, crmApi, type MeetingListing, type MeetingSummary } from "@/lib/api";
 import { fromZoned, zonedInput } from "@/lib/tables";
 import type { Act } from "./use-act";
@@ -72,6 +73,7 @@ export function WriteNote({ crm, row, busy, act }: { crm: Crm; row: string; busy
           <label className="flex flex-col gap-1">
             What happened
             <textarea className="input min-h-24" required maxLength={20000} value={text} onChange={(event) => setText(event.target.value)} />
+            <Talk />
           </label>
         )}
         <button className="button self-start" disabled={busy}>

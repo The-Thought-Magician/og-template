@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Talk } from "@/components/talk";
 
 /**
  * Asks why a deal was lost before it moves to Lost. Closing it, or Escape, moves nothing; the deal stays where it was.
@@ -49,6 +50,7 @@ export function LostDialog({
         <label className="flex flex-col gap-1">
           Reason
           <textarea className="input min-h-24" required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} />
+          <Talk />
         </label>
         <div className="flex flex-wrap gap-3">
           <button className="button" disabled={busy}>

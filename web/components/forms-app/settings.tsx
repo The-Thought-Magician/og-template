@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { ListEditor } from "@/components/forms-app/list-editor";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { colourName, COLOURS } from "@/lib/boards";
 import type { BoardColour, FormClosedBy, FormDesign } from "@/lib/api";
 import { CLOSED_WORDS, isoTime, localTime } from "@/lib/form-design";
@@ -31,15 +32,19 @@ export function Settings({ design, closedBy, busy, onDesign, onOpen }: { design:
         </select>
         <label htmlFor={field("cover")}>Cover words, shown at the top</label>
         <input id={field("cover")} className="input" maxLength={200} value={design.cover} disabled={busy} onChange={(event) => set({ cover: event.target.value })} />
+        <Talk />
         <label htmlFor={field("button")}>Button words</label>
         <input id={field("button")} className="input" maxLength={200} value={design.button} disabled={busy} onChange={(event) => set({ button: event.target.value })} />
+        <Talk />
       </fieldset>
       <fieldset className="grid gap-3">
         <legend className="text-lg font-medium">At the end</legend>
         <label htmlFor={field("end-title")}>Title of the end page</label>
         <input id={field("end-title")} className="input" maxLength={200} value={design.end.title} disabled={busy} onChange={(event) => set({ end: { ...design.end, title: event.target.value } })} />
+        <Talk />
         <label htmlFor={field("end-text")}>Text of the end page</label>
         <textarea id={field("end-text")} className="input" rows={2} maxLength={2000} value={design.end.text} disabled={busy} onChange={(event) => set({ end: { ...design.end, text: event.target.value } })} />
+        <Talk />
         <label htmlFor={field("go-to")}>Address to go to after the end page (https only)</label>
         <input id={field("go-to")} type="url" className="input" maxLength={2000} value={design.go_to ?? ""} disabled={busy} onChange={(event) => set({ go_to: event.target.value === "" ? null : event.target.value })} />
       </fieldset>
@@ -62,6 +67,7 @@ export function Settings({ design, closedBy, busy, onDesign, onOpen }: { design:
         />
         <label htmlFor={field("closed")}>What a visitor reads when the form is closed</label>
         <textarea id={field("closed")} className="input" rows={2} maxLength={2000} value={design.closed_text} disabled={busy} onChange={(event) => set({ closed_text: event.target.value })} />
+        <Talk />
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={design.one_answer_an_email} disabled={busy || !config.email} aria-describedby={config.email ? undefined : emailOff} onChange={(event) => set({ one_answer_an_email: event.target.checked })} />
           One answer an email: each address may answer once, after it confirms by email. Needs an email question.

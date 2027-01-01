@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { makeLedger, type TeamSummary } from "@/lib/api";
 import { currencyCode, OTHER } from "@/lib/money";
 import { CurrencyPicker } from "./currency-picker";
@@ -42,6 +43,7 @@ export function NewLedger({ team }: { team: TeamSummary }) {
       <label className="flex flex-col gap-1">
         Name
         <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+        <Talk />
       </label>
       <CurrencyPicker choice={choice} other={other} disabled={busy} onChoice={setChoice} onOther={setOther} />
       <button className="button self-start" disabled={busy}>

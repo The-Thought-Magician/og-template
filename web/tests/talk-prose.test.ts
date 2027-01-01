@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..");
 // Public pages: no sign-in, and no Talk, since a stranger's words are not heard here.
-const PUBLIC = ["app/form/", "app/shared/"];
+const PUBLIC = ["app/form/", "app/shared/", "components/form/", "components/forms-app/visit-question.tsx"];
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -35,8 +35,9 @@ function tagsOf(text: string): string[] {
   });
 }
 
-/** A box for words a person writes: not a password, a number, a date, an address, or read-only. */
+/** A box for words a person writes: not a password, a number, a date, an address, a three-letter code, read-only or always off. */
 function isProse(tag: string) {
+  if (/\binputMode="(?:numeric|decimal|email|tel|url)"|\bmaxLength=\{3\}|\bdisabled(?![=\w])/.test(tag)) return false;
   if (/\breadOnly\b|name="trap"/.test(tag) || /\btype=\{/.test(tag)) return false;
   const type = /\btype="([^"]+)"/.exec(tag)?.[1];
   return type === undefined || type === "text" || type === "search";

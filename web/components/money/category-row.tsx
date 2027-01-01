@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
+import { Talk } from "@/components/talk";
 import { changeCategory, deleteCategory, mergeCategory, placeCategory, type BoardColour, type Category } from "@/lib/api";
 import { colourName, COLOURS } from "@/lib/boards";
 import type { Ctx } from "@/lib/money";
@@ -84,6 +85,7 @@ export function CategoryRow({ ctx, category, up, down, onDone }: { ctx: Ctx; cat
           <label className="flex flex-col gap-1">
             Name
             <input className="input" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+            <Talk />
           </label>
           <label className="flex flex-col gap-1">
             Colour

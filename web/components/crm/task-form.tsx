@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Talk } from "@/components/talk";
 import { type Crm, type CrmTask, crmApi } from "@/lib/api";
 import { todayUtc } from "@/lib/crm";
 import type { Act } from "./use-act";
@@ -50,6 +51,7 @@ export function TaskForm({
       <label className="flex flex-col gap-1">
         What to do
         <input className="input" required maxLength={200} value={text} onChange={(event) => setText(event.target.value)} />
+        <Talk />
       </label>
       <label className="flex flex-col gap-1">
         Day
