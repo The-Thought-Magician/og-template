@@ -7,7 +7,7 @@ from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient, Response
+from httpx import ASGITransport, AsyncClient, Response
 from pydantic import SecretStr
 from sqlalchemy import select, update
 from test_files import FakeStorage, use_rustfs
@@ -85,10 +85,10 @@ async def test_visitors_starts_finishes_and_leavings_are_counted_a_day(
     assert (await progress(ada, token, "left", "name")).status_code == 204
     assert (await progress(ada, token, "finish")).status_code == 204
     shown = await results(ada, made)
-    assert shown["counts"] == {"started": 2, "finished": 1, "answers": 0, "left": {"name": 1}}
+    assert shown["counts"] == {"started": 1, "finished": 1, "answers": 0, "left": {"name": 1}}
     [day] = shown["days"]
     assert day["day"] == today().isoformat()
-    assert day["started"] == 2 and day["finished"] == 1 and day["left"] == {"name": 1}
+    assert day["started"] == 1 and day["finished"] == 1 and day["left"] == {"name": 1}
 
 
 async def test_a_visitor_counts_are_refused_when_they_do_not_fit(join: Join, app: FastAPI) -> None:
@@ -264,3 +264,44 @@ async def test_results_name_a_question_by_its_present_label(join: Join, app: Fas
     assert "Mood" in columns
     shown = await results(ada, made)
     assert [item["label"] for item in shown["questions"]] == ["How are you?"]
+
+
+async def test_progress_counts_one_start_and_one_finish_a_minute_and_fifty_lefts(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, made, _ = await setup(join, app)
+    await ok(
+        ada.post(
+            f"/api/form-apps/{made}/design",
+            json={"design": design_of({"key": "name", "kind": "text", "label": "Name2"})},
+        )
+    )
+    token = await token_of(ada, made)
+    assert (await progress(ada, token, "start")).status_code == 204
+    assert (await progress(ada, token, "start")).status_code == 204
+    assert (await progress(ada, token, "finish")).status_code == 204
+    assert (await progress(ada, token, "finish")).status_code == 204
+    for _ in range(51):
+        assert (await progress(ada, token, "left", "name")).status_code == 204
+    shown = await results(ada, made)
+    assert shown["counts"] == {"started": 1, "finished": 1, "answers": 0, "left": {"name": 50}}
+    keys = set(app.state.progress_limit["start"].times)
+    assert keys and all("127.0.0.1" not in key for key in keys)
+
+
+async def test_each_address_has_its_own_progress_counts(join: Join, app: FastAPI) -> None:
+    ada, _, made, _ = await setup(join, app)
+    await ok(
+        ada.post(
+            f"/api/form-apps/{made}/design",
+            json={"design": design_of({"key": "name", "kind": "text", "label": "Name2"})},
+        )
+    )
+    token = await token_of(ada, made)
+    assert (await progress(ada, token, "start")).status_code == 204
+    other = AsyncClient(
+        transport=ASGITransport(app=app, client=("203.0.113.9", 1234)),
+        base_url="http://test",
+    )
+    assert (await progress(other, token, "start")).status_code == 204
+    assert (await results(ada, made))["counts"]["started"] == 2

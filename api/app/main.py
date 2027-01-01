@@ -217,6 +217,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Per person, in this process: talk recordings an hour, and presence at most once a second.
     app.state.talk_limit = Window(settings.talk_recordings_an_hour, HOUR)
     app.state.presence_limit = Window(1, 1.0)
+    app.state.progress_limit = form_progress.windows()
     app.state.captcha = (
         connect("captcha", settings.captcha_provider, http, Checker)
         if settings.captcha_provider

@@ -962,7 +962,7 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 - A failed email keeps nothing and answers 502 "The email could not be sent. Try again.".
 - Half-finished answers are kept in the visitor's browser only. The API keeps no draft of any answer.
 - The visitor's routes `POST /api/forms/confirm` and `POST /api/forms/progress` are under "Forms" above.
-- `POST /api/forms/progress` counts one visit step for a form app: `start`, `finish`, or `left` at a `question` of the form (the key of a question; `left` needs it, the others refuse it). Counts are per UTC day, and nothing identifies a visitor.
+- `POST /api/forms/progress` counts one visit step for a form app: `start`, `finish`, or `left` at a `question` of the form (the key of a question; `left` needs it, the others refuse it). Counts are per UTC day, and nothing identifies a visitor. Each address (a keyed hash of it, in this process only) counts at most one `start`, one `finish` and 50 `left` a minute; the rest are dropped with the same 204.
 - The results of a form app, for its viewers:
 
 ```ts
