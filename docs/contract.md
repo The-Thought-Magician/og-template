@@ -1007,6 +1007,7 @@ type Settlement = { id: string; from_user: string; to_user: string; amount: numb
 |---|---|---|---|---|
 | `POST /api/ledgers/{id}/repeats` | member | `{every, from, until?, kind, amount, category, what, note?, paid_by?, split?}` | 201 `Repeat` | 401, 403, 404, 409 archived, 422 |
 | `GET /api/ledgers/{id}/repeats` | viewer | | `Repeat[]`, oldest first | 401, 404 |
+| `POST /api/ledgers/{id}/months/{YYYY-MM}/open` | member | | 200 `{made}` | 401, 403, 404, 422 |
 | `DELETE /api/repeats/{id}` | member | | 204 | 401, 403, 404, 409 archived |
 
 ```ts
@@ -1014,7 +1015,7 @@ type Repeat = { id: string; every: "week" | "month" | "year"; from: string; unti
 ```
 
 - `every` is `week`, `month` or `year`. `from` is the first day and `until`, when set, the last day, both included (422 when `until` is before `from`). The other fields are checked as an entry's are, and `split` as an entry's split (its shares are checked when the rule is made; an exact split must add up to `amount`).
-- A rule makes its entry (`source` `repeat`) on its day, by the daily job at 00:07 UTC, and also when its month is opened (`GET` of the entries or of the budgets with `month`). Only days up to today (UTC) are made, and each day of a rule is made once.
+- A rule makes its entry (`source` `repeat`) on its day, by the daily job at 00:07 UTC. Opening a month makes the days of it that have come (up to today, UTC) and `made` is how many were made now; opening again makes none. Reading a month (the entries or the budgets) changes nothing.
 - A monthly rule from the 31st falls on the last day of a short month; a yearly rule from 29 February falls on 28 February in other years.
 - A rule makes nothing in an archived ledger. Deleting a rule keeps the entries it made; it makes no more.
 - A ledger holds 100,000 entries. Past that, a rule's days are not made, even when there is room later.

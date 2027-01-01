@@ -4,10 +4,10 @@ The rules are made here; the days they fall on are worked out in `due`.
 """
 
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import or_, select
 
@@ -20,7 +20,7 @@ from app.models import MoneyLedger, MoneyRepeat
 from app.money.amounts import MAX_MINOR
 from app.money.categories import check_open
 from app.money.due import make_due, today
-from app.money.entries import check_category, check_person
+from app.money.entries import MONTH, check_category, check_person, month_span
 from app.money.shares import Split, amounts_of, check_people
 
 router = APIRouter(prefix="/api")
@@ -118,6 +118,24 @@ async def list_repeats(ledger_id: UUID, user: CurrentUser, session: Session) -> 
         .order_by(MoneyRepeat.created_at, MoneyRepeat.id)
     )
     return [out(rule) for rule in rules]
+
+
+class Opened(BaseModel):
+    # The entries made now for the days of the month that have come.
+    made: int
+
+
+@router.post("/ledgers/{ledger_id}/months/{month}/open")
+async def open_month(
+    ledger_id: UUID,
+    month: Annotated[str, Path(pattern=MONTH)],
+    user: CurrentUser,
+    session: Session,
+) -> Opened:
+    """Makes the entries of the rules for the days of the month that have come. Once per day."""
+    ledger, _, _ = await find(session, MoneyLedger, ledger_id, user.id, "member")
+    first, last = month_span(month)
+    return Opened(made=await make_due(session, ledger.id, first, min(last, today())))
 
 
 @router.delete("/repeats/{repeat_id}", status_code=204)

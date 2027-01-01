@@ -19,7 +19,6 @@ from app.db import Session
 from app.models import MoneyBudget, MoneyCategory, MoneyEntry, MoneyLedger
 from app.money.amounts import MAX_MINOR
 from app.money.categories import check_open
-from app.money.due import make_due, today
 from app.money.entries import MONTH, month_span
 
 router = APIRouter(prefix="/api")
@@ -149,7 +148,6 @@ async def month_budgets(
         .order_by(MoneyCategory.position, MoneyCategory.id)
     )
     first = date.fromisoformat(f"{month}-01")
-    await make_due(session, ledger.id, first, min(month_span(month)[1], today()))
     rows = [await row_for(session, ledger.id, category, first) for category in categories]
     return BudgetMonth(month=month, rows=rows)
 

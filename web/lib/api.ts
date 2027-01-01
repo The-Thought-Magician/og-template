@@ -257,3 +257,5 @@ export const exportLedger = (ledger: string, body: { from?: string; to?: string;
 export type Draft = { kind: "spending" | "income"; amount: number | null; day: string | null; category: string | null; what: string; paid_by: string | null; split: Split | null };
 /** A note read into a draft. Nothing is saved until the person sends the draft as an entry. */
 export const readNote = (ledger: string, text: string) => api<Draft>("POST", `/api/ledgers/${ledger}/read`, { text });
+/** Makes the repeating entries of a month that have come. Reading a month changes nothing by itself. */
+export const openMonth = (ledger: string, month: string) => api<{ made: number }>("POST", `/api/ledgers/${ledger}/months/${month}/open`);

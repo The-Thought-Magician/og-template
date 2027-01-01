@@ -14,7 +14,7 @@ from test_teams import Join, add, make_team
 from app.config import Settings
 from app.jobs import Services
 from app.models import MoneyEntry, MoneyRepeat
-from app.money import budgets, due, entries, repeats
+from app.money import due, repeats
 from app.money.due import make_due, occurrence, occurrences
 from app.money.repeats import make_repeats
 
@@ -27,7 +27,7 @@ def settings(settings: Settings) -> Settings:
 
 def pin(monkeypatch: pytest.MonkeyPatch, day: date) -> None:
     """Makes today the given day in every module that asks for it."""
-    for module in (due, entries, budgets, repeats):
+    for module in (due, repeats):
         monkeypatch.setattr(module, "today", lambda day=day: day)
 
 
@@ -154,17 +154,18 @@ async def test_opening_a_month_makes_the_days_that_have_come_once(
     ledger = await ledger_of(ada, team)
     await rule(ada, ledger)
     pin(monkeypatch, date(2027, 2, 10))
-    opened = await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-02"})
-    assert opened.json()["count"] == 1
-    assert opened.json()["entries"][0]["day"] == "2027-02-05"
-    assert opened.json()["entries"][0]["source"] == "repeat"
-    assert (await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-02"})).json()[
-        "count"
-    ] == 1
+    first = await ada.post(f"/api/ledgers/{ledger}/months/2027-02/open")
+    assert first.json() == {"made": 1}
+    again = await ada.post(f"/api/ledgers/{ledger}/months/2027-02/open")
+    assert again.json() == {"made": 0}
+    listed = (await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-02"})).json()
+    assert listed["count"] == 1
+    assert listed["entries"][0]["day"] == "2027-02-05"
+    assert listed["entries"][0]["source"] == "repeat"
     assert await made_days(app, ledger) == ["2027-02-05"]
 
 
-async def test_the_budget_month_opens_the_month_too(
+async def test_reading_a_month_makes_nothing_until_it_is_opened(
     app: FastAPI, join: Join, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ada = await join("ada")
@@ -173,7 +174,22 @@ async def test_the_budget_month_opens_the_month_too(
     await rule(ada, ledger)
     pin(monkeypatch, date(2027, 2, 10))
     await ada.get(f"/api/ledgers/{ledger}/budgets", params={"month": "2027-02"})
+    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-02"})
+    assert await made_days(app, ledger) == []
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-02/open")
     assert await made_days(app, ledger) == ["2027-02-05"]
+
+
+async def test_a_bad_month_or_a_viewer_cannot_open_a_month(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    bob = await join("bob")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    await add(app, team, "bob", "viewer")
+    assert (await ada.post(f"/api/ledgers/{ledger}/months/2027-13/open")).status_code == 422
+    assert (await bob.post(f"/api/ledgers/{ledger}/months/2027-02/open")).status_code == 403
+    carol = await join("carol")
+    assert (await carol.post(f"/api/ledgers/{ledger}/months/2027-02/open")).status_code == 404
 
 
 async def test_a_month_that_has_not_come_makes_nothing(
@@ -184,7 +200,7 @@ async def test_a_month_that_has_not_come_makes_nothing(
     ledger = await ledger_of(ada, team)
     await rule(ada, ledger)
     pin(monkeypatch, date(2027, 1, 10))
-    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-02"})
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-02/open")
     assert await made_days(app, ledger) == []
 
 
@@ -196,9 +212,9 @@ async def test_a_monthly_rule_from_the_31st_is_made_on_the_last_day_of_february(
     ledger = await ledger_of(ada, team)
     await rule(ada, ledger, every="month", **{"from": "2027-01-31"})
     pin(monkeypatch, date(2027, 3, 31))
-    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-02"})
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-02/open")
     assert await made_days(app, ledger) == ["2027-02-28"]
-    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-03"})
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-03/open")
     assert await made_days(app, ledger) == ["2027-02-28", "2027-03-31"]
 
 
@@ -239,7 +255,7 @@ async def test_a_repeat_that_ended_or_is_in_an_archived_ledger_makes_nothing(
     ledger = await ledger_of(ada, team)
     await rule(ada, ledger, until="2027-01-07")
     pin(monkeypatch, date(2027, 1, 15))
-    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-01"})
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
     assert await made_days(app, ledger) == ["2027-01-01"]
     await ada.post(f"/api/ledgers/{ledger}", json={"archived": True})
     async with app.state.sessions() as session:
@@ -256,12 +272,12 @@ async def test_a_deleted_rule_keeps_its_entries_and_makes_no_more(
     await add(app, team, "bob", "member")
     made = (await rule(ada, ledger)).json()
     pin(monkeypatch, date(2027, 1, 3))
-    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-01"})
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
     assert (await bob.delete(f"/api/repeats/{made['id']}")).status_code == 204
     assert (await ada.delete(f"/api/repeats/{made['id']}")).status_code == 404
     assert (await ada.get(f"/api/ledgers/{ledger}/repeats")).json() == []
     pin(monkeypatch, date(2027, 1, 20))
-    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-01"})
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
     async with app.state.sessions() as session:
         kept = await session.scalar(
             select(func.count()).select_from(MoneyEntry).where(MoneyEntry.repeat_id.is_(None))
@@ -287,7 +303,7 @@ async def test_a_repeat_with_a_split_makes_its_shares(
         split={"mode": "equal", "people": [{"user": me}, {"user": partner}]},
     )
     pin(monkeypatch, date(2027, 1, 3))
-    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-01"})
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
     shown = (await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-01"})).json()
     assert shown["entries"][0]["shares"] == [
         {"user_id": me, "amount": 501},
@@ -304,10 +320,10 @@ async def test_the_ledger_limit_stops_the_repeats_and_the_rest_wait(
     await rule(ada, ledger)
     monkeypatch.setattr(due, "MAX_ENTRIES", 1)
     pin(monkeypatch, date(2027, 1, 31))
-    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-01"})
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
     assert await made_days(app, ledger) == ["2027-01-01"]
     monkeypatch.setattr(due, "MAX_ENTRIES", 100)
-    await ada.get(f"/api/ledgers/{ledger}/entries", params={"month": "2027-01"})
+    await ada.post(f"/api/ledgers/{ledger}/months/2027-01/open")
     assert len(await made_days(app, ledger)) == 5
 
 
