@@ -1,0 +1,125 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useDrag } from "@/components/boards/use-drag";
+import { useSession } from "@/components/session";
+import { useRows } from "@/components/tables/use-rows";
+import { type ApiError, type BookTable, type Crm, type CrmPipeline, crmApi, api, type TableRow } from "@/lib/api";
+import { dealsIn, stageOf, valueText } from "@/lib/crm-pipeline";
+import { ChancesForm } from "./chances-form";
+import { DealCard } from "./deal-card";
+import { LostDialog } from "./lost-dialog";
+import { StageColumn } from "./stage-column";
+import { useAct } from "./use-act";
+
+// Every deal, in the order of the table. The stages are read from the pipeline, not from this filter.
+const ALL = { filter: { all: [] }, sort: [] };
+
+/** The deals of a CRM as a board: a column for each stage. A card is dragged, or moved with its "Move to" choice. */
+export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
+  const { fail } = useSession();
+  const [pipeline, setPipeline] = useState<CrmPipeline | null>(null);
+  const [loadError, setLoadError] = useState("");
+  // Counts the changes, so that the counts and the deals are read again after each one.
+  const [changes, setChanges] = useState(0);
+  const [lost, setLost] = useState<TableRow | null>(null);
+  const { act, busy, error, news } = useAct(() => setChanges((count) => count + 1));
+  const cards = useRows(deals.id, ALL, "", changes);
+  const area = useRef<HTMLDivElement>(null);
+  const member = crm.role !== "viewer";
+  const stages = pipeline?.stages ?? [];
+  const stageCol = crm.roles["deals.stage"];
+  const titleCol = crm.roles["deals.title"];
+  const valueCol = crm.roles["deals.value"];
+  const lostCol = crm.roles["deals.lost_because"];
+  const lostId = crm.roles["deals.lost"];
+
+  useEffect(() => {
+    crmApi.pipeline(crm.id).then(setPipeline, (failure: ApiError) => setLoadError(fail(failure)));
+  }, [crm.id, changes, fail]);
+
+  const titleOf = (row: TableRow) => {
+    const title = row.cells[titleCol];
+    return typeof title === "string" ? title : "";
+  };
+
+  function move(row: TableRow, stage: string, reason?: string) {
+    const cells: Record<string, unknown> = { [stageCol]: stage };
+    if (reason !== undefined) cells[lostCol] = reason;
+    return act(() => api("POST", `/api/tables/${deals.id}/rows/change`, { rows: [{ id: row.id, cells }] }), `Moved ${titleOf(row) || "the deal"}.`);
+  }
+
+  // Moving a deal to Lost asks why first; every other stage moves at once.
+  function choose(row: TableRow, stage: string) {
+    if (stage === lostId) setLost(row);
+    else void move(row, stage);
+  }
+
+  const { drag, start, ghost } = useDrag(area, member && !busy, (cardId, spot) => {
+    const row = cards.rows.find((item) => item.id === cardId);
+    if (row && stageOf(row, stageCol, stages) !== spot.listId) choose(row, spot.listId);
+  });
+  const dragged = drag ? cards.rows.find((row) => row.id === drag.cardId) : undefined;
+  const unstaged = pipeline ? cards.rows.filter((row) => stageOf(row, stageCol, stages) === null).length : 0;
+  const shown = error || loadError || cards.error;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {news && <p role="status">{news}</p>}
+      {shown && <p role="alert">{shown}</p>}
+      {!pipeline && !loadError && <p role="status">Loading</p>}
+      <div role="region" aria-label="Stages" tabIndex={-1} ref={area} className="relative flex items-start gap-4 overflow-x-auto pb-2">
+        <div
+          ref={ghost}
+          aria-hidden="true"
+          hidden={!drag}
+          className="pointer-events-none fixed top-0 left-0 z-50 max-w-48 rounded-md border border-border bg-background px-3 py-2 text-sm shadow-lg"
+        >
+          {dragged && titleOf(dragged)}
+        </div>
+        {pipeline &&
+          stages.map((stage) => (
+            <StageColumn key={stage.id} stage={stage} currency={crm.currency} staleDays={pipeline.stale_days}>
+              {dealsIn(cards.rows, stageCol, stage.id).map((row) => (
+                <DealCard
+                  key={row.id}
+                  crm={crm}
+                  row={row}
+                  title={titleOf(row)}
+                  money={valueText(row.cells[valueCol], crm.currency)}
+                  stages={stages}
+                  stageId={stage.id}
+                  busy={busy}
+                  editable={member}
+                  dragging={drag?.cardId === row.id}
+                  onStart={(event) => start(event, row.id)}
+                  onChoose={(id) => choose(row, id)}
+                />
+              ))}
+            </StageColumn>
+          ))}
+      </div>
+      {pipeline && unstaged > 0 && (
+        <p className="text-sm">
+          {unstaged} {unstaged === 1 ? "deal has" : "deals have"} no stage, so they are in no column. Set the stage in the book.
+        </p>
+      )}
+      {cards.hasMore && (
+        <button type="button" className="button-quiet self-start" onClick={() => void cards.more()}>
+          Show more deals
+        </button>
+      )}
+      {lost && (
+        <LostDialog
+          deal={titleOf(lost) || "this deal"}
+          busy={busy}
+          onSave={async (reason) => {
+            if (await move(lost, lostId, reason)) setLost(null);
+          }}
+          onCancel={() => setLost(null)}
+        />
+      )}
+      {pipeline && crm.role === "owner" && <ChancesForm crm={crm} pipeline={pipeline} onSaved={() => setChanges((count) => count + 1)} />}
+    </div>
+  );
+}

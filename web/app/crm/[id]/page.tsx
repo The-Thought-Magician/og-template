@@ -5,12 +5,14 @@ import { notFound, useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Page } from "@/components/page";
 import { useSession, useSignedIn } from "@/components/session";
+import { Pipeline } from "@/components/crm/pipeline";
 import { Today } from "@/components/crm/today";
 import { type ApiError, type Crm, crmApi } from "@/lib/api";
 
 // The sections, in the order of the tabs. Each one is shown when the address says `?show=` its key.
 const SECTIONS = [
   { key: "today", title: "Today" },
+  { key: "pipeline", title: "Pipeline" },
 ];
 
 export default function CrmPage() {
@@ -66,7 +68,8 @@ function Detail() {
               </Link>
             ))}
           </nav>
-          <Today crm={crm} />
+          {shown.key === "today" && <Today crm={crm} />}
+          {shown.key === "pipeline" && <Pipeline crm={crm} />}
         </div>
       )}
     </Page>
