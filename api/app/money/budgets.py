@@ -56,6 +56,10 @@ class BudgetRow(BaseModel):
     # Over 80 per cent of what is available, and over all of it.
     near: bool
     over: bool
+    # The budget in force, its carry-over and the month it was set for; all None without one.
+    budget_id: UUID | None
+    carry_over: bool | None
+    from_month: str | None = Field(alias="from")
 
 
 class BudgetMonth(BaseModel):
@@ -114,6 +118,9 @@ async def row_for(
             left=None,
             near=False,
             over=False,
+            budget_id=None,
+            carry_over=None,
+            **{"from": None},
         )
     carried = 0
     if budget.carry_over:
@@ -131,6 +138,9 @@ async def row_for(
         left=available - spent,
         near=spent * 5 > available * NEAR,
         over=spent > available,
+        budget_id=budget.id,
+        carry_over=budget.carry_over,
+        **{"from": f"{budget.month:%Y-%m}"},
     )
 
 

@@ -141,7 +141,7 @@ async def test_the_month_answer_lists_spending_categories_with_what_is_left(
     team = await make_team(ada)
     ledger = await ledger_of(ada, team)
     food = (await categories_of(ada, ledger))["Food"]
-    await budget(ada, ledger, food, "2027-01", 1000)
+    made = await budget(ada, ledger, food, "2027-01", 1000)
     await spend(ada, ledger, food, 300, "2027-01-04")
     await spend(ada, ledger, food, 200, "2027-02-04")
     shown = (await ada.get(f"/api/ledgers/{ledger}/budgets", params={"month": "2027-01"})).json()
@@ -167,6 +167,9 @@ async def test_the_month_answer_lists_spending_categories_with_what_is_left(
         "left": 700,
         "near": False,
         "over": False,
+        "budget_id": made["id"],
+        "carry_over": False,
+        "from": "2027-01",
     }
     home = shown["rows"][1]
     assert (home["budget"], home["left"], home["spent"]) == (None, None, 0)
@@ -266,3 +269,25 @@ async def test_the_month_must_be_written_as_a_month(app: FastAPI, join: Join) ->
     ledger = await ledger_of(ada, team)
     response = await ada.get(f"/api/ledgers/{ledger}/budgets", params={"month": "January"})
     assert response.status_code == 422
+
+
+async def test_a_row_names_the_budget_in_force_and_the_month_it_was_set_for(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    food = (await categories_of(ada, ledger))["Food"]
+    made = await budget(ada, ledger, food, "2026-11", 10000, carry=True)
+    later = await row(ada, ledger, "2027-01", "Food")
+    assert later["budget_id"] == made["id"]
+    assert later["carry_over"] is True
+    assert later["from"] == "2026-11"
+    before = await row(ada, ledger, "2026-10", "Food")
+    assert before["budget_id"] is None
+    assert before["carry_over"] is None
+    assert before["from"] is None
+    await ada.delete(f"/api/budgets/{made['id']}")
+    removed = await row(ada, ledger, "2027-01", "Food")
+    assert removed["budget_id"] is None
+    assert removed["from"] is None

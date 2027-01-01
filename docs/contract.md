@@ -991,12 +991,13 @@ type EntryPage = { entries: Entry[]; count: number; totals: { income: number; sp
 
 ```ts
 type Budget = { id: string; category_id: string; month: string; amount: number; carry_over: boolean };
-type BudgetRow = { category_id: string; title: string; colour: string; archived: boolean; budget: number | null; carried: number; spent: number; left: number | null; near: boolean; over: boolean };
+type BudgetRow = { category_id: string; title: string; colour: string; archived: boolean; budget: number | null; carried: number; spent: number; left: number | null; near: boolean; over: boolean; budget_id: string | null; carry_over: boolean | null; from: string | null };
 type BudgetMonth = { month: string; rows: BudgetRow[] };
 ```
 
 - A budget is for an open spending category, from its `month` (the first day) until the next budget of that category. One budget per category and month: sending the same month again changes it.
-- The month answer has every spending category, in the ledger's order, archived ones too. With no budget in force, `budget`, `left` are `null`, and `near` and `over` are false.
+- The month answer has every spending category, in the ledger's order, archived ones too. With no budget in force, `budget`, `left`, `budget_id`, `carry_over` and `from` are `null`, and `near` and `over` are false.
+- `budget_id`, `carry_over` and `from` are the budget in force and its carry-over; `from` is the month it was set for (`YYYY-MM`).
 - `spent` is what was spent in the category in that month. `available` is `budget + carried`, and `left` is `available - spent`.
 - With `carry_over`, `carried` is, for each month from the budget's month up to the month asked (not including it), its amount minus what was spent that month, added up. Money from before the budget's month is not carried. Nothing is stored: it is counted from the entries.
 - `near` means spent is more than 80 per cent of what is available; `over` means spent is more than all of it.
