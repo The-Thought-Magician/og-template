@@ -988,6 +988,9 @@ type Duplicates = { groups: { why: string; rows: Row[] }[]; more: number }
 - People are likely duplicates when they share an email (in any letter case), a phone with the same digits, or a name (in any letter case) at the same company. Companies are likely duplicates when their websites match, without the scheme, a leading `www.` or a final slash, in any letter case.
 - A row may be in several groups. At most 100 groups are listed; `more` counts the rest.
 - Nothing is joined by itself. `merge` joins `drop` into `keep`, both of one table of this CRM (422 otherwise).
+- Only people and companies can be joined (422 "Only people and companies can be joined."). A plain cell of `keep` keeps its value, unless `take` says `drop`; an empty cell of `keep` takes the value of `drop`, unless `take` says `keep`. `take` cannot name a link or a file column (422).
+- The values that are not kept are written in the "Joined with" line of the timeline, as "Lost: Title: value; ...".
+- Links and files of both rows move to `keep`, with their comments, timeline lines and tasks. A cell would hold more than 100 rows or more than 20 files after the join: 409, and nothing is changed.
 - `take` names, for a column that is not a link, `keep` (the default) or `drop`: the value of that cell is the dropped row's, or empty when it has none. Links are always joined: every link of both rows stays, once each.
 - The kept row gets every link, file, comment, timeline line and task of the dropped row, and a timeline line "Joined with {name}". Its history gets the cells that changed. The dropped row is then deleted, in one transaction, under the book's lock.
 - A pair of one row is 422. Rows of two tables are 422. A link column in `take` is 422 "Pick a column that is not a link, to keep its value.".

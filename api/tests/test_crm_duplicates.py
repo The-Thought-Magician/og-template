@@ -1,24 +1,38 @@
 """Likely duplicates of people and companies, and joining two rows of one of them."""
 
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy import func, select
 from test_crm_books import crm_with_roles
 from test_crm_tasks import task
 from test_crm_timeline import change, link, note, timeline
+from test_files import FakeStorage, use_rustfs
 from test_tables_books import column_named, ok
 from test_teams import Join, add
 
 from app.config import Settings
+from app.models import File, RowFile
 
 
 @pytest.fixture
-def settings(settings: Settings) -> Settings:
+def storage(app: FastAPI) -> FakeStorage:
+    app.state.storage = FakeStorage()
+    return app.state.storage
+
+
+pytestmark = pytest.mark.usefixtures("storage")
+
+
+@pytest.fixture
+def settings(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> Settings:
+    use_rustfs(monkeypatch)
     settings.tables_enabled = True
     settings.crm_enabled = True
+    settings.storage_provider = "rustfs"
     return settings
 
 
@@ -172,10 +186,10 @@ async def test_two_rows_are_joined_with_the_values_chosen_and_their_links_moved(
     assert response.status_code == 204
     kept = (await ok(ada.get(f"/api/rows/{pair.keep}"))).json()
     assert kept["cells"][name] == "Ana Ruiz"
-    assert kept["cells"][phone] is None
+    assert kept["cells"][phone] == "+44 7700 900123"
     assert (await ada.get(f"/api/rows/{pair.drop}")).status_code == 404
     texts = [entry["text"] for entry in await timeline(ada, crm["id"], pair.keep)]
-    assert "Met her" in texts and "Joined with Ana Ruiz" in texts
+    assert "Met her" in texts and "Joined with Ana Ruiz. Lost: Name: Ana" in texts
     comments = (await ok(ada.get(f"/api/rows/{pair.keep}/comments"))).json()
     assert [comment["text"] for comment in comments] == ["Call back"]
     listed = (await ok(ada.get(f"/api/crm/{crm['id']}/tasks", params={"everyone": True}))).json()
@@ -201,6 +215,119 @@ async def test_a_value_the_dropped_row_does_not_have_is_taken_as_empty(
     assert response.status_code == 204
     kept = (await ok(pair.ada.get(f"/api/rows/{pair.keep}"))).json()
     assert kept["cells"][email] is None
+
+
+async def test_a_value_kept_on_purpose_stays_empty_and_a_lost_value_is_written(
+    join: Join, app: FastAPI
+) -> None:
+    pair = await make_pair(join, app)
+    phone = await column_named(app, pair.crm["roles"]["people"], "Phone")
+    response = await pair.ada.post(
+        f"/api/crm/{pair.crm['id']}/merge",
+        json={"keep": pair.keep, "drop": pair.drop, "take": {phone: "keep"}},
+    )
+    assert response.status_code == 204
+    kept = (await ok(pair.ada.get(f"/api/rows/{pair.keep}"))).json()
+    assert kept["cells"][phone] is None
+    texts = [entry["text"] for entry in await timeline(pair.ada, pair.crm["id"], pair.keep)]
+    assert "Joined with Ana Ruiz. Lost: Name: Ana Ruiz; Phone: +44 7700 900123" in texts
+
+
+async def add_file_column(ada: AsyncClient, crm: dict[str, Any]) -> str:
+    body = {"title": "Files", "kind": "file", "options": {}}
+    column = await ok(ada.post(f"/api/tables/{crm['roles']['people']}/columns", json=body))
+    return str(column.json()["id"])
+
+
+async def file_rows(app: FastAPI, row: str, column: str, count: int) -> None:
+    """Puts `count` ready files in one file cell, without the upload routes."""
+    async with app.state.sessions.begin() as session:
+        for _ in range(count):
+            file_id = uuid4()
+            session.add(
+                File(
+                    id=file_id,
+                    key=str(file_id),
+                    name="doc.pdf",
+                    content_type="application/pdf",
+                    size=10,
+                    state="ready",
+                )
+            )
+            await session.flush()
+            session.add(RowFile(column_id=UUID(column), row_id=UUID(row), file_id=file_id))
+
+
+async def test_files_comments_tasks_and_links_of_both_rows_all_move_to_the_kept_one(
+    join: Join, app: FastAPI
+) -> None:
+    pair = await make_pair(join, app)
+    files = await add_file_column(pair.ada, pair.crm)
+    await file_rows(app, pair.keep, files, 2)
+    await file_rows(app, pair.drop, files, 3)
+    await ok(pair.ada.post(f"/api/rows/{pair.keep}/comments", json={"text": "Mine"}))
+    response = await pair.ada.post(
+        f"/api/crm/{pair.crm['id']}/merge", json={"keep": pair.keep, "drop": pair.drop}
+    )
+    assert response.status_code == 204, response.text
+    async with app.state.sessions() as session:
+        held = await session.scalar(select(func.count()).where(RowFile.row_id == UUID(pair.keep)))
+        gone = await session.scalar(select(func.count()).where(RowFile.row_id == UUID(pair.drop)))
+    assert (held, gone) == (5, 0)
+    comments = (await ok(pair.ada.get(f"/api/rows/{pair.keep}/comments"))).json()
+    assert sorted(comment["text"] for comment in comments) == ["Call back", "Mine"]
+
+
+async def test_a_join_that_would_put_over_100_links_in_a_cell_is_refused(
+    join: Join, app: FastAPI
+) -> None:
+    pair = await make_pair(join, app)
+    ada, crm = pair.ada, pair.crm
+    roles = crm["roles"]
+    acme = pair.acme
+    made = await ok(
+        ada.post(
+            f"/api/tables/{roles['companies']}/rows",
+            json={"rows": [{"cells": {}} for _ in range(100)]},
+        )
+    )
+    companies = [str(row["id"]) for row in made.json()]
+    await link(ada, roles["people"], pair.keep, roles["people.company"], [acme, *companies[:99]])
+    await link(ada, roles["people"], pair.drop, roles["people.company"], companies[99:])
+    url = f"/api/crm/{crm['id']}/merge"
+    refused = await ada.post(url, json={"keep": pair.keep, "drop": pair.drop})
+    assert refused.status_code == 409
+    assert (await ada.get(f"/api/rows/{pair.drop}")).status_code == 200
+    kept = (await ok(ada.get(f"/api/rows/{pair.keep}"))).json()
+    assert len(kept["cells"][roles["people.company"]]["rows"]) == 100
+
+
+async def test_a_join_that_would_put_over_20_files_in_a_cell_is_refused(
+    join: Join, app: FastAPI
+) -> None:
+    pair = await make_pair(join, app)
+    files = await add_file_column(pair.ada, pair.crm)
+    await file_rows(app, pair.keep, files, 10)
+    await file_rows(app, pair.drop, files, 11)
+    url = f"/api/crm/{pair.crm['id']}/merge"
+    refused = await pair.ada.post(url, json={"keep": pair.keep, "drop": pair.drop})
+    assert refused.status_code == 409
+    assert (await pair.ada.get(f"/api/rows/{pair.drop}")).status_code == 200
+    async with app.state.sessions() as session:
+        held = await session.scalar(select(func.count()).where(RowFile.row_id == UUID(pair.keep)))
+    assert held == 10
+
+
+async def test_deals_cannot_be_joined(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    deals = crm["roles"]["deals"]
+    made = await ok(
+        ada.post(f"/api/tables/{deals}/rows", json={"rows": [{"cells": {}}, {"cells": {}}]})
+    )
+    first, second = [str(row["id"]) for row in made.json()]
+    response = await ada.post(f"/api/crm/{crm['id']}/merge", json={"keep": first, "drop": second})
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Only people and companies can be joined."}
 
 
 async def test_a_merge_refuses_bad_pairs_and_changes_nothing(join: Join, app: FastAPI) -> None:
@@ -230,3 +357,30 @@ async def test_only_members_join_rows(join: Join, app: FastAPI) -> None:
     assert (await vic.post(url, json=body)).status_code == 403
     outsider = await join("oli")
     assert (await outsider.post(url, json=body)).status_code == 404
+
+
+async def test_a_file_both_rows_had_in_one_cell_is_kept_once(join: Join, app: FastAPI) -> None:
+    pair = await make_pair(join, app)
+    files = await add_file_column(pair.ada, pair.crm)
+    file_id = uuid4()
+    async with app.state.sessions.begin() as session:
+        session.add(
+            File(
+                id=file_id,
+                key=str(file_id),
+                name="doc.pdf",
+                content_type="application/pdf",
+                size=10,
+                state="ready",
+            )
+        )
+        await session.flush()
+        for row in (pair.keep, pair.drop):
+            session.add(RowFile(column_id=UUID(files), row_id=UUID(row), file_id=file_id))
+    response = await pair.ada.post(
+        f"/api/crm/{pair.crm['id']}/merge", json={"keep": pair.keep, "drop": pair.drop}
+    )
+    assert response.status_code == 204, response.text
+    async with app.state.sessions() as session:
+        held = await session.scalar(select(func.count()).where(RowFile.row_id == UUID(pair.keep)))
+    assert held == 1
