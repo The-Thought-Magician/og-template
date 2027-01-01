@@ -38,6 +38,18 @@ describe("splitting an entry", () => {
     expect(shown()?.people[0].value).toBeNull();
   });
 
+  test("an exact share may be zero, and a part that is zero is sent as null", async () => {
+    render(<Harness initial={{ mode: "exact", people: [{ user: "u1", value: 100 }, { user: "u2", value: 0 }] }} />);
+    const user = userEvent.setup();
+    await user.clear(screen.getByRole("textbox", { name: "Amount for Ada" }));
+    await user.type(screen.getByRole("textbox", { name: "Amount for Ada" }), "0");
+    expect(shown()?.people[0]).toEqual({ user: "u1", value: 0 });
+    await user.selectOptions(screen.getByRole("combobox", { name: "How" }), "parts");
+    await user.clear(screen.getByRole("textbox", { name: "Parts for Ada" }));
+    await user.type(screen.getByRole("textbox", { name: "Parts for Ada" }), "0");
+    expect(shown()?.people[0].value).toBeNull();
+  });
+
   test("exact amounts are typed in money, and one that is not valid is sent as null", async () => {
     render(<Harness initial={{ mode: "exact", people: [{ user: "u1", value: 0 }, { user: "u2", value: 0 }] }} />);
     const user = userEvent.setup();

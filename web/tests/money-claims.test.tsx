@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { Claims } from "@/components/money/claims";
 import type { Person } from "@/lib/api";
 import { json, open } from "./server";
-import { ctxOf, entryOf, people, viewerCtx } from "./money-fixtures";
+import { ctxOf, entryOf, ledgerOut, people, viewerCtx } from "./money-fixtures";
 
 const WAITING = "GET /api/ledgers/l1/entries?offset=0&limit=50&state=waiting";
 const APPROVED = "GET /api/ledgers/l1/entries?offset=0&limit=50&state=approved";
@@ -24,7 +24,7 @@ describe("the claims by state", () => {
 
   test("another state is read when its tab is pressed, and an empty state says so", async () => {
     const calls = open(<Claims ctx={ctxOf()} />, { [WAITING]: () => list([]), [APPROVED]: () => list([]) });
-    expect(await screen.findByText("No claims here.")).toBeInTheDocument();
+    expect(await screen.findByText(/No claims here/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Approved" }));
     expect(await screen.findByText(/^0 claims approved\./)).toBeInTheDocument();
     expect(calls.at(-1)?.route).toBe(APPROVED);
@@ -85,6 +85,13 @@ describe("what an owner does", () => {
     await user.click(await screen.findByRole("button", { name: "Approve Tea" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Tea: approved.");
     expect(calls.find((call) => call.route === "POST /api/entries/e1/decide")?.body).toEqual({ decision: "approve" });
+    expect(screen.getByRole("heading", { name: "Claims" })).toHaveFocus();
+  });
+
+  test("an owner of an archived ledger sees the claims and decides none", async () => {
+    open(<Claims ctx={ctxOf({ ledger: { ...ledgerOut, archived: true }, writable: false })} />, { [WAITING]: () => list([claim]) });
+    expect(await screen.findByText(/Claimed by Team member/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve Tea" })).not.toBeInTheDocument();
   });
 
   test("a refusal needs a reason, which is sent trimmed", async () => {

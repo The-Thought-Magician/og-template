@@ -140,7 +140,7 @@ export function EntryDialog({ ctx, entry, onClose, onChanged, onDeleted }: { ctx
           <EntryEdit ctx={ctx} entry={entry} busy={busy} onBusy={setBusy} onSaved={(message) => { setNews(message); onChanged(); }} />
         </div>
       ) : (
-        <p className="mt-6 text-sm text-muted">You can see this entry. Only an owner can change it now.</p>
+        <p className="mt-6 text-sm text-muted">{ctx.writable ? "You can see this entry. Only an owner can change it now." : "You can see this entry."}</p>
       )}
       {canDelete && (
         <div className="mt-6">

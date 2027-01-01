@@ -90,7 +90,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
         Currency: {ledger.currency}.
         {ledger.has_entries ? " It cannot change once the ledger has an entry." : ""}
       </p>
-      {ctx.writable && (
+      {ctx.member && (
         <div className="flex flex-col items-start gap-3">
           {ledger.archived ? (
             <button type="button" className="button" disabled={busy} onClick={() => run(() => changeLedger(ledger.id, { archived: false }), "Brought the ledger back.")}>

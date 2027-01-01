@@ -83,6 +83,14 @@ describe("archiving and deleting", () => {
     expect(calls.find((call) => call.route === LEDGER)?.body).toEqual({ archived: false });
   });
 
+  test("a member of an archived ledger brings it back, and nothing else there can change", async () => {
+    const calls = open(<Settings ctx={ctxOf({ ledger: { ...ledgerOut, archived: true }, writable: false })} />, { [LEDGER]: () => json(ledgerOut) });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Bring the ledger back" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Brought the ledger back.");
+    expect(calls.find((call) => call.route === LEDGER)?.body).toEqual({ archived: false });
+    expect(screen.queryByRole("form", { name: "The name" })).not.toBeInTheDocument();
+  });
+
   test("only an owner deletes the ledger, and it goes to the money page", async () => {
     open(<Settings ctx={ctxOf()} />, { "DELETE /api/ledgers/l1": () => new Response(null, { status: 204 }) });
     const user = userEvent.setup();

@@ -60,7 +60,7 @@ export function TeamLedgers({ team }: { team: TeamSummary }) {
       )}
       {ledgers && (
         <>
-          {active.length === 0 && <p className="mt-2">No ledgers yet.</p>}
+          {active.length === 0 && <p className="mt-2">{member ? "No ledgers yet. Make one below." : "No ledgers yet."}</p>}
           <ul className="mt-2 divide-y divide-border">
             {active.map((ledger) => (
               <li key={ledger.id} className="flex flex-wrap items-center gap-2 py-2">

@@ -50,8 +50,8 @@ describe("the period and the charts", () => {
 
   test("a period with nothing says so", async () => {
     open(<Charts ctx={ctxOf()} />, { [SUMMARY]: () => json({ by_month: [], by_category: [{ category_id: "c3", title: "Pay", colour: "yellow", kind: "income", total: 1 }], by_person: [] }) });
-    expect(await screen.findByText("Nothing in this period.")).toBeInTheDocument();
-    expect(screen.getByText("Nothing spent in this period.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing in this period. Pick another period above.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing spent in this period. Pick another period above.")).toBeInTheDocument();
   });
 
   test("a period that ends before it starts is refused, and nothing is read", async () => {
@@ -86,7 +86,7 @@ describe("the period and the charts", () => {
     });
     await screen.findByRole("status");
     fireEvent.change(screen.getByLabelText("From month"), { target: { value: "2026-06" } });
-    expect(await screen.findByText("Nothing in this period.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing in this period. Pick another period above.")).toBeInTheDocument();
     await vi.waitFor(() => expect(waiting).toHaveLength(1));
     waiting[0](json(summary));
     expect(screen.queryByRole("img", { name: /Money out/ })).not.toBeInTheDocument();
@@ -101,7 +101,7 @@ test("a failure for a period that was left is not shown", async () => {
   });
   await screen.findByRole("status");
   fireEvent.change(screen.getByLabelText("From month"), { target: { value: "2026-06" } });
-  expect(await screen.findByText("Nothing in this period.")).toBeInTheDocument();
+  expect(await screen.findByText("Nothing in this period. Pick another period above.")).toBeInTheDocument();
   await act(async () => waiting[0](json({ detail: "Old." }, 500)));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Person, Split } from "@/lib/api";
-import { amountText, parseAmount, payerName } from "@/lib/money";
+import { amountText, parseUnits, payerName } from "@/lib/money";
 
 const MODES = { equal: "Equal", parts: "By parts", exact: "Exact amounts" } as const;
 type Mode = keyof typeof MODES;
@@ -35,7 +35,7 @@ export function SplitFields({ value, onChange, people, decimals, disabled }: { v
 
   function amount(id: string, text: string) {
     setTyped({ ...typed, [id]: text });
-    const number = mode === "parts" ? (/^\d+$/.test(text.trim()) ? Number(text) : null) : parseAmount(text, decimals);
+    const number = mode === "parts" ? (/^[1-9]\d*$/.test(text.trim()) ? Number(text) : null) : parseUnits(text, decimals);
     onChange({ mode, people: value!.people.map((item) => (item.user === id ? { user: id, value: number } : item)) });
   }
 

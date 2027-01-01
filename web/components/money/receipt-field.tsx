@@ -4,9 +4,9 @@ import { useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { sendReceipt } from "@/lib/money";
 
-/** Chooses a file and sends it as a receipt. `onReady` gets the ready file's id and the file's name. */
+/** Chooses a file and sends it as a receipt, when file storage is on. `onReady` gets the ready file's id and the file's name. */
 export function ReceiptField({ label, attached, disabled, onReady }: { label: string; attached: string; disabled: boolean; onReady: (id: string, name: string) => Promise<void> }) {
-  const { fail } = useSession();
+  const { config, fail } = useSession();
   const input = useRef<HTMLInputElement>(null);
   const [percent, setPercent] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,6 +27,8 @@ export function ReceiptField({ label, attached, disabled, onReady }: { label: st
     }
   }
 
+  // Receipts need file storage; without it there is nothing to attach.
+  if (!config.files) return null;
   return (
     <div className="flex flex-col gap-2">
       <label className="flex flex-col gap-1">

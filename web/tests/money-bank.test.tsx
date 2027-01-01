@@ -56,8 +56,9 @@ describe("choosing a bank file", () => {
     expect(await planSent(calls.find((call) => call.route === LOOK)?.body)).toEqual(null);
   });
 
-  test("a viewer cannot pick a file", () => {
+  test("a viewer cannot pick a file", async () => {
     open(<BankImport ctx={viewerCtx()} />, { [LOOK]: () => json(look) });
+    expect(await screen.findByText("Only members can import a bank file.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Bank file (CSV)")).not.toBeInTheDocument();
   });
 

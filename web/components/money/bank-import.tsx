@@ -7,7 +7,6 @@ import { mappingOf, planOf, type BankMapping, type Ctx } from "@/lib/money";
 import { BankColumns } from "./bank-columns";
 import { BankLines } from "./bank-lines";
 
-/** A bank file: pick it, look at what it holds, match its columns, choose the lines, then import. Nothing is saved until the import. */
 /** The file as it is being imported: the file, what its look said, and the columns chosen. */
 type Session = { file: File; look: BankLook; mapping: BankMapping };
 
@@ -67,7 +66,7 @@ export function BankImport({ ctx }: { ctx: Ctx }) {
   return (
     <section aria-labelledby="bank-heading" className="mt-6">
       <h2 id="bank-heading">Bank file</h2>
-      <p className="mt-2 text-sm text-muted">Pick a CSV file from your bank. Nothing is saved until you import it.</p>
+      <p className="mt-2 text-sm text-muted">{ctx.writable ? "Pick a CSV file from your bank. Nothing is saved until you import it." : "Only members can import a bank file."}</p>
       {ctx.writable && (
         <label className="mt-4 flex max-w-md flex-col gap-1">
           Bank file (CSV)

@@ -11,7 +11,7 @@ export function CategoryPie({ ctx, rows }: { ctx: Ctx; rows: Summary["by_categor
   const spending = rows.filter((row) => row.kind === "spending" && row.total > 0);
   const { slices, others } = pieSlices(spending.map((row) => ({ label: row.title, value: row.total })));
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
-  if (total === 0) return <p className="mt-6">Nothing spent in this period.</p>;
+  if (total === 0) return <p className="mt-6">Nothing spent in this period. Pick another period above.</p>;
 
   // Each slice starts where the one before it ends, in radians clockwise from the top.
   const paths = slices.map((slice, index) => {

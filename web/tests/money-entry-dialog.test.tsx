@@ -4,10 +4,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { EntryDialog } from "@/components/money/entry-dialog";
 import * as files from "@/lib/files";
 import { dayWords, type Ctx } from "@/lib/money";
-import { json, open } from "./server";
-import { ctxOf, entryOf, viewerCtx } from "./money-fixtures";
+import { config, json, open } from "./server";
+import { ctxOf, entryOf, ledgerOut, viewerCtx } from "./money-fixtures";
 
 const ENTRY = "POST /api/entries/e1";
+const FILES_ON = { "GET /api/config": () => json({ ...config, files: true }) };
 const handlers = () => ({ onClose: vi.fn(), onChanged: vi.fn(), onDeleted: vi.fn() });
 
 function show(ctx: Ctx, entry = entryOf(), routes: Record<string, () => Response | Promise<Response>> = {}) {
@@ -188,6 +189,7 @@ describe("the change and the delete", () => {
 
   test("a receipt attached here is sent with the entry", async () => {
     const { calls } = show(ctxOf(), entryOf(), {
+      ...FILES_ON,
       "POST /api/files": () => json({ file: { id: "f1" }, upload: { url: "https://store.example/up", headers: {} } }, 201),
       "POST /api/files/f1/finish": () => json({ id: "f1" }),
       [ENTRY]: () => json(entryOf({ receipt_id: "f1" })),
@@ -233,9 +235,15 @@ describe("the change and the delete", () => {
 describe("who may change what", () => {
   test("a viewer sees the entry and no control to change or delete it", async () => {
     show(viewerCtx(), entryOf({ paid_by: "u1" }));
-    expect(await screen.findByText("You can see this entry. Only an owner can change it now.")).toBeInTheDocument();
+    expect(await screen.findByText("You can see this entry.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete this entry" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pay me back" })).not.toBeInTheDocument();
+  });
+
+  test("a member of an archived ledger sees the entry and no change, since nothing changes there", async () => {
+    show(ctxOf({ ledger: { ...ledgerOut, archived: true }, writable: false }), entryOf());
+    expect(await screen.findByText("You can see this entry.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save the changes" })).not.toBeInTheDocument();
   });
 
   test("a member cannot change an approved entry, but an owner can", async () => {

@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { MonthSection } from "@/components/money/month";
@@ -58,6 +59,18 @@ describe("opening a month", () => {
       ...listed,
     });
     expect(await screen.findByText("Made 2 repeating entries for this month.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Add it" })).toBeInTheDocument();
+    expect(calls.filter((call) => call.route.startsWith("POST /api/ledgers/l1/months"))).toHaveLength(1);
+  });
+
+  test("a development run of the effects opens the month once as well", async () => {
+    url.search = "month=2027-01";
+    const calls = open(
+      <StrictMode>
+        <MonthSection ctx={ctxOf()} />
+      </StrictMode>,
+      { "POST /api/ledgers/l1/months/2027-01/open": () => json({ made: 0 }), [JANUARY]: () => totals(0, 0), ...listed },
+    );
     expect(await screen.findByRole("button", { name: "Add it" })).toBeInTheDocument();
     expect(calls.filter((call) => call.route.startsWith("POST /api/ledgers/l1/months"))).toHaveLength(1);
   });

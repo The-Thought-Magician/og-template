@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { listEntries, type ApiError, type Entry, type EntryPage } from "@/lib/api";
 import { entriesQuery, moneyWords, type Ctx } from "@/lib/money";
@@ -19,6 +19,7 @@ export function Claims({ ctx }: { ctx: Ctx }) {
   const { fail } = useSession();
   const [state, setState] = useState<State>("waiting");
   const [page, setPage] = useState<EntryPage | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState("");
   const [news, setNews] = useState("");
   const [version, setVersion] = useState(0);
@@ -51,11 +52,13 @@ export function Claims({ ctx }: { ctx: Ctx }) {
   }
 
   const owners = ctx.people.filter((person) => person.role === "owner").length;
-  const canDecide = (entry: Entry) => ctx.owner && !(entry.claimed_by === ctx.me && owners > 1);
+  const canDecide = (entry: Entry) => ctx.writable && ctx.owner && !(entry.claimed_by === ctx.me && owners > 1);
 
   return (
     <section aria-labelledby="claims-heading" className="mt-6">
-      <h2 id="claims-heading">Claims</h2>
+      <h2 id="claims-heading" ref={heading} tabIndex={-1}>
+        Claims
+      </h2>
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Claims by state">
         {TABS.map((tab) => (
           <button key={tab.state} type="button" className="button-quiet" aria-pressed={tab.state === state} onClick={() => setState(tab.state)}>
@@ -83,7 +86,7 @@ export function Claims({ ctx }: { ctx: Ctx }) {
           <p className="mt-4">
             {page.count} {page.count === 1 ? "claim" : "claims"} {TABS.find((tab) => tab.state === state)!.words.toLowerCase()}. {money(page.totals.spending)} in total.
           </p>
-          {page.count === 0 && <p className="mt-4">No claims here.</p>}
+          {page.count === 0 && <p className="mt-4">No claims here. To ask to be paid back, open an entry you paid and choose Pay me back.</p>}
           <ul className="mt-2 divide-y divide-border">
             {page.entries.map((entry) => (
               <ClaimRow
@@ -94,6 +97,8 @@ export function Claims({ ctx }: { ctx: Ctx }) {
                 onDone={(message) => {
                   setNews(message);
                   setVersion((count) => count + 1);
+                  // The claim leaves this state, so its button goes: focus moves to the heading.
+                  heading.current?.focus();
                 }}
               />
             ))}

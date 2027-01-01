@@ -7,7 +7,7 @@ const HEIGHT = 200;
 /** Money in and money out by month, as bars, with the table of numbers under them. */
 export function MonthBars({ ctx, rows }: { ctx: Ctx; rows: Summary["by_month"] }) {
   const money = (units: number) => moneyWords(units, ctx.ledger.currency, ctx.ledger.decimals);
-  if (rows.length === 0) return <p className="mt-6">Nothing in this period.</p>;
+  if (rows.length === 0) return <p className="mt-6">Nothing in this period. Pick another period above.</p>;
   const top = Math.max(1, ...rows.flatMap((row) => [row.income, row.spending]));
   const slot = WIDTH / rows.length;
   const height = (units: number) => Math.round((units * HEIGHT) / top);

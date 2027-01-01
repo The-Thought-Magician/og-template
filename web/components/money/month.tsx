@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { listEntries, openMonth, type ApiError } from "@/lib/api";
 import { entriesQuery, moneyWords, monthOf, todayText, type Ctx } from "@/lib/money";
@@ -26,9 +26,12 @@ function Month({ ctx, month }: { ctx: Ctx; month: string }) {
   const [version, setVersion] = useState(0);
   const [news, setNews] = useState("");
   const [error, setError] = useState("");
+  // Opened once per mount: a development double run of the effect does not make the repeats twice.
+  const opened = useRef(false);
 
   useEffect(() => {
-    if (!ctx.writable) return;
+    if (!ctx.writable || opened.current) return;
+    opened.current = true;
     openMonth(ctx.ledger.id, month)
       .then(
         ({ made }) => setNews(made > 0 ? `Made ${made} repeating ${made === 1 ? "entry" : "entries"} for this month.` : ""),

@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QuickAdd } from "@/components/money/quick-add";
 import * as files from "@/lib/files";
-import { json, open } from "./server";
+import { config, json, open } from "./server";
 import { categories, ctxOf, entryOf, ledgerOut } from "./money-fixtures";
 
 const DAY = "2027-01-05";
 const SAVED = "money.last-category.l1";
 const ADD = "POST /api/ledgers/l1/entries";
 const created = () => json(entryOf({ what: "Tea" }), 201);
+const FILES = { "GET /api/config": () => json({ ...config, files: true }) };
 const draft = { kind: "spending", amount: 20000, day: null, category: "c2", what: "Lunch", paid_by: "u2", split: null };
 
 beforeEach(() => localStorage.clear());
@@ -20,25 +21,25 @@ afterEach(() => {
 
 describe("the category that is picked", () => {
   test("the first spending category is picked when nothing was used before", async () => {
-    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     expect(await screen.findByRole("combobox", { name: "Category" })).toHaveValue("c1");
   });
 
   test("the category used last is picked again", async () => {
     localStorage.setItem(SAVED, "c2");
-    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     expect(await screen.findByRole("combobox", { name: "Category" })).toHaveValue("c2");
   });
 
   test("a category used last that is archived or gone is not picked", async () => {
     localStorage.setItem(SAVED, "c4");
-    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     expect(await screen.findByRole("combobox", { name: "Category" })).toHaveValue("c1");
   });
 
   test("a ledger with no spending category has no category picked, and says so on add", async () => {
     const income = ctxOf({ ledger: { ...ledgerOut, categories: [categories[2]] } });
-    const calls = open(<QuickAdd ctx={income} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    const calls = open(<QuickAdd ctx={income} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     const user = userEvent.setup();
     await user.type(await screen.findByRole("textbox", { name: "Amount" }), "5");
     await user.type(screen.getByRole("textbox", { name: "What" }), "Bus");
@@ -52,7 +53,7 @@ describe("adding an entry", () => {
   test("an entry is added with its amount in units, and the form is cleared but keeps the category", async () => {
     localStorage.setItem(SAVED, "c2");
     const onAdded = vi.fn();
-    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={onAdded} />, { [ADD]: created });
+    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={onAdded} />, { ...FILES, [ADD]: created });
     const user = userEvent.setup();
     await user.type(await screen.findByRole("textbox", { name: "Amount" }), "12.50");
     await user.type(screen.getByRole("textbox", { name: "What" }), "Tea");
@@ -67,7 +68,7 @@ describe("adding an entry", () => {
   });
 
   test("an amount that is not valid, and a name that is only spaces, are said before anything is sent", async () => {
-    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     const user = userEvent.setup();
     await user.type(await screen.findByRole("textbox", { name: "Amount" }), "abc");
     await user.type(screen.getByRole("textbox", { name: "What" }), "Tea");
@@ -83,7 +84,7 @@ describe("adding an entry", () => {
   });
 
   test("the day and the category picked by hand are sent", async () => {
-    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     const user = userEvent.setup();
     await user.selectOptions(await screen.findByRole("combobox", { name: "Category" }), "c2");
     await user.click(screen.getByRole("button", { name: "More" }));
@@ -122,7 +123,7 @@ describe("adding an entry", () => {
 
 describe("the more fields", () => {
   test("More shows the day, who paid, the note, the split and the receipt, and Less hides them", async () => {
-    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     const user = userEvent.setup();
     const more = await screen.findByRole("button", { name: "More" });
     expect(more).toHaveAttribute("aria-expanded", "false");
@@ -137,7 +138,7 @@ describe("the more fields", () => {
   });
 
   test("who paid, the note and the split are sent", async () => {
-    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "More" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Who paid" }), "u2");
@@ -156,6 +157,7 @@ describe("the more fields", () => {
 
   test("a receipt is sent as a file, shown by its name, and added with the entry", async () => {
     const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, {
+      ...FILES,
       "POST /api/files": () => json({ file: { id: "f1" }, upload: { url: "https://store.example/up", headers: {} } }, 201),
       "POST /api/files/f1/finish": () => json({ id: "f1" }),
       [ADD]: created,
@@ -177,6 +179,7 @@ describe("the more fields", () => {
     vi.spyOn(files, "put").mockRejectedValue(new Error("The storage refused the upload. Try again."));
     const user = userEvent.setup();
     open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, {
+      ...FILES,
       "POST /api/files": () => json({ file: { id: "f1" }, upload: { url: "https://store.example/up", headers: {} } }, 201),
       "DELETE /api/files/f1": () => new Response(null, { status: 204 }),
     });
@@ -186,8 +189,15 @@ describe("the more fields", () => {
     expect(screen.getByRole("button", { name: "Add it" })).toBeEnabled();
   });
 
+  test("without file storage there is no receipt field", async () => {
+    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "More" }));
+    expect(screen.getByLabelText("Note")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Receipt")).not.toBeInTheDocument();
+  });
+
   test("choosing no file sends nothing", async () => {
-    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    const calls = open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     await userEvent.setup().click(await screen.findByRole("button", { name: "More" }));
     fireEvent.change(screen.getByLabelText("Receipt"), { target: { files: [] } });
     expect(calls.some((call) => call.route.startsWith("POST /api/files"))).toBe(false);
@@ -220,7 +230,7 @@ describe("writing it in words", () => {
   });
 
   test("the words box is not there when AI is off", async () => {
-    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { [ADD]: created });
+    open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
     expect(await screen.findByRole("button", { name: "Add it" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "What happened, in words" })).not.toBeInTheDocument();
   });

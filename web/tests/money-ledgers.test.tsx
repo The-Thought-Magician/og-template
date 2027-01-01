@@ -94,7 +94,7 @@ describe("a team's ledgers", () => {
 
   test("a team with no ledgers says so and offers a new one", async () => {
     open(<TeamLedgers team={owner} />, { "GET /api/teams/t1/ledgers": () => json([]) });
-    expect(await screen.findByText("No ledgers yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No ledgers yet. Make one below.")).toBeInTheDocument();
     expect(screen.getByRole("form", { name: "A new ledger for Home" })).toBeInTheDocument();
   });
 

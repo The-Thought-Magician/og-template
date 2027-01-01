@@ -33,8 +33,8 @@ export function currencyCode(text: string): string | null {
   return /^[A-Z]{3}$/.test(code) ? code : null;
 }
 
-/** Typed money to whole smallest units. Split at the point, padded, joined: no floats. Null when it is not a valid amount. */
-export function parseAmount(text: string, decimals: number): number | null {
+/** Typed money to whole smallest units, zero allowed. Split at the point, padded, joined: no floats. Null when it is not a valid amount. */
+export function parseUnits(text: string, decimals: number): number | null {
   const clean = text.trim().replace(/[ ,]/g, "");
   const match = /^(\d*)(?:\.(\d*))?$/.exec(clean);
   if (!match) return null;
@@ -45,7 +45,13 @@ export function parseAmount(text: string, decimals: number): number | null {
   const digits = (whole + part.padEnd(decimals, "0")).replace(/^0+(?=\d)/, "");
   if (digits.length > 16) return null;
   const units = Number(digits);
-  return units > 0 && units <= MAX_UNITS ? units : null;
+  return units <= MAX_UNITS ? units : null;
+}
+
+/** Typed money above zero, in whole smallest units. Null when it is not one. */
+export function parseAmount(text: string, decimals: number): number | null {
+  const units = parseUnits(text, decimals);
+  return units !== null && units > 0 ? units : null;
 }
 
 /** Whole smallest units back to text for a field, with the point in place. No floats. */

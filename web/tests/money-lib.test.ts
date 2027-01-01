@@ -21,6 +21,7 @@ import {
   monthWords,
   moneyWords,
   parseAmount,
+  parseUnits,
   mappingOf,
   payerName,
   planOf,
@@ -83,6 +84,14 @@ describe("money typed and shown", () => {
     expect(parseAmount("12345678901234567", 0)).toBeNull();
     expect(parseAmount("0.00", 2)).toBeNull();
     expect(parseAmount("1000000000000001", 0)).toBeNull();
+  });
+
+  test("a share may be zero, and still not a float or an empty text", () => {
+    expect(parseUnits("0", 2)).toBe(0);
+    expect(parseUnits(" 0.00 ", 2)).toBe(0);
+    expect(parseUnits("0.001", 2)).toBeNull();
+    expect(parseUnits("", 2)).toBeNull();
+    expect(parseUnits("1000000000000001", 0)).toBeNull();
   });
 
   test("units go back to text with the point in place", () => {

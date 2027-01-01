@@ -54,7 +54,6 @@ export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded
 
   return (
     <div className="mt-6 flex max-w-md flex-col gap-4">
-      {ctx.ai && <WriteWords ledger={ctx.ledger.id} decimals={ctx.ledger.decimals} disabled={busy} onDraft={(patch) => set(patch)} />}
       <form className="panel flex flex-col gap-4" onSubmit={add} aria-label="Add an entry">
         <label className="flex flex-col gap-1">
           Amount
@@ -113,6 +112,7 @@ export function QuickAdd({ ctx, day, onAdded }: { ctx: Ctx; day: string; onAdded
         {news && <p role="status">{news}</p>}
         {error && <p role="alert">{error}</p>}
       </form>
+      {ctx.ai && <WriteWords ledger={ctx.ledger.id} decimals={ctx.ledger.decimals} disabled={busy} onDraft={(patch) => set(patch)} />}
     </div>
   );
 }
