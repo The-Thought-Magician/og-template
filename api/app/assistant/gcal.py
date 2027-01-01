@@ -19,11 +19,14 @@ from app.assistant.text import marked, visible
 from app.assistant.when import When, aware, local
 from app.config import Settings
 
-Id = Annotated[str, StringConstraints(pattern=r"^[0-9a-v]{5,1024}$")]
+# An event id, or one day of a repeating event: its id and the day, such as abc_20270101T090000Z.
+Id = Annotated[str, StringConstraints(pattern=r"^[0-9a-v]{5,1024}(_[0-9]{8}(T[0-9]{6}Z)?)?$")]
 Guest = Annotated[EmailStr, AfterValidator(plain)]
 DETAILS = 2000
 MAX_GUESTS = 20
 NOT_CHANGED = "It changed since you were asked. Nothing was deleted."
+NOT_CHANGED_EVENT = "It changed since you were asked. Nothing was changed."
+ONE_DAY = "Only this one day of a repeating event changes."
 
 
 class Range(Arguments):
@@ -53,9 +56,10 @@ class ChangeEvent(Arguments):
 
 
 class StoredChange(ChangeEvent):
-    """What the owner is asked about: the change, and whether the event has guests now."""
+    """The change the owner is asked about, with the event as it was then and its guests."""
 
     with_guests: bool
+    what: str
 
 
 class EventId(Arguments):
@@ -98,6 +102,12 @@ async def _event(context: Context, event_id: str) -> dict[str, Any]:
     return reply or {}
 
 
+def _start_or_end(part: dict[str, Any], settings: Settings) -> datetime:
+    if "dateTime" in part:
+        return datetime.fromisoformat(part["dateTime"])
+    return aware(datetime.fromisoformat(part["date"]), settings)
+
+
 def _notify(guests: bool) -> dict[str, str]:
     """Google mails the invitations only when there are guests and the owner approved them."""
     return {"sendUpdates": "all" if guests else "none"}
@@ -126,7 +136,8 @@ async def list_events(context: Context, arguments: dict[str, Any]) -> Done:
         {"id": item["id"], "event": describe(item, context.settings)}
         for item in (reply or {}).get("items", [])
     ]
-    return Done(marked(found), tainted=bool(found))
+    more = "nextPageToken" in (reply or {})
+    return Done(marked({"events": found, "more_pages": more}), tainted=bool(found))
 
 
 async def busy(context: Context, arguments: dict[str, Any]) -> Done:
@@ -155,7 +166,8 @@ async def busy(context: Context, arguments: dict[str, Any]) -> Done:
         for item in (reply or {}).get("items", [])
         if item.get("status") != "cancelled" and item.get("transparency") != "transparent"
     ]
-    return Done(json.dumps({"busy": shown}, ensure_ascii=False))
+    more = "nextPageToken" in (reply or {})
+    return Done(json.dumps({"busy": shown, "more_pages": more}, ensure_ascii=False))
 
 
 def preview_new(stored: dict[str, Any]) -> str:
@@ -201,8 +213,35 @@ async def create(context: Context, arguments: dict[str, Any]) -> Done:
 
 async def prepare_change(context: Context, params: ChangeEvent) -> dict[str, Any]:
     event = await _event(context, params.id)
-    stored = StoredChange(**params.model_dump(), with_guests=bool(event.get("attendees")))
+    ends_at = params.ends_at
+    if params.starts_at is not None and ends_at is None and "end" in event:
+        # Moving only the start keeps the length of the event.
+        settings = context.settings
+        length = _start_or_end(event["end"], settings) - _start_or_end(event["start"], settings)
+        ends_at = aware(params.starts_at, settings) + length
+    stored = StoredChange(
+        **{**params.model_dump(), "ends_at": ends_at},
+        with_guests=bool(event.get("attendees")),
+        what=describe(event, context.settings),
+    )
     return stored.model_dump(mode="json")
+
+
+def preview_change(stored: dict[str, Any]) -> str:
+    lines = ["Change this Google Calendar event", "It is now:", visible(stored["what"]), ""]
+    lines.append("It will be:")
+    for label, key in (("Title", "title"), ("Starts", "starts_at"), ("Ends", "ends_at")):
+        if stored[key] is not None:
+            lines.append(f"{label}: {visible(stored[key])}")
+    if stored["details"] is not None:
+        lines.append(f"Details: {visible(stored['details'])}")
+    if _is_one_day(stored["id"]):
+        lines.append(ONE_DAY)
+    return "\n".join(lines)
+
+
+def _is_one_day(event_id: str) -> bool:
+    return "_" in event_id
 
 
 async def change(context: Context, arguments: dict[str, Any]) -> Done:
@@ -212,12 +251,21 @@ async def change(context: Context, arguments: dict[str, Any]) -> Done:
         body["summary"] = params.title
     if params.details is not None:
         body["description"] = params.details
+    # A time sets `date` to null, which clears the day of a whole-day event.
     if params.starts_at is not None:
-        body["start"] = _time(aware(params.starts_at, context.settings), context.settings)
+        body["start"] = {
+            **_time(aware(params.starts_at, context.settings), context.settings),
+            "date": None,
+        }
     if params.ends_at is not None:
-        body["end"] = _time(aware(params.ends_at, context.settings), context.settings)
+        body["end"] = {
+            **_time(aware(params.ends_at, context.settings), context.settings),
+            "date": None,
+        }
     if not body:
         raise Failed("Nothing to change.")
+    if describe(await _event(context, params.id), context.settings) != params.what:
+        raise Failed(NOT_CHANGED_EVENT)
     await _google(context).call(
         context.session,
         context.owner,
@@ -236,7 +284,10 @@ async def prepare_delete(context: Context, params: EventId) -> dict[str, Any]:
 
 
 def preview_delete(stored: dict[str, Any]) -> str:
-    return f"Delete this Google Calendar event\n{visible(stored['what'])}"
+    lines = ["Delete this Google Calendar event", visible(stored["what"])]
+    if _is_one_day(stored["id"]):
+        lines.append("Only this one day of a repeating event is deleted.")
+    return "\n".join(lines)
 
 
 async def delete(context: Context, arguments: dict[str, Any]) -> Done:
@@ -286,11 +337,14 @@ TOOLS = [
     Tool(
         "change_google_event",
         "Change a Google Calendar event",
-        "Change the given fields of a Google Calendar event. One with guests asks first.",
+        "Change the given fields of a Google Calendar event. One with guests asks first. "
+        "An id with a day after an underscore changes only that day of a repeating event. "
+        "Moving only the start keeps the length; a time clears the date of a whole-day event.",
         ChangeEvent,
         Level.SMALL,
         change,
         prepare=prepare_change,
+        preview=preview_change,
         asks_when_tainted=True,
         asks_if=lambda stored: bool(stored["with_guests"]),
         outside=True,

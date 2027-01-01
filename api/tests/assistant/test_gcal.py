@@ -28,6 +28,7 @@ class Calendar:
         self.events: dict[str, dict[str, Any]] = {}
         self.log: list[tuple[str, str, dict[str, Any], dict[str, str]]] = []
         self.status: int | None = None
+        self.more = False
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if str(request.url).startswith(google_api.TOKEN):
@@ -39,7 +40,8 @@ class Calendar:
         if self.status is not None:
             return httpx.Response(self.status, json={})
         if path == "calendars/primary/events" and request.method == "GET":
-            return httpx.Response(200, json={"items": list(self.events.values())})
+            more = {"nextPageToken": "next"} if self.more else {}
+            return httpx.Response(200, json={"items": list(self.events.values()), **more})
         if path == "calendars/primary/events" and request.method == "POST":
             event = {"id": f"evt{len(self.events) + 1:04d}", **body}
             self.events[event["id"]] = event
@@ -126,7 +128,7 @@ async def test_an_empty_listing_does_not_mark_the_chat(
 ) -> None:
     chat = await new_conversation(app, owner)
     result = await desk.call(owner, chat, "list_google_events", {"after": "2027-01-01T00:00:00"})
-    assert '"written_by_others": []' in result
+    assert '"events": []' in result and '"more_pages": false' in result
     (_, query) = calendar.sent("GET", "calendars/primary/events")[0]
     assert "timeMax" not in query
 
@@ -178,7 +180,8 @@ async def test_busy_times_come_back_in_the_owners_zone_without_titles(
                 "from": "Sat 02 Jan 2027 10:00 (Asia/Kolkata)",
                 "to": "Sat 02 Jan 2027 11:00 (Asia/Kolkata)",
             }
-        ]
+        ],
+        "more_pages": False,
     }
     assert "Dentist" not in result and "Heads down" not in result
     (_, query) = calendar.sent("GET", "calendars/primary/events")[-1]
@@ -347,3 +350,92 @@ async def test_the_calendar_is_refused_when_google_is_not_set_up(
     chat = await new_conversation(app, owner)
     result = await gate.call(owner, chat, "list_google_events", {})
     assert "Google is not set up for the assistant." in result
+
+
+async def test_an_instance_of_a_repeating_event_is_changed_and_only_that_day_says_so(
+    app: FastAPI, owner: UUID, desk: Gate, calendar: Calendar
+) -> None:
+    calendar.events["abcde_20270101T090000Z"] = {
+        "id": "abcde_20270101T090000Z",
+        "summary": "Standup",
+        "start": {"dateTime": "2027-01-01T14:30:00+05:30"},
+        "end": {"dateTime": "2027-01-01T14:45:00+05:30"},
+    }
+    chat = await new_conversation(app, owner, tainted=True)
+    waiting = await desk.call(
+        owner,
+        chat,
+        "change_google_event",
+        {"id": "abcde_20270101T090000Z", "title": "Standup, moved"},
+    )
+    assert waiting.startswith(WAITING)
+    preview = (await actions(app))[-1].preview
+    assert "Only this one day of a repeating event changes." in preview
+    assert "It is now:\nStandup" in preview and "Title: Standup, moved" in preview
+
+
+async def test_moving_only_the_start_keeps_the_length_of_the_event(
+    app: FastAPI, owner: UUID, desk: Gate, calendar: Calendar
+) -> None:
+    seed(calendar)
+    chat = await new_conversation(app, owner)
+    await desk.call(
+        owner, chat, "change_google_event", {"id": "evt0001", "starts_at": "2027-01-02T15:00:00"}
+    )
+    (body, _) = calendar.sent("PATCH", "calendars/primary/events/evt0001")[0]
+    assert body["start"] == {
+        "dateTime": "2027-01-02T15:00:00+05:30",
+        "timeZone": "Asia/Kolkata",
+        "date": None,
+    }
+    assert body["end"]["dateTime"] == "2027-01-02T16:00:00+05:30"
+
+
+async def test_moving_a_whole_day_event_to_a_time_clears_its_date(
+    app: FastAPI, owner: UUID, desk: Gate, calendar: Calendar
+) -> None:
+    seed(calendar)
+    chat = await new_conversation(app, owner)
+    await desk.call(
+        owner, chat, "change_google_event", {"id": "evt0002", "starts_at": "2027-01-05T09:00:00"}
+    )
+    assert calendar.sent("PATCH", "calendars/primary/events/evt0002") == []
+    await desk.decide(owner, await last_action(app), True)
+    (body, query) = calendar.sent("PATCH", "calendars/primary/events/evt0002")[0]
+    assert body["start"]["date"] is None and body["start"]["dateTime"].startswith("2027-01-05")
+    assert body["end"] == {
+        "dateTime": "2027-01-06T09:00:00+05:30",
+        "timeZone": "Asia/Kolkata",
+        "date": None,
+    }
+    assert query == {"sendUpdates": "all"}
+
+
+async def test_guests_added_while_the_change_waits_are_refused(
+    app: FastAPI, owner: UUID, desk: Gate, calendar: Calendar
+) -> None:
+    seed(calendar)
+    chat = await new_conversation(app, owner, tainted=True)
+    await desk.call(owner, chat, "change_google_event", {"id": "evt0001", "title": "Dentist 2"})
+    calendar.events["evt0001"]["attendees"] = [{"email": "eve@example.com"}]
+    action_id = await last_action(app)
+    assert await desk.decide(owner, action_id, True) == "failed"
+    assert calendar.sent("PATCH", "calendars/primary/events/evt0001") == []
+    assert "changed since you were asked" in (await actions(app))[-1].result
+
+
+async def test_a_list_with_more_pages_says_so(
+    app: FastAPI, owner: UUID, desk: Gate, calendar: Calendar
+) -> None:
+    seed(calendar)
+    calendar.more = True
+    chat = await new_conversation(app, owner)
+    result = await desk.call(owner, chat, "list_google_events", {})
+    assert json.loads(result)["written_by_others"]["more_pages"] is True
+    result = await desk.call(
+        owner,
+        chat,
+        "busy_google_calendar",
+        {"after": "2027-01-01T00:00:00", "before": "2027-01-03T00:00:00"},
+    )
+    assert json.loads(result)["more_pages"] is True
