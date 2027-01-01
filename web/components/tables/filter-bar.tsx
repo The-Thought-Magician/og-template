@@ -59,7 +59,7 @@ export function FilterBar({ book, table, view, ctx, member, draft, onDraft, sear
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex min-w-48 flex-1 flex-col">
+        <label className="flex min-w-0 basis-full flex-col sm:min-w-48 sm:flex-1 sm:basis-auto">
           <span className="sr-only">Search this table</span>
           <input type="search" className="input" placeholder="Search this table" value={search} onChange={(event) => onSearch(event.target.value)} />
           <Talk />

@@ -24,7 +24,7 @@ export function ChangeBook({ book, act }: { book: Book; act: BookAct }) {
   }
 
   return (
-    <section aria-labelledby="change-heading" className="panel">
+    <section aria-labelledby="change-heading" className="flex flex-col">
       <h2 id="change-heading" className="text-lg font-medium">Change it</h2>
       <form
         className="mt-3 flex flex-col gap-3"

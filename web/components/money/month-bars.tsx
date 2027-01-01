@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { Summary } from "@/lib/api";
 import { moneyWords, monthWords, type Ctx } from "@/lib/money";
 import { ticksOf } from "@/lib/table-chart";
@@ -19,6 +20,11 @@ function labelOf(month: string, first: boolean): string {
 /** Money in and money out by month: a pair of bars for each month, money in first as in the table, on one scale with the month under each pair. The table of numbers is below. */
 export function MonthBars({ ctx, rows }: { ctx: Ctx; rows: Summary["by_month"] }) {
   const money = (units: number) => moneyWords(units, ctx.ledger.currency, ctx.ledger.decimals);
+  // The chart is wider than a phone, so its box scrolls. It starts at the last month, so the newest pair of bars is in view.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.scrollLeft = box.current.scrollWidth;
+  }, [rows]);
   if (rows.length === 0) return <p className="mt-6">Nothing in this period. Pick another period above.</p>;
   const ticks = ticksOf(0, Math.max(0, ...rows.flatMap((row) => [row.income, row.spending])));
   const high = ticks[4];
@@ -31,8 +37,9 @@ export function MonthBars({ ctx, rows }: { ctx: Ctx; rows: Summary["by_month"] }
   return (
     <div className="mt-6">
       <h3 className="text-base">Money by month</h3>
-      <div className="mt-3 overflow-x-auto">
-        <svg role="img" aria-label="Money in and money out for each month. The table below has the numbers." viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-auto w-full min-w-[480px]">
+      <div ref={box} className="mt-3 overflow-x-auto">
+        {/* Drawn at its own size, so the axis words are 12px. */}
+        <svg role="img" aria-label="Money in and money out for each month. The table below has the numbers." viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width={WIDTH} height={HEIGHT} className="block">
           {ticks.map((tick) => (
             <g key={tick}>
               <line x1={LEFT} x2={WIDTH - RIGHT} y1={scale(tick)} y2={scale(tick)} stroke="var(--border)" />
@@ -45,8 +52,8 @@ export function MonthBars({ ctx, rows }: { ctx: Ctx; rows: Summary["by_month"] }
             const x = LEFT + index * slot + slot * 0.1;
             return (
               <g key={row.month}>
-                <rect x={x} y={scale(row.income)} width={bar} height={base - scale(row.income)} style={{ fill: "var(--series-2)" }} />
-                <rect x={x + bar} y={scale(row.spending)} width={bar} height={base - scale(row.spending)} style={{ fill: "var(--series-1)" }} />
+                <rect x={x} y={scale(row.income)} width={bar} height={base - scale(row.income)} style={{ fill: "var(--accent)" }} />
+                <rect x={x + bar} y={scale(row.spending)} width={bar} height={base - scale(row.spending)} style={{ fill: "var(--series-2)" }} />
                 <text x={x + bar} y={HEIGHT - BOTTOM + 18} textAnchor="middle" fontSize="12" fill="var(--foreground)">
                   {labelOf(row.month, index === 0)}
                 </text>
@@ -57,11 +64,11 @@ export function MonthBars({ ctx, rows }: { ctx: Ctx; rows: Summary["by_month"] }
       </div>
       <ul className="mt-2 flex flex-wrap gap-4 text-sm">
         <li className="flex items-center gap-2">
-          <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm" style={{ background: "var(--series-2)" }} />
+          <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm" style={{ background: "var(--accent)" }} />
           Money in
         </li>
         <li className="flex items-center gap-2">
-          <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm" style={{ background: "var(--series-1)" }} />
+          <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm" style={{ background: "var(--series-2)" }} />
           Money out
         </li>
       </ul>

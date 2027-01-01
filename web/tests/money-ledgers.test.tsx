@@ -36,8 +36,8 @@ describe("the money page", () => {
 
   test("shows the ledgers of each team", async () => {
     open(<MoneyPage />, base);
-    expect(await screen.findByRole("link", { name: "Flat" })).toHaveAttribute("href", "/money/l1");
-    expect(screen.getByRole("link", { name: "Flat" }).parentElement).toHaveTextContent("INR");
+    expect(await screen.findByRole("link", { name: /^Flat/ })).toHaveAttribute("href", "/money/l1");
+    expect(screen.getByRole("link", { name: /^Flat/ })).toHaveTextContent("INR");
   });
 
   test("says so when the person has no team", async () => {
@@ -60,7 +60,7 @@ describe("the money page", () => {
 describe("a team's ledgers", () => {
   test("the archived ledgers are behind a button, and a viewer cannot bring one back", async () => {
     open(<TeamLedgers team={viewer} />, { "GET /api/teams/t2/ledgers": () => json([flat, trip]) });
-    expect(await screen.findByRole("link", { name: "Flat" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /^Flat/ })).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Show archived ledgers" }));
     expect(screen.getByRole("link", { name: "Trip" })).toBeInTheDocument();

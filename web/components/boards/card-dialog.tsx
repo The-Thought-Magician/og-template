@@ -219,7 +219,7 @@ export function CardDialog({
         {missing && <p className="mt-3">This card is no longer here.</p>}
         {!card && !missing && !failure && <p className="mt-3">Loading</p>}
         {card && (
-          <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1fr)_14rem]">
+          <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
             <div className="flex min-w-0 flex-col gap-6">
               <Details only="description" board={board} card={card} run={run} busy={busy} report={report} />
               <Checklists board={board} card={card} run={run} busy={busy} report={report} />
@@ -227,7 +227,7 @@ export function CardDialog({
               {card.links.length > 0 && <Links board={board} card={card} run={run} busy={busy} />}
               <Activity board={board} card={card} />
             </div>
-            <aside aria-label="Card details" className="flex min-w-0 flex-col gap-6">
+            <aside aria-label="Card details" className="flex min-w-0 flex-col gap-4">
               <Details only="due" board={board} card={card} run={run} busy={busy} report={report} />
               <Labels board={board} card={card} run={run} busy={busy} report={report} />
               <People board={board} card={card} run={run} busy={busy} />

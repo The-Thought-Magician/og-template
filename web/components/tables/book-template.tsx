@@ -31,7 +31,7 @@ export function SaveTemplate({ book, act }: { book: Book; act: BookAct }) {
         Save as template
       </button>
       {open && (
-        <form id={panel} aria-label="Save as template" className="panel flex max-w-xl flex-col gap-3 p-4" onSubmit={save}>
+        <form id={panel} aria-label="Save as template" className="flex max-w-xl flex-col gap-3" onSubmit={save}>
           <p>New books of the team can start from this one. Its tables, columns, views and forms are copied. People, files, comments, history and public links are not.</p>
           <label className="flex items-center gap-2">
             <input type="checkbox" className="size-5 accent-accent" checked={rows} onChange={(event) => setRows(event.target.checked)} />

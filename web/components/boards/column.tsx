@@ -66,7 +66,7 @@ export function NewTitle({
       <Talk />
       <div className="flex flex-wrap gap-2">
         <button className="button self-start">{button}</button>
-        <button type="button" className="button-quiet self-start" onClick={onDone}>
+        <button type="button" className="button-plain self-start" onClick={onDone}>
           Done
         </button>
       </div>
@@ -77,7 +77,7 @@ export function NewTitle({
 /** A quiet button that opens the field to add a thing. Its text is the same as the button it opens. */
 export function AddButton({ label, onOpen, open }: { label: string; onOpen: () => void; open: boolean }) {
   return (
-    <button type="button" className="button-quiet justify-start text-muted hover:text-foreground" aria-expanded={open} onClick={onOpen}>
+    <button type="button" className="button-plain justify-start" aria-expanded={open} onClick={onOpen}>
       <Icon name="plus" />
       {label}
     </button>
@@ -113,31 +113,33 @@ function ListMenu({ list, lists, index, act, onArchived }: { list: BoardList; li
       {open && (
         <div id={panel} className="panel mt-2 flex flex-col items-start gap-3 text-sm">
           <Rename list={list} act={act} />
-          <button
-            type="button"
-            className="button-quiet"
-            disabled={left === undefined}
-            onClick={() => act(() => api("POST", `/api/lists/${list.id}/move`, { before: left }), "Moved the list.")}
-          >
-            Move left
-          </button>
-          <button
-            type="button"
-            className="button-quiet"
-            disabled={last}
-            onClick={() => act(() => api("POST", `/api/lists/${list.id}/move`, { before: beyond }), "Moved the list.")}
-          >
-            Move right
-          </button>
-          <button
-            type="button"
-            className="button-quiet"
-            onClick={async () => {
-              if (await act(() => api("POST", `/api/lists/${list.id}`, { archived: true }), "Archived the list. It can be brought back from the Archive view.")) onArchived();
-            }}
-          >
-            Archive the list
-          </button>
+          <div className="flex flex-wrap gap-1">
+            <button
+              type="button"
+              className="button-plain"
+              disabled={left === undefined}
+              onClick={() => act(() => api("POST", `/api/lists/${list.id}/move`, { before: left }), "Moved the list.")}
+            >
+              Move left
+            </button>
+            <button
+              type="button"
+              className="button-plain"
+              disabled={last}
+              onClick={() => act(() => api("POST", `/api/lists/${list.id}/move`, { before: beyond }), "Moved the list.")}
+            >
+              Move right
+            </button>
+            <button
+              type="button"
+              className="button-plain"
+              onClick={async () => {
+                if (await act(() => api("POST", `/api/lists/${list.id}`, { archived: true }), "Archived the list. It can be brought back from the Archive view.")) onArchived();
+              }}
+            >
+              Archive the list
+            </button>
+          </div>
         </div>
       )}
     </div>

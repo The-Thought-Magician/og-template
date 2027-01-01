@@ -23,7 +23,7 @@ export function MonthNav({ ledger, show, month, children }: { ledger: string; sh
         <button type="button" className="icon-button" aria-label="Previous month" onClick={() => go(-1)}>
           <Icon name="chevron-left" />
         </button>
-        <h2 className="min-w-44 text-center text-lg font-medium" aria-live="polite">
+        <h2 className="min-w-44 text-center text-base font-medium" aria-live="polite">
           {monthWords(month)}
         </h2>
         <button type="button" className="icon-button" aria-label="Next month" onClick={() => go(1)}>

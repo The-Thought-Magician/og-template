@@ -38,27 +38,26 @@ export function CardItem({
     <li
       data-card-id={card.id}
       onPointerDown={(event) => onStart(event, card.id)}
-      className={`rounded-md border border-border bg-surface p-2.5 text-sm select-none ${dragging ? "opacity-50" : ""}`}
+      className={`relative rounded-md border border-border bg-surface px-2.5 py-2 text-sm select-none ${dragging ? "opacity-50" : ""}`}
     >
-      <div className="flex items-start gap-1">
-        <button type="button" data-card-title={card.id} className="min-w-0 flex-1 text-left font-medium break-words hover:underline" onClick={onOpen}>
-          {card.title}
+      {/* The Move button sits over the corner, so a card with only a title stays one line high. */}
+      <button type="button" data-card-title={card.id} className="block w-full pr-8 text-left font-medium break-words hover:underline" onClick={onOpen}>
+        {card.title}
+      </button>
+      {editable && (
+        <button
+          type="button"
+          data-no-drag
+          data-move-card={card.id}
+          className="icon-button absolute top-0 right-0 text-muted"
+          aria-label={`Move ${card.title}`}
+          aria-expanded={moving}
+          aria-controls={form}
+          onClick={() => setMoving(!moving)}
+        >
+          <Icon name="ellipsis" />
         </button>
-        {editable && (
-          <button
-            type="button"
-            data-no-drag
-            data-move-card={card.id}
-            className="icon-button -mt-1 -mr-1 text-muted"
-            aria-label={`Move ${card.title}`}
-            aria-expanded={moving}
-            aria-controls={form}
-            onClick={() => setMoving(!moving)}
-          >
-            <Icon name="ellipsis" />
-          </button>
-        )}
-      </div>
+      )}
       {labels.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
           {labels.map((label) => (
@@ -76,7 +75,7 @@ export function CardItem({
           </span>
         )}
         {card.checklist.total > 0 && (
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 tabular-nums">
             <Icon name="check" className="size-3.5" />
             <span aria-hidden="true">
               {card.checklist.done}/{card.checklist.total}
@@ -85,15 +84,17 @@ export function CardItem({
           </span>
         )}
         {card.comment_count > 0 && (
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 tabular-nums">
             <Icon name="mail" className="size-3.5" />
-            {card.comment_count} {card.comment_count === 1 ? "comment" : "comments"}
+            <span aria-hidden="true">{card.comment_count}</span>
+            <span className="sr-only">{card.comment_count === 1 ? "1 comment" : `${card.comment_count} comments`}</span>
           </span>
         )}
         {card.file_count > 0 && (
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 tabular-nums">
             <Icon name="link" className="size-3.5" />
-            {card.file_count} {card.file_count === 1 ? "file" : "files"}
+            <span aria-hidden="true">{card.file_count}</span>
+            <span className="sr-only">{card.file_count === 1 ? "1 file" : `${card.file_count} files`}</span>
           </span>
         )}
         {people.length > 0 && (
@@ -111,7 +112,7 @@ export function CardItem({
         )}
       </div>
       {editable && (
-        <div id={form} data-no-drag>
+        <div id={form} data-no-drag className="mt-2">
           {moving && (
             <MoveCard
               board={whole}

@@ -65,7 +65,7 @@ export function AskBook({ book }: { book: Book }) {
   }
 
   return (
-    <section aria-labelledby="ask-heading" className="panel">
+    <section aria-labelledby="ask-heading" className="flex flex-col">
       <h2 id="ask-heading" className="text-lg font-medium">
         Ask your data
       </h2>

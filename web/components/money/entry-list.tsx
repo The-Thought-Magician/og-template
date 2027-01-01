@@ -73,16 +73,17 @@ export function EntryList({ ctx, month, version, onChanged }: { ctx: Ctx; month:
   const money = (units: number) => moneyWords(units, ctx.ledger.currency, ctx.ledger.decimals);
 
   return (
-    <section aria-labelledby="entries-heading" className="min-w-0">
+    <section aria-labelledby="entries-heading" className="min-w-0 max-lg:pb-24">
       <h2 id="entries-heading" ref={heading} tabIndex={-1} className="text-base">
         Entries
       </h2>
+      {/* On a phone the filters take one row and the count goes under them; on a computer the count sits beside them. */}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <EntryFilters ctx={ctx} filter={filter} onChange={setFilter} />
         </div>
         {page && (
-          <p className="text-xs text-muted">
+          <p className="text-xs text-muted sm:shrink-0">
             {page.count} {page.count === 1 ? "entry" : "entries"}. Money out {money(page.totals.spending)}. Money in {money(page.totals.income)}.
           </p>
         )}

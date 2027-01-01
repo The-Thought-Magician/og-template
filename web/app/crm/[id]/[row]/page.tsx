@@ -86,8 +86,14 @@ function Detail() {
           <div className="flex min-w-0 flex-col gap-8">
             {member && <WriteNote crm={crm} row={row} busy={busy} act={act} />}
             {config.ai && <Briefing crm={crm} row={row} />}
-            {member && <LogEmail crm={crm} row={row} own={page.table === "people"} busy={busy} act={act} />}
-            <Timeline crm={crm} row={row} version={version} busy={busy} act={act} />
+            <Timeline
+              crm={crm}
+              row={row}
+              version={version}
+              busy={busy}
+              act={act}
+              action={member && <LogEmail crm={crm} row={row} own={page.table === "people"} busy={busy} act={act} />}
+            />
           </div>
           <div className="flex min-w-0 flex-col gap-8">
             <section aria-labelledby="details-title" className="flex flex-col gap-3">

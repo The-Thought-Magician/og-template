@@ -5,6 +5,11 @@ import BookPage from "@/app/tables/[id]/page";
 import type { Automation, AutomationRun, Book, BookTable, Role } from "@/lib/api";
 import { url } from "./navigation";
 
+/** Opens a panel of the book page's head, such as Automations. */
+async function openPanel(name: string) {
+  await userEvent.click(await screen.findByRole("button", { name }));
+}
+
 /** Opens the panel that makes an automation, and gives back the box that describes one. */
 async function describeBox() {
   await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
@@ -84,7 +89,8 @@ test("the automations show whether they are on, in test mode, failing and when t
     "GET /api/automations/a1/runs": () => json([]),
     "GET /api/automations/a2/runs": () => json([ran()]),
     "GET /api/automations/a3/runs": () => json([]),
-  });
+  })
+  await openPanel("Automations");
   expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
   // The runs are read after the list shows, so the last run is waited for before it is counted.
   expect(await screen.findByText(/2 steps\. Last run: Ran/)).toBeInTheDocument();
@@ -98,7 +104,8 @@ test("the automations show whether they are on, in test mode, failing and when t
 
 test("a viewer sees the automations and changes nothing", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base("viewer"), "GET /api/books/i1/automations": () => json([welcome()]), "GET /api/automations/a1/runs": () => json([]) });
+  open(<BookPage />, { ...on(), ...base("viewer"), "GET /api/books/i1/automations": () => json([welcome()]), "GET /api/automations/a1/runs": () => json([]) })
+  await openPanel("Automations");
   expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Delete Welcome" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Use test mode" })).toBeNull();
@@ -113,7 +120,8 @@ test("the automations are not shown while they are off", async () => {
 
 test("a failed list says why", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json({ detail: "The list is not here." }, 500) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json({ detail: "The list is not here." }, 500) })
+  await openPanel("Automations");
   expect(await screen.findByRole("alert")).toHaveTextContent("The list is not here.");
 });
 
@@ -126,6 +134,7 @@ test("a member turns an automation on only after the sentence on what it will re
     "GET /api/automations/a1/runs": () => json([]),
     "POST /api/automations/a1/switch": () => json(welcome({ test: false, turned_on: true })),
   });
+  await openPanel("Automations");
   await userEvent.click(await screen.findByRole("button", { name: "Turn on Welcome" }));
   expect(screen.getByText("It will really run. When a row is made in Members. Then it will: change cells.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Turn it on" }));
@@ -141,7 +150,8 @@ test("a failed switch says why", async () => {
     "GET /api/books/i1/automations": () => json([welcome()]),
     "GET /api/automations/a1/runs": () => json([]),
     "POST /api/automations/a1/switch": () => json({ detail: "Turn it on later." }, 409),
-  });
+  })
+  await openPanel("Automations");
   await userEvent.click(await screen.findByRole("button", { name: "Turn on Welcome" }));
   await userEvent.click(screen.getByRole("button", { name: "Turn it on" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Turn it on later.");
@@ -156,6 +166,7 @@ test("turning test mode off for an automation that is on asks first, and then ru
     "GET /api/automations/a1/runs": () => json([]),
     "POST /api/automations/a1/switch": () => new Response(null, { status: 204 }),
   });
+  await openPanel("Automations");
   await userEvent.click(await screen.findByRole("button", { name: "Turn test mode off for Welcome" }));
   expect(screen.getByText("Turn test mode off? It will really run. When a row is made in Members. Then it will: change cells.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Run it for real" }));
@@ -171,6 +182,7 @@ test("an automation that is on is turned off, and test mode is set for one that 
     "GET /api/automations/a1/runs": () => json([]),
     "POST /api/automations/a1/switch": () => new Response(null, { status: 204 }),
   });
+  await openPanel("Automations");
   await userEvent.click(await screen.findByRole("button", { name: "Turn off" }));
   await waitFor(() => expect(calls.find((call) => call.route === "POST /api/automations/a1/switch")?.body).toEqual({ turned_on: false, test: false }));
 });
@@ -184,6 +196,7 @@ test("an automation that is off gets test mode without a question", async () => 
     "GET /api/automations/a1/runs": () => json([]),
     "POST /api/automations/a1/switch": () => new Response(null, { status: 204 }),
   });
+  await openPanel("Automations");
   await userEvent.click(await screen.findByRole("button", { name: "Use test mode" }));
   await waitFor(() => expect(calls.find((call) => call.route === "POST /api/automations/a1/switch")?.body).toEqual({ turned_on: false, test: true }));
 });
@@ -197,6 +210,7 @@ test("deleting asks first, and then removes the automation", async () => {
     "GET /api/automations/a1/runs": () => json([]),
     "DELETE /api/automations/a1": () => new Response(null, { status: 204 }),
   });
+  await openPanel("Automations");
   await userEvent.click(await screen.findByRole("button", { name: "Delete Welcome" }));
   expect(screen.getByText("Delete this automation and its runs? This cannot be undone.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Delete it" }));
@@ -214,6 +228,7 @@ test("a web step's secret is shown once, with Copy", async () => {
     "GET /api/books/i1/automations": () => json([]),
     "POST /api/books/i1/automations": () => json({ ...welcome({ id: "a9", title: "Hook", steps: [{ kind: "web", url: "https://hooks.example.com/x", columns: [] }] }), secret: "test-key" }),
   });
+  await openPanel("Automations");
   await makeWeb("Hook");
   expect(await screen.findByText(/Copy the secret for Hook now/)).toBeInTheDocument();
   expect(screen.getByText("test-key")).toBeInTheDocument();
@@ -238,7 +253,8 @@ test("when the secret cannot be copied the page says so", async () => {
     ...base(),
     "GET /api/books/i1/automations": () => json([]),
     "POST /api/books/i1/automations": () => json({ ...welcome({ id: "a9", title: "Hook" }), secret: "test-key" }),
-  });
+  })
+  await openPanel("Automations");
   await makeWeb("Hook");
   await userEvent.click(await screen.findByRole("button", { name: "Copy" }));
   expect(await screen.findByText("Could not copy. Select the secret and copy it by hand.")).toBeInTheDocument();
@@ -246,7 +262,8 @@ test("when the secret cannot be copied the page says so", async () => {
 
 test("a member cannot choose email or web steps, and email says it is off when it is", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base("member"), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base("member"), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.click(make.getByRole("button", { name: "Add a step" }));
   expect(make.getByRole("option", { name: "Send an email (owners only)" })).toBeDisabled();
@@ -255,7 +272,8 @@ test("a member cannot choose email or web steps, and email says it is off when i
 
 test("an owner sees that email is off here", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on({ automation_email: false }), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on({ automation_email: false }), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.click(make.getByRole("button", { name: "Add a step" }));
   await userEvent.selectOptions(make.getByLabelText("Kind of step"), "email");
@@ -264,7 +282,8 @@ test("an owner sees that email is off here", async () => {
 
 test("an owner sees no note about email while it is on", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on({ automation_email: true }), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on({ automation_email: true }), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.click(make.getByRole("button", { name: "Add a step" }));
   await userEvent.selectOptions(make.getByLabelText("Kind of step"), "email");
@@ -279,6 +298,7 @@ test("a sentence makes a draft in test mode, when AI is on", async () => {
     "GET /api/books/i1/automations": () => json([]),
     "POST /api/books/i1/automations/describe": () => json({ ...welcome({ id: "a5", title: "Greeter" }), secret: null }),
   });
+  await openPanel("Automations");
   await userEvent.type(await describeBox(), "Greet new people");
   await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
   await waitFor(() => expect(calls.find((call) => call.route === "POST /api/books/i1/automations/describe")?.body).toEqual({ text: "Greet new people" }));
@@ -287,7 +307,8 @@ test("a sentence makes a draft in test mode, when AI is on", async () => {
 
 test("the describe box is hidden while AI is off", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on({ ai: false }), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on({ ai: false }), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   expect(await makeForm()).toBeInTheDocument();
   expect(screen.queryByLabelText("What should it do?")).toBeNull();
 });
@@ -301,6 +322,7 @@ test("a time trigger is made with its time and day, and a message takes a column
     "POST /api/books/i1/automations": () =>
       json({ ...welcome({ id: "a7", title: "Ping", trigger: { kind: "every", time: "09:00", weekday: 0, zone: "UTC" }, steps: [{ kind: "notify", user_id: "u1", text: "Hello {Name}" }] }), secret: null }),
   });
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.type(make.getByLabelText("Title"), "Ping");
   await userEvent.selectOptions(make.getByLabelText("When this happens"), "every");
@@ -331,6 +353,7 @@ test("a make-a-row step takes one of the book's tables, and its cells are that t
     "GET /api/books/i1/automations": () => json([]),
     "POST /api/books/i1/automations": () => json({ ...welcome({ id: "a9", title: "Log", steps: [{ kind: "make_row", table_id: "t2", cells: { p1: "Gym" } }] }), secret: null }),
   });
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.type(make.getByLabelText("Title"), "Log");
   await userEvent.click(make.getByRole("button", { name: "Add a step" }));
@@ -359,6 +382,7 @@ test("a step's cells are set one column at a time, and a removed step is taken o
     "GET /api/books/i1/automations": () => json([]),
     "POST /api/books/i1/automations": () => json({ ...welcome({ id: "a8", title: "Fill" }), secret: null }),
   });
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.type(make.getByLabelText("Title"), "Fill");
   await userEvent.click(make.getByRole("button", { name: "Add a step" }));
@@ -371,14 +395,16 @@ test("a step's cells are set one column at a time, and a removed step is taken o
 
 test("the remove samples button is not shown when the book has no sample rows", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on({ ai: true }), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on({ ai: true }), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   expect(await makeForm()).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Remove the sample rows" })).toBeNull();
 });
 
 test("the remove samples button is shown when the book has sample rows", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on({ ai: true }), ...base(), "GET /api/books/i1": () => json({ ...book(), samples: 2 }), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on({ ai: true }), ...base(), "GET /api/books/i1": () => json({ ...book(), samples: 2 }), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Change it");
   expect(await screen.findByRole("button", { name: "Remove the sample rows" })).toBeInTheDocument();
 });
 
@@ -389,7 +415,8 @@ test("each trigger shows the fields of its own kind, and filters show only for a
     ...base(),
     "GET /api/books/i1/automations": () => json([]),
     "GET /api/tables/t1/forms": () => json([{ id: "f1", title: "Sign up", about: "", thanks: "", open: true, daily_limit: 5, shared: false, fields: [] }]),
-  });
+  })
+  await openPanel("Automations");
   const make = within(await makeForm());
   expect(make.getByText("Only when these hold")).toBeInTheDocument();
   await userEvent.selectOptions(make.getByLabelText("When this happens"), "row_changed");
@@ -414,6 +441,7 @@ test("an owner's email and web steps and a give step take their own fields", asy
     "GET /api/books/i1/automations": () => json([]),
     "POST /api/books/i1/automations": () => json({ ...welcome({ id: "a4", title: "Many" }), secret: null }),
   });
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.type(make.getByLabelText("Title"), "Many");
   await userEvent.click(make.getByRole("button", { name: "Add a step" }));
@@ -453,7 +481,8 @@ test("a member cannot turn on an owner's email automation, but may turn it off a
     "GET /api/books/i1/automations": () => json([welcome({ turned_on: true, test: false, steps: mail }), welcome({ id: "a2", title: "Weekly", steps: mail })]),
     "GET /api/automations/a1/runs": () => json([]),
     "GET /api/automations/a2/runs": () => json([]),
-  });
+  })
+  await openPanel("Automations");
   expect(await screen.findByRole("button", { name: "Turn off" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Use test mode" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Turn on Weekly" })).toBeNull();
@@ -475,7 +504,8 @@ test("an automation whose runs cannot be read says why", async () => {
     ...base(),
     "GET /api/books/i1/automations": () => json([welcome()]),
     "GET /api/automations/a1/runs": () => json({ detail: "Runs are busy." }, 500),
-  });
+  })
+  await openPanel("Automations");
   expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
   expect(await screen.findByText("Runs are busy.")).toBeInTheDocument();
 });
@@ -487,7 +517,8 @@ test("a sentence that cannot be made says why, and stays as typed", async () => 
     ...base(),
     "GET /api/books/i1/automations": () => json([]),
     "POST /api/books/i1/automations/describe": () => json({ detail: "The AI is busy." }, 500),
-  });
+  })
+  await openPanel("Automations");
   await userEvent.type(await describeBox(), "Greet new people");
   await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The AI is busy.");
@@ -501,7 +532,8 @@ test("a form answer trigger says why the table's forms cannot be read", async ()
     ...base(),
     "GET /api/books/i1/automations": () => json([]),
     "GET /api/tables/t1/forms": () => json({ detail: "Forms are busy." }, 500),
-  });
+  })
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.selectOptions(make.getByLabelText("When this happens"), "form_answer");
   expect(await make.findByRole("alert")).toHaveTextContent("Forms are busy.");
@@ -509,7 +541,8 @@ test("a form answer trigger says why the table's forms cannot be read", async ()
 
 test("changing the table of a column trigger takes that table's columns", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1": () => json({ ...book(), tables: [members, log] }), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1": () => json({ ...book(), tables: [members, log] }), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.selectOptions(make.getByLabelText("When this happens"), "row_changed");
   expect(make.getByRole("checkbox", { name: "Name" })).toBeInTheDocument();
@@ -520,7 +553,8 @@ test("changing the table of a column trigger takes that table's columns", async 
 
 test("a column that is unticked is no longer one of the columns that change", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.selectOptions(make.getByLabelText("When this happens"), "row_changed");
   const name = make.getByRole("checkbox", { name: "Name" });
@@ -532,7 +566,8 @@ test("a column that is unticked is no longer one of the columns that change", as
 
 test("a filter of the rows that match is changed in the trigger", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.selectOptions(make.getByLabelText("When this happens"), "row_matches");
   await userEvent.click(make.getByRole("button", { name: "Add a condition" }));
@@ -547,6 +582,7 @@ test("a time trigger takes the time that is typed", async () => {
     "GET /api/books/i1/automations": () => json([]),
     "POST /api/books/i1/automations": () => json({ ...welcome({ id: "a8", title: "Ping" }), secret: null }),
   });
+  await openPanel("Automations");
   const make = within(await makeForm());
   await userEvent.type(make.getByLabelText("Title"), "Ping");
   await userEvent.selectOptions(make.getByLabelText("When this happens"), "every");
@@ -560,7 +596,8 @@ test("a time trigger takes the time that is typed", async () => {
 
 test("no more steps can be added to an automation once it has the most", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const make = within(await makeForm());
   for (let count = 0; count < 10; count += 1) {
     await userEvent.click(make.getByRole("button", { name: "Add a step" }));
@@ -578,7 +615,8 @@ async function addStep(kind: string) {
 
 test("a row step with no table chosen takes no cells", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const { step } = await addStep("make_row");
   expect(step.getByRole("textbox", { name: "Name" })).toBeInTheDocument();
   await userEvent.selectOptions(step.getByLabelText("Table"), "");
@@ -587,7 +625,8 @@ test("a row step with no table chosen takes no cells", async () => {
 
 test("a change step is ready only while it has a cell, and a cleared cell is left out", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const { make, step } = await addStep("change");
   await userEvent.type(make.getByLabelText("Title"), "Ping");
   expect(make.getByRole("button", { name: "Make the automation" })).toBeDisabled();
@@ -599,7 +638,8 @@ test("a change step is ready only while it has a cell, and a cleared cell is lef
 
 test("a give step takes a person column, or the person chosen below when none is", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const { step } = await addStep("give");
   await userEvent.selectOptions(step.getByLabelText("Person column of the row"), "c3");
   expect(step.getByLabelText("Person column of the row")).toHaveValue("c3");
@@ -609,7 +649,8 @@ test("a give step takes a person column, or the person chosen below when none is
 
 test("a notify step takes the person it tells", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const { step } = await addStep("notify");
   await userEvent.selectOptions(step.getByLabelText("Notify"), "u2");
   expect(step.getByLabelText("Notify")).toHaveValue("u2");
@@ -622,7 +663,8 @@ test("an email step sends to a person column, and names a person by their email 
     ...base(),
     "GET /api/books/i1": () => json({ ...book(), people: [{ user_id: "u1", name: null, email: "ada@example.com", role: "owner" }] }),
     "GET /api/books/i1/automations": () => json([]),
-  });
+  })
+  await openPanel("Automations");
   const { make, step } = await addStep("give");
   expect(step.getByRole("option", { name: "ada@example.com" })).toBeInTheDocument();
   await userEvent.click(make.getByRole("button", { name: "Add a step" }));
@@ -635,7 +677,8 @@ test("an email step sends to a person column, and names a person by their email 
 
 test("a web step's columns are chosen and unchosen one by one", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   const { step } = await addStep("web");
   const name = step.getByRole("checkbox", { name: "Name" });
   await userEvent.click(name);
@@ -647,9 +690,10 @@ test("a web step's columns are chosen and unchosen one by one", async () => {
 
 test("the make panel closes with its Close button", async () => {
   url.search = "table=t1";
-  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) });
+  open(<BookPage />, { ...on(), ...base(), "GET /api/books/i1/automations": () => json([]) })
+  await openPanel("Automations");
   await makeForm();
-  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "New automation" })).getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("form", { name: "Make an automation" })).toBeNull();
 });
 
@@ -660,10 +704,13 @@ test("a change panel closes with its Close button, and keeps the automation as i
     ...base(),
     "GET /api/books/i1/automations": () => json([welcome()]),
     "GET /api/automations/a1/runs": () => json([]),
-  });
+  })
+  await openPanel("Automations");
   await userEvent.click(await screen.findByRole("button", { name: "Change" }));
   expect(screen.getByRole("form", { name: "Change this automation" })).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Change Welcome" })).getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("form", { name: "Change this automation" })).toBeNull();
-  expect(screen.getByRole("heading", { name: "Welcome" })).toBeInTheDocument();
+  // Closing the change panel also closes the automations panel it sits in, so the list is opened again to check it.
+  await openPanel("Automations");
+  expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { request, type Said } from "@/lib/api";
 import { streamAnswer } from "@/lib/stream";
 import { useSession } from "../session";
@@ -18,9 +18,9 @@ function Line({ role, text }: { role: Said["role"]; text: string }) {
   );
 }
 
-type Props = { messages: Said[]; stopped: boolean; voiceSeconds: number | null; reload: () => Promise<void> };
+type Props = { messages: Said[]; stopped: boolean; voiceSeconds: number | null; reload: () => Promise<void>; spending: ReactNode };
 
-export function AssistantChat({ messages, stopped, voiceSeconds, reload }: Props) {
+export function AssistantChat({ messages, stopped, voiceSeconds, reload, spending }: Props) {
   const { fail } = useSession();
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<{ question: string; answer: string; before: Said[] } | null>(null);
@@ -73,6 +73,7 @@ export function AssistantChat({ messages, stopped, voiceSeconds, reload }: Props
         <h2 id="chat" className="sr-only">
           Chat
         </h2>
+        {spending}
         <button className="button-quiet ml-auto" disabled={pending !== null} onClick={newChat}>
           New chat
         </button>

@@ -8,7 +8,7 @@ import { SidePanel } from "@/components/side-panel";
 import { Talk } from "@/components/talk";
 
 /** The summary, decisions and tasks. A task becomes a card only when its person picks a board and list. */
-export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Promise<void> }) {
+export function Notes({ meeting, reload, actions }: { meeting: Meeting; reload: () => Promise<void>; actions?: React.ReactNode }) {
   const { fail } = useSession();
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [teams, setTeams] = useState<TeamSummary[]>([]);
@@ -120,7 +120,18 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
 
   return (
     <section aria-label="Notes" className="flex flex-col gap-6">
-      {meeting.notes_state !== "ready" && <p>{meeting.problem ?? notesWords(meeting.notes_state)}</p>}
+      {/* The actions for the whole of the notes sit in one row at the top right, so they do not take a line each. */}
+      {(actions || (meeting.mine && meeting.notes_state === "ready")) && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {actions}
+          {meeting.mine && meeting.notes_state === "ready" && (
+            <button type="button" className="button-quiet" onClick={startCorrecting}>
+              Correct the notes
+            </button>
+          )}
+        </div>
+      )}
+      {meeting.notes_state !== "ready" &&  <p>{meeting.problem ?? notesWords(meeting.notes_state)}</p>}
       {meeting.summary && (
         <div>
           <h2 className="text-base">Summary</h2>
@@ -151,8 +162,8 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
                     <span>{task.text}</span>
                   </label>
                 )}
-                {task.who && <span>{`Who: ${task.who.text}.`}</span>}
-                {task.when && <span>{`By: ${task.when.text}.`}</span>}
+                {task.who?.text && <span>{`Who: ${task.who.text}.`}</span>}
+                {task.when?.text && <span>{`By: ${task.when.text}.`}</span>}
               </li>
             ))}
           </ul>
@@ -203,13 +214,6 @@ export function Notes({ meeting, reload }: { meeting: Meeting; reload: () => Pro
               </button>
             </form>
           )}
-        </div>
-      )}
-      {meeting.mine && meeting.notes_state === "ready" && (
-        <div>
-          <button type="button" className="button-quiet" onClick={startCorrecting}>
-            Correct the notes
-          </button>
         </div>
       )}
       <SidePanel title="Correct the notes" open={editing} onClose={() => setEditing(false)} wide>

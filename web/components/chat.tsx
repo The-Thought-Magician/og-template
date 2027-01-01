@@ -84,8 +84,8 @@ export function Chat({ insight }: { insight: Insight }) {
           ))}
         </div>
       </section>
-      {/* Outside the section, so that it also stays in view while the report is read. */}
-      <div className="sticky bottom-0 mt-4 border-t border-border bg-background pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {/* Outside the section, so that it also stays in view while the report is read. Below 1024px it stands on top of the phone's bottom bar, which is 56px high. */}
+      <div className="sticky bottom-0 mt-4 border-t max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] border-border bg-background pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {error && (
           <p role="alert" className="mb-4">
             {error}

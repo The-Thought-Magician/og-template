@@ -150,6 +150,7 @@ function Overview() {
                 <input
                   type="search"
                   aria-label="Search files"
+                  placeholder="Search files"
                   className="input pl-9"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}

@@ -43,6 +43,8 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
   const [editing, setEditing] = useState<number | null>(null);
   const [adding, setAdding] = useState<FormQuestion | null>(null);
   const [menu, setMenu] = useState(false);
+  // The page's title, text and removal sit behind Page settings, so the builder starts with the questions.
+  const [settings, setSettings] = useState(false);
   const total = design.pages.reduce((sum, item) => sum + item.questions.length, 0);
   const full = total >= MAX_QUESTIONS;
 
@@ -140,32 +142,39 @@ export function Builder({ design, index, disabled, onDesign, onPage }: { design:
         >
           Add a page
         </button>
-        <button
-          type="button"
-          className="button-quiet"
-          disabled={disabled || design.pages.length < 2 || page.questions.length > 0}
-          onClick={() => {
-            focusAfter("page");
-            onDesign(removePage(design, index));
-            onPage(Math.max(0, index - 1));
-          }}
-        >
-          Remove this page
+        <button type="button" className="button-plain" aria-expanded={settings} aria-controls={`${id}-settings`} onClick={() => setSettings(!settings)}>
+          Page settings
         </button>
       </div>
-      {page.questions.length > 0 && design.pages.length > 1 && <p className="text-muted">A page with questions cannot be removed. Move its questions first.</p>}
-      <div className="grid gap-3">
-        <div className="field">
-          <label htmlFor={`${id}-title`}>Page title</label>
-          <input id={`${id}-title`} className="input w-full" maxLength={200} value={page.title} disabled={disabled} onChange={(event) => onDesign(editPage(design, index, { title: event.target.value }))} />
-          <Talk />
+      {settings && (
+        <div id={`${id}-settings`} className="grid gap-3">
+          <div className="field">
+            <label htmlFor={`${id}-title`}>Page title</label>
+            <input id={`${id}-title`} className="input w-full" maxLength={200} value={page.title} disabled={disabled} onChange={(event) => onDesign(editPage(design, index, { title: event.target.value }))} />
+            <Talk />
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-text`}>Page text</label>
+            <textarea id={`${id}-text`} className="input w-full" rows={2} value={page.text} disabled={disabled} onChange={(event) => onDesign(editPage(design, index, { text: event.target.value }))} />
+            <Talk />
+          </div>
+          {page.questions.length > 0 && design.pages.length > 1 && <p className="text-muted">A page with questions cannot be removed. Move its questions first.</p>}
+          <div>
+            <button
+              type="button"
+              className="button-plain"
+              disabled={disabled || design.pages.length < 2 || page.questions.length > 0}
+              onClick={() => {
+                focusAfter("page");
+                onDesign(removePage(design, index));
+                onPage(Math.max(0, index - 1));
+              }}
+            >
+              Remove this page
+            </button>
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor={`${id}-text`}>Page text</label>
-          <textarea id={`${id}-text`} className="input w-full" rows={2} value={page.text} disabled={disabled} onChange={(event) => onDesign(editPage(design, index, { text: event.target.value }))} />
-          <Talk />
-        </div>
-      </div>
+      )}
       {page.questions.length === 0 ? (
         <Empty icon="clipboard-list" title="No questions on this page yet. Add one above." />
       ) : (

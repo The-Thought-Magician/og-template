@@ -24,7 +24,7 @@ test.each([
 ])("the books page offers Describe it for %s: %s", async (_, ai, role, shown) => {
   const calls = open(<TablesPage />, { ...on(ai), ...books, "GET /api/teams": () => json([team(role)]) });
   await waitFor(() => expect(calls.map((call) => call.route)).toContain("GET /api/teams/t1/books"));
-  expect(screen.queryByRole("heading", { name: "Describe it" }) !== null).toBe(shown);
+  expect(screen.queryByRole("button", { name: "Describe it" }) !== null).toBe(shown);
 });
 
 test("Describe it makes the book piece by piece and links to it", async () => {
@@ -34,9 +34,10 @@ test("Describe it makes the book piece by piece and links to it", async () => {
     "GET /api/teams": () => json([team("member")]),
     "POST /api/teams/t1/describe": made(...pieces, 'event: done\ndata: {"book":"b1","left_out":["Form: is not in this book."]}\n\n'),
   });
+  await userEvent.click(await screen.findByRole("button", { name: "Describe it" }));
   const box = await screen.findByLabelText("What do you want to track?");
   await userEvent.type(box, "Track gym members");
-  await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Describe it" })).getByRole("button", { name: "Describe it" }));
   const progress = await screen.findByRole("status", { name: "Progress" });
   expect(within(progress).getByText("Making the book Gym.")).toBeInTheDocument();
   expect(within(progress).getByText("Added the table Members.")).toBeInTheDocument();
@@ -57,15 +58,17 @@ test("a finished book with nothing left out shows no list of parts", async () =>
     "GET /api/teams": () => json([team("member")]),
     "POST /api/teams/t1/describe": made('event: done\ndata: {"book":"b1","left_out":[]}\n\n'),
   });
+  await userEvent.click(await screen.findByRole("button", { name: "Describe it" }));
   await userEvent.type(await screen.findByLabelText("What do you want to track?"), "Gym");
-  await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Describe it" })).getByRole("button", { name: "Describe it" }));
   expect(await screen.findByRole("link", { name: "Open the book" })).toBeInTheDocument();
   expect(screen.queryByText("These parts could not be made:")).toBeNull();
 });
 
 test("an example fills the box, and the button waits for some text", async () => {
   open(<TablesPage />, { ...on(true), ...books, "GET /api/teams": () => json([team("member")]) });
-  const submit = await screen.findByRole("button", { name: "Describe it" });
+  await userEvent.click(await screen.findByRole("button", { name: "Describe it" }));
+  const submit = within(await screen.findByRole("dialog", { name: "Describe it" })).getByRole("button", { name: "Describe it" });
   expect(submit).toBeDisabled();
   await userEvent.click(screen.getByRole("button", { name: EXAMPLES[1] }));
   expect(screen.getByLabelText("What do you want to track?")).toHaveValue(EXAMPLES[1]);
@@ -85,8 +88,9 @@ test("Stop keeps what is there and says so", async () => {
       { headers: { "content-type": "text/event-stream" } },
     );
   open(<TablesPage />, { ...on(true), ...books, "GET /api/teams": () => json([team("member")]), "POST /api/teams/t1/describe": hanging });
+  await userEvent.click(await screen.findByRole("button", { name: "Describe it" }));
   await userEvent.type(await screen.findByLabelText("What do you want to track?"), "Gym");
-  await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Describe it" })).getByRole("button", { name: "Describe it" }));
   await screen.findByText("Making the book Gym.");
   await userEvent.click(screen.getByRole("button", { name: "Stop" }));
   streamed?.error(new Error("The reader was stopped."));
@@ -101,8 +105,9 @@ test("a start that the limit refuses says why", async () => {
     "GET /api/teams": () => json([team("member")]),
     "POST /api/teams/t1/describe": () => json({ detail: "The AI limit of 10 requests a day is used up." }, 429),
   });
+  await userEvent.click(await screen.findByRole("button", { name: "Describe it" }));
   await userEvent.type(await screen.findByLabelText("What do you want to track?"), "Gym");
-  await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Describe it" })).getByRole("button", { name: "Describe it" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The AI limit of 10 requests a day is used up.");
 });
 
@@ -113,8 +118,9 @@ test("an error in the stream is shown as its sentence", async () => {
     "GET /api/teams": () => json([team("member")]),
     "POST /api/teams/t1/describe": made('event: error\ndata: {"detail":"The model did not answer."}\n\n'),
   });
+  await userEvent.click(await screen.findByRole("button", { name: "Describe it" }));
   await userEvent.type(await screen.findByLabelText("What do you want to track?"), "Gym");
-  await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Describe it" })).getByRole("button", { name: "Describe it" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The model did not answer.");
   await waitFor(() => expect(router.push).not.toHaveBeenCalled());
 });
@@ -144,8 +150,9 @@ test("a stream that ends before done says the connection was lost", async () => 
     "GET /api/teams": () => json([team("member")]),
     "POST /api/teams/t1/describe": made(pieces[0]),
   });
+  await userEvent.click(await screen.findByRole("button", { name: "Describe it" }));
   await userEvent.type(await screen.findByLabelText("What do you want to track?"), "Gym");
-  await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Describe it" })).getByRole("button", { name: "Describe it" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The connection was lost before the answer finished. Try again.");
 });
 
@@ -156,7 +163,8 @@ test("a start with no body says the connection was lost", async () => {
     "GET /api/teams": () => json([team("member")]),
     "POST /api/teams/t1/describe": () => new Response(null, { status: 200 }),
   });
+  await userEvent.click(await screen.findByRole("button", { name: "Describe it" }));
   await userEvent.type(await screen.findByLabelText("What do you want to track?"), "Gym");
-  await userEvent.click(screen.getByRole("button", { name: "Describe it" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Describe it" })).getByRole("button", { name: "Describe it" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The connection was lost before the answer finished. Try again.");
 });

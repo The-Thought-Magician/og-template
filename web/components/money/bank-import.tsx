@@ -65,7 +65,9 @@ export function BankImport({ ctx }: { ctx: Ctx }) {
 
   return (
     <section aria-labelledby="bank-heading" className="mt-6">
-      <h2 id="bank-heading">Bank file</h2>
+      <h2 id="bank-heading" className="text-base">
+        Bank file
+      </h2>
       <p className="mt-2 text-sm text-muted">{ctx.writable ? "Pick a CSV file from your bank. Nothing is saved until you import it." : "Only members can import a bank file."}</p>
       {ctx.writable && (
         <label className="mt-4 flex max-w-md flex-col gap-1">
@@ -73,7 +75,7 @@ export function BankImport({ ctx }: { ctx: Ctx }) {
           <input
             type="file"
             accept=".csv,text/csv"
-            className="input"
+            className="input text-center"
             disabled={busy}
             onChange={(event) => {
               const file = event.target.files?.[0];

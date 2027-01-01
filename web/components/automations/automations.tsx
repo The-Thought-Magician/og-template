@@ -195,14 +195,14 @@ function AutomationRow({
       {error && <p role="alert">{error}</p>}
       {member && !mayChange && <p className="text-muted">Only an owner can change this automation. It sends an email or calls a web address.</p>}
       {member && (
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-1">
           {mayChange && !changing && (
-            <button type="button" className="button-quiet self-start" disabled={busy} onClick={() => setChanging(true)}>
+            <button type="button" className="button-plain" disabled={busy} onClick={() => setChanging(true)}>
               Change
             </button>
           )}
           {automation.turned_on && (
-            <button type="button" className="button-quiet self-start" disabled={busy} onClick={() => switching(false, automation.test)}>
+            <button type="button" className="button-plain" disabled={busy} onClick={() => switching(false, automation.test)}>
               Turn off
             </button>
           )}
@@ -217,31 +217,36 @@ function AutomationRow({
               onYes={() => switching(true, automation.test)}
             />
           )}
-          {mayStart &&
-            (automation.turned_on && automation.test ? (
+          <details className="relative">
+            <summary className="button-plain cursor-pointer list-none">More</summary>
+            <div className="flex flex-col items-start gap-2 pt-2">
+              {mayStart &&
+                (automation.turned_on && automation.test ? (
+                  <Ask
+                    label="Turn test mode off"
+                    name={`Turn test mode off for ${automation.title}`}
+                    question={`Turn test mode off? ${turnOnWords({ steps: automation.steps, test: false }, trigger)}`}
+                    yes="Run it for real"
+                    no="Keep test mode"
+                    disabled={busy}
+                    onYes={() => switching(true, false)}
+                  />
+                ) : (
+                  <button type="button" className="button-plain" disabled={busy} onClick={() => switching(automation.turned_on, !automation.test)}>
+                    {automation.test ? "Turn test mode off" : "Use test mode"}
+                  </button>
+                ))}
               <Ask
-                label="Turn test mode off"
-                name={`Turn test mode off for ${automation.title}`}
-                question={`Turn test mode off? ${turnOnWords({ steps: automation.steps, test: false }, trigger)}`}
-                yes="Run it for real"
-                no="Keep test mode"
+                label="Delete"
+                name={`Delete ${automation.title}`}
+                question="Delete this automation and its runs? This cannot be undone."
+                yes="Delete it"
+                no="Keep it"
                 disabled={busy}
-                onYes={() => switching(true, false)}
+                onYes={() => run(() => api("DELETE", `/api/automations/${automation.id}`), `Deleted ${automation.title}.`)}
               />
-            ) : (
-              <button type="button" className="button-quiet self-start" disabled={busy} onClick={() => switching(automation.turned_on, !automation.test)}>
-                {automation.test ? "Turn test mode off" : "Use test mode"}
-              </button>
-            ))}
-          <Ask
-            label="Delete"
-            name={`Delete ${automation.title}`}
-            question="Delete this automation and its runs? This cannot be undone."
-            yes="Delete it"
-            no="Keep it"
-            disabled={busy}
-            onYes={() => run(() => api("DELETE", `/api/automations/${automation.id}`), `Deleted ${automation.title}.`)}
-          />
+            </div>
+          </details>
         </div>
       )}
       <SidePanel title={`Change ${automation.title}`} wide open={changing} onClose={() => setChanging(false)}>

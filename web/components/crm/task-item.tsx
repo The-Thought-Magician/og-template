@@ -39,7 +39,8 @@ export function TaskItem({
   const forWhom = !task.person ? "Everybody's" : task.person.id === user!.id ? "Mine" : `For ${task.person.name}`;
 
   return (
-    <li className="flex items-center gap-3 px-3 py-2 text-sm">
+    // Two tight lines, so a row is at most 52px high with a mouse.
+    <li className="flex items-center gap-3 px-3 py-1 text-sm">
       {member && (
         // The tick has a 44px area around it on a phone, so that it is easy to hit.
         <label className="flex min-h-11 min-w-11 shrink-0 items-center justify-center">
@@ -59,7 +60,7 @@ export function TaskItem({
         {member ? (
           <button
             type="button"
-            className="block max-w-full truncate py-1 text-left font-medium hover:underline pointer-coarse:py-3"
+            className="block max-w-full truncate py-0 text-left font-medium hover:underline pointer-coarse:py-3"
             aria-label={`Change ${task.text}`}
             disabled={busy}
             onClick={() => onEdit(true)}

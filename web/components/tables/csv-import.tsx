@@ -117,9 +117,9 @@ export function CsvImport({ team, books, onMade }: { team: TeamSummary; books: B
   }
 
   return (
-    <section aria-labelledby="csv-import-heading" className="mt-10">
-      <h3 id="csv-import-heading">Import a CSV file</h3>
-      <form aria-label="Import a CSV file" className="panel mt-4 flex max-w-2xl flex-col gap-4" onSubmit={make}>
+    <section aria-labelledby="csv-import-heading" className="flex flex-col">
+      <h3 id="csv-import-heading" className="text-base">Import a CSV file</h3>
+      <form aria-label="Import a CSV file" className="flex max-w-2xl flex-col gap-4" onSubmit={make}>
         <label className="flex flex-col gap-1">
           CSV file
           <input type="file" accept=".csv,text/csv" className="input py-2" disabled={busy} onChange={(event) => void chooseFile(event.target.files?.[0])} />
@@ -231,7 +231,7 @@ export function CsvImport({ team, books, onMade }: { team: TeamSummary; books: B
         {problem && <p role="alert">{problem}</p>}
       </form>
       {made && (
-        <div role="status" className="panel mt-4 flex max-w-2xl flex-col gap-3">
+        <div role="status" className="mt-4 flex max-w-2xl flex-col gap-3">
           <p>
             Made {made.rows} {made.rows === 1 ? "row" : "rows"}.
           </p>

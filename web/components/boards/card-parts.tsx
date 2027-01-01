@@ -24,13 +24,19 @@ export function nameOf(board: Pick<Board, "people">, id: string | null, name: st
   return board.people.find((person) => person.user_id === id)?.email ?? "Former member";
 }
 
-/** A part of the card under its heading. The heading can take focus when the row that had it is gone. */
-export function Part({ title, headingRef, children }: { title: string; headingRef?: Ref<HTMLHeadingElement>; children: ReactNode }) {
+/**
+ * A part of the card under its heading. The heading can take focus when the row that had it is gone.
+ * `action` sits at the right of the heading, such as an Edit button. The first part of a column has no line above it.
+ */
+export function Part({ title, headingRef, action, children }: { title: string; headingRef?: Ref<HTMLHeadingElement>; action?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-3 border-t border-border pt-5">
-      <h3 ref={headingRef} tabIndex={-1} className="text-base font-medium">
-        {title}
-      </h3>
+    <section aria-label={title} className="flex flex-col gap-3 border-t border-border pt-4 first-of-type:border-t-0 first-of-type:pt-0">
+      <div className="flex min-h-7 items-center justify-between gap-2">
+        <h3 ref={headingRef} tabIndex={-1} className="min-w-0 text-base font-medium break-words">
+          {title}
+        </h3>
+        {action}
+      </div>
       {children}
     </section>
   );

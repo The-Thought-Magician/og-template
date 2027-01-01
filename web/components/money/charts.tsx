@@ -38,7 +38,9 @@ export function Charts({ ctx }: { ctx: Ctx }) {
 
   return (
     <section aria-labelledby="charts-heading" className="mt-6">
-      <h2 id="charts-heading">Charts</h2>
+      <h2 id="charts-heading" className="text-base">
+        Charts
+      </h2>
       <fieldset className="mt-4 flex flex-wrap gap-4">
         <legend>Period</legend>
         <label className="flex flex-col gap-1">

@@ -86,43 +86,51 @@ export function BudgetLine({ ctx, month, row, onSaved }: { ctx: Ctx; month: stri
   }
 
   return (
-    <li className="flex flex-col gap-3 py-4">
-      <h3 className="flex flex-wrap items-center gap-2 text-base">
-        {row.title}
-        {row.archived && <span className="text-sm font-normal text-muted">Archived</span>}
-      </h3>
-      {row.budget !== null && (
-        <div role="img" aria-label={words} className="h-3 w-full max-w-md overflow-hidden rounded-full bg-border">
-          <div className={`h-full ${row.over ? "bg-danger" : "bg-accent"}`} style={{ width: `${percent}%` }} />
+    // One row: the name, bar and figures on the left; Change and Remove on the right, under them on a phone.
+    <li className="px-3 py-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1.5">
+          <h3 className="flex flex-wrap items-center gap-2 text-sm font-medium">
+            {row.title}
+            {row.archived && <span className="font-normal text-muted">Archived</span>}
+          </h3>
+          {row.budget !== null && (
+            <div role="img" aria-label={words} className="h-1 w-full max-w-md overflow-hidden rounded-full bg-border">
+              <div className={`h-full ${row.over ? "bg-danger" : "bg-accent"}`} style={{ width: `${percent}%` }} />
+            </div>
+          )}
+          <p className="text-sm">{words}</p>
+          {note && <p className="text-xs text-muted">{note}</p>}
         </div>
-      )}
-      <p>{words}</p>
-      {note && <p>{note}</p>}
-      {canSet && !editing && (
-        <button
-          ref={changeButton}
-          type="button"
-          className="button-quiet self-start"
-          aria-label={`${row.budget === null ? "Set a budget" : "Change the budget"} for ${row.title}`}
-          disabled={busy}
-          onClick={open}
-        >
-          {row.budget === null ? "Set a budget" : "Change"}
-        </button>
-      )}
-      {canSet && !editing && budgetId !== null && (
-        <Ask
-          label="Remove this budget"
-          name={`Remove this budget for ${row.title}`}
-          question={removeBudgetQuestion(row, month)}
-          yes="Remove it"
-          no="Keep it"
-          disabled={busy}
-          onYes={() => remove(budgetId)}
-        />
-      )}
+        {canSet && !editing && (
+          <div className="flex max-w-md shrink-0 flex-wrap items-start justify-end gap-1">
+            <button
+              ref={changeButton}
+              type="button"
+              className="button-plain"
+              aria-label={`${row.budget === null ? "Set a budget" : "Change the budget"} for ${row.title}`}
+              disabled={busy}
+              onClick={open}
+            >
+              {row.budget === null ? "Set a budget" : "Change"}
+            </button>
+            {budgetId !== null && (
+              <Ask
+                label="Remove this budget"
+                name={`Remove this budget for ${row.title}`}
+                question={removeBudgetQuestion(row, month)}
+                yes="Remove it"
+                no="Keep it"
+                disabled={busy}
+                onYes={() => remove(budgetId)}
+                plain
+              />
+            )}
+          </div>
+        )}
+      </div>
       {canSet && editing && (
-        <form className="flex flex-wrap items-end gap-3" onSubmit={save} aria-label={`Set the budget for ${row.title}`}>
+        <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={save} aria-label={`Set the budget for ${row.title}`}>
           <label className="flex flex-col gap-1">
             Budget for {row.title}
             <input ref={amountBox} className="input w-40" inputMode="decimal" required disabled={busy} value={amount} onChange={(event) => setAmount(event.target.value)} />
@@ -131,16 +139,16 @@ export function BudgetLine({ ctx, month, row, onSaved }: { ctx: Ctx; month: stri
             <input type="checkbox" disabled={busy} checked={carry} onChange={(event) => setCarry(event.target.checked)} />
             Carry money over from earlier months
           </label>
-          <button className="button-quiet" disabled={busy}>
+          <button className="button" disabled={busy}>
             Save the budget
           </button>
-          <button type="button" className="button-quiet" disabled={busy} onClick={() => setEditing(false)}>
+          <button type="button" className="button-plain" disabled={busy} onClick={() => setEditing(false)}>
             Cancel
           </button>
         </form>
       )}
-      {news && <p role="status">{news}</p>}
-      {error && <p role="alert">{error}</p>}
+      {news && <p role="status" className="mt-2 text-sm">{news}</p>}
+      {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
     </li>
   );
 }

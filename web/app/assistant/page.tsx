@@ -90,6 +90,12 @@ function Desk() {
   };
 
   const tabs = SECTIONS.map((section) => ({ key: section.key, title: section.title, href: `/assistant?show=${section.key}` }));
+  const spending = data && (
+    <p>
+      AI spending today: ${data.budget.spent_usd} of ${data.budget.limit_usd}
+      <span className="block text-xs text-muted">The day is counted in {data.budget.timezone}.</span>
+    </p>
+  );
 
   return (
     <Page
@@ -111,10 +117,8 @@ function Desk() {
         {!data && !error && <p role="status">Loading</p>}
         {data && (
           <>
-            <p>
-              AI spending today: ${data.budget.spent_usd} of ${data.budget.limit_usd}
-              <span className="block text-xs text-muted">The day is counted in {data.budget.timezone}.</span>
-            </p>
+            {/* On the chat tab this line sits in the chat's head row, beside New chat. */}
+            {show !== "chat" && spending}
             {data.stopped && (
               <p role="status" className="font-medium">
                 Stopped. No tool, reminder or scheduled prompt runs until you turn it on.
@@ -125,9 +129,9 @@ function Desk() {
                 {outcome}
               </p>
             )}
-            {(show === "chat" || data.approvals.length > 0) && <Approvals approvals={data.approvals} busy={busy} act={act} />}
+            {data.approvals.length > 0 && <Approvals approvals={data.approvals} busy={busy} act={act} />}
             {show === "chat" && (
-              <AssistantChat messages={data.messages} stopped={data.stopped} voiceSeconds={data.voice_seconds} reload={load} />
+              <AssistantChat messages={data.messages} stopped={data.stopped} voiceSeconds={data.voice_seconds} reload={load} spending={spending} />
             )}
             {show === "schedule" && <Schedule reminders={data.reminders} events={data.events} busy={busy} act={act} />}
             {show === "google" && (

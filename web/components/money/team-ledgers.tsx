@@ -46,7 +46,7 @@ export function TeamLedgers({ team }: { team: TeamSummary }) {
   return (
     <section aria-label={team.name} className="mt-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2>{team.name}</h2>
+        <h2 className="text-base">{team.name}</h2>
         {member && ledgers && (
           <button type="button" className="button" onClick={() => setAdding(true)}>
             <Icon name="plus" />
@@ -74,11 +74,11 @@ export function TeamLedgers({ team }: { team: TeamSummary }) {
           {active.length === 0 && <p className="mt-3">{member ? "No ledgers yet. Make one with New ledger." : "No ledgers yet."}</p>}
           <ul className="list mt-3">
             {active.map((ledger) => (
-              <li key={ledger.id} className="flex min-h-11 flex-wrap items-center gap-2 px-3 py-2">
-                <Link href={`/money/${ledger.id}`} className="link">
-                  {ledger.title}
+              <li key={ledger.id}>
+                <Link href={`/money/${ledger.id}`} className="list-row">
+                  <span className="min-w-0 flex-1 truncate font-medium">{ledger.title}</span>
+                  <span className="text-xs text-muted">{ledger.currency}</span>
                 </Link>
-                <span className="text-sm text-muted">{ledger.currency}</span>
               </li>
             ))}
           </ul>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Empty } from "@/components/empty";
 import { useSession } from "@/components/session";
 import { listEntries, type ApiError, type Entry, type EntryPage } from "@/lib/api";
 import { entriesQuery, moneyWords, type Ctx } from "@/lib/money";
@@ -64,12 +65,12 @@ export function Claims({ ctx }: { ctx: Ctx }) {
 
   return (
     <section aria-labelledby="claims-heading" className="mt-6">
-      <h2 id="claims-heading" ref={heading} tabIndex={-1}>
+      <h2 id="claims-heading" ref={heading} tabIndex={-1} className="text-base">
         Claims
       </h2>
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Claims by state">
         {TABS.map((tab) => (
-          <button key={tab.state} type="button" className="button-quiet" aria-pressed={tab.state === state} onClick={() => setState(tab.state)}>
+          <button key={tab.state} type="button" className={tab.state === state ? "button" : "button-quiet"} aria-pressed={tab.state === state} onClick={() => setState(tab.state)}>
             {tab.words}
           </button>
         ))}
@@ -94,23 +95,28 @@ export function Claims({ ctx }: { ctx: Ctx }) {
           <p className="mt-4">
             {page.count} {page.count === 1 ? "claim" : "claims"} {TABS.find((tab) => tab.state === state)!.words.toLowerCase()}. {money(page.totals.spending)} in total.
           </p>
-          {page.count === 0 && <p className="mt-4">No claims here. To ask to be paid back, open an entry you paid and choose Pay me back.</p>}
-          <ul className="list mt-2">
-            {page.entries.map((entry) => (
-              <ClaimRow
-                key={entry.id}
-                ctx={ctx}
-                entry={entry}
-                decidable={canDecide(entry)}
-                onDone={(message) => {
-                  setNews(message);
-                  setVersion((count) => count + 1);
-                  // The claim leaves this state, so its button goes: focus moves to the heading.
-                  heading.current?.focus();
-                }}
-              />
-            ))}
-          </ul>
+          {page.count === 0 ? (
+            <div className="mt-4">
+              <Empty icon="banknote" title="No claims here. To ask to be paid back, open an entry you paid and choose Pay me back." />
+            </div>
+          ) : (
+            <ul className="list mt-2">
+              {page.entries.map((entry) => (
+                <ClaimRow
+                  key={entry.id}
+                  ctx={ctx}
+                  entry={entry}
+                  decidable={canDecide(entry)}
+                  onDone={(message) => {
+                    setNews(message);
+                    setVersion((count) => count + 1);
+                    // The claim leaves this state, so its button goes: focus moves to the heading.
+                    heading.current?.focus();
+                  }}
+                />
+              ))}
+            </ul>
+          )}
           {page.entries.length < page.count && (
             <button type="button" className="button-quiet mt-4" disabled={loading} onClick={() => showMore(page)}>
               Show more

@@ -21,7 +21,7 @@ export function Settings({ design, closedBy, busy, onDesign, onOpen }: { design:
   return (
     <div className="grid max-w-xl gap-8">
       <fieldset className="grid gap-3">
-        <legend className="text-base font-medium">Look</legend>
+        <legend className="mb-2 text-base font-medium">Look</legend>
         <label htmlFor={field("colour")}>Colour</label>
         <select id={field("colour")} className="input" value={design.colour} disabled={busy} onChange={(event) => set({ colour: event.target.value })}>
           {colours.map((colour) => (
@@ -38,7 +38,7 @@ export function Settings({ design, closedBy, busy, onDesign, onOpen }: { design:
         <Talk />
       </fieldset>
       <fieldset className="grid gap-3">
-        <legend className="text-base font-medium">At the end</legend>
+        <legend className="mb-2 text-base font-medium">At the end</legend>
         <label htmlFor={field("end-title")}>Title of the end page</label>
         <input id={field("end-title")} className="input" maxLength={200} value={design.end.title} disabled={busy} onChange={(event) => set({ end: { ...design.end, title: event.target.value } })} />
         <Talk />
@@ -49,7 +49,7 @@ export function Settings({ design, closedBy, busy, onDesign, onOpen }: { design:
         <input id={field("go-to")} type="url" className="input" maxLength={2000} value={design.go_to ?? ""} disabled={busy} onChange={(event) => set({ go_to: event.target.value === "" ? null : event.target.value })} />
       </fieldset>
       <fieldset className="grid gap-3">
-        <legend className="text-base font-medium">Answers</legend>
+        <legend className="mb-2 text-base font-medium">Answers</legend>
         <label htmlFor={field("opens")}>Opens at (empty: at once)</label>
         <input id={field("opens")} type="datetime-local" className="input" value={localTime(design.opens_at)} disabled={busy} onChange={(event) => set({ opens_at: isoTime(event.target.value) })} />
         <label htmlFor={field("closes")}>Closes at (empty: never by the clock)</label>
@@ -79,7 +79,7 @@ export function Settings({ design, closedBy, busy, onDesign, onOpen }: { design:
         )}
       </fieldset>
       <fieldset className="grid gap-3">
-        <legend className="text-base font-medium">Quiz</legend>
+        <legend className="mb-2 text-base font-medium">Quiz</legend>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={design.quiz} disabled={busy} onChange={(event) => set({ quiz: event.target.checked, quiz_answers: event.target.checked ? design.quiz_answers : false })} />
           This form is a quiz: each right answer scores a point
@@ -90,7 +90,7 @@ export function Settings({ design, closedBy, busy, onDesign, onOpen }: { design:
         </label>
       </fieldset>
       <fieldset className="grid gap-3">
-        <legend className="text-base font-medium">Opening by hand</legend>
+        <legend className="mb-2 text-base font-medium">Opening by hand</legend>
         <p>{closedBy ? CLOSED_WORDS[closedBy] : "Open"}</p>
         <div>
           <button type="button" className="button" disabled={busy} onClick={() => onOpen(closedBy !== null)}>

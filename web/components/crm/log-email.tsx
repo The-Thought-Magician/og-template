@@ -29,7 +29,7 @@ export function LogEmail(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="button-quiet min-h-11 self-start" onClick={() => setOpen(true)}>
+      <button type="button" className="button-quiet self-start" onClick={() => setOpen(true)}>
         Log an email
       </button>
       <SidePanel wide title="Log an email" open={open} onClose={() => setOpen(false)}>

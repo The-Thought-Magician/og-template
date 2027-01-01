@@ -6,7 +6,6 @@ export function Approvals({ approvals, busy, act }: { approvals: Approval[]; bus
   return (
     <section aria-labelledby="approvals" className="flex shrink-0 flex-col gap-3">
       <h2 id="approvals" className="text-base">Waiting for you</h2>
-      {approvals.length === 0 && <p className="text-muted">Nothing is waiting.</p>}
       <ul className="flex flex-col gap-3">
         {approvals.map((approval) => (
           <li key={approval.id} className="panel min-w-0">

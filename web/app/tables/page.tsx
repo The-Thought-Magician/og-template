@@ -67,6 +67,9 @@ function TeamBooks({ team }: { team: TeamSummary }) {
   const [busy, setBusy] = useState(false);
   // The form for a new book opens in a panel, so the list of books stays the page.
   const [making, setMaking] = useState(false);
+  // The CSV import and the AI description open in panels too, so the list of books stays the page.
+  const [importing, setImporting] = useState(false);
+  const [describing, setDescribing] = useState(false);
   const [templates, setTemplates] = useState<BookTemplates | null>(null);
   // The template a new book starts from: "ours:" and our key, "team:" and the template's id, or "" for an empty book.
   const [start, setStart] = useState("");
@@ -129,10 +132,20 @@ function TeamBooks({ team }: { team: TeamSummary }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base">{team.name}</h2>
         {member && (
-          <button type="button" className="button" onClick={() => setMaking(true)}>
-            <Icon name="plus" />
-            New book
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {config.ai && (
+              <button type="button" className="button-quiet" onClick={() => setDescribing(true)}>
+                Describe it
+              </button>
+            )}
+            <button type="button" className="button-quiet" onClick={() => setImporting(true)}>
+              Import a CSV file
+            </button>
+            <button type="button" className="button" onClick={() => setMaking(true)}>
+              <Icon name="plus" />
+              New book
+            </button>
+          </div>
         )}
       </div>
       {error && (
@@ -269,8 +282,16 @@ function TeamBooks({ team }: { team: TeamSummary }) {
               </button>
             </form>
           </SidePanel>
-          {member && config.ai && <DescribeBook team={team} onMade={load} />}
-          {member && <CsvImport team={team} books={all} onMade={load} />}
+          {member && config.ai && (
+            <SidePanel title="Describe it" open={describing} onClose={() => setDescribing(false)}>
+              <DescribeBook team={team} onMade={load} />
+            </SidePanel>
+          )}
+          {member && (
+            <SidePanel title="Import a CSV file" wide open={importing} onClose={() => setImporting(false)}>
+              <CsvImport team={team} books={all} onMade={load} />
+            </SidePanel>
+          )}
         </>
       )}
     </section>

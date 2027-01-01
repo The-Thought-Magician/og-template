@@ -230,6 +230,7 @@ test("asks about a changed checklist title and a new checklist title", async () 
 
 test("asks about a new checklist title", async () => {
   mount(sheet({ checklists: [] }));
+  await userEvent.click(await screen.findByRole("button", { name: "New checklist" }));
   await userEvent.type(await screen.findByRole("textbox", { name: "Title of the new checklist" }), "Trip");
   cancel(await dialog());
   asks("the checklist title");

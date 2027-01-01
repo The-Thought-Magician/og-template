@@ -43,36 +43,37 @@ export function Share({ board, act }: { board: Board; act: Act }) {
         <p>Anyone with the link can read this board without signing in. They see names, never email addresses.</p>
         {link && (
           <div className="panel flex flex-col gap-3">
-            <label className="flex flex-col gap-1">
-              Link to this board
-              <input className="input" readOnly value={link} onFocus={(event) => event.target.select()} />
-            </label>
+            <div className="flex items-end gap-2">
+              <label className="flex min-w-0 flex-1 flex-col gap-1">
+                Link to this board
+                <input className="input" readOnly value={link} onFocus={(event) => event.target.select()} />
+              </label>
+              <button type="button" className="button-quiet shrink-0" onClick={copy}>
+                Copy the link
+              </button>
+            </div>
             <p className="text-sm text-muted">The link is shown only now.</p>
-            <button type="button" className="button-quiet self-start" onClick={copy}>
-              Copy the link
-            </button>
             {copied && <p role="status">{copied}</p>}
           </div>
         )}
         {board.shared ? (
           <>
             <p>The link is on. Its address is not shown again.</p>
-            <div className="flex flex-col gap-1">
-              <div>
-                <button type="button" className="button" disabled={busy} onClick={make}>
-                  Make a new link
-                </button>
-              </div>
-              <p className="text-sm text-muted">The old link stops working.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="button" disabled={busy} onClick={make}>
+                Make a new link
+              </button>
+              <Ask
+                plain
+                label="Stop sharing"
+                question="Stop sharing this board? Its link stops working."
+                yes="Yes, stop"
+                no="Keep sharing"
+                disabled={busy}
+                onYes={stop}
+              />
             </div>
-            <Ask
-              label="Stop sharing"
-              question="Stop sharing this board? Its link stops working."
-              yes="Yes, stop"
-              no="Keep sharing"
-              disabled={busy}
-              onYes={stop}
-            />
+            <p className="text-sm text-muted">The old link stops working.</p>
           </>
         ) : (
           <div>

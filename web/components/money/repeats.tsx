@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Ask } from "@/components/ask";
+import { Empty } from "@/components/empty";
 import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session";
 import { SidePanel } from "@/components/side-panel";
@@ -56,7 +57,7 @@ export function Repeats({ ctx }: { ctx: Ctx }) {
   return (
     <section aria-labelledby="repeats-heading" className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="repeats-heading" tabIndex={-1}>
+        <h2 id="repeats-heading" tabIndex={-1} className="text-base">
           Repeating entries
         </h2>
         {ctx.writable && (
@@ -81,7 +82,11 @@ export function Repeats({ ctx }: { ctx: Ctx }) {
           Loading
         </p>
       )}
-      {repeats && repeats.length === 0 && <p className="mt-4">No repeating entries yet. Add one with New repeating entry.</p>}
+      {repeats && repeats.length === 0 && (
+        <div className="mt-4">
+          <Empty icon="repeat" title="No repeating entries yet. Add one with New repeating entry." />
+        </div>
+      )}
       {repeats && repeats.length > 0 && (
         <ul className="list mt-4">
           {repeats.map((repeat) => (

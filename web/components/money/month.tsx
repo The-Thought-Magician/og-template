@@ -64,8 +64,8 @@ function Month({ ctx, month }: { ctx: Ctx; month: string }) {
       {ready && (
         <>
           <Totals ctx={ctx} month={month} version={version} />
-          {/* The room at the end is for the round button on a phone, so the last entry is not under it. */}
-          <div className="mt-6 grid gap-8 max-lg:pb-24 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          {/* The room under the list is for the round button on a phone, so the last entry is not under it. */}
+          <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <EntryList ctx={ctx} month={month} version={version} onChanged={bump} />
             <MonthSide ctx={ctx} month={month} version={version} />
           </div>

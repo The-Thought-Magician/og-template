@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ViewMenu } from "@/components/tables/view-menu";
 import type { Book, BookTable, Role, TableColumn, TableView } from "@/lib/api";
+import { EMPTY_DRAFT } from "@/lib/table-filter";
 import { json, open } from "./server";
 import { router } from "./navigation";
 
@@ -48,7 +49,7 @@ async function setup(options: { role?: Role; views?: TableView[]; view?: TableVi
       return false;
     }
   });
-  const calls = open(<ViewMenu book={book(options.role ?? "member", views)} table={table(views)} view={options.view ?? grid} act={act} />, options.routes);
+  const calls = open(<ViewMenu book={book(options.role ?? "member", views)} table={table(views)} view={options.view ?? grid} act={act} draft={EMPTY_DRAFT} search="" />, options.routes);
   await waitFor(() => expect(screen.queryByText("Loading")).toBeNull());
   return { act, calls, user: userEvent.setup() };
 }
@@ -59,9 +60,13 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, name: "Columns
 }
 
 describe("who sees the menu", () => {
-  test("a viewer sees no view settings at all", () => {
-    const { container } = render(<ViewMenu book={book("viewer", [grid])} table={table([grid])} view={grid} act={vi.fn()} />);
-    expect(container).toBeEmptyDOMElement();
+  test("a viewer sees only More, with the export, and no settings", async () => {
+    await setup({ role: "viewer" });
+    expect(screen.queryByRole("button", { name: "Columns" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("button", { name: "Export as CSV" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save as template" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "View name" })).toBeNull();
   });
 });
 

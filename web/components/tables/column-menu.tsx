@@ -45,7 +45,7 @@ export function ColumnMenu({ book, table, view, column, order, act, files }: Pro
 
   return (
     <div className="relative">
-      <button type="button" className="button-quiet min-h-9 max-w-full px-2 py-1 font-medium" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+      <button type="button" className="button-plain max-w-full font-medium" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         {column.title}
       </button>
       {open && (

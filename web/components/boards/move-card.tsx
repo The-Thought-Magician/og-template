@@ -68,13 +68,13 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
     <>
       <form
         aria-label="Move the card"
-        className="mt-3 flex flex-wrap items-end gap-3"
+        className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           onMove(listNow, beforeNow);
         }}
       >
-        <label className="flex flex-col gap-1">
+        <label className="flex w-full flex-col gap-1">
           Board
           <select className="input" value={boardId} onChange={(event) => pickBoard(event.target.value)}>
             {choices.map((item) => (
@@ -84,7 +84,7 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 flex-1 flex-col gap-1">
           List
           <select
             className="input"
@@ -101,7 +101,7 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex w-24 flex-col gap-1">
           Position
           <select className="input" value={position} onChange={(event) => setBefore(others[Number(event.target.value) - 1]?.id ?? null)}>
             {Array.from({ length: others.length + 1 }, (_, index) => (

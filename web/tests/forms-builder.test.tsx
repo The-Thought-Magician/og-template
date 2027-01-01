@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import FormPageRoute from "@/app/forms/[id]/page";
 import { type FormDesign, type FormQuestion, type Role } from "@/lib/api";
 import { blankDesign } from "@/lib/form-design";
@@ -119,6 +119,7 @@ describe("the builder of a form", () => {
     builder();
     await user_.click(await screen.findByRole("button", { name: "Add a page" }));
     expect(screen.getByLabelText("Page")).toHaveValue("2");
+    await user_.click(screen.getByRole("button", { name: "Page settings" }));
     await user_.type(screen.getByLabelText("Page title"), "Last");
     await user_.type(screen.getByLabelText("Page text"), "Thanks");
     expect(screen.getByRole("option", { name: "Page 3: Last" })).toBeInTheDocument();
@@ -130,6 +131,7 @@ describe("the builder of a form", () => {
   test("a page with questions cannot be removed, an empty page can, and the only page cannot", async () => {
     const user_ = userEvent.setup();
     builder();
+    await user_.click(await screen.findByRole("button", { name: "Page settings" }));
     expect(await screen.findByRole("button", { name: "Remove this page" })).toBeDisabled();
     expect(screen.getByText("A page with questions cannot be removed. Move its questions first.")).toBeInTheDocument();
     await user_.selectOptions(screen.getByLabelText("Page"), "1");
@@ -303,11 +305,21 @@ describe("saving the design", () => {
 });
 
 describe("leaving with changes", () => {
+  // The side menu has the link to the Forms list, and the form's page has none of its own now. A link of that kind is put on the page.
+  let forms: HTMLAnchorElement;
+  beforeEach(() => {
+    forms = document.createElement("a");
+    forms.href = "/forms";
+    forms.textContent = "Forms";
+    document.body.append(forms);
+  });
+  afterEach(() => forms.remove());
+
   test("asks first, and stays when asked to", async () => {
     const user_ = userEvent.setup();
     builder();
     await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
-    await user_.click(screen.getByRole("link", { name: "Back to forms" }));
+    await user_.click(forms);
     expect(await screen.findByRole("button", { name: "Leave without saving" })).toBeInTheDocument();
     await user_.click(screen.getByRole("button", { name: "Stay here" }));
     expect(screen.queryByRole("button", { name: "Leave without saving" })).not.toBeInTheDocument();
@@ -317,14 +329,14 @@ describe("leaving with changes", () => {
     const user_ = userEvent.setup();
     builder();
     await user_.selectOptions(await screen.findByRole("combobox", { name: "More actions for Your name" }), "remove");
-    await user_.click(screen.getByRole("link", { name: "Back to forms" }));
+    await user_.click(forms);
     await user_.click(await screen.findByRole("button", { name: "Leave without saving" }));
     expect(router.push).toHaveBeenCalledWith("/forms");
   });
 
   test("a page with changes warns before it is shut", async () => {
     builder();
-    await screen.findByRole("link", { name: "Back to forms" });
+    await screen.findByRole("combobox", { name: "More actions for Your name" });
     const clean = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(clean);
     expect(clean.defaultPrevented).toBe(false);
@@ -337,7 +349,7 @@ describe("leaving with changes", () => {
 
   test("a link out is followed when nothing has changed", async () => {
     builder();
-    const link = await screen.findByRole("link", { name: "Back to forms" });
+    const link = forms;
     expect(fireEvent.click(link)).toBe(true);
     expect(screen.queryByRole("button", { name: "Leave without saving" })).not.toBeInTheDocument();
   });
@@ -432,6 +444,7 @@ describe("the focus and the drag of the builder", () => {
     expect(rows().at(-1)).toHaveTextContent("Age");
     await user_.click(screen.getByRole("button", { name: "Add a page" }));
     expect(screen.getByLabelText("Page")).toHaveFocus();
+    await user_.click(screen.getByRole("button", { name: "Page settings" }));
     await user_.click(screen.getByRole("button", { name: "Remove this page" }));
     expect(screen.getByLabelText("Page")).toHaveFocus();
   });
@@ -492,12 +505,14 @@ describe("a viewer and a member of the team", () => {
     await user_.click(screen.getByRole("link", { name: "Settings" }));
     expect(screen.queryByRole("button", { name: "Leave without saving" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save the form" })).toBeEnabled();
-    const home = screen.getByRole("link", { name: "Back to forms" });
-    home.setAttribute("href", "/account");
+    const home = document.createElement("a");
+    home.href = "/account";
+    document.body.append(home);
     await user_.click(home);
     expect(await screen.findByRole("button", { name: "Leave without saving" })).toBeInTheDocument();
     await user_.click(screen.getByRole("button", { name: "Leave without saving" }));
     expect(router.push).toHaveBeenLastCalledWith("/account");
+    home.remove();
   });
 });
 

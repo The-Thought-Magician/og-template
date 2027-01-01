@@ -6,8 +6,12 @@ import { Ask } from "@/components/ask";
 import { SidePanel } from "@/components/side-panel";
 import { Talk } from "@/components/talk";
 import { api, type Book, type BookTable, type TableView } from "@/lib/api";
+import type { Draft } from "@/lib/table-filter";
 import { groupable } from "@/lib/table-views";
 import { contextOf, orderedColumns } from "@/lib/tables";
+import { SaveTemplate } from "./book-template";
+import { ExportCsv } from "./csv-export";
+import { FormsPanel } from "./forms";
 import { NewView } from "./view-form";
 import { ViewShare } from "./view-share";
 import type { BookAct } from "./use-book";
@@ -19,15 +23,15 @@ const HEIGHTS = [
 ];
 
 /**
- * The two settings buttons of the open view, for the toolbar: Columns shows and orders the columns, and More holds
- * the rest, the name, the place, the grouping, the row height, the public link and a new view. Each opens in a panel.
- * Viewers see neither button.
+ * The two buttons of the open view, for the toolbar: Columns shows and orders the columns, and More holds the rest: the
+ * name, the place, the grouping, the row height, the public link and a new view; then the export, the book's forms and,
+ * for a member, the template. Each opens in a panel. A viewer sees only More, with the export and the forms.
  */
-export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTable; view: TableView; act: BookAct }) {
+export function ViewMenu({ book, table, view, act, draft, search }: { book: Book; table: BookTable; view: TableView; act: BookAct; draft: Draft; search: string }) {
   const router = useRouter();
   const [panel, setPanel] = useState<"columns" | "more" | null>(null);
   const [title, setTitle] = useState(view.title);
-  if (book.role === "viewer") return null;
+  const member = book.role !== "viewer";
 
   const ctx = contextOf(book, Intl.DateTimeFormat().resolvedOptions().timeZone);
   const views = table.views;
@@ -56,13 +60,15 @@ export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTa
 
   return (
     <>
-      <button type="button" className="button-quiet" aria-haspopup="dialog" onClick={() => setPanel("columns")}>
-        Columns
-      </button>
+      {member && (
+        <button type="button" className="button-quiet" aria-haspopup="dialog" onClick={() => setPanel("columns")}>
+          Columns
+        </button>
+      )}
       <button type="button" className="button-quiet" aria-haspopup="dialog" onClick={() => setPanel("more")}>
         More
       </button>
-      <SidePanel title="Columns" open={panel === "columns"} onClose={() => setPanel(null)}>
+      <SidePanel title="Columns" open={member && panel === "columns"} onClose={() => setPanel(null)}>
         <div className="flex flex-col gap-6">
           <fieldset className="flex flex-col gap-2">
             <legend className="font-medium">Columns shown</legend>
@@ -103,8 +109,10 @@ export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTa
           </div>
         </div>
       </SidePanel>
-      <SidePanel title="Change this view" open={panel === "more"} onClose={() => setPanel(null)}>
+      <SidePanel title="More" open={panel === "more"} onClose={() => setPanel(null)}>
         <div className="flex flex-col gap-6">
+          {member && (
+          <>
           <form className="field" onSubmit={rename}>
             <label className="field">
               View name
@@ -174,6 +182,11 @@ export function ViewMenu({ book, table, view, act }: { book: Book; table: BookTa
             onYes={() => act(() => api("DELETE", `/api/views/${view.id}`), `Removed ${view.title}.`).then((worked) => worked && router.replace(`/tables/${book.id}?table=${table.id}`))}
           />
           <NewView book={book} table={table} ctx={ctx} act={act} />
+          </>
+          )}
+          <ExportCsv table={table} view={view} draft={draft} search={search} />
+          <FormsPanel book={book} table={table} />
+          {member && <SaveTemplate book={book} act={act} />}
         </div>
       </SidePanel>
     </>

@@ -267,10 +267,10 @@ export function Grid(props: GridProps) {
   const cols = columns.length + 1;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <Here words={(person) => gridWords(person, rows.map((item) => item.id), Object.fromEntries(columns.map((column) => [column.id, column.title])))} />
       {/* The grid scrolls inside its own frame, so the head and the first column stay in view while the rows move. */}
-      <div className="relative max-h-[calc(100dvh-13rem)] min-h-48 overflow-auto rounded-lg border border-border">
+      <div className="relative min-h-0 flex-1 overflow-auto rounded-lg border border-border">
         <table role="grid" aria-rowcount={total + 1} aria-colcount={cols} className="w-max min-w-full border-collapse text-left" onKeyDown={onKeyDown} onCopy={onCopy} onPaste={(event) => void onPaste(event)}>
           <thead>
             <tr role="row" aria-rowindex={1}>
@@ -338,12 +338,12 @@ export function Grid(props: GridProps) {
                         </span>
                       )}
                       {record && (
-                        <Link href={record(row.id)} className="link min-h-9 px-2 py-1 text-sm" aria-label={`Record of row ${index + 1}`}>
+                        <Link href={record(row.id)} className="link px-2 text-sm" aria-label={`Record of row ${index + 1}`}>
                           Record
                         </Link>
                       )}
-                      <button type="button" className="button-quiet min-h-9 px-2 py-1 text-sm" aria-label={`Open row ${index + 1}`} onClick={() => open(row.id)}>
-                        Open
+                      <button type="button" className="icon-button" aria-label={`Open row ${index + 1}`} title="Open" onClick={() => open(row.id)}>
+                        <Icon name="expand" />
                       </button>
                     </span>
                   </td>
@@ -402,35 +402,36 @@ export function Grid(props: GridProps) {
         </table>
       </div>
       {note && <p role="status">{note}</p>}
-      <p className="text-sm text-muted">
-        {total === 1 ? "1 row" : `${total} rows`}
-        {hasMore ? ", and more below" : ""}.
-      </p>
-      {hasMore && (
-        <button type="button" className="button-quiet self-start" onClick={more}>
-          Show more rows
-        </button>
-      )}
-      {member && (
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="button-quiet" onClick={() => void add(1)}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {member && (
+          <button type="button" className="button-plain" onClick={() => void add(1)}>
+            <Icon name="plus" />
             Add a row
           </button>
-          {selectedRows.length > 0 && (
-            <Ask
-              label={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
-              name={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
-              question={`Remove ${counted(selectedRows.length, "row", "rows")}? They cannot be brought back.`}
-              yes="Remove the rows"
-              no="Keep them"
-              disabled={false}
-              onYes={async () => {
-                if (await remove(selectedRows.map((row) => row.id), `Removed ${counted(selectedRows.length, "row", "rows")}.`)) setPicked(new Set());
-              }}
-            />
-          )}
-        </div>
-      )}
+        )}
+        <p className="text-sm text-muted">
+          {total === 1 ? "1 row" : `${total} rows`}
+          {hasMore ? ", and more below" : ""}.
+        </p>
+        {hasMore && (
+          <button type="button" className="button-plain" onClick={more}>
+            Show more rows
+          </button>
+        )}
+        {member && selectedRows.length > 0 && (
+          <Ask
+            label={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
+            name={`Remove ${counted(selectedRows.length, "selected row", "selected rows")}`}
+            question={`Remove ${counted(selectedRows.length, "row", "rows")}? They cannot be brought back.`}
+            yes="Remove the rows"
+            no="Keep them"
+            disabled={false}
+            onYes={async () => {
+              if (await remove(selectedRows.map((row) => row.id), `Removed ${counted(selectedRows.length, "row", "rows")}.`)) setPicked(new Set());
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

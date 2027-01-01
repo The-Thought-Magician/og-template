@@ -63,17 +63,20 @@ export function Settings({ ctx }: { ctx: Ctx }) {
 
   return (
     <section aria-labelledby="settings-heading" className="mt-6 flex flex-col gap-8">
-      <h2 id="settings-heading">Settings</h2>
+      <h2 id="settings-heading" className="text-base">
+        Settings
+      </h2>
       {news && <p role="status">{news}</p>}
       {error && <p role="alert">{error}</p>}
       {ctx.writable ? (
-        <form className="panel flex max-w-md flex-col gap-4" onSubmit={saveName} aria-label="The name">
-          <label className="flex flex-col gap-1">
+        // The name and its Save button share one row; on a phone the button goes under the box.
+        <form className="flex max-w-xl flex-wrap items-end gap-3" onSubmit={saveName} aria-label="The name">
+          <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
             Name
             <input className="input" required maxLength={200} disabled={busy} value={title} onChange={(event) => setTitle(event.target.value)} />
             <Talk />
           </label>
-          <button className="button self-start" disabled={busy}>
+          <button className="button" disabled={busy}>
             Save the name
           </button>
         </form>
@@ -92,35 +95,41 @@ export function Settings({ ctx }: { ctx: Ctx }) {
         Currency: {ledger.currency}.
         {ledger.has_entries ? " It cannot change once the ledger has an entry." : ""}
       </p>
-      {ctx.member && (
-        <div className="flex flex-col items-start gap-3">
-          {ledger.archived ? (
-            <button type="button" className="button" disabled={busy} onClick={() => run(() => changeLedger(ledger.id, { archived: false }), "Brought the ledger back.")}>
-              Bring the ledger back
-            </button>
-          ) : (
-            <Ask
-              label="Archive this ledger"
-              question="Archive this ledger? Nothing can be added or changed until you bring it back."
-              yes="Archive it"
-              no="Keep it"
-              disabled={busy}
-              onYes={() => run(() => changeLedger(ledger.id, { archived: true }), "Archived the ledger.")}
-            />
-          )}
-        </div>
-      )}
-      {ctx.owner && (
-        <Ask
-          label="Delete this ledger"
-          question="Delete this ledger with all its entries, categories and repeating entries? This cannot be undone."
-          yes="Delete it"
-          no="Keep it"
-          disabled={busy}
-          onYes={remove}
-        />
-      )}
       <Categories ctx={ctx} />
+      {(ctx.member || ctx.owner) && (
+        <section aria-labelledby="ledger-end-heading" className="flex flex-col gap-3">
+          <h3 id="ledger-end-heading" className="text-base">
+            Archive or delete
+          </h3>
+          <div className="flex flex-wrap items-start gap-3">
+            {ctx.member &&
+              (ledger.archived ? (
+                <button type="button" className="button" disabled={busy} onClick={() => run(() => changeLedger(ledger.id, { archived: false }), "Brought the ledger back.")}>
+                  Bring the ledger back
+                </button>
+              ) : (
+                <Ask
+                  label="Archive this ledger"
+                  question="Archive this ledger? Nothing can be added or changed until you bring it back."
+                  yes="Archive it"
+                  no="Keep it"
+                  disabled={busy}
+                  onYes={() => run(() => changeLedger(ledger.id, { archived: true }), "Archived the ledger.")}
+                />
+              ))}
+            {ctx.owner && (
+              <Ask
+                label="Delete this ledger"
+                question="Delete this ledger with all its entries, categories and repeating entries? This cannot be undone."
+                yes="Delete it"
+                no="Keep it"
+                disabled={busy}
+                onYes={remove}
+              />
+            )}
+          </div>
+        </section>
+      )}
     </section>
   );
 }

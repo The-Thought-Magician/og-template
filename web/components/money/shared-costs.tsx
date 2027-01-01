@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Ask } from "@/components/ask";
+import { Empty } from "@/components/empty";
 import { useSession } from "@/components/session";
 import { SidePanel } from "@/components/side-panel";
 import { removeSettlement, showBalances, listSettlements, type ApiError, type Balances, type Settlement } from "@/lib/api";
@@ -67,7 +68,9 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
 
   return (
     <section aria-labelledby="shared-heading" className="mt-6">
-      <h2 id="shared-heading">Shared costs</h2>
+      <h2 id="shared-heading" className="text-base">
+        Shared costs
+      </h2>
       {error && (
         <p role="alert" className="mt-4">
           {error}
@@ -87,7 +90,9 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
         <>
           <h3 className="mt-6 text-base">Who is owed and who owes</h3>
           {balances.people.length === 0 ? (
-            <p className="mt-2">Nobody has a shared cost yet. Split an entry to see who owes whom.</p>
+            <div className="mt-2">
+              <Empty icon="handshake" title="Nobody has a shared cost yet. Split an entry to see who owes whom." />
+            </div>
           ) : (
             <ul className="list mt-2">
               {balances.people.map((person, index) => (
@@ -100,7 +105,9 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
           )}
           <h3 className="mt-6 text-base">Payments to settle up</h3>
           {balances.payments.length === 0 ? (
-            <p className="mt-2">Nothing to settle.</p>
+            <div className="mt-2">
+              <Empty icon="check" title="Nothing to settle." />
+            </div>
           ) : (
             <ul className="list mt-2">
               {balances.payments.map((payment, index) => (
@@ -131,7 +138,9 @@ export function SharedCosts({ ctx }: { ctx: Ctx }) {
             Past payments
           </h3>
           {past.length === 0 ? (
-            <p className="mt-2">No payments yet.</p>
+            <div className="mt-2">
+              <Empty icon="banknote" title="No payments yet." />
+            </div>
           ) : (
             <ul className="list mt-2">
               {past.map((item) => (

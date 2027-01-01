@@ -40,7 +40,7 @@ test("a signed in visitor with automations and teams off sees only the account l
   url.pathname = "/";
 });
 
-test("the sign-in frame shows the app name above the title and holds its children in one column", async () => {
+test("the sign-in frame leaves the app name to the header and holds its children in one column", async () => {
   open(
     <PublicPage title="Sign in here">
       <p>Inside</p>
@@ -48,7 +48,8 @@ test("the sign-in frame shows the app name above the title and holds its childre
     { "GET /api/auth/me": signedOut },
   );
   expect(await screen.findByRole("heading", { level: 1, name: "Sign in here" })).toBeInTheDocument();
-  expect(screen.getByText("Acme")).toBeInTheDocument();
+  // The header shows the name, so the frame does not repeat it above the title.
+  expect(screen.queryByText("Acme")).not.toBeInTheDocument();
   expect(screen.getByText("Inside")).toBeInTheDocument();
   expect(document.title).toBe("Sign in here · Acme");
 });

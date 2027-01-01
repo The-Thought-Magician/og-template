@@ -120,21 +120,22 @@ function CommentRow({
             <button className="button" disabled={busy}>
               Save the comment
             </button>
-            <button type="button" className="button-quiet" onClick={() => setDraft(null)}>
+            <button type="button" className="button-plain" onClick={() => setDraft(null)}>
               Cancel editing
             </button>
           </div>
         </form>
       )}
       {(editable || deletable) && draft === null && (
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-1">
           {editable && (
-            <button type="button" className="button-quiet" aria-label={`Edit the comment by ${name}`} disabled={busy} onClick={() => setDraft(comment.text)}>
+            <button type="button" className="button-plain" aria-label={`Edit the comment by ${name}`} disabled={busy} onClick={() => setDraft(comment.text)}>
               Edit
             </button>
           )}
           {deletable && (
             <Ask
+              plain
               label="Delete"
               name={`Delete the comment by ${name}`}
               question="Delete this comment? This cannot be undone."

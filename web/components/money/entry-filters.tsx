@@ -26,7 +26,7 @@ export function EntryFilters({ ctx, filter, onChange }: { ctx: Ctx; filter: Entr
         </label>
         <Talk />
       </div>
-      <button type="button" className="button-quiet sm:hidden" aria-expanded={more} aria-controls="entry-selects" onClick={() => setMore(!more)}>
+      <button type="button" className="button-quiet shrink-0 whitespace-nowrap sm:hidden" aria-expanded={more} aria-controls="entry-selects" onClick={() => setMore(!more)}>
         <Icon name="list-filter" />
         Filter
       </button>

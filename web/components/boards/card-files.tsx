@@ -72,11 +72,11 @@ export function Files({ board, card, run, busy }: { board: Board; card: Card; ru
               <span className="min-w-0 flex-1">
                 {file.name}, {fileSize(file.size)}
               </span>
-              <button type="button" className="button-quiet" aria-label={`Download ${file.name}`} disabled={busy} onClick={() => download(file)}>
+              <button type="button" className="button-plain" aria-label={`Download ${file.name}`} disabled={busy} onClick={() => download(file)}>
                 Download
               </button>
               {member && (
-                <button type="button" className="button-quiet" aria-label={`Remove ${file.name} from this card`} disabled={busy} onClick={() => remove(file)}>
+                <button type="button" className="button-plain" aria-label={`Remove ${file.name} from this card`} disabled={busy} onClick={() => remove(file)}>
                   Remove
                 </button>
               )}

@@ -192,18 +192,21 @@ function Detail({ id }: { id: string }) {
 
         {show === "notes" && (
           <>
-            {canWrite && (
-              <div>
-                <button
-                  type="button"
-                  className="button-quiet"
-                  onClick={() => void change(() => api("POST", `/api/meetings/${id}/notes/write`), "The notes are being written.")}
-                >
-                  Write the notes again
-                </button>
-              </div>
-            )}
-            <Notes meeting={meeting} reload={load} />
+            <Notes
+              meeting={meeting}
+              reload={load}
+              actions={
+                canWrite && (
+                  <button
+                    type="button"
+                    className="button-quiet"
+                    onClick={() => void change(() => api("POST", `/api/meetings/${id}/notes/write`), "The notes are being written.")}
+                  >
+                    Write the notes again
+                  </button>
+                )
+              }
+            />
           </>
         )}
 

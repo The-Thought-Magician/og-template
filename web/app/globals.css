@@ -90,6 +90,10 @@
   .button-quiet {
     @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-control px-3 text-sm text-left transition-colors duration-150 hover:bg-border disabled:cursor-default disabled:opacity-60 pointer-coarse:min-h-11 motion-reduce:transition-none;
   }
+  /* A button for a small action beside a thing, such as Edit in a row. No border, so many of them stay quiet. */
+  .button-plain {
+    @apply inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-sm text-muted transition-colors duration-150 hover:bg-border/40 hover:text-foreground disabled:cursor-default disabled:opacity-60 pointer-coarse:min-h-11 motion-reduce:transition-none;
+  }
   /* Inputs are 16px on touch, or a phone zooms in when one is tapped. */
   .input {
     @apply min-h-9 w-full min-w-0 rounded-md border border-control bg-surface px-3 text-sm pointer-coarse:min-h-11 pointer-coarse:text-base;
@@ -99,7 +103,7 @@
     @apply inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 hover:bg-border/40 disabled:cursor-default disabled:opacity-60 pointer-coarse:size-11 motion-reduce:transition-none;
   }
   .link {
-    @apply inline-flex min-h-11 items-center text-accent underline decoration-1 underline-offset-4 hover:decoration-2;
+    @apply inline-flex min-h-6 items-center text-accent underline decoration-1 underline-offset-4 hover:decoration-2 pointer-coarse:min-h-11;
   }
   .panel {
     @apply rounded-lg border border-border bg-surface p-4;

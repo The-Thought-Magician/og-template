@@ -109,7 +109,8 @@ describe("logging an email", () => {
     const log = screen.getByRole("button", { name: "Log an email" });
     const timeline = screen.getByRole("heading", { name: "Timeline" });
     expect(note.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(log.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Log an email sits in the head row of the timeline, so it comes after the heading.
+    expect(timeline.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test("a person's own record ticks that person, and a pasted email goes to them", async () => {

@@ -46,23 +46,23 @@ export function Numbers({ crm }: { crm: Crm }) {
                   <caption className="mb-2 text-left font-medium">Won and lost by month</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className="pr-4 text-left">Month</th>
-                      <th scope="col" className="pr-4 text-right">Won</th>
-                      <th scope="col" className="pr-4 text-right">Lost</th>
-                      <th scope="col" className="pr-4 text-right">Value won</th>
-                      <th scope="col" className="text-right">Value lost</th>
+                      <th scope="col" className="whitespace-nowrap pr-4 text-left">Month</th>
+                      <th scope="col" className="whitespace-nowrap pr-4 text-right">Won</th>
+                      <th scope="col" className="whitespace-nowrap pr-4 text-right">Lost</th>
+                      <th scope="col" className="whitespace-nowrap pr-4 text-right">Value won</th>
+                      <th scope="col" className="whitespace-nowrap text-right">Value lost</th>
                     </tr>
                   </thead>
                   <tbody>
                     {numbers.months.map((item) => (
                       <tr key={item.month}>
-                        <th scope="row" className="py-1 pr-4 text-left font-normal">
+                        <th scope="row" className="whitespace-nowrap py-1 pr-4 text-left font-normal">
                           {monthText(item.month)}
                         </th>
-                        <td className="pr-4 text-right">{item.won}</td>
-                        <td className="pr-4 text-right">{item.lost}</td>
-                        <td className="pr-4 text-right">{moneyText(item.won_total, crm.currency)}</td>
-                        <td className="text-right">{moneyText(item.lost_total, crm.currency)}</td>
+                        <td className="whitespace-nowrap pr-4 text-right">{item.won}</td>
+                        <td className="whitespace-nowrap pr-4 text-right">{item.lost}</td>
+                        <td className="whitespace-nowrap pr-4 text-right">{moneyText(item.won_total, crm.currency)}</td>
+                        <td className="whitespace-nowrap text-right">{moneyText(item.lost_total, crm.currency)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -75,19 +75,19 @@ export function Numbers({ crm }: { crm: Crm }) {
               <caption className="mb-2 text-left font-medium">By person</caption>
               <thead>
                 <tr>
-                  <th scope="col" className="pr-4 text-left">Owner</th>
-                  <th scope="col" className="pr-4 text-right">Won</th>
-                  <th scope="col" className="text-right">Lost</th>
+                  <th scope="col" className="whitespace-nowrap pr-4 text-left">Owner</th>
+                  <th scope="col" className="whitespace-nowrap pr-4 text-right">Won</th>
+                  <th scope="col" className="whitespace-nowrap text-right">Lost</th>
                 </tr>
               </thead>
               <tbody>
                 {numbers.by_person.map((person, index) => (
                   <tr key={index}>
-                    <th scope="row" className="py-1 pr-4 text-left font-normal">
+                    <th scope="row" className="whitespace-nowrap py-1 pr-4 text-left font-normal">
                       {person.name}
                     </th>
-                    <td className="pr-4 text-right">{person.won}</td>
-                    <td className="text-right">{person.lost}</td>
+                    <td className="whitespace-nowrap pr-4 text-right">{person.won}</td>
+                    <td className="whitespace-nowrap text-right">{person.lost}</td>
                   </tr>
                 ))}
               </tbody>

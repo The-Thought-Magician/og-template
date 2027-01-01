@@ -29,7 +29,7 @@ export function ListEditor<T>({
   const focusAfter = useFocusAfter(scope);
   return (
     <fieldset ref={scope} className="grid gap-2">
-      <legend>{legend}</legend>
+      <legend className="mb-2">{legend}</legend>
       {items.map((item, at) => (
         <div key={at} className="flex items-center gap-2">
           <input

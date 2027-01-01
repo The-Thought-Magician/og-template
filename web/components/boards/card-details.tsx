@@ -55,25 +55,28 @@ export function Details({ board, card, run, busy, report, only }: { board: Board
   return (
     <>
       {only === "description" && (
-        <Part title="Description">
+        <Part
+          title="Description"
+          action={
+            member &&
+            text === null && (
+              <button
+                type="button"
+                className="button-plain"
+                aria-label="Edit the description"
+                disabled={busy}
+                onClick={() => {
+                  setFrom(card.description);
+                  setText(card.description);
+                }}
+              >
+                Edit
+              </button>
+            )
+          }
+        >
           {text === null ? (
-            <>
-              <p className="whitespace-pre-wrap">{card.description || "No description yet."}</p>
-              {member && (
-                <button
-                  type="button"
-                  className="button-quiet self-start"
-                  aria-label="Edit the description"
-                  disabled={busy}
-                  onClick={() => {
-                    setFrom(card.description);
-                    setText(card.description);
-                  }}
-                >
-                  Edit
-                </button>
-              )}
-            </>
+            <p className="whitespace-pre-wrap">{card.description || "No description yet."}</p>
           ) : (
             <form aria-label="Description" className="flex flex-col gap-3" onSubmit={saveDescription}>
               {card.description !== from && card.description !== text && (
@@ -98,7 +101,7 @@ export function Details({ board, card, run, busy, report, only }: { board: Board
                 <button className="button" disabled={busy}>
                   Save the description
                 </button>
-                <button type="button" className="button-quiet" onClick={() => setText(null)}>
+                <button type="button" className="button-plain" onClick={() => setText(null)}>
                   Cancel
                 </button>
               </div>
@@ -108,46 +111,48 @@ export function Details({ board, card, run, busy, report, only }: { board: Board
       )}
       {only === "due" && (
         <Part title="Due date">
-          <p>{card.due_at ? <><Time at={card.due_at} />, {DUE_WORDS[dueState(card, new Date())]}</> : "No due date."}</p>
-          {member && card.due_at && (
-            <label className="flex items-center gap-2 self-start">
-              <input type="checkbox" checked={card.due_done} disabled={busy} onChange={(event) => markDone(event.target.checked)} />
-              Done
-            </label>
-          )}
-          {member &&
-            (due === null ? (
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0">{card.due_at ? <><Time at={card.due_at} />, {DUE_WORDS[dueState(card, new Date())]}</> : "No due date."}</p>
+            {member && due === null && (
               <button
                 type="button"
-                className="button-quiet self-start"
+                className="button-plain shrink-0"
                 aria-label="Edit the due date"
                 disabled={busy}
                 onClick={() => setDue(card.due_at ? localInput(card.due_at) : "")}
               >
                 Edit
               </button>
-            ) : (
-              <form aria-label="Due date" className="flex flex-col gap-3" onSubmit={saveDue}>
-                <label className="flex flex-col gap-1">
-                  Due date and time
-                  <input type="datetime-local" className="input" autoFocus disabled={busy} value={due} onChange={(event) => setDue(event.target.value)} />
-                </label>
-                <p className="text-sm text-muted">Times are in {zone}.</p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button className="button-quiet" disabled={busy || due === ""}>
-                    Save the date
+            )}
+          </div>
+          {member && card.due_at && (
+            <label className="flex items-center gap-2 self-start">
+              <input type="checkbox" checked={card.due_done} disabled={busy} onChange={(event) => markDone(event.target.checked)} />
+              Done
+            </label>
+          )}
+          {member && due !== null && (
+            <form aria-label="Due date" className="flex flex-col gap-3" onSubmit={saveDue}>
+              <label className="flex flex-col gap-1">
+                Due date and time
+                <input type="datetime-local" className="input" autoFocus disabled={busy} value={due} onChange={(event) => setDue(event.target.value)} />
+              </label>
+              <p className="text-sm text-muted">Times are in {zone}.</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <button className="button-quiet" disabled={busy || due === ""}>
+                  Save the date
+                </button>
+                {card.due_at && (
+                  <button type="button" className="button-plain" disabled={busy} onClick={clearDue}>
+                    Clear the date
                   </button>
-                  {card.due_at && (
-                    <button type="button" className="button-quiet" disabled={busy} onClick={clearDue}>
-                      Clear the date
-                    </button>
-                  )}
-                  <button type="button" className="button-quiet" onClick={() => setDue(null)}>
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            ))}
+                )}
+                <button type="button" className="button-plain" onClick={() => setDue(null)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
         </Part>
       )}
     </>

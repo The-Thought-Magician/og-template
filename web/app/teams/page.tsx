@@ -62,6 +62,7 @@ function Overview() {
             <input
               type="search"
               aria-label="Search teams"
+              placeholder="Search teams"
               className="input pl-9"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

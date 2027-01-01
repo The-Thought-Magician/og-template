@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { expect, test, vi } from "vitest";
@@ -97,6 +97,7 @@ test("shows each checklist with how many items are done", async () => {
 
 test("adds a checklist with a title, and says so", async () => {
   const { calls } = mount({ "POST /api/cards/c1/checklists": () => json({ id: "k2", title: "Food", items: [] }, 201) });
+  await userEvent.click(await screen.findByRole("button", { name: "New checklist" }));
   await userEvent.type(await screen.findByRole("textbox", { name: "Title of the new checklist" }), "Food");
   await userEvent.click(screen.getByRole("button", { name: "Add the checklist" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Added the checklist.");
@@ -105,6 +106,7 @@ test("adds a checklist with a title, and says so", async () => {
 
 test("says why a checklist could not be added", async () => {
   mount({ "POST /api/cards/c1/checklists": refused("A card holds 20 checklists.", 409) });
+  await userEvent.click(await screen.findByRole("button", { name: "New checklist" }));
   await userEvent.type(await screen.findByRole("textbox", { name: "Title of the new checklist" }), "Food");
   await userEvent.click(screen.getByRole("button", { name: "Add the checklist" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("A card holds 20 checklists.");
@@ -158,4 +160,25 @@ test("a checklist that is not deleted stays, and says why", async () => {
 test("a card without checklists says so", async () => {
   mount({ "GET /api/cards/c1": () => json(sheet({ checklists: [] })) });
   expect(await section()).toHaveTextContent("No checklists yet.");
+});
+
+test("the new checklist row opens from its button, and Cancel shuts it without a change", async () => {
+  const { calls } = mount();
+  expect(screen.queryByRole("textbox", { name: "Title of the new checklist" })).not.toBeInTheDocument();
+  await userEvent.click(await screen.findByRole("button", { name: "New checklist" }));
+  const form = screen.getByRole("form", { name: "Add a checklist" });
+  await userEvent.type(screen.getByRole("textbox", { name: "Title of the new checklist" }), "Food");
+  await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("textbox", { name: "Title of the new checklist" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "New checklist" })).toHaveFocus();
+  expect(sent(calls)).toHaveLength(0);
+});
+
+test("a checklist that is added shuts its row, and the focus goes back to New checklist", async () => {
+  mount({ "POST /api/cards/c1/checklists": () => json({ id: "k2", title: "Food", items: [] }, 201) });
+  await userEvent.click(await screen.findByRole("button", { name: "New checklist" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Title of the new checklist" }), "Food");
+  await userEvent.click(screen.getByRole("button", { name: "Add the checklist" }));
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Title of the new checklist" })).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "New checklist" })).toHaveFocus();
 });

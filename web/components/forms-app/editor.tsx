@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Builder } from "@/components/forms-app/builder";
@@ -100,10 +99,8 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/forms" className="link">
-          Back to forms
-        </Link>
+      {/* The side menu has Forms, so there is no link back here; Save stays at the right. */}
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <p role="status">{dirty ? "You have changes that are not saved." : news}</p>
           {editable && (show === "questions" || show === "settings") && (

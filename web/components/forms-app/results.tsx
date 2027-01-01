@@ -72,74 +72,81 @@ export function Results({ formId, bookId, tableId, title, design }: { formId: st
           ))}
         </dl>
       </section>
-      <section aria-labelledby="results-left" className="grid gap-2">
-        <h2 id="results-left" className="text-base font-medium">
-          Where people left
-        </h2>
-        {Object.keys(results.counts.left).length === 0 ? (
-          <Empty icon="chart-column" title="Nobody has left at a question." />
-        ) : (
-          <ul className="list">
-            {Object.entries(results.counts.left).map(([key, count]) => (
-              <li key={key} className="grid gap-1 px-3 py-2">
-                <span className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 break-words">{results.questions.find((question) => question.key === key)?.label ?? key}</span>
-                  <span className="tabular-nums">{count}</span>
-                </span>
-                <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full bg-border">
-                  <span className="block h-full rounded-full bg-accent" style={{ width: `${(count / maxLeft) * 100}%` }} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section aria-labelledby="results-days" className="grid gap-2">
-        <h2 id="results-days" className="text-base font-medium">
-          By day
-        </h2>
-        {active.length === 0 ? (
-          <p>Nothing in the last 90 days.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr>
-                  <th scope="col">Day</th>
-                  <th scope="col">Started</th>
-                  <th scope="col">Finished</th>
-                  <th scope="col">Answers</th>
-                </tr>
-              </thead>
-              <tbody>
-                {active.map((day) => (
-                  <tr key={day.day}>
-                    <td>{day.day}</td>
-                    <td>{day.started}</td>
-                    <td>{day.finished}</td>
-                    <td>{day.answers}</td>
+      {/* With no answers at all, the sections would each say there is nothing; one line says it instead. */}
+      {results.counts.answers === 0 && results.questions.every((question) => question.answered === 0) ? (
+        <Empty icon="chart-column" title="No answers yet." />
+      ) : (
+        <>
+        <section aria-labelledby="results-left" className="grid gap-2">
+          <h2 id="results-left" className="text-base font-medium">
+            Where people left
+          </h2>
+          {Object.keys(results.counts.left).length === 0 ? (
+            <Empty icon="chart-column" title="Nobody has left at a question." />
+          ) : (
+            <ul className="list">
+              {Object.entries(results.counts.left).map(([key, count]) => (
+                <li key={key} className="grid gap-1 px-3 py-2">
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 break-words">{results.questions.find((question) => question.key === key)?.label ?? key}</span>
+                    <span className="tabular-nums">{count}</span>
+                  </span>
+                  <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full bg-border">
+                    <span className="block h-full rounded-full bg-accent" style={{ width: `${(count / maxLeft) * 100}%` }} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section aria-labelledby="results-days" className="grid gap-2">
+          <h2 id="results-days" className="text-base font-medium">
+            By day
+          </h2>
+          {active.length === 0 ? (
+            <p>Nothing in the last 90 days.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr>
+                    <th scope="col">Day</th>
+                    <th scope="col">Started</th>
+                    <th scope="col">Finished</th>
+                    <th scope="col">Answers</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-      <section aria-labelledby="results-single" className="grid gap-2">
-        <h2 id="results-single" className="text-base font-medium">
-          Single answers
-        </h2>
-        <AnswersList tableId={tableId} design={design} />
-      </section>
-      <section aria-labelledby="results-questions" className="grid gap-2">
-        <h2 id="results-questions" className="text-base font-medium">
-          Questions
-        </h2>
-        {results.questions.length === 0 && <p>No questions with answers yet.</p>}
-        {results.questions.map((question) => (
-          <QuestionResults key={question.key} question={question} names={names} />
-        ))}
-      </section>
+                </thead>
+                <tbody>
+                  {active.map((day) => (
+                    <tr key={day.day}>
+                      <td>{day.day}</td>
+                      <td>{day.started}</td>
+                      <td>{day.finished}</td>
+                      <td>{day.answers}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+        <section aria-labelledby="results-single" className="grid gap-2">
+          <h2 id="results-single" className="text-base font-medium">
+            Single answers
+          </h2>
+          <AnswersList tableId={tableId} design={design} />
+        </section>
+        <section aria-labelledby="results-questions" className="grid gap-2">
+          <h2 id="results-questions" className="text-base font-medium">
+            Questions
+          </h2>
+          {results.questions.length === 0 && <p>No questions with answers yet.</p>}
+          {results.questions.map((question) => (
+            <QuestionResults key={question.key} question={question} names={names} />
+          ))}
+        </section>
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="button" disabled={busy} onClick={() => void download()}>
           Download the answers as CSV

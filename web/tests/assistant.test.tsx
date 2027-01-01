@@ -110,8 +110,13 @@ test("shows the Telegram link", async () => {
   expect(await screen.findByText("An account is linked.")).toBeInTheDocument();
 });
 
+test("does not say Waiting for you when nothing waits, and the chat is there", async () => {
+  show({}, empty);
+  expect(await screen.findByRole("button", { name: "New chat" })).toBeInTheDocument();
+  expect(screen.queryByText("Waiting for you")).not.toBeInTheDocument();
+});
+
 test.each([
-  ["chat", ["Nothing is waiting."]],
   ["schedule", ["No reminders. Ask for one in the chat.", "No events."]],
   ["memory", ["Nothing is saved yet."]],
   ["activity", ["None yet.", "The assistant has not used a tool yet."]],
@@ -158,7 +163,7 @@ test("shows why it could not load", async () => {
 
 test("loads again when the window gets the focus", async () => {
   show({ [get]: [() => json(empty), () => json(full)] });
-  await screen.findByText("Nothing is waiting.");
+  await screen.findByRole("button", { name: "New chat" });
   act(() => void window.dispatchEvent(new Event("focus")));
   expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
 });

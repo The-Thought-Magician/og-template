@@ -118,6 +118,7 @@ describe("saving a book as a template", () => {
       </Boundary>,
       { ...on, ...rowsOf, "GET /api/books/i1": () => json(book("member")), "POST /api/books/i1/template": () => json(sprint, 201) },
     );
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
     await userEvent.click(await screen.findByRole("button", { name: "Save as template" }));
     await userEvent.click(screen.getByRole("button", { name: "Save the template" }));
     expect(await screen.findByText("Saved Plan as a template.")).toBeInTheDocument();
@@ -131,6 +132,7 @@ describe("saving a book as a template", () => {
       </Boundary>,
       { ...on, ...rowsOf, "GET /api/books/i1": () => json(book("owner")), "POST /api/books/i1/template": () => json(sprint, 201) },
     );
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
     await userEvent.click(await screen.findByRole("button", { name: "Save as template" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Keep the rows" }));
     await userEvent.click(screen.getByRole("button", { name: "Save the template" }));
@@ -146,6 +148,7 @@ describe("saving a book as a template", () => {
       { ...on, ...rowsOf, "GET /api/books/i1": () => json(book("viewer")) },
     );
     expect(await screen.findByRole("heading", { name: "Plan" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
     expect(screen.queryByRole("button", { name: "Save as template" })).not.toBeInTheDocument();
   });
 
@@ -161,6 +164,7 @@ describe("saving a book as a template", () => {
         "POST /api/books/i1/template": () => json({ detail: "A team holds 50 templates." }, 409),
       },
     );
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
     await userEvent.click(await screen.findByRole("button", { name: "Save as template" }));
     await userEvent.click(screen.getByRole("button", { name: "Save the template" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A team holds 50 templates.");

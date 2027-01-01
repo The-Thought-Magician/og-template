@@ -42,10 +42,10 @@ describe("the period and the charts", () => {
     const chart = await screen.findByRole("img", { name: /Money in and money out for each month/ });
     const bars = chart.querySelectorAll("rect");
     expect(bars).toHaveLength(6);
-    expect(bars[0].getAttribute("style")).toContain("--series-2");
-    expect(bars[1].getAttribute("style")).toContain("--series-1");
-    expect(bars[2].getAttribute("style")).toContain("--series-2");
-    expect(bars[3].getAttribute("style")).toContain("--series-1");
+    expect(bars[0].getAttribute("style")).toContain("--accent");
+    expect(bars[1].getAttribute("style")).toContain("--series-2");
+    expect(bars[2].getAttribute("style")).toContain("--accent");
+    expect(bars[3].getAttribute("style")).toContain("--series-2");
     expect(screen.getByText("Money in", { selector: "li" })).toBeInTheDocument();
     expect(screen.getByText("Money out", { selector: "li" })).toBeInTheDocument();
     expect(chart.textContent).toContain("Dec 2026");

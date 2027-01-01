@@ -19,12 +19,13 @@ export function Title({ id, board, card, run, busy, report }: { id: string; boar
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 id={id} className="text-base font-medium break-words">
+      {/* The Edit button stays beside the title on a phone too, so a long title wraps before the button. */}
+      <div className="flex items-center gap-2">
+        <h2 id={id} className="min-w-0 flex-1 text-base font-medium break-words">
           {card.title}
         </h2>
         {canChange(board) && draft === null && (
-          <button type="button" className="button-quiet" aria-label="Edit the title" disabled={busy} onClick={() => setDraft(card.title)}>
+          <button type="button" className="button-plain shrink-0" aria-label="Edit the title" disabled={busy} onClick={() => setDraft(card.title)}>
             Edit
           </button>
         )}

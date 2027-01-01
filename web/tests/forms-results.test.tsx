@@ -87,6 +87,21 @@ describe("the results of a form", () => {
     expect(screen.getAllByText("No answers yet.")).toHaveLength(2);
   });
 
+  test("with no answers at all, one line says so and the empty sections are left out", async () => {
+    page({
+      "GET /api/form-apps/f1/results": () =>
+        json({
+          counts: { started: 0, finished: 0, answers: 0, left: {} },
+          days: [],
+          questions: [{ key: "x", column: "c", label: "Why", kind: "text", answered: 0, groups: [] }],
+        }),
+    });
+    expect(await screen.findByText("No answers yet.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing in the last 90 days.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Where people left" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Questions" })).not.toBeInTheDocument();
+  });
+
   test("the visitors' words and the files are counted and never charted, whatever groups come", async () => {
     const kinds = ["text", "long_text", "url", "email", "phone", "file", "number", "choice"] as const;
     page({
