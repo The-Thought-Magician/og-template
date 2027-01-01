@@ -9,15 +9,18 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUser
 from app.boards.access import find
+from app.config import AppSettings
 from app.db import Session
-from app.forms_app.design import shown
+from app.forms_app.design import Design, shown
+from app.forms_app.placing import check_gates, place_design
+from app.forms_app.templates import TEMPLATES, template_named
 from app.inputs import Colour, Title
 from app.live_changes import BookTeller
 from app.models import Book, BookTable, TableColumn, TableForm, TableRow
@@ -42,8 +45,37 @@ EMPTY_DESIGN: dict[str, Any] = {
 }
 
 
+NO_TEMPLATE = "That template does not exist."
+ONE_WAY = "Give a template or a design, not both."
+
+
 class AppIn(BaseModel):
     title: Title
+    # One of our templates, by its key; or a design of its own. Nothing when the form starts empty.
+    template: str | None = None
+    design: Design | None = None
+
+    @model_validator(mode="after")
+    def one_way(self) -> "AppIn":
+        if self.template is not None and self.design is not None:
+            raise ValueError(ONE_WAY)
+        return self
+
+
+class TemplateOut(BaseModel):
+    key: str
+    title: str
+    about: str
+
+
+def chosen_design(body: AppIn) -> Design:
+    """The design a new form app starts with: one of ours, the one given, or an empty one."""
+    if body.template is None:
+        return body.design or Design.model_validate(EMPTY_DESIGN)
+    template = template_named(body.template)
+    if template is None:
+        raise HTTPException(422, NO_TEMPLATE)
+    return Design.model_validate(template["design"])
 
 
 class AppSummary(BaseModel):
@@ -140,11 +172,28 @@ async def list_apps(team_id: UUID, user: CurrentUser, session: Session) -> list[
     return [summary(form, answers, last) for form, answers, last in found.all()]
 
 
+@router.get("/teams/{team_id}/form-app-templates")
+async def list_templates(team_id: UUID, user: CurrentUser, session: Session) -> list[TemplateOut]:
+    await find_team(session, team_id, user.id, "viewer")
+    return [
+        TemplateOut(key=template["key"], title=template["title"], about=template["about"])
+        for template in TEMPLATES
+    ]
+
+
 @router.post("/teams/{team_id}/form-apps", status_code=201)
 async def make_app(
-    team_id: UUID, body: AppIn, user: CurrentUser, session: Session, tell: BookTeller
+    team_id: UUID,
+    body: AppIn,
+    request: Request,
+    user: CurrentUser,
+    session: Session,
+    settings: AppSettings,
+    tell: BookTeller,
 ) -> AppSummary:
     await find_team(session, team_id, user.id, "member", lock=True)
+    design = chosen_design(body)
+    check_gates(request, settings, design)
     book = await form_book(session, team_id)
     held = await session.scalar(select(func.count()).where(BookTable.book_id == book.id))
     if (held or 0) >= TABLES_PER_BOOK:
@@ -172,9 +221,13 @@ async def make_app(
         token_hash=None,
         open=True,
         daily_limit=DAILY_LIMIT,
-        design=EMPTY_DESIGN,
+        design={},
     )
     session.add(form)
+    await session.flush()
+    saved = await place_design(session, table.id, design, {}, {})
+    form.design = saved.design
+    form.fields = saved.fields
     await session.commit()
     tell(team_id, book.id)
     return summary(form, 0, None)

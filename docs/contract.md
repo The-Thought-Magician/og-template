@@ -896,8 +896,9 @@ A form app is a form with pages, questions and settings. Its answers are the row
 | Route | Who | Body | Answer | Errors |
 |---|---|---|---|---|
 | `GET /api/teams/{id}/form-apps` | viewer | | `FormAppSummary[]`, oldest first | 401, 404 |
-| `POST /api/teams/{id}/form-apps` | member | `{title}` | 201 `FormAppSummary` | 401, 403, 404, 409 100 books or 50 tables in the book, 422 |
+| `POST /api/teams/{id}/form-apps` | member | `{title, template?, design?}` | 201 `FormAppSummary` | 401, 403, 404, 409 100 books or 50 tables in the book, 422 a template that does not exist, a template and a design together, a design that does not fit, a file question with files off, or one answer an email with email off |
 | `GET /api/form-apps/{id}` | viewer | | `FormApp` | 401, 403, 404 |
+| `GET /api/teams/{id}/form-app-templates` | viewer | | `FormTemplate[]` | 401, 404 |
 | `POST /api/form-apps/{id}/design` | member | `{design, confirm?, delete_columns?}` | 204 | 401, 403, 404, 409 a removed question has answers, or 100 columns, or the title is taken, 422 |
 
 ```ts
@@ -961,3 +962,13 @@ type FormResults = { counts: { started: number; finished: number; answers: numbe
 - `counts` are in all. `days` are the last 90 days, oldest first. `left` counts the visitors who left at each question.
 - `questions` has one entry for each column that answers a question (a matrix has one for each row; a section has none). `groups` come from the summary code: the key of a choice question is its choice id, and a group with no key is the cells left empty. `answered` counts the answers that are not empty.
 - Results show counts only. Answers are read in the table, as any rows are.
+- `template` is one of our keys: `contact`, `event` (sign up for an event), `feedback` (a score from 0 to 10), `job` (job application), `order` and `quiz`. `design` is a design of the team's own, checked as a saved design is. Without either, the form app starts with one empty page.
+- `GET /api/teams/{id}/form-app-templates` lists ours: `{key, title, about}`.
+
+```ts
+type FormTemplate = { key: string; title: string; about: string }
+```
+
+- A question's `correct` is the name of its right choice (a choice or yes/no question only). `quiz` scores the right answers among the questions a visitor reaches, and `quiz_answers` shows them too (it needs `quiz`, else 422).
+- `POST /api/forms/send` of a quiz answers `{thanks, score, out_of}`, and `right` (question key to the right choice's name) when `quiz_answers` is on. A form that is not a quiz answers `{thanks}` only. A quiz's pending answer (one answer an email) answers the check-email words, with no score.
+- `POST /api/forms/show` keeps each `correct` back: a visitor never sees the right answers before the end.

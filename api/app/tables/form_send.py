@@ -26,8 +26,9 @@ from app.automations import hooks
 from app.boards.share import NO_STORE, Opening, Token, digest
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.forms_app.answer import checked_answers
+from app.forms_app.answer import checked_answers, quiz_result
 from app.forms_app.apps import design_out, is_app
+from app.forms_app.design import for_visitors
 from app.forms_app.pending import hold
 from app.forms_app.state import ANSWER, answers_total, closed_word, count_up
 from app.inputs import TEXT_LENGTH
@@ -78,6 +79,10 @@ class Answer(BaseModel):
 
 class Thanks(BaseModel):
     thanks: str
+    # A quiz's score and how many questions had a right answer; the right answers when shown.
+    score: int | None = None
+    out_of: int | None = None
+    right: dict[str, str] | None = None
 
 
 def open_forms(*where: ColumnElement[bool]) -> Select[TableForm, UUID, UUID]:
@@ -203,7 +208,7 @@ async def show_form(body: Opening, response: Response, session: Session) -> Publ
     design = None
     closed = None
     if is_app(form):
-        design = await design_out(session, form)
+        design = for_visitors(await design_out(session, form))
         total = await answers_total(session, form.id)
         closed = closed_word(form.design, total, datetime.now(UTC))
     return PublicForm(
@@ -258,7 +263,7 @@ async def write_answer(
         await count_up(session, form.id, ANSWER)
 
 
-@router.post("/forms/send", status_code=201)
+@router.post("/forms/send", status_code=201, response_model_exclude_none=True)
 async def send_answer(
     body: Answer,
     request: Request,
@@ -301,4 +306,10 @@ async def send_answer(
     await write_answer(session, settings, form, kept, day, bucket, team_id)
     await session.commit()
     tell(team_id, book_id)
-    return Thanks(thanks=form.thanks)
+    quiz = (
+        await quiz_result(session, form.design, form.table_id, body.cells) if is_app(form) else None
+    )
+    if quiz is None:
+        return Thanks(thanks=form.thanks)
+    score, out_of, right = quiz
+    return Thanks(thanks=form.thanks, score=score, out_of=out_of, right=right)

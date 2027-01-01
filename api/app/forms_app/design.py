@@ -47,6 +47,9 @@ GOTO_LATER = 'Go to a later page, or to "end".'
 CLOSES_AFTER = "Close after the time it opens."
 EMAIL_QUESTION = "Ask for an email to let each email answer once."
 CLOSED_TEXT = "This form is closed."
+RIGHT_KIND = "Only a choice or yes/no question has a right answer."
+RIGHT_PICK = "Pick the right answer from the choices."
+QUIZ_ON = "Turn the quiz on to show the right answers."
 TOO_MANY_QUESTIONS = f"A form asks at most {QUESTIONS} questions."
 CHOICES_NEEDED = "A choice question needs at least one choice."
 CHOICES_ONLY = "Only a choice, ranking or matrix question has choices."
@@ -153,6 +156,8 @@ class Question(Strict):
     rows: list[MatrixRow] = Field(default_factory=list, max_length=ROWS)
     show_when: ShowWhen | None = None
     logic: list[Logic] = Field(default_factory=list, max_length=RULES)
+    # The right choice, in a quiz: a choice name, as the choices of the question are named.
+    correct: str | None = None
 
     @model_validator(mode="after")
     def parts_fit_kind(self) -> "Question":
@@ -166,6 +171,11 @@ class Question(Strict):
             raise ValueError(ROWS_ONLY)
         if self.kind == "section" and self.required:
             raise ValueError(SECTION_ASKS)
+        if self.correct is not None:
+            if self.kind not in ("choice", "yes_no"):
+                raise ValueError(RIGHT_KIND)
+            if self.correct.casefold() not in {name.casefold() for name in names_of(self)}:
+                raise ValueError(RIGHT_PICK)
         return self
 
 
@@ -237,6 +247,9 @@ class Design(Strict):
     one_answer_an_email: bool = False
     # What a visitor reads when the form is not open: before it opens, or once it is closed.
     closed_text: Description = CLOSED_TEXT
+    # A quiz scores each right answer. quiz_answers shows the right answers at the end too.
+    quiz: bool = False
+    quiz_answers: bool = False
 
     @model_validator(mode="after")
     def shape(self) -> "Design":
@@ -253,6 +266,8 @@ class Design(Strict):
             raise ValueError(END_KEY)
         if self.opens_at and self.closes_at and self.closes_at <= self.opens_at:
             raise ValueError(CLOSES_AFTER)
+        if self.quiz_answers and not self.quiz:
+            raise ValueError(QUIZ_ON)
         if self.one_answer_an_email and not any(
             question.kind == "email" for page in self.pages for question in page.questions
         ):
@@ -332,6 +347,14 @@ def canonical(design: Design, placed: dict[str, Placed]) -> dict[str, Any]:
                 for row, column in zip(question["rows"], found.rows, strict=True)
             ]
     return stored
+
+
+def for_visitors(stored: dict[str, Any]) -> dict[str, Any]:
+    """The design as a visitor sees it: the right answers are kept back until the end."""
+    out = deepcopy(stored)
+    for question in questions_of(out):
+        question.pop("correct", None)
+    return out
 
 
 def shown(stored: dict[str, Any], choices: dict[str, list[dict[str, str]]]) -> dict[str, Any]:

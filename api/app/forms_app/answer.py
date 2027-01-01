@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.forms_app.design import columns_of_question, questions_of
-from app.forms_app.logic import reached_keys
+from app.forms_app.logic import normal, reached_keys
 from app.tables.kinds import Scope, check
 from app.tables.shape import columns_of
 
@@ -77,3 +77,33 @@ async def checked_answers(
             if column.kind == "email" and address is None:
                 address = str(stored)
     return kept, address
+
+
+async def quiz_result(
+    session: AsyncSession, design: dict[str, Any], table_id: UUID, cells: dict[str, object]
+) -> tuple[int, int, dict[str, str] | None] | None:
+    """A quiz's score: the right answers among the questions reached, how many had a right answer,
+    and the right answers themselves when the maker shows them. None when the form is not a quiz."""
+    if not design.get("quiz"):
+        return None
+    columns = {str(column.id): column for column in await columns_of(session, table_id)}
+    names = {
+        column_id: {
+            str(choice["id"]): choice["name"] for choice in column.options.get("choices", [])
+        }
+        for column_id, column in columns.items()
+    }
+    reached = reached_keys(design, cells, names)
+    score = 0
+    out_of = 0
+    right: dict[str, str] = {}
+    for question in questions_of(design):
+        if question["key"] not in reached or question.get("correct") is None:
+            continue
+        out_of += 1
+        right[question["key"]] = question["correct"]
+        column_id = question["column"]
+        given = normal(question["kind"], cells.get(column_id), names[column_id])
+        if isinstance(given, str) and given.casefold() == question["correct"].casefold():
+            score += 1
+    return score, out_of, right if design.get("quiz_answers") else None
