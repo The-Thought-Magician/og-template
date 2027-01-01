@@ -15,7 +15,7 @@ function share(design: FormDesign = blankDesign(), shared = false, routes: Param
   return open(<FormPageRoute />, {
     "GET /api/config": () => json({ ...config, forms_app: true }),
     "GET /api/auth/me": () => json(user),
-        "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "owner", title, open: true, closed_by: null, shared, answers: 0, last_answer: null, design }),
+    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "owner", title, open: true, closed_by: null, shared, answers: 0, last_answer: null, design }),
     ...routes,
   });
 }

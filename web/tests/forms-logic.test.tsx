@@ -31,7 +31,7 @@ function editor(made: FormDesign = design()) {
   return open(<FormPageRoute />, {
     "GET /api/config": () => json({ ...config, forms_app: true }),
     "GET /api/auth/me": () => json(user),
-        "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "owner", title: "Contact", open: true, closed_by: null, shared: false, answers: 0, last_answer: null, design: made }),
+    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "owner", title: "Contact", open: true, closed_by: null, shared: false, answers: 0, last_answer: null, design: made }),
     "POST /api/form-apps/f1/design": () => new Response(null, { status: 204 }),
   });
 }

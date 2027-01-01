@@ -28,7 +28,7 @@ function page(routes: Parameters<typeof open>[1] = {}, show = "results") {
   return open(<FormPageRoute />, {
     "GET /api/config": () => json({ ...config, forms_app: true }),
     "GET /api/auth/me": () => json(user),
-        "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "viewer", title: "Contact", open: true, closed_by: null, shared: false, answers: 2, last_answer: null, design }),
+    "GET /api/form-apps/f1": () => json({ id: "f1", table_id: "k1", book_id: "b1", role: "viewer", title: "Contact", open: true, closed_by: null, shared: false, answers: 2, last_answer: null, design }),
     "GET /api/form-apps/f1/results": () => json(results),
     ...routes,
   });
