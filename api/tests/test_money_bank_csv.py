@@ -101,16 +101,21 @@ async def categories_of(client: AsyncClient, ledger: str) -> dict[str, str]:
     return {item["title"]: item["id"] for item in shown_ledger["categories"]}
 
 
+def framed(plan: bytes, raw: bytes) -> bytes:
+    """A body with its plan: the plan's length in four bytes, the plan as text, then the file."""
+    return len(plan).to_bytes(4, "big") + plan + raw
+
+
 async def look(
     client: AsyncClient, ledger: str, raw: bytes, plan: dict[str, Any] | None = None
 ) -> Response:
-    params = {"plan": json.dumps(plan)} if plan is not None else {}
-    return await client.post(f"/api/ledgers/{ledger}/csv/look", content=raw, params=params)
+    plan_text = b"" if plan is None else json.dumps(plan).encode()
+    return await client.post(f"/api/ledgers/{ledger}/csv/look", content=framed(plan_text, raw))
 
 
 async def imports(client: AsyncClient, ledger: str, raw: bytes, plan: dict[str, Any]) -> Response:
     return await client.post(
-        f"/api/ledgers/{ledger}/csv/import", content=raw, params={"plan": json.dumps(plan)}
+        f"/api/ledgers/{ledger}/csv/import", content=framed(json.dumps(plan).encode(), raw)
     )
 
 
@@ -152,6 +157,8 @@ async def test_a_look_guesses_the_plan_and_marks_what_is_already_here(
         "order": None,
         "also": [],
         "categories": {},
+        "spending_category": categories["Other"],
+        "income_category": categories["Income"],
     }
     assert looked["counts"] == {"new": 2, "already_here": 1, "invalid": 1}
     first, salary, second, mystery = looked["lines"]
@@ -161,7 +168,11 @@ async def test_a_look_guesses_the_plan_and_marks_what_is_already_here(
         "450.00",
     )
     assert first["kind"] == "spending"
-    assert (salary["status"], salary["category"], salary["kind"]) == ("new", None, "income")
+    assert (salary["status"], salary["category"], salary["kind"]) == (
+        "new",
+        categories["Income"],
+        "income",
+    )
     assert second["status"] == "new"
     assert second["category"] == categories["Food"]
     assert (mystery["status"], mystery["problem"]) == ("invalid", "The line has no amount.")
@@ -216,9 +227,6 @@ async def test_the_import_makes_the_new_lines_and_the_ticked_ones(app: FastAPI, 
         "also": [0],
         "categories": {"1": categories["Income"]},
     }
-    refused = await imports(ada, ledger, STATEMENT, {"day": 0, "text": 1, "amount": 2})
-    assert refused.status_code == 422
-    assert refused.json()["detail"] == "Pick an open category of the line's kind for row 1."
     made = await imports(ada, ledger, STATEMENT, plan)
     assert made.status_code == 201, made.text
     assert made.json() == {"imported": 3, "left_out": {"already_here": 0, "invalid": 1}}
@@ -319,7 +327,7 @@ async def test_a_plan_that_names_no_usable_column_is_refused(app: FastAPI, join:
         await look(ada, ledger, STATEMENT, {"day": 0, "text": 1, "in": 2, "out": 9})
     ).status_code == 422
     garbled = await ada.post(
-        f"/api/ledgers/{ledger}/csv/look", content=STATEMENT, params={"plan": "{not json"}
+        f"/api/ledgers/{ledger}/csv/look", content=framed(b"{not json", STATEMENT)
     )
     assert garbled.status_code == 422
     assert garbled.json()["detail"] == "The plan is not readable."
@@ -336,7 +344,7 @@ async def test_a_file_with_no_plan_to_guess_is_looked_at_without_lines(
     assert looked["lines"] == []
     assert looked["counts"] == {"new": 0, "already_here": 0, "invalid": 0}
     refused = await ada.post(
-        f"/api/ledgers/{ledger}/csv/import", content=b"Name,Note\nAda,hi\n", params={"plan": "{}"}
+        f"/api/ledgers/{ledger}/csv/import", content=framed(b"{}", b"Name,Note\nAda,hi\n")
     )
     assert refused.status_code == 422
 
@@ -452,4 +460,78 @@ async def test_a_proposal_in_an_archived_category_is_not_made(app: FastAPI, join
     )
     await ada.post(f"/api/categories/{categories['Fun']}", json={"archived": True})
     looked = (await look(ada, ledger, b"Date,Text,Amount\n2027-02-01,Coffee,-1\n")).json()
-    assert looked["lines"][0]["category"] is None
+    assert looked["lines"][0]["category"] == categories["Other"]
+
+
+async def test_a_body_is_a_plan_and_a_file_and_a_broken_one_is_refused(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    bodies = [
+        b"\x00\x00",
+        b"\x00\x00\x00\x09{}",
+        framed(b"\xff\xfe", STATEMENT),
+    ]
+    for body in bodies:
+        response = await ada.post(f"/api/ledgers/{ledger}/csv/look", content=body)
+        assert response.status_code == 422, body
+        assert response.json()["detail"] == "The plan is not readable."
+        imported = await ada.post(f"/api/ledgers/{ledger}/csv/import", content=body)
+        assert imported.status_code == 422, body
+
+
+async def test_a_line_with_no_proposal_takes_the_other_or_income_category(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    raw = b"Date,Description,Amount\n2027-01-09,Corner shop,-75.00\n2027-01-10,Refund,100.00\n"
+    looked = (await look(ada, ledger, raw)).json()
+    categories = await categories_of(ada, ledger)
+    assert looked["plan"]["spending_category"] == categories["Other"]
+    assert looked["plan"]["income_category"] == categories["Income"]
+    assert [line["category"] for line in looked["lines"]] == [
+        categories["Other"],
+        categories["Income"],
+    ]
+    imported = await imports(ada, ledger, raw, looked["plan"] | {"also": []})
+    assert imported.status_code == 201, imported.text
+    assert imported.json()["imported"] == 2
+    listed = (await ada.get(f"/api/ledgers/{ledger}/entries")).json()["entries"]
+    assert sorted(entry["category_id"] for entry in listed) == sorted(
+        [categories["Other"], categories["Income"]]
+    )
+
+
+async def test_a_plan_can_name_the_categories_its_lines_go_to(app: FastAPI, join: Join) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    categories = await categories_of(ada, ledger)
+    raw = b"Date,Description,Amount\n2027-01-09,Corner shop,-75.00\n"
+    plan = {"day": 0, "text": 1, "amount": 2, "spending_category": categories["Food"]}
+    imported = await imports(ada, ledger, raw, plan)
+    assert imported.status_code == 201, imported.text
+    listed = (await ada.get(f"/api/ledgers/{ledger}/entries")).json()["entries"]
+    assert [entry["category_id"] for entry in listed] == [categories["Food"]]
+
+
+async def test_a_line_with_no_open_category_of_its_kind_stops_the_import(
+    app: FastAPI, join: Join
+) -> None:
+    ada = await join("ada")
+    team = await make_team(ada)
+    ledger = await ledger_of(ada, team)
+    categories = await categories_of(ada, ledger)
+    for title in ("Other", "Income"):
+        archived = await ada.post(f"/api/categories/{categories[title]}", json={"archived": True})
+        assert archived.status_code == 200
+    raw = b"Date,Description,Amount\n2027-01-09,Corner shop,-75.00\n"
+    plan = {"day": 0, "text": 1, "amount": 2}
+    refused = await imports(ada, ledger, raw, plan)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "Pick an open category of the line's kind for row 0."
+    assert await count_entries(app, ledger, "csv") == 0

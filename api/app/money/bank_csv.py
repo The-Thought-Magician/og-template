@@ -1,9 +1,13 @@
 """Bank files: a CSV of a bank's lines, read into the entries of a ledger.
 
 Look first: the columns, a guess at the day, the text and the amount, the order of the day, and
-what each line would be. A category is proposed from how the same text was filed before. A line
-already in the ledger (same day, kind, amount and text, counted, so two equal coffees stay two)
-is "already here" and left out unless it is ticked. The reading is shared with tables' CSV import.
+what each line would be. A category is proposed from how the same text was filed before, else the
+ledger's Other or Income. A line already in the ledger (same day, kind, amount and text, counted,
+so two equal coffees stay two) is "already here" and left out unless it is ticked. The reading is
+shared with tables' CSV import.
+
+The body of a look or an import is the plan, then the file: four bytes give the plan's length, the
+plan follows as JSON (no bytes for no plan, so the look guesses it), and the file is the rest.
 
 A row is counted from 0 after the titles, and a blank line is not a row.
 """
@@ -16,7 +20,7 @@ from datetime import date
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,6 +46,8 @@ TEXTY = frozenset({"text", "long_text", "choice", "email", "url"})
 IN_WORDS = frozenset({"in", "credit", "deposit", "deposits", "received"})
 OUT_WORDS = frozenset({"out", "debit", "withdrawal", "withdrawals"})
 NOT_A_PLAN = "The plan is not readable."
+OTHER = "Other"
+INCOME = "Income"
 NO_PLAN_FIELDS = (
     "Pick a column for the day and the text, and an amount column or an in and an out column."
 )
@@ -73,6 +79,9 @@ class Plan(BaseModel):
     also: list[int] = Field(default_factory=list)
     # A category for a row, instead of the proposal.
     categories: dict[int, UUID] = Field(default_factory=dict)
+    # For the rows with no category of their own: the ledger's Other and Income, proposed by a look.
+    spending_category: UUID | None = None
+    income_category: UUID | None = None
 
 
 class Counts(BaseModel):
@@ -274,6 +283,18 @@ def guess(sheet: Sheet) -> Plan | None:
     return Plan(day=day, text=text, amount=number, order=order)
 
 
+def split_body(raw: bytes) -> tuple[str | None, bytes]:
+    """The plan and the file of a body. The plan is None when none is sent."""
+    size = int.from_bytes(raw[:4], "big")
+    if size > len(raw) - 4:
+        raise HTTPException(422, NOT_A_PLAN)
+    try:
+        plan = raw[4 : 4 + size].decode() or None
+    except UnicodeDecodeError:
+        raise HTTPException(422, NOT_A_PLAN) from None
+    return plan, raw[4 + size :]
+
+
 def read_plan(text: str) -> Plan:
     try:
         return Plan.model_validate_json(text)
@@ -284,6 +305,26 @@ def read_plan(text: str) -> Plan:
 def plan_from(plan: str | None, sheet: Sheet) -> Plan | None:
     """The plan sent, or the one guessed for the file when none is sent."""
     return guess(sheet) if plan is None else read_plan(plan)
+
+
+async def with_defaults(session: AsyncSession, ledger_id: UUID, plan: Plan) -> Plan:
+    """The plan with the ledger's open Other and Income for the categories it does not name."""
+    if plan.spending_category is not None and plan.income_category is not None:
+        return plan
+    found = await session.execute(
+        select(MoneyCategory.id, MoneyCategory.kind, MoneyCategory.title).where(
+            MoneyCategory.ledger_id == ledger_id,
+            MoneyCategory.archived_at.is_(None),
+            func.lower(MoneyCategory.title).in_([OTHER.lower(), INCOME.lower()]),
+        )
+    )
+    named = {(kind, title.lower()): category for category, kind, title in found}
+    return plan.model_copy(
+        update={
+            "spending_category": plan.spending_category or named.get(("spending", OTHER.lower())),
+            "income_category": plan.income_category or named.get(("income", INCOME.lower())),
+        }
+    )
 
 
 async def open_kinds(session: AsyncSession, ledger_id: UUID) -> dict[UUID, str]:
@@ -298,13 +339,18 @@ async def open_kinds(session: AsyncSession, ledger_id: UUID) -> dict[UUID, str]:
 async def proposals(
     session: AsyncSession, ledger_id: UUID, lines: list[Line]
 ) -> dict[tuple[str, str], UUID]:
-    """For each text and kind, the category it was filed under most often in this ledger."""
+    """For each text and kind, the open category it was filed under most often in this ledger."""
     texts = {item.what.lower() for item in lines if item.problem is None}
     if not texts:
         return {}
     found = await session.execute(
         select(func.lower(MoneyEntry.what), MoneyEntry.kind, MoneyEntry.category_id, func.count())
-        .where(MoneyEntry.ledger_id == ledger_id, func.lower(MoneyEntry.what).in_(texts))
+        .join(MoneyCategory, MoneyCategory.id == MoneyEntry.category_id)
+        .where(
+            MoneyEntry.ledger_id == ledger_id,
+            MoneyCategory.archived_at.is_(None),
+            func.lower(MoneyEntry.what).in_(texts),
+        )
         .group_by(func.lower(MoneyEntry.what), MoneyEntry.kind, MoneyEntry.category_id)
     )
     best: dict[tuple[str, str], tuple[int, str, UUID]] = {}
@@ -355,6 +401,21 @@ def statuses(lines: list[Line], already: Counter[Key]) -> dict[int, Status]:
     return status
 
 
+def category_of(
+    item: Line, plan: Plan, proposed: dict[tuple[str, str], UUID], kinds: dict[UUID, str]
+) -> UUID | None:
+    """The category a line goes to: the plan's for the row, else the one its text was filed under,
+    else the plan's for its kind. It must be open and of the line's kind."""
+    if item.kind is None:
+        return None
+    fallback = plan.spending_category if item.kind == "spending" else plan.income_category
+    category = plan.categories.get(item.row) or proposed.get((item.what.lower(), item.kind))
+    category = category or fallback
+    if category is None or kinds.get(category) != item.kind:
+        return None
+    return category
+
+
 def line_out(
     item: Line,
     status: Status,
@@ -363,18 +424,13 @@ def line_out(
     kinds: dict[UUID, str],
     decimals: int,
 ) -> LineOut:
-    category = plan.categories.get(item.row)
-    if category is None and item.kind is not None:
-        category = proposed.get((item.what.lower(), item.kind))
-    if category is not None and kinds.get(category) != item.kind:
-        category = None
     return LineOut(
         row=item.row,
         day=item.day,
         what=item.what,
         kind=item.kind,
         amount=None if item.minor is None else show(item.minor, decimals),
-        category=category,
+        category=category_of(item, plan, proposed, kinds),
         status=status,
         problem=item.problem,
     )
@@ -393,21 +449,20 @@ async def look_bank(
     request: Request,
     user: CurrentUser,
     session: Session,
-    plan: str | None = Query(default=None, max_length=20_000),
 ) -> BankLook:
     """What a file would make, with the plan given or guessed. Writes nothing."""
     ledger, _, _ = await find(session, MoneyLedger, ledger_id, user.id, "member")
     key, decimals = ledger.id, decimals_of(ledger.currency)
     # The file can take a while to arrive, so no transaction is held meanwhile.
     await session.rollback()
-    raw = await body_of(request)
+    plan, raw = split_body(await body_of(request))
     sheet = await asyncio.to_thread(read_sheet, raw)
     columns = [
         ColumnLook(title=c.title, samples=[v[:100] for v in c.values if v][:3])
         for c in sheet.columns
     ]
-    chosen = plan_from(plan, sheet)
-    if chosen is None:
+    guessed = plan_from(plan, sheet)
+    if guessed is None:
         return BankLook(
             columns=columns,
             rows=sheet.rows,
@@ -416,7 +471,8 @@ async def look_bank(
             counts=Counts(new=0, already_here=0, invalid=0),
             lines=[],
         )
-    check_plan(chosen, sheet)
+    check_plan(guessed, sheet)
+    chosen = await with_defaults(session, key, guessed)
     lines, needs_order = read_lines(sheet, chosen, decimals)
     status = statuses(lines, await filed(session, key, lines))
     proposed = await proposals(session, key, lines)
@@ -440,20 +496,22 @@ async def import_bank(
     request: Request,
     user: CurrentUser,
     session: Session,
-    plan: str = Query(max_length=20_000),
 ) -> BankImported:
     """Makes an entry of each line that is new, or already here and ticked in the plan's `also`."""
     user_id = user.id
     ledger, _, _ = await find(session, MoneyLedger, ledger_id, user_id, "member")
     key, currency = ledger.id, ledger.currency
     await session.rollback()
-    raw = await body_of(request)
+    plan, raw = split_body(await body_of(request))
+    if plan is None:
+        raise HTTPException(422, NOT_A_PLAN)
     sheet = await asyncio.to_thread(read_sheet, raw)
     chosen = read_plan(plan)
     check_plan(chosen, sheet)
     ledger, _, _ = await find(session, MoneyLedger, key, user_id, "member", lock=True)
     check_open(ledger)
     decimals = decimals_of(currency)
+    chosen = await with_defaults(session, key, chosen)
     lines, needs_order = read_lines(sheet, chosen, decimals)
     if needs_order and chosen.order is None:
         raise HTTPException(422, NEEDS_ORDER)
@@ -468,10 +526,8 @@ async def import_bank(
     ]
     categories: list[UUID] = []
     for item in taken:
-        category = chosen.categories.get(item.row)
-        if category is None and item.kind is not None:
-            category = proposed.get((item.what.lower(), item.kind))
-        if category is None or kinds.get(category) != item.kind:
+        category = category_of(item, chosen, proposed, kinds)
+        if category is None:
             raise HTTPException(422, PICK_CATEGORY.format(row=item.row))
         categories.append(category)
     held = await session.scalar(
