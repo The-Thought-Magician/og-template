@@ -557,6 +557,8 @@ A form adds rows to its table. Set `FORM_KEY` when `TABLES_ENABLED` is true; the
 | `POST /api/forms/show` | nobody (no account) | `{token}` | `PublicForm`, `Cache-Control: no-store` | 404 |
 | `POST /api/forms/send` | nobody (no account) | `{token, cells, trap?}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 and 429 "This form takes no more answers today.", 422 |
 | `POST /api/forms/confirm` | nobody (no account) | `{token}` | 201 `{thanks}`, `Cache-Control: no-store` | 404, 409 the form's closed word, 422 |
+| `POST /api/forms/progress` | nobody (no account) | `{token, event, question?}` | 204, `Cache-Control: no-store` | 404, 422 |
+| `GET /api/form-apps/{id}/results` | viewer | | `FormResults` | 401, 404 |
 
 ```ts
 type FormField = { column: string; label: string; help: string; required: boolean }
@@ -949,3 +951,13 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 - `POST /api/forms/confirm` writes the answer once, checked against the form as it is now, and the link works once. An email that has already answered the form gets the thanks and no second answer. A link that is unknown, expired or for a form that is not open answers 404. Confirmation emails a form sends a day are capped at its `daily_limit`; the cap answers 409 with "This form takes no more answers today.".
 - A failed email keeps nothing and answers 502 "The email could not be sent. Try again.".
 - Half-finished answers are kept in the visitor's browser only. The API keeps no draft of any answer.
+- `POST /api/forms/progress` counts one visit step for a form app: `start`, `finish`, or `left` at a `question` of the form (the key of a question; `left` needs it, the others refuse it). Counts are per UTC day, and nothing identifies a visitor.
+- The results of a form app, for its viewers:
+
+```ts
+type FormResults = { counts: { started: number; finished: number; answers: number; left: Record<string, number> }; days: { day: string; started: number; finished: number; answers: number; left: Record<string, number> }[]; questions: { key: string; label: string; kind: string; column: string; answered: number; groups: { key: unknown; split: unknown; values: unknown[]; count: number }[] }[] }
+```
+
+- `counts` are in all. `days` are the last 90 days, oldest first. `left` counts the visitors who left at each question.
+- `questions` has one entry for each column that answers a question (a matrix has one for each row; a section has none). `groups` come from the summary code: the key of a choice question is its choice id, and a group with no key is the cells left empty. `answered` counts the answers that are not empty.
+- Results show counts only. Answers are read in the table, as any rows are.
