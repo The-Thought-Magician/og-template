@@ -1,6 +1,6 @@
 /** Decimal places of a currency, as Intl knows them: JPY 0, KWD 3 and most others 2. */
 export function decimalsOf(currency: string): number {
-  return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
+  return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits as number;
 }
 
 /** An amount of smallest units, as the API sends it, in words, such as "₹1,200.50". */

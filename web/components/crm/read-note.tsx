@@ -11,7 +11,7 @@ import { type Lines, linesOf, saveLines } from "@/lib/crm-note";
  * ticked to be saved and can be changed. Nothing is saved until the ticked lines are saved.
  */
 export function ReadNote({ crm }: { crm: Crm }) {
-  const { fail } = useSession();
+  const { config, fail } = useSession();
   const [text, setText] = useState("");
   const [lines, setLines] = useState<Lines | null>(null);
   const [stage, setStage] = useState<string | null>(null);
@@ -52,6 +52,8 @@ export function ReadNote({ crm }: { crm: Crm }) {
     change(next);
     setLines(next);
   };
+  // Only with AI on, and for a member: a viewer sees no control they cannot use.
+  if (!config.ai || crm.role === "viewer") return null;
   const ticked = lines ? lines.people.filter((person) => person.on).length + (lines.company?.on ? 1 : 0) + (lines.task?.on ? 1 : 0) : 0;
 
   return (

@@ -111,11 +111,11 @@ export function ContactsImport({ crm, kind, table, act }: { crm: Crm; kind: "peo
         </>
       )}
       {result && (
-        <section aria-labelledby="duplicates-title" className="flex flex-col gap-2">
-          <h4 id="duplicates-title" className="text-sm font-medium">
-            Likely duplicates
+        <section aria-labelledby="import-duplicates-title" className="flex flex-col gap-2">
+          <h4 id="import-duplicates-title" className="text-sm font-medium">
+            Likely duplicates from this file
           </h4>
-          {result.duplicates.groups.length === 0 && <p className="text-sm">No likely duplicates.</p>}
+          {result.duplicates.groups.length === 0 && <p className="text-sm">No likely duplicates in this file.</p>}
           <ul className="list-disc pl-5 text-sm">
             {result.duplicates.groups.map((group, index) => (
               <li key={index}>

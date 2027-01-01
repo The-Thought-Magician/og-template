@@ -20,7 +20,8 @@ const crm = (role = "owner", extra: Record<string, unknown> = {}) => ({ id: "c1"
 const stage = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, stage: name, count: 0, total: "0", expected: "0", stale: [], stale_count: 0, ...extra });
 const stages = [stage("s1", "New", { count: 2, total: "150050", expected: "15005" }), stage("s2", "Talking"), stage("s3", "Offer"), stage("s4", "Won"), stage("s5", "Lost")];
 const pipeline = (extra: Record<string, unknown> = {}) => ({ stages, chances: { s1: 10, s2: 30, s3: 60, s4: 100, s5: 0 }, stale_days: 14, ...extra });
-const deals = [
+type Deal = { id: string; cells: Record<string, unknown> };
+const deals: Deal[] = [
   { id: "d1", cells: { a1: "Ada deal", a2: "s1", a3: 120050, a4: null, a5: null } },
   { id: "d2", cells: { a1: "Bo deal", a2: "s1", a3: null, a4: null, a5: null } },
   { id: "d3", cells: { a1: "Cy deal", a2: "s2", a3: 500, a4: null, a5: null } },
@@ -39,7 +40,7 @@ const table = {
   views: [{ id: "v1", title: "Grid", kind: "grid", options: {}, shared: null }],
 };
 const book = { id: "b1", title: "Sales book", colour: "blue", archived: false, team_id: "t1", role: "owner", people: [], tables: [table] };
-const query = (rows = deals, next: unknown = null) => () => json({ rows, total: rows.length, next });
+const query = (rows: Deal[] = deals, next: unknown = null) => () => json({ rows, total: rows.length, next });
 const empty = () => new Response(null, { status: 204 });
 const moved = (id: string, cells: Record<string, unknown>) => json({ id, cells }, 200);
 

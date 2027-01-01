@@ -35,6 +35,8 @@ function routes(extra: Record<string, unknown> = {}, role = "owner") {
     "GET /api/books/b1": () => json(book()),
     "POST /api/tables/t3/query": () => json(rows),
     "POST /api/tables/t4/query": () => json({ rows: [], total: 0, next: null }),
+    "GET /api/crm/c1/duplicates?table=people": () => json({ groups: [], more: 0 }),
+    "GET /api/crm/c1/duplicates?table=companies": () => json({ groups: [], more: 0 }),
     ...extra,
   };
 }
@@ -145,7 +147,7 @@ describe("importing a CSV file", () => {
     );
     await user.upload(await screen.findByLabelText("CSV file of people"), new File(["Name"], "people.csv", { type: "text/csv" }));
     await user.click(await screen.findByRole("button", { name: "Import the file" }));
-    expect(await screen.findByText("No likely duplicates.")).toBeInTheDocument();
+    expect(await screen.findByText("No likely duplicates in this file.")).toBeInTheDocument();
   });
 
   test("a column left out is not sent, and with none paired the import is off", async () => {

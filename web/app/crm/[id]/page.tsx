@@ -14,13 +14,22 @@ import { Today } from "@/components/crm/today";
 import { type ApiError, type Crm, crmApi } from "@/lib/api";
 
 // The sections, in the order of the tabs. Each one is shown when the address says `?show=` its key.
-const SECTIONS = [
-  { key: "today", title: "Today" },
-  { key: "pipeline", title: "Pipeline" },
-  { key: "people", title: "People" },
-  { key: "companies", title: "Companies" },
-  { key: "numbers", title: "Numbers" },
-  { key: "settings", title: "Settings" },
+const SECTIONS: { key: string; title: string; view: (crm: Crm) => React.ReactNode }[] = [
+  {
+    key: "today",
+    title: "Today",
+    view: (crm) => (
+      <>
+        <Today crm={crm} />
+        <ReadNote crm={crm} />
+      </>
+    ),
+  },
+  { key: "pipeline", title: "Pipeline", view: (crm) => <Pipeline crm={crm} /> },
+  { key: "people", title: "People", view: (crm) => <Contacts crm={crm} kind="people" /> },
+  { key: "companies", title: "Companies", view: (crm) => <Contacts crm={crm} kind="companies" /> },
+  { key: "numbers", title: "Numbers", view: (crm) => <Numbers crm={crm} /> },
+  { key: "settings", title: "Settings", view: (crm) => <CrmSettings crm={crm} /> },
 ];
 
 export default function CrmPage() {
@@ -30,7 +39,7 @@ export default function CrmPage() {
 }
 
 function Detail() {
-  const { config, fail } = useSession();
+  const { fail } = useSession();
   const { id } = useParams<{ id: string }>();
   const params = useSearchParams();
   const [crm, setCrm] = useState<Crm | null>(null);
@@ -76,13 +85,7 @@ function Detail() {
               </Link>
             ))}
           </nav>
-          {shown.key === "today" && <Today crm={crm} />}
-          {shown.key === "today" && config.ai && crm.role !== "viewer" && <ReadNote crm={crm} />}
-          {shown.key === "pipeline" && <Pipeline crm={crm} />}
-          {shown.key === "people" && <Contacts crm={crm} kind="people" />}
-          {shown.key === "companies" && <Contacts crm={crm} kind="companies" />}
-          {shown.key === "numbers" && <Numbers crm={crm} />}
-          {shown.key === "settings" && <CrmSettings crm={crm} />}
+          {shown.view(crm)}
         </div>
       )}
     </Page>
