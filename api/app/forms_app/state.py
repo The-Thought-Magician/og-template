@@ -82,5 +82,12 @@ def email_key(settings: Settings, address: str) -> str:
     return hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
 
 
+def address_key(settings: Settings, purpose: str, address: str) -> str:
+    """A keyed hash of a visitor's address for one purpose, so that no address is kept, not even in
+    memory."""
+    key = settings.form_key.get_secret_value().encode()
+    return hmac.new(key, f"{purpose}|{address}".encode(), hashlib.sha256).hexdigest()
+
+
 def now() -> datetime:
     return datetime.now(UTC)

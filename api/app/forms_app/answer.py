@@ -3,17 +3,18 @@ a ranking and a matrix have their own rules on top of that."""
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.boards.share import digest
 from app.forms_app.apps import NAME
 from app.forms_app.design import columns_of_question, questions_of
 from app.forms_app.logic import normal, reached_keys
-from app.models import TableColumn
+from app.models import File, FormUpload, RowFile, TableColumn, TableForm, TableRow
 from app.tables.kinds import Scope, check
 from app.tables.shape import columns_of
 
@@ -22,6 +23,11 @@ SCALE = "Use a whole number from 0 to 10."
 RANKING = "Put each choice in order, once each."
 # The questions whose first answer names a row: a name, an email or a text.
 TEXT_ANSWERS = frozenset({"text", "long_text", "email"})
+FILES_PER_QUESTION = 5
+FILE_SHAPE = "Send each file with its id and its secret."
+FILE_WAITING = "That file was not sent for this question, or it was already used."
+FILE_TWICE = "Send each file once."
+FILES_LIMIT = f"A question takes at most {FILES_PER_QUESTION} files."
 
 
 def choice_ids_of(columns: dict[str, TableColumn]) -> dict[str, set[str]]:
@@ -73,6 +79,69 @@ async def with_answer_cell(
     return {**kept, str(column): first_text(design, kept) or day.isoformat()}
 
 
+async def files_answered(
+    session: AsyncSession, table_id: UUID, key: str, value: object
+) -> list[str] | None:
+    """The ids of the files an answer names, or None when it names none. Each file must be one the
+    visitor sent to this question of this form, with its secret, and that no answer has taken."""
+    if not value:
+        return None
+    if not isinstance(value, list):
+        raise ValueError(FILE_SHAPE)
+    if len(value) > FILES_PER_QUESTION:
+        raise ValueError(FILES_LIMIT)
+    ids: list[str] = []
+    for item in value:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            raise ValueError(FILE_SHAPE)
+        if not isinstance(item.get("secret"), str):
+            raise ValueError(FILE_SHAPE)
+        try:
+            file_id = UUID(item["id"])
+        except ValueError:
+            raise ValueError(FILE_WAITING) from None
+        waiting = await session.scalar(
+            select(FormUpload.file_id)
+            .join(TableForm, TableForm.id == FormUpload.form_id)
+            .join(File, File.id == FormUpload.file_id)
+            .where(
+                FormUpload.file_id == file_id,
+                TableForm.table_id == table_id,
+                FormUpload.question == key,
+                FormUpload.secret_hash == digest(item["secret"]),
+                File.state == "ready",
+            )
+        )
+        if waiting is None:
+            raise ValueError(FILE_WAITING)
+        ids.append(str(file_id))
+    if len(set(ids)) != len(ids):
+        raise ValueError(FILE_TWICE)
+    return ids
+
+
+async def attach_files(
+    session: AsyncSession, table_id: UUID, row: TableRow, kept: dict[str, object]
+) -> None:
+    """Attaches the files an answer names to its row, and takes them from the waiting uploads."""
+    file_columns = set(
+        await session.scalars(
+            select(TableColumn.id).where(
+                TableColumn.table_id == table_id, TableColumn.kind == "file"
+            )
+        )
+    )
+    taken: list[UUID] = []
+    for column_id, value in kept.items():
+        if UUID(column_id) not in file_columns:
+            continue
+        for file_id in cast(list[str], value):
+            session.add(RowFile(column_id=UUID(column_id), row_id=row.id, file_id=UUID(file_id)))
+            taken.append(UUID(file_id))
+    if taken:
+        await session.execute(delete(FormUpload).where(FormUpload.file_id.in_(taken)))
+
+
 async def checked_answers(
     session: AsyncSession,
     design: dict[str, Any],
@@ -95,7 +164,12 @@ async def checked_answers(
         for column_id in columns_of_question(question):
             column = columns[column_id]
             try:
-                stored = await check(scope, column, cells.get(column_id))
+                if question["kind"] == "file":
+                    stored = await files_answered(
+                        session, table_id, question["key"], cells.get(column_id)
+                    )
+                else:
+                    stored = await check(scope, column, cells.get(column_id))
                 if question["kind"] == "scale" and stored is not None:
                     scale_ok(stored)
                 if question["kind"] == "ranking" and stored is not None:

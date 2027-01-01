@@ -214,6 +214,8 @@ export type FormDesign = { pages: FormPage[]; step: "question" | "page"; colour:
 export type FormClosedBy = "hand" | "time" | "number";
 export type FormAppSummary = { id: string; table_id: string; title: string; open: boolean; closed_by: FormClosedBy | null; shared: boolean; answers: number; last_answer: string | null };
 export type FormApp = FormAppSummary & { design: FormDesign };
+/** A visitor's file: its id and its secret, shown once, and where to send the bytes. */
+export type FormFileSent = { id: string; secret: string; upload: { url: string; headers: Record<string, string> } };
 export type FormTemplate = { key: string; title: string; about: string };
 export type FormDraft = { title: string; design: FormDesign };
 export type FormDayCount = { day: string; started: number; finished: number; answers: number; left: Record<string, number> };
@@ -235,4 +237,6 @@ export const formApps = {
 export const formVisit = {
   progress: (body: { token: string; event: "start" | "finish" | "left"; question?: string }) => api<void>("POST", "/api/forms/progress", body),
   confirm: (token: string) => api<FormThanks>("POST", "/api/forms/confirm", { token }),
+  sendFile: (body: { token: string; question: string; name: string; size: number; type: string }) => api<FormFileSent>("POST", "/api/forms/file", body),
+  finishFile: (body: { token: string; id: string; secret: string }) => api<void>("POST", "/api/forms/file/finish", body),
 };

@@ -1267,3 +1267,20 @@ class Notice(Base):
     text: Mapped[str]
     read_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class FormUpload(Base):
+    """A file a visitor sent to a form, until an answer takes it. Its secret is kept as a hash. A
+    file that no answer takes is removed a day after it was sent, by the clean-up of files."""
+
+    __tablename__ = "form_uploads"
+
+    file_id: Mapped[UUID] = mapped_column(
+        ForeignKey("files.id", ondelete="CASCADE"), primary_key=True
+    )
+    form_id: Mapped[UUID] = mapped_column(
+        ForeignKey("table_forms.id", ondelete="CASCADE"), index=True
+    )
+    question: Mapped[str]
+    secret_hash: Mapped[str]
+    day: Mapped[date]

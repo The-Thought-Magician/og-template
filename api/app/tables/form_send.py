@@ -26,7 +26,7 @@ from app.automations import hooks
 from app.boards.share import NO_STORE, Opening, Token, digest
 from app.config import AppSettings, Settings
 from app.db import Session
-from app.forms_app.answer import checked_answers, quiz_result, with_answer_cell
+from app.forms_app.answer import attach_files, checked_answers, quiz_result, with_answer_cell
 from app.forms_app.apps import design_out, is_app
 from app.forms_app.design import for_visitors, frame_ancestors
 from app.forms_app.pending import hold
@@ -250,6 +250,8 @@ async def write_answer(
         created_by=None,
     )
     await place_new(session, form.table_id, [row], None)
+    if is_app(form):
+        await attach_files(session, form.table_id, row, kept)
     await hooks.form_answered(session, settings, team_id, form.table_id, form.id, row.id)
     await session.execute(
         insert(FormSend)

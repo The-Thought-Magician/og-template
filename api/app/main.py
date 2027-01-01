@@ -37,6 +37,7 @@ from app.forms_app import confirm as form_confirm
 from app.forms_app import draft as form_draft
 from app.forms_app import progress as form_progress
 from app.forms_app import results as form_results
+from app.forms_app import uploads as form_uploads
 from app.insights import routes as insights
 from app.jobs import JOBS
 from app.meetings import parts as meeting_parts
@@ -57,7 +58,7 @@ from app.platforms.storage import Storage
 from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
-from app.rate import HOUR, Window
+from app.rate import HOUR, MINUTE, Window
 from app.tables import (
     ask,
     book_change,
@@ -218,6 +219,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.talk_limit = Window(settings.talk_recordings_an_hour, HOUR)
     app.state.presence_limit = Window(1, 1.0)
     app.state.progress_limit = form_progress.windows()
+    app.state.upload_limit = Window(form_uploads.UPLOADS_PER_MINUTE, MINUTE)
     app.state.captcha = (
         connect("captcha", settings.captcha_provider, http, Checker)
         if settings.captcha_provider
@@ -287,6 +289,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.forms_enabled:
             app.include_router(form_confirm.router)
             app.include_router(form_progress.router)
+            if settings.storage_provider:
+                app.include_router(form_uploads.router)
         app.include_router(forms.router)
         app.include_router(form_share.router)
         app.include_router(history.router)

@@ -1,4 +1,4 @@
-"""form apps: a form's design, and the counts, one-answer emails and pending answers of a form app
+"""form apps: a form's design, and the counts, one-answer emails, pending answers and file uploads
 
 Revision ID: c2b8d4f6ea13
 Revises: a3e9d2b7c4f1
@@ -67,9 +67,23 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("token_hash"),
     )
     op.create_index("ix_form_pending_form_id", "form_pending", ["form_id"])
+    op.create_table(
+        "form_uploads",
+        sa.Column("file_id", sa.Uuid(), nullable=False),
+        sa.Column("form_id", sa.Uuid(), nullable=False),
+        sa.Column("question", sa.String(), nullable=False),
+        sa.Column("secret_hash", sa.String(), nullable=False),
+        sa.Column("day", sa.Date(), nullable=False),
+        sa.ForeignKeyConstraint(["file_id"], ["files.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["form_id"], ["table_forms.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("file_id"),
+    )
+    op.create_index("ix_form_uploads_form_id", "form_uploads", ["form_id"])
 
 
 def downgrade() -> None:
+    op.drop_index("ix_form_uploads_form_id", table_name="form_uploads")
+    op.drop_table("form_uploads")
     op.drop_index("ix_form_pending_form_id", table_name="form_pending")
     op.drop_table("form_pending")
     op.drop_table("form_answer_emails")
