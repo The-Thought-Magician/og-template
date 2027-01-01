@@ -78,6 +78,12 @@ describe("the builder of a form", () => {
     expect(screen.getAllByText("Email").length).toBeGreaterThan(0);
   });
 
+  test("each question's words take a full line, and its buttons come below them", async () => {
+    builder();
+    const item = (await screen.findByRole("button", { name: "Change Your name" })).closest("li") as HTMLElement;
+    expect(within(item).getByText("Your name").parentElement).toHaveClass("basis-full");
+  });
+
   test("an empty page says what to do next", async () => {
     const user_ = userEvent.setup();
     builder();
