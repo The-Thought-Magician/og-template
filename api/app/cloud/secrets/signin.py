@@ -50,7 +50,7 @@ async def entra_token(call: Call, tenant: str) -> Response:
         key = await auth.azure_client_secret(call, _form(call.request.body), tenant)
     except SignInError as error:
         return _refused(error)
-    claims = {"key": key.id, "aud": auth.AZURE_AUDIENCE, "tid": key.settings.get("tenant_id")}
+    claims = {"key": key.id, "aud": auth.AZURE_AUDIENCE, "tid": tenant}
     token = tokens.issue(auth.server_secret(call.settings), "azure", claims, call.now)
     return _json(
         200,
@@ -65,6 +65,8 @@ def entra_config(call: Call, tenant: str) -> Response:
         200,
         {
             "issuer": f"{base}/{tenant}/v2.0",
+            # The client wants this address to be there, though this grant never opens it.
+            "authorization_endpoint": f"{base}/{tenant}/oauth2/v2.0/authorize",
             "token_endpoint": f"{base}/{tenant}/oauth2/v2.0/token",
             "token_endpoint_auth_methods_supported": ["client_secret_post"],
             "grant_types_supported": ["client_credentials"],

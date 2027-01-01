@@ -58,7 +58,7 @@ def test_the_request_decides_the_cloud() -> None:
     assert claims("/secrets/one/abc", {})
     assert claims("/deletedsecrets/one", {})
     assert claims("/tenant/oauth2/v2.0/token", {})
-    assert claims("/tenant/oauth2/v2.0/.well-known/openid-configuration", {})
+    assert claims("/tenant/v2.0/.well-known/openid-configuration", {})
     assert claims("/20180608/vaults", {})
     assert claims("/20190301/secretBundles/x", {})
     assert not claims("/queue-name", {})

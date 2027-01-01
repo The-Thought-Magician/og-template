@@ -13,7 +13,7 @@ from app.cloud.secrets import signin
 
 VAULT_FIRST = frozenset({"secrets", "deletedsecrets"})
 TOKEN = re.compile(r"/(?P<tenant>[^/]+)/oauth2/v2\.0/token")
-CONFIG = re.compile(r"/(?P<tenant>[^/]+)/oauth2/v2\.0/\.well-known/openid-configuration")
+CONFIG = re.compile(r"/(?P<tenant>[^/]+)/v2\.0/\.well-known/openid-configuration")
 INTERNAL = Refused("InternalServerError", "The server failed. Try again.", 500)
 STORE = Refused("BadParameter", "A value holds a character that cannot be stored.")
 
@@ -40,8 +40,8 @@ async def answer(call: Call) -> Response:
 
 def challenge(call: Call, request_id: str) -> Response:
     """Tells the client where to get a token. Its first call is sent with no token on purpose."""
-    base = auth.public_url(call.settings)
-    value = f'Bearer authorization="{base}/common", resource="{auth.AZURE_AUDIENCE}"'
+    login = f"{auth.public_url(call.settings)}/{auth.azure_tenant(call.settings)}"
+    value = f'Bearer authorization="{login}", resource="{auth.AZURE_AUDIENCE}"'
     refused = Refused("Unauthorized", "Send a bearer token from the Microsoft login.", 401)
     return render(refused, request_id, {"WWW-Authenticate": value})
 

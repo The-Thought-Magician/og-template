@@ -72,13 +72,21 @@ The signing key is derived from `CLOUD_SECRET` for tokens alone.
 - The parts that need another cloud service are refused with that cloud's own error and a plain sentence.
   Examples are customer managed keys, rotation functions, topics, replicas in other regions, and access policies.
   Nothing of that kind is accepted and then ignored.
-- A secret that is scheduled for deletion, or whose time has passed, cannot be read, even before the background loop removes it.
+- A secret that is scheduled for deletion cannot be read, even before the background loop removes it.
+  The same holds for a secret past its time, except in Azure, where the expiry time is only information.
+- A Google key that is limited to a prefix can still learn that a backup name is taken by another prefix.
 - Two changes to one secret at once do not both succeed, because each change locks the secret's row.
+
+## Check it
+
+Each `api/tests/live/cloud_secrets_*.py` runs the cloud's official Python client against this server; its first lines name the settings.
+All four passed on 2027-01-01: Amazon 15 checks, Google 41, Azure 11 and Oracle 12.
+None was run against a real cloud.
 
 ## Not confirmed
 
 - The error body of the Amazon JSON calls (`__type` and `Message`) is as the Secrets Manager client reads it, but the fetched pages did not show it.
-- Azure's challenge names the tenant `common`, because the first call has no token to show one.
+- All Azure keys of one server have the same tenant id, made from `CLOUD_SECRET`, because the client checks the tenant before it signs in.
   The real Key Vault 401 error code `Unauthorized` is not confirmed.
 - The Oracle fingerprint is the MD5 of the public key in DER, as the key file is made; the client checks only its format.
 - The environment name of the Amazon endpoint for this service is not confirmed.

@@ -59,7 +59,7 @@ def check(server_secret: str, token: str, cloud: str, now: datetime) -> dict[str
     payload, dot, mac = token.partition(".")
     if not dot or "." in mac or not payload:
         raise TokenError("The token is not in the form this server gives out.")
-    if not hmac.compare_digest(_mac(server_secret, payload), mac):
+    if not hmac.compare_digest(_mac(server_secret, payload).encode(), mac.encode()):
         raise TokenError("The token's signature does not match.")
     try:
         claims: object = json.loads(_decode(payload))

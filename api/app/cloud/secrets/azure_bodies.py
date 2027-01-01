@@ -177,7 +177,7 @@ def _common(identifier: str, version: CloudSecretVersion) -> dict[str, Any]:
 
 
 def bundle(base: str, name: str, version: CloudSecretVersion, value: str | None) -> dict[str, Any]:
-    """A SecretBundle. `value` is left out when the caller may not read it now."""
+    """A SecretBundle. `value` is there after a set and a get only."""
     out = _common(f"{base}/secrets/{name}/{version.name}", version)
     if value is not None:
         out["value"] = value

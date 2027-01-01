@@ -655,10 +655,12 @@ async def test_update_changes_the_text_and_adds_a_value(sm: Aws) -> None:
     assert (await call(sm, "GetSecretValue", SecretId="upd"))["SecretString"] == "two"
 
 
-async def test_update_refuses_a_token_without_a_value_and_customer_keys(sm: Aws) -> None:
+async def test_update_takes_a_token_without_a_value_and_refuses_customer_keys(sm: Aws) -> None:
     await make(sm, "upd2")
     token = {"ClientRequestToken": "u" * 32}
-    assert await fails(sm, "UpdateSecret", SecretId="upd2", **token) == "InvalidRequestException"
+    # Amazon's client fills in a token by itself, also when only the description changes.
+    kept = await call(sm, "UpdateSecret", SecretId="upd2", Description="d", **token)
+    assert "VersionId" not in kept
     assert await fails(sm, "UpdateSecret", SecretId="upd2", KmsKeyId="k") == (
         "InvalidRequestException"
     )

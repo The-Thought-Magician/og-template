@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cloud.auth import box, public_key_pem, public_url, server_secret
+from app.cloud.auth import azure_tenant, box, public_key_pem, public_url, server_secret
 from app.config import Settings
 from app.models import CloudKey
 
@@ -51,8 +51,8 @@ async def make_google(session: AsyncSession, settings: Settings, prefix: str | N
 
 
 async def make_azure(session: AsyncSession, settings: Settings, prefix: str | None) -> str:
-    """A tenant, a client id and a client secret. Returns the lines for the environment."""
-    tenant, client = str(uuid.uuid4()), str(uuid.uuid4())
+    """The server's tenant, a client id and a client secret, as lines for the environment."""
+    tenant, client = azure_tenant(settings), str(uuid.uuid4())
     client_secret = secrets.token_urlsafe(30)
     session.add(
         CloudKey(
@@ -60,7 +60,6 @@ async def make_azure(session: AsyncSession, settings: Settings, prefix: str | No
             cloud="azure",
             secret=box(server_secret(settings)).encrypt(client_secret.encode()),
             secret_prefix=prefix,
-            settings={"tenant_id": tenant},
         )
     )
     return "\n".join(

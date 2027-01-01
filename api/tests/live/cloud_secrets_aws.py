@@ -1,3 +1,5 @@
+# The cloud's client is not in the project, so its imports are not checked.
+# pyright: reportMissingImports=false, reportMissingModuleSource=false
 """Runs the official AWS SDK for Python (boto3) Secrets Manager client against a running server.
 
 It prints each check that passed.

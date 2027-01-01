@@ -171,19 +171,27 @@ async def test_update_changes_the_attributes_and_hides_a_disabled_value(
         headers=headers,
         content=json.dumps({"attributes": {"enabled": True}}),
     )
-    assert reenabled.json()["value"] == "v"
+    assert "value" not in reenabled.json()
+    readable = await http.get("/secrets/flag", params=API, headers=headers)
+    assert readable.json()["value"] == "v"
+    # The client leaves the version empty to change the newest one.
+    newest = await http.patch(
+        "/secrets/flag/", params=API, headers=headers, content=json.dumps({"tags": {"c": "d"}})
+    )
+    assert newest.json()["tags"] == {"c": "d"}
     missing = await http.patch(
         "/secrets/flag/" + "1" * 32, params=API, headers=headers, content=b"{}"
     )
     await refusal(missing, 404, "SecretNotFound")
 
 
-async def test_an_expired_secret_cannot_be_read(
+async def test_an_expired_secret_can_still_be_read_as_in_key_vault(
     http: httpx.AsyncClient, headers: dict[str, str]
 ) -> None:
     past = int((datetime.now(UTC) - timedelta(days=1)).timestamp())
     await put(http, headers, "old", {"value": "gone", "attributes": {"exp": past}})
-    await refusal(await http.get("/secrets/old", params=API, headers=headers), 403, "Forbidden")
+    answer = await http.get("/secrets/old", params=API, headers=headers)
+    assert answer.json()["value"] == "gone" and answer.json()["attributes"]["exp"] == past
 
 
 async def test_delete_hides_the_secret_and_recover_brings_it_back(
@@ -209,7 +217,8 @@ async def test_delete_hides_the_secret_and_recover_brings_it_back(
     await refusal(again, 404, "SecretNotFound")
 
     recovered = await http.post("/deletedsecrets/keep/recover", params=API, headers=headers)
-    assert recovered.json()["value"] == "one"
+    assert "value" not in recovered.json()
+    assert (await http.get("/secrets/keep", params=API, headers=headers)).json()["value"] == "one"
     await refusal(
         await http.post("/deletedsecrets/keep/recover", params=API, headers=headers),
         404,
@@ -284,7 +293,8 @@ async def test_backup_and_restore_bring_back_every_version(
         "/secrets/restore", params=API, headers=headers, content=json.dumps({"value": blob})
     )
     assert restored.status_code == 200
-    assert restored.json()["value"] == "two"
+    assert "value" not in restored.json()
+    assert (await http.get("/secrets/saved", params=API, headers=headers)).json()["value"] == "two"
     assert restored.json()["tags"] == {"k": "v"}
     versions = await http.get("/secrets/saved/versions", params=API, headers=headers)
     assert len(versions.json()["value"]) == 2
@@ -309,8 +319,8 @@ async def test_a_backup_is_refused_when_a_version_cannot_be_read(
 async def test_a_backup_of_another_key_or_another_shape_is_refused(
     http: httpx.AsyncClient, headers: dict[str, str]
 ) -> None:
-    def restore(text: object) -> httpx.Response:
-        return http.post(
+    async def restore(text: object) -> httpx.Response:
+        return await http.post(
             "/secrets/restore", params=API, headers=headers, content=json.dumps({"value": text})
         )
 

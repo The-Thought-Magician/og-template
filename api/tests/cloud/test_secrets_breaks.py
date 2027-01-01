@@ -97,9 +97,18 @@ def google_token(private: rsa.RSAPrivateKey, key_id: str, now: datetime | None =
 
 
 async def google(
-    http: httpx.AsyncClient, method: str, path: str, token: str, **kw: object
+    http: httpx.AsyncClient,
+    method: str,
+    path: str,
+    token: str,
+    json: object = None,
+    content: bytes | None = None,
+    params: dict[str, str] | None = None,
 ) -> httpx.Response:
-    return await http.request(method, path, headers={"authorization": f"Bearer {token}"}, **kw)
+    headers = {"authorization": f"Bearer {token}"}
+    return await http.request(
+        method, path, headers=headers, json=json, content=content, params=params
+    )
 
 
 async def make_amazon(http: httpx.AsyncClient, name: str, value: str) -> str:

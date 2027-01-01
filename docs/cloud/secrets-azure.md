@@ -8,7 +8,7 @@ The base page is [secrets.md](secrets.md).
 The server answers the Key Vault secret calls of Azure's data plane, at the address the client is given.
 An app that uses the official `azure-keyvault-secrets` client changes only the vault address and the credentials.
 Azure calls reach the server at `/secrets` and `/deletedsecrets`.
-Sign-in reaches it at `/{tenant}/oauth2/v2.0/token` and `/{tenant}/oauth2/v2.0/.well-known/openid-configuration`.
+Sign-in reaches it at `/{tenant}/oauth2/v2.0/token` and `/{tenant}/v2.0/.well-known/openid-configuration`.
 
 Azure secrets are kept apart from the secrets of the other clouds.
 A secret made through Azure's calls is not seen through Amazon's or Google's.
@@ -46,7 +46,8 @@ Each set adds a version.
 - A value is up to 25 KB, and has no NUL character.
 - Tags: up to 15, each name and value up to 512 characters.
 - `contentType` is up to 255 characters.
-- A disabled version cannot be read from its `nbf` on, and a version past its `exp` cannot be read.
+- A disabled version cannot be read.
+- `nbf` and `exp` do not stop a read, as in Key Vault: they are for the app to act on.
   The same checks run at each read, so nothing is read past its time.
 - A backup is refused while a version cannot be read, so that no value leaves the server past its time.
 - The backup blob is made and opened by this server only, with a key derived from `CLOUD_SECRET`.
@@ -68,13 +69,10 @@ These points were not confirmed from Microsoft's pages, and the choices below ar
   `Conflict` (409) for a restore onto a name in use, and for two changes at once.
   `BadParameter` and `BadArgument` (400), `Forbidden` (403), `NotFound` (404) for an unknown address.
 - The name length limit of 127 characters.
-- A read of an expired version is refused here.
-  Microsoft's text says a get works outside the `nbf` and `exp` window; this server follows the owner's rule that nothing is read past its time.
 - A disabled version's read is refused with `Forbidden`.
 - The delete answer leaves out the value, which Microsoft's bundle type allows but does not require.
 - The order of the versions list, which is oldest first here.
 - The format of `nextLink` and of the `$skiptoken`, which is opaque here; a changed token is refused.
 - The format of the backup blob, which is this server's own.
 - No ETag, `If-Match` or idempotency token exists in the secrets data plane as far as the facts file found; none is checked.
-- The client's TLS trust option for a self-signed certificate (`connection_verify`) and the identity library's `authority` argument were not checked against their sources.
-- The live script `tests/live/cloud_secrets_azure.py` was written, not run.
+- The client's TLS trust option for a self-signed certificate (`connection_verify`) and the identity library's `authority` argument were not read in their sources, but both worked in the check.

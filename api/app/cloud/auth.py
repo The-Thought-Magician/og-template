@@ -12,6 +12,7 @@ import hmac
 import json
 import re
 import secrets
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -43,6 +44,7 @@ AUTHORIZATION = re.compile(
 GOOGLE_GRANT_AUDIENCE = "https://oauth2.googleapis.com/token"
 # The audience of a self-signed token, as the client derives it from the host it calls.
 GOOGLE_API_AUDIENCE = "https://secretmanager.googleapis.com/"
+GOOGLE_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 AZURE_AUDIENCE = "https://vault.azure.net"
 AZURE_SCOPE = "https://vault.azure.net/.default"
@@ -51,6 +53,13 @@ OCI_SKEW = timedelta(minutes=5)
 OCI_BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
 OCI_HEADERS = frozenset({"(request-target)", "host"})
 OCI_BODY_HEADERS = frozenset({"content-length", "content-type", "x-content-sha256"})
+
+
+def azure_tenant(settings: Settings) -> str:
+    """The one tenant of this server. The client takes it from the challenge, which comes before
+    any sign-in, and refuses a tenant other than its own. So it cannot be one per key."""
+    digest = hmac.new(server_secret(settings).encode(), b"azure tenant", hashlib.sha256).digest()
+    return str(uuid.UUID(bytes=digest[:16], version=4))
 
 
 class SignInError(Exception):
@@ -232,7 +241,10 @@ def _b64(text: str) -> bytes:
 
 
 def _json_object(raw: bytes) -> dict[str, Any]:
-    data: object = json.loads(raw)
+    try:
+        data: object = json.loads(raw)
+    except RecursionError:
+        raise ValueError("Nested too deeply.") from None
     if not isinstance(data, dict):
         raise ValueError("Not a JSON object.")
     return data
@@ -270,6 +282,7 @@ def _check_jwt(
     signing: tuple[bytes, bytes],
     audiences: tuple[str, ...],
     now: datetime,
+    scoped: bool = False,
 ) -> None:
     """Raises ValueError, with a sentence the caller can act on."""
     if header.get("alg") != "RS256":
@@ -277,7 +290,10 @@ def _check_jwt(
     email = key.settings.get("client_email")
     if claims.get("iss") != email or claims.get("sub", email) != email:
         raise ValueError("The token was not issued for this service account.")
-    if claims.get("aud") not in audiences:
+    # A client made with scopes signs the scope in place of the audience.
+    by_scope = scoped and "aud" not in claims
+    scopes = str(claims.get("scope", "")).split()
+    if not (GOOGLE_SCOPE in scopes if by_scope else claims.get("aud") in audiences):
         raise ValueError("The token's audience is not this service.")
     issued, expires = claims.get("iat"), claims.get("exp")
     if not isinstance(issued, int) or not isinstance(expires, int):
@@ -330,7 +346,8 @@ async def google_caller(call: Call) -> Caller:
         header, claims, signing, signature = _read_jwt(token)
         key, public = await _google_key(call.session, header)
         audiences = (GOOGLE_API_AUDIENCE, f"https://{_host(call)}/")
-        _check_jwt(key, public, header, claims, (signing, signature), audiences, call.now)
+        signed = (signing, signature)
+        _check_jwt(key, public, header, claims, signed, audiences, call.now, scoped=True)
     except ValueError as error:
         raise Refused("UNAUTHENTICATED", str(error), 401) from None
     return _caller(key)
@@ -370,7 +387,7 @@ async def azure_client_secret(call: Call, form: Mapping[str, str], tenant: str) 
     key = await call.session.get(CloudKey, form.get("client_id", ""))
     if key is None or key.cloud != "azure" or key.secret is None:
         raise SignInError("invalid_client", "The client id is not known.", 401)
-    if tenant not in (key.settings.get("tenant_id"), "common"):
+    if tenant != azure_tenant(call.settings):
         raise SignInError("unauthorized_client", "The tenant does not match this client.", 401)
     given = (form.get("client_secret") or "").encode()
     try:

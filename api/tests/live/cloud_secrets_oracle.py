@@ -1,3 +1,5 @@
+# The cloud's client is not in the project, so its imports are not checked.
+# pyright: reportMissingImports=false, reportMissingModuleSource=false
 """Oracle Vault secrets checks with Oracle's official Python SDK, against this project's server.
 
 It is not part of the normal test run. From api/:

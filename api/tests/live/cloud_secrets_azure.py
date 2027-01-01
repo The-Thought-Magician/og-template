@@ -1,3 +1,5 @@
+# The cloud's client is not in the project, so its imports are not checked.
+# pyright: reportMissingImports=false, reportMissingModuleSource=false
 """Runs the official Azure Key Vault secrets client against a running server.
 
 It prints each check that passed.
@@ -19,6 +21,7 @@ import os
 import sys
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 from azure.identity import ClientSecretCredential
 from azure.keyvault.secrets import SecretClient
@@ -26,7 +29,7 @@ from azure.keyvault.secrets import SecretClient
 PASSED: list[str] = []
 
 
-def check(label: str, action: Callable[[], object]) -> None:
+def check(label: str, action: Callable[[], Any]) -> None:
     try:
         action()
     except Exception as error:
@@ -39,7 +42,7 @@ def check(label: str, action: Callable[[], object]) -> None:
 def main() -> None:
     vault = os.environ["AZURE_VAULT_URL"].rstrip("/")
     authority = os.environ["AZURE_AUTHORITY_HOST"].rstrip("/")
-    options: dict[str, object] = {"authority": authority, "disable_instance_discovery": True}
+    options: dict[str, Any] = {"authority": authority, "disable_instance_discovery": True}
     if ca := os.environ.get("AZURE_CA_FILE"):
         options["connection_verify"] = ca
     credential = ClientSecretCredential(
@@ -48,13 +51,13 @@ def main() -> None:
         os.environ["AZURE_CLIENT_SECRET"],
         **options,
     )
-    client_options: dict[str, object] = {"verify_challenge_resource": False}
+    client_options: dict[str, Any] = {"verify_challenge_resource": False}
     if ca:
         client_options["connection_verify"] = ca
     client = SecretClient(vault, credential, **client_options)
     name = f"live-{uuid.uuid4().hex[:12]}"
 
-    state: dict[str, object] = {}
+    state: dict[str, Any] = {}
 
     def make() -> None:
         state["first"] = client.set_secret(name, "one", tags={"team": "ops"})

@@ -140,21 +140,9 @@ def _version(versions: list[CloudSecretVersion], version_name: str | None) -> Cl
     return found
 
 
-def _expired(version: CloudSecretVersion, now: datetime) -> bool:
-    exp = version.settings["exp"]
-    return exp is not None and now.timestamp() >= exp
-
-
-def _disabled(version: CloudSecretVersion, now: datetime) -> bool:
-    # Disabled counts from the not-before time on; before it, a read is allowed, as in the cloud.
-    nbf = version.settings["nbf"]
-    return not version.settings["enabled"] and (nbf is None or now.timestamp() >= nbf)
-
-
-def _check_readable(version: CloudSecretVersion, now: datetime) -> None:
-    if _expired(version, now):
-        raise Refused("Forbidden", "The secret has expired and cannot be read.", 403)
-    if _disabled(version, now):
+def _check_readable(version: CloudSecretVersion) -> None:
+    """Only `enabled` stops a read. As in Key Vault, `nbf` and `exp` are for the app to act on."""
+    if not version.settings["enabled"]:
         raise Refused("Forbidden", "The secret is disabled and cannot be read now.", 403)
 
 
@@ -163,13 +151,6 @@ def _value(call: Call, secret: CloudSecret, version: CloudSecretVersion) -> str:
     assert version.value is not None
     plain = secret_store.open_value(_server(call), version.value, secret.id, version.id)
     return plain.decode()
-
-
-def _readable_value(call: Call, secret: CloudSecret, version: CloudSecretVersion) -> str | None:
-    """The value if the caller may read it now, else None (for answers that only show metadata)."""
-    if _expired(version, call.now) or _disabled(version, call.now):
-        return None
-    return _value(call, secret, version)
 
 
 async def _latest(session: AsyncSession, ids: list[int]) -> dict[int, CloudSecretVersion]:
@@ -225,7 +206,7 @@ async def _get(call: Call, caller: auth.Caller, name: str, version_name: str | N
     _allowed(caller, name)
     secret = await _find(call.session, name, call.now, deleted=False, lock=False)
     version = _version(await _versions_of(call.session, secret), version_name or None)
-    _check_readable(version, call.now)
+    _check_readable(version)
     value = _value(call, secret, version)
     return bodies.reply(bodies.bundle(_base(call), name, version, value))
 
@@ -235,11 +216,10 @@ async def _update(call: Call, caller: auth.Caller, name: str, version_name: str)
     _allowed(caller, name)
     changes = bodies.changes(bodies.read_object(call.request.body))
     secret = await _find(call.session, name, call.now, deleted=False, lock=True)
-    version = _version(await _versions_of(call.session, secret), version_name)
+    version = _version(await _versions_of(call.session, secret), version_name or None)
     version.settings = version.settings | changes | {"updated": bodies.unix(call.now)}
     secret.updated_at = call.now
-    value = _readable_value(call, secret, version)
-    return bodies.reply(bodies.bundle(_base(call), name, version, value))
+    return bodies.reply(bodies.bundle(_base(call), name, version, None))
 
 
 async def _delete(call: Call, caller: auth.Caller, name: str) -> Response:
@@ -271,8 +251,7 @@ async def _recover(call: Call, caller: auth.Caller, name: str) -> Response:
     secret.purge_at = None
     secret.updated_at = call.now
     latest = _version(await _versions_of(call.session, secret), None)
-    value = _readable_value(call, secret, latest)
-    return bodies.reply(bodies.bundle(_base(call), name, latest, value))
+    return bodies.reply(bodies.bundle(_base(call), name, latest, None))
 
 
 async def _purge(call: Call, caller: auth.Caller, name: str) -> Response:
@@ -373,7 +352,7 @@ async def _backup(call: Call, caller: auth.Caller, name: str) -> Response:
     versions = await _versions_of(call.session, secret)
     entries: list[dict[str, Any]] = []
     for version in versions:
-        _check_readable(version, call.now)
+        _check_readable(version)
         entries.append(
             {
                 "name": version.name,
@@ -421,8 +400,7 @@ async def _restore(call: Call, caller: auth.Caller) -> Response:
         latest = await _restore_version(call, secret, entry)
     if latest is None:
         raise Refused("BadParameter", "The backup is not valid.")
-    value = _readable_value(call, secret, latest)
-    return bodies.reply(bodies.bundle(_base(call), name, latest, value))
+    return bodies.reply(bodies.bundle(_base(call), name, latest, None))
 
 
 async def _restore_version(call: Call, secret: CloudSecret, entry: object) -> CloudSecretVersion:

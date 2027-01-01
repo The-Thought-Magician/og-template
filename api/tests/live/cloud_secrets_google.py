@@ -1,3 +1,5 @@
+# The cloud's client is not in the project, so its imports are not checked.
+# pyright: reportMissingImports=false, reportMissingModuleSource=false
 """Runs the official Google Secret Manager client (REST) against a running server.
 
 It prints each check that passed, and exits 1 if one failed.
@@ -18,6 +20,7 @@ import os
 import sys
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 from google.api_core import exceptions as errors
 from google.cloud.secretmanager_v1 import SecretManagerServiceClient, SecretOperationsServiceClient
@@ -28,7 +31,7 @@ PASSED: list[str] = []
 FAILED: list[str] = []
 
 
-def check(label: str, action: Callable[[], object]) -> object:
+def check[T](label: str, action: Callable[[], T]) -> T | None:
     try:
         result = action()
     except Exception as error:  # Every failure is reported, and the run goes on.
@@ -40,7 +43,7 @@ def check(label: str, action: Callable[[], object]) -> object:
     return result
 
 
-def refused(label: str, code: int, action: Callable[[], object]) -> None:
+def refused(label: str, code: int, action: Callable[[], Any]) -> None:
     """The call must be refused with this HTTP status, as the cloud would."""
 
     def expect() -> None:
@@ -198,7 +201,7 @@ def exercise_global(secrets: SecretManagerServiceClient, parent: str, name: str,
         501,
         lambda: secrets.enable_managed_rotation(
             request={
-                "name": name,
+                "parent": name,
                 "cloud_sql_single_user_credentials": {"username": "u", "instance_id": "i"},
             }
         ),
@@ -206,7 +209,7 @@ def exercise_global(secrets: SecretManagerServiceClient, parent: str, name: str,
     refused(
         "rotate_secret is not built",
         501,
-        lambda: secrets.rotate_secret(request={"name": name}),
+        lambda: secrets.rotate_secret(request={"parent": name}),
     )
     check("delete_secret", lambda: secrets.delete_secret(request={"name": name}))
     refused("get_secret after delete", 404, lambda: secrets.get_secret(request={"name": name}))
@@ -256,6 +259,20 @@ def exercise_backups(
     run: str,
 ) -> None:
     project = here.split("/")[1]
+    check(
+        "create the secret to back up",
+        lambda: secrets.create_secret(
+            request={
+                "parent": f"projects/{project}",
+                "secret_id": name.rsplit("/", 1)[1],
+                "secret": {"replication": {"automatic": {}}},
+            }
+        ),
+    )
+    check(
+        "give it a value",
+        lambda: secrets.add_secret_version(request={"parent": name, "payload": {"data": b"kept"}}),
+    )
     made = check(
         "create_backup",
         lambda: ops.create_backup(
@@ -298,7 +315,7 @@ def exercise_backups(
     )
     check(
         "list_operations",
-        lambda: expect_equal(len(list(ops.list_operations(request={"name": here}))) > 0, True),
+        lambda: expect_equal(len(ops.list_operations(request={"name": here}).operations) > 0, True),
     )
     check("get_operation", lambda: ops.get_operation(request={"name": op_name}))
     refused(
@@ -307,6 +324,7 @@ def exercise_backups(
         lambda: ops.cancel_operation(request={"name": op_name}),
     )
     check("delete_backup", lambda: ops.delete_backup(request={"name": backup}).result(timeout=60))
+    check("delete the backed up secret", lambda: secrets.delete_secret(request={"name": name}))
     refused("get_backup after delete", 404, lambda: ops.get_backup(request={"name": backup}))
     cleanup(secrets, f"projects/{project}/secrets/{restored}")
 
@@ -320,7 +338,10 @@ def exercise_locations(
     check(
         "list_locations",
         lambda: expect_equal(
-            [item.location_id for item in secrets.list_locations(request={"name": parent})],
+            [
+                item.location_id
+                for item in secrets.list_locations(request={"name": parent}).locations
+            ],
             [location],
         ),
     )

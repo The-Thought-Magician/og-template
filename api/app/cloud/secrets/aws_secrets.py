@@ -283,8 +283,6 @@ async def update_secret(ask: Ask) -> Body:
     kind = string(params, "Type", 0, 256)
     token = string(params, "ClientRequestToken", 32, 64)
     data = payload(params)
-    if token is not None and data is None:
-        raise unsupported("ClientRequestToken needs a new SecretString or SecretBinary.")
     settings = dict(row.settings)
     _set_or_drop(settings, "description", description)
     _set_or_drop(settings, "type", kind)

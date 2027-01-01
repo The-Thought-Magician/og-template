@@ -179,6 +179,42 @@ async def test_a_self_signed_token_for_this_service_is_accepted(
     assert answer.json()["error"]["status"] == "UNAUTHENTICATED"
 
 
+async def test_a_self_signed_token_may_name_the_scope_in_place_of_the_audience(
+    http: httpx.AsyncClient, google: tuple[rsa.RSAPrivateKey, str], cloud: FastAPI
+) -> None:
+    private, _ = google
+    cloud_platform = "https://www.googleapis.com/auth/cloud-platform"
+    issued = int(datetime.now(UTC).timestamp())
+    base = {"iss": EMAIL, "sub": EMAIL, "iat": issued, "exp": issued + 3600}
+    cases: list[tuple[dict[str, Any], int]] = [
+        ({"scope": f"openid {cloud_platform}"}, 200),
+        ({"scope": "https://www.googleapis.com/auth/drive"}, 401),
+        ({}, 401),
+        # A grant is meant for the token address, and is no token for the service.
+        ({"scope": cloud_platform, "aud": GRANT_AUDIENCE}, 401),
+    ]
+    for claims, status in cases:
+        token = jwt(private, header(), base | claims)
+        answer = await http.get(
+            "/v1/projects/local/secrets", headers={"authorization": f"Bearer {token}"}
+        )
+        assert answer.status_code == status, claims
+    no_audience = jwt(private, header(), base | {"scope": cloud_platform})
+    assert await refusal(await post_grant(http, no_audience)) == "invalid_grant"
+
+
+async def test_strange_tokens_are_refused_and_do_not_fail_the_server(
+    http: httpx.AsyncClient, cloud: FastAPI
+) -> None:
+    deep = b64(b"[" * 200_000)
+    for token in (b"abc.\xff\xfe", f"{deep}.{deep}.x".encode()[:60_000] + b".a.b"):
+        answer = await http.get(
+            "/v1/projects/p/secrets", headers={b"authorization": b"Bearer " + token}
+        )
+        assert answer.status_code == 401
+    assert await refusal(await post_grant(http, f"{deep}.{deep}.x")) == "invalid_grant"
+
+
 async def test_google_refuses_no_token_and_other_clouds_tokens(
     http: httpx.AsyncClient, cloud: FastAPI, azure: dict[str, str]
 ) -> None:
@@ -233,7 +269,7 @@ async def test_the_entra_address_gives_a_vault_token(
     http: httpx.AsyncClient, azure: dict[str, str]
 ) -> None:
     tenant = azure["AZURE_TENANT_ID"]
-    config = await http.get(f"/{tenant}/oauth2/v2.0/.well-known/openid-configuration")
+    config = await http.get(f"/{tenant}/v2.0/.well-known/openid-configuration")
     assert config.json()["token_endpoint"] == f"http://127.0.0.1:8200/{tenant}/oauth2/v2.0/token"
     token = await _azure_token(http, azure)
     answer = await http.get(
@@ -268,17 +304,18 @@ async def test_the_entra_address_refuses_what_it_should(
     wrong_tenant = await http.post("/another/oauth2/v2.0/token", data=base)
     assert wrong_tenant.json()["error"] == "unauthorized_client"
     common = await http.post("/common/oauth2/v2.0/token", data=base)
-    assert common.status_code == 200
+    assert common.json()["error"] == "unauthorized_client"
 
 
 async def test_the_vault_challenges_a_call_with_no_token(
-    http: httpx.AsyncClient, cloud: FastAPI
+    http: httpx.AsyncClient, cloud: FastAPI, azure: dict[str, str]
 ) -> None:
     response = await http.get("/secrets/one")
     assert response.status_code == 401
     challenge = response.headers["www-authenticate"]
     assert challenge == (
-        'Bearer authorization="http://127.0.0.1:8200/common", resource="https://vault.azure.net"'
+        f'Bearer authorization="http://127.0.0.1:8200/{azure["AZURE_TENANT_ID"]}", '
+        'resource="https://vault.azure.net"'
     )
     assert response.json()["error"]["code"] == "Unauthorized"
 
