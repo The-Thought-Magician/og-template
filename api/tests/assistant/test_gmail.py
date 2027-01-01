@@ -21,7 +21,7 @@ from app.models import AssistantConversation, AssistantGrant
 
 WAITING = "This needs the owner's approval. It has NOT happened."
 
-TOKEN = {"access_token": "test-access"}
+TOKEN = {"access_token": "test-access", "expires_in": 3600}
 
 
 def b64(text: str) -> str:
@@ -52,6 +52,7 @@ class Gmail:
         self.labels: dict[str, set[str]] = {}
         self.drafts: dict[str, dict[str, Any]] = {}
         self.answers: dict[str, int] = {}
+        self.label_list: list[dict[str, str]] = []
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if str(request.url).startswith(google_api.TOKEN):
@@ -66,6 +67,8 @@ class Gmail:
 
     def answer(self, request: httpx.Request, path: str, body: object) -> httpx.Response:
         parts = path.split("/")
+        if path == "labels":
+            return httpx.Response(200, json={"labels": self.label_list})
         if path == "threads":
             found = [{"id": key, "snippet": "Hi"} for key in self.threads]
             return httpx.Response(200, json={"threads": found} if found else {})
@@ -349,7 +352,9 @@ async def test_a_write_that_fails_on_google_s_side_is_unknown(
     gmail.labels["t10"] = set()
     gmail.answers["threads/t10/modify"] = 500
     chat = await new_conversation(app, owner)
-    result = await mailbox.call(owner, chat, "change_gmail_labels", {"thread": "t10", "add": ["X"]})
+    result = await mailbox.call(
+        owner, chat, "change_gmail_labels", {"thread": "t10", "add": ["Label_5"]}
+    )
     assert "not known whether this happened" in result
 
 
@@ -360,3 +365,42 @@ async def test_gmail_is_refused_when_google_is_not_set_up(
     chat = await new_conversation(app, owner)
     result = await gate.call(owner, chat, "search_gmail", {})
     assert "Google is not set up for the assistant." in result
+
+
+async def test_gmail_s_own_labels_are_refused_except_the_four_that_may_change(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.threads["t5"] = {"messages": []}
+    gmail.labels["t5"] = {"INBOX"}
+    chat = await new_conversation(app, owner)
+    refused = [
+        {"add": ["TRASH"]},
+        {"add": ["SPAM"]},
+        {"remove": ["TRASH"]},
+        {"add": ["CATEGORY_PROMOTIONS"]},
+    ]
+    for arguments in refused:
+        result = await mailbox.call(
+            owner, chat, "change_gmail_labels", {"thread": "t5", **arguments}
+        )
+        assert result.startswith("Refused.")
+    assert gmail.sent("POST", "threads/t5/modify") == []
+    allowed = {"add": ["STARRED", "UNREAD"], "remove": ["INBOX"]}
+    result = await mailbox.call(owner, chat, "change_gmail_labels", {"thread": "t5", **allowed})
+    assert result == "Changed the labels."
+    assert gmail.labels["t5"] == {"STARRED", "UNREAD"}
+
+
+async def test_labels_are_listed_by_id_and_name(
+    app: FastAPI, owner: UUID, mailbox: Gate, gmail: Gmail
+) -> None:
+    gmail.label_list = [
+        {"id": "INBOX", "name": "INBOX"},
+        {"id": "Label_1", "name": "Work"},
+    ]
+    chat = await new_conversation(app, owner)
+    result = await mailbox.call(owner, chat, "list_gmail_labels", {})
+    assert result == "INBOX: INBOX\nLabel_1: Work"
+    assert await mailbox.call(owner, chat, "list_gmail_labels", {"x": 1}) == (
+        "Refused. x: Extra inputs are not permitted"
+    )

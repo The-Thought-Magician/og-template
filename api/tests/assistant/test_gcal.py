@@ -31,7 +31,7 @@ class Calendar:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if str(request.url).startswith(google_api.TOKEN):
-            return httpx.Response(200, json={"access_token": "test-access"})
+            return httpx.Response(200, json={"access_token": "test-access", "expires_in": 3600})
         path = request.url.path.removeprefix("/calendar/v3/")
         body: dict[str, Any] = json.loads(request.content) if request.content else {}
         query = dict(request.url.params)

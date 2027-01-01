@@ -8,6 +8,7 @@ ask, and what is shown is what is done: a draft that changed since is not sent.
 import base64
 import hashlib
 import json
+import re
 from collections.abc import Iterator
 from email.message import EmailMessage
 from typing import Annotated, Any
@@ -23,7 +24,22 @@ from app.assistant.undo import thread_labels
 
 READ_LIMIT = 20_000
 Id = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z_-]{1,64}$")]
-Label = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z_-]{1,100}$")]
+SYSTEM_LABEL = re.compile(r"[A-Z_]+")
+# Gmail's own labels bin mail or mark it read for others, so only these four may change.
+SHOWN_SYSTEM_LABELS = frozenset({"INBOX", "STARRED", "IMPORTANT", "UNREAD"})
+
+
+def _allowed_label(label: str) -> str:
+    if SYSTEM_LABEL.fullmatch(label) and label not in SHOWN_SYSTEM_LABELS:
+        raise ValueError(f"{label} cannot be changed here.")
+    return label
+
+
+Label = Annotated[
+    str,
+    StringConstraints(pattern=r"^[0-9A-Za-z_-]{1,100}$"),
+    AfterValidator(_allowed_label),
+]
 Address = Annotated[EmailStr, AfterValidator(plain)]
 NOT_SET_UP = "Google is not set up for the assistant."
 CHANGED = "The draft changed since you were asked. Nothing was sent."
@@ -55,6 +71,10 @@ class ChangeDraft(DraftFields):
 
 class SendDraft(Arguments):
     id: Id
+
+
+class NoInput(Arguments):
+    """The tool takes no arguments."""
 
 
 class Labels(Arguments):
@@ -275,6 +295,13 @@ async def trash(context: Context, arguments: dict[str, Any]) -> Done:
     return Done("Moved the thread to the bin.")
 
 
+async def list_labels(context: Context, arguments: dict[str, Any]) -> Done:
+    NoInput.model_validate(arguments)
+    reply = await _google(context).call(context.session, context.owner, "mail", "GET", "labels")
+    lines = [f"{label['id']}: {label['name']}" for label in (reply or {}).get("labels", [])]
+    return Done("\n".join(lines) or "There are no labels.")
+
+
 async def change_labels(context: Context, arguments: dict[str, Any]) -> Done:
     params = Labels.model_validate(arguments)
     google = _google(context)
@@ -352,6 +379,14 @@ TOOLS = [
         prepare=prepare_send,
         preview=preview_send,
         outside=True,
+    ),
+    Tool(
+        "list_gmail_labels",
+        "List Gmail labels",
+        "List the owner's Gmail labels, each by id and name.",
+        NoInput,
+        Level.READ,
+        list_labels,
     ),
     Tool(
         "change_gmail_labels",
