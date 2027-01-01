@@ -17,13 +17,13 @@ export function useModalDialog() {
   return shell;
 }
 
-/** A panel on the right, full height. It renders nothing when closed. Escape and Close shut it. */
-export function SidePanel({ title, open, onClose, children }: { title: string; open: boolean; onClose: () => void; children: React.ReactNode }) {
+/** A panel on the right, full height, and wider with `wide` for a thing with much in it. It renders nothing when closed. Escape and Close shut it. */
+export function SidePanel({ title, open, onClose, wide = false, children }: { title: string; open: boolean; onClose: () => void; wide?: boolean; children: React.ReactNode }) {
   if (!open) return null;
-  return <Dialog title={title} onClose={onClose}>{children}</Dialog>;
+  return <Dialog title={title} onClose={onClose} wide={wide}>{children}</Dialog>;
 }
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Dialog({ title, onClose, wide, children }: { title: string; onClose: () => void; wide: boolean; children: React.ReactNode }) {
   const shell = useModalDialog();
   const titleId = useId();
   return (
@@ -31,7 +31,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
       ref={shell}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="fixed inset-y-0 right-0 left-auto m-0 hidden h-dvh max-h-dvh w-[28rem] max-w-full flex-col border-l border-border bg-surface p-0 text-foreground open:flex"
+      className={`fixed inset-y-0 right-0 left-auto m-0 hidden h-dvh max-h-dvh ${wide ? "w-[44rem]" : "w-[28rem]"} max-w-full flex-col border-l border-border bg-surface p-0 text-foreground open:flex`}
     >
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <h2 id={titleId} className="text-base">

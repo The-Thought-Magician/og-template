@@ -104,6 +104,25 @@
   .panel {
     @apply rounded-lg border border-border bg-surface p-4;
   }
+  /* A bordered list of rows, one line between them. The row is the link or the button. */
+  .list {
+    @apply divide-y divide-border overflow-hidden rounded-lg border border-border;
+  }
+  .list-row {
+    @apply flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-border/40 motion-reduce:transition-none;
+  }
+  /* The name of a control, above it. */
+  .field {
+    @apply flex flex-col gap-1 text-sm;
+  }
+  /* A short state, such as "Archived" or "Owner". */
+  .badge {
+    @apply inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs text-muted;
+  }
+  /* A question in the middle of the screen. Details of a thing open in a SidePanel instead. */
+  .dialog {
+    @apply m-auto w-full max-w-md rounded-lg border border-border bg-surface p-5 text-sm text-foreground;
+  }
   /* A value from the data. Used wherever a claim meets its evidence, and nowhere else. */
   .figure {
     @apply text-lg leading-snug font-medium text-accent;
