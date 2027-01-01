@@ -216,7 +216,7 @@ async def test_a_results_route_for_a_plain_form_or_a_stranger_is_not_found(
             f"/api/tables/{table}/forms",
             json={
                 "title": "Plain",
-                "fields": [{"column": str(columns["Name"].id), "label": "Name"}],
+                "fields": [{"column": str(columns["Answer"].id), "label": "Name"}],
             },
         )
     )

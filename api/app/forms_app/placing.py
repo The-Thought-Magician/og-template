@@ -17,8 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.forms_app.design import (
+    CHOICE_SOURCES,
     COLUMN_KIND,
     OPTION_KINDS,
+    RULE_VALUE,
     YES_NO,
     Design,
     Placed,
@@ -38,6 +40,8 @@ KIND_KEPT = "A question keeps its kind. Add a new question for another kind."
 UNKNOWN_COLUMN = "Pick a column of this table."
 ONCE = "Ask for each column once."
 FILES_OFF = "Files are off, so there are no file questions."
+RIGHT_PICK = "Pick the right answer from the choices."
+CHOICE_GONE = 'The choice "{name}" is used by a rule or a right answer of "{label}".'
 
 
 @dataclass(frozen=True)
@@ -102,6 +106,65 @@ async def answers_in(session: AsyncSession, table_id: UUID, column_id: UUID) -> 
     return held or 0
 
 
+def with_ids(options: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    """Choices sent without an id keep the id of the choice with their name, so that a yes/no
+    question keeps its choices, and the answers and rules that name them."""
+    if "choices" not in options:
+        return options
+    ids = {choice["name"].casefold(): choice["id"] for choice in current.get("choices", [])}
+    choices = [
+        {**choice, "id": choice.get("id") or ids.get(choice["name"].casefold())}
+        for choice in options["choices"]
+    ]
+    return {**options, "choices": choices}
+
+
+def choice_id(
+    columns: dict[UUID, TableColumn],
+    before: dict[UUID, list[dict[str, Any]]],
+    source: dict[str, Any],
+    word: str,
+    problem: str,
+) -> str:
+    """The id of the choice a rule or a right answer names: by its id, or its name as it was stored
+    and then as it is sent. A choice that is no longer in its question is refused."""
+    column_id = UUID(source["column"])
+    now = columns[column_id].options.get("choices", [])
+    for choices in (before.get(column_id, []), now):
+        for choice in choices:
+            if choice["id"] == word or choice["name"].casefold() == word.casefold():
+                if any(kept["id"] == choice["id"] for kept in now):
+                    return str(choice["id"])
+                raise HTTPException(
+                    422, CHOICE_GONE.format(name=choice["name"], label=source["label"])
+                )
+    raise HTTPException(422, problem)
+
+
+def choice_refs(
+    stored: dict[str, Any],
+    columns: dict[UUID, TableColumn],
+    before: dict[UUID, list[dict[str, Any]]],
+) -> None:
+    """Each rule and right answer of the stored design names its choice by id."""
+    by_key = {question["key"]: question for question in questions_of(stored)}
+    for question in by_key.values():
+        if question["kind"] in CHOICE_SOURCES:
+            for rule in question["logic"]:
+                problem = RULE_VALUE.format(value=rule["value"])
+                rule["value"] = choice_id(columns, before, question, rule["value"], problem)
+            if question["correct"] is not None:
+                question["correct"] = choice_id(
+                    columns, before, question, question["correct"], RIGHT_PICK
+                )
+        if question["show_when"] is not None:
+            source = by_key[question["show_when"]["question"]]
+            if source["kind"] in CHOICE_SOURCES:
+                rule = question["show_when"]
+                problem = RULE_VALUE.format(value=rule["value"])
+                rule["value"] = choice_id(columns, before, source, rule["value"], problem)
+
+
 async def column_at(
     session: AsyncSession,
     table_id: UUID,
@@ -124,13 +187,14 @@ async def column_at(
         )
         session.add(column)
         await session.flush()
+        columns[column.id] = column
         return column
     column = columns.get(wanted)
     if column is None:
         raise HTTPException(422, UNKNOWN_COLUMN)
     if column.kind != spec.kind:
         raise HTTPException(422, KIND_KEPT)
-    column.options = settled(spec.kind, spec.options, column.options)
+    column.options = settled(spec.kind, with_ids(spec.options, column.options), column.options)
     return column
 
 
@@ -204,6 +268,10 @@ async def place_design(
     """Places each question of the design. `stored` is the design's questions as they were, by key,
     and `columns` the table's columns by id. Nothing is committed here."""
     asked = [question for page in design.pages for question in page.questions]
+    # The choices as they were, so that a rule can still name a choice by the name it had.
+    before = {
+        column_id: list(column.options.get("choices", [])) for column_id, column in columns.items()
+    }
     placed: dict[str, Placed] = {}
     used: set[UUID] = set()
     for question in asked:
@@ -222,7 +290,9 @@ async def place_design(
         if column_id not in used
     ]
     await session.flush()
-    return Saved(canonical(design, placed), fields_of(asked, placed), gone)
+    saved = canonical(design, placed)
+    choice_refs(saved, columns, before)
+    return Saved(saved, fields_of(asked, placed), gone)
 
 
 def check_gates(request: Request, settings: Settings, design: Design) -> None:

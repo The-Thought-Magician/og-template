@@ -24,6 +24,14 @@ RANKING = "Put each choice in order, once each."
 TEXT_ANSWERS = frozenset({"text", "long_text", "email"})
 
 
+def choice_ids_of(columns: dict[str, TableColumn]) -> dict[str, set[str]]:
+    """The choice ids of each column, for the rules that name them."""
+    return {
+        column_id: {str(choice["id"]) for choice in column.options.get("choices", [])}
+        for column_id, column in columns.items()
+    }
+
+
 def scale_ok(stored: object) -> None:
     """A scale answer is a whole number from 0 to 10."""
     try:
@@ -78,13 +86,7 @@ async def checked_answers(
     asked = {column_id for question in questions for column_id in columns_of_question(question)}
     if any(key not in asked for key in cells):
         raise HTTPException(422, UNKNOWN_FIELD)
-    names = {
-        column_id: {
-            str(choice["id"]): choice["name"] for choice in column.options.get("choices", [])
-        }
-        for column_id, column in columns.items()
-    }
-    reached = reached_keys(design, cells, names)
+    reached = reached_keys(design, cells, choice_ids_of(columns))
     kept: dict[str, object] = {}
     address: str | None = None
     for question in questions:
@@ -118,13 +120,8 @@ async def quiz_result(
     if not design.get("quiz"):
         return None
     columns = {str(column.id): column for column in await columns_of(session, table_id)}
-    names = {
-        column_id: {
-            str(choice["id"]): choice["name"] for choice in column.options.get("choices", [])
-        }
-        for column_id, column in columns.items()
-    }
-    reached = reached_keys(design, cells, names)
+    ids = choice_ids_of(columns)
+    reached = reached_keys(design, cells, ids)
     score = 0
     out_of = 0
     right: dict[str, str] = {}
@@ -132,9 +129,13 @@ async def quiz_result(
         if question["key"] not in reached or question.get("correct") is None:
             continue
         out_of += 1
-        right[question["key"]] = question["correct"]
         column_id = question["column"]
-        given = normal(question["kind"], cells.get(column_id), names[column_id])
-        if isinstance(given, str) and given.casefold() == question["correct"].casefold():
+        # The right answer is stored as an id, and shown as its name.
+        names = {
+            str(choice["id"]): choice["name"] for choice in columns[column_id].options["choices"]
+        }
+        right[question["key"]] = names.get(question["correct"], "")
+        given = normal(question["kind"], cells.get(column_id), ids[column_id])
+        if given == question["correct"]:
             score += 1
     return score, out_of, right if design.get("quiz_answers") else None

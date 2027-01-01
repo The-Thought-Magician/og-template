@@ -115,7 +115,7 @@ async def test_each_template_makes_its_form_app_with_its_columns(
     questions = [question for page in design["pages"] for question in page["questions"]]
     assert questions
     columns = await columns_by_title(app, table)
-    assert "Name" in columns
+    assert "Answer" in columns
     assert all(question["column"] for question in questions if question["kind"] != "section")
 
 

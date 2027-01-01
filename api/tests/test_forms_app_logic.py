@@ -317,7 +317,13 @@ async def test_a_yes_visitor_reaches_why_and_the_note_for_a_high_score(
     )
     assert sent.status_code == 201, sent.text
     assert await stored_rows(app, table) == [
-        {ids["Happy?"]: yes, ids["Why happy?"]: "Friends", ids["Score"]: "8", ids["Note"]: "kept"}
+        {
+            ids["Happy?"]: yes,
+            ids["Why happy?"]: "Friends",
+            ids["Score"]: "8",
+            ids["Note"]: "kept",
+            ids["Answer"]: "Friends",
+        }
     ]
 
 
@@ -337,7 +343,12 @@ async def test_a_yes_visitor_with_a_middle_score_does_not_reach_the_note(
     )
     assert sent.status_code == 201, sent.text
     assert await stored_rows(app, table) == [
-        {ids["Happy?"]: yes, ids["Why happy?"]: "Friends", ids["Score"]: "6"}
+        {
+            ids["Happy?"]: yes,
+            ids["Why happy?"]: "Friends",
+            ids["Score"]: "6",
+            ids["Answer"]: "Friends",
+        }
     ]
 
 
@@ -363,7 +374,12 @@ async def test_a_no_visitor_skips_the_yes_question_and_a_low_score_ends_the_form
     )
     assert sent.status_code == 201, sent.text
     assert await stored_rows(app, table) == [
-        {ids["Happy?"]: no, ids["What went wrong?"]: "Slow", ids["Score"]: "3"}
+        {
+            ids["Happy?"]: no,
+            ids["What went wrong?"]: "Slow",
+            ids["Score"]: "3",
+            ids["Answer"]: "Slow",
+        }
     ]
 
 
@@ -410,18 +426,18 @@ async def test_an_answer_to_a_question_not_reached_is_dropped(join: Join, app: F
     assert str(columns["Why happy?"].id) not in kept
 
 
-def test_a_choice_name_and_a_number_are_read_as_the_rules_see_them() -> None:
-    names = {"a": "Yes"}
-    assert normal("checkbox", True, {}) is True
-    assert normal("checkbox", None, {}) is False
-    assert normal("choice", None, names) is None
-    assert normal("choice", "a", names) == "Yes"
-    assert normal("choice", "zz", names) is None
-    assert normal("choices", "a", names) == []
-    assert normal("choices", ["a", "zz"], names) == ["Yes"]
-    assert normal("scale", "7", {}) == Decimal("7")
-    assert normal("scale", "soon", {}) is None
-    assert normal("text", 12, {}) == "12"
+def test_a_choice_id_and_a_number_are_read_as_the_rules_see_them() -> None:
+    ids = {"a"}
+    assert normal("checkbox", True, set()) is True
+    assert normal("checkbox", None, set()) is False
+    assert normal("choice", None, ids) is None
+    assert normal("choice", "a", ids) == "a"
+    assert normal("choice", "zz", ids) is None
+    assert normal("choices", "a", ids) == []
+    assert normal("choices", ["a", "zz"], ids) == ["a"]
+    assert normal("scale", "7", set()) == Decimal("7")
+    assert normal("scale", "soon", set()) is None
+    assert normal("text", 12, set()) == "12"
 
 
 def test_a_rule_holds_for_the_answers_it_names() -> None:
@@ -453,7 +469,7 @@ def test_a_question_whose_source_is_not_reached_is_hidden() -> None:
     )
     asked = question("asked", "text", "Asked", column="c2", logic=[], show_when=None)
     stored = {"pages": [page("a", hidden), page("b", asked)]}
-    assert reached_keys(stored, {}, {"c1": {}, "c2": {}}) == {"asked"}
+    assert reached_keys(stored, {}, {"c1": set(), "c2": set()}) == {"asked"}
 
 
 def test_a_walk_jumps_forward_and_ends_on_the_end() -> None:
@@ -463,7 +479,7 @@ def test_a_walk_jumps_forward_and_ends_on_the_end() -> None:
         "Go",
         column="c1",
         show_when=None,
-        logic=[{"op": "is", "value": "Yes", "goto": "c"}],
+        logic=[{"op": "is", "value": "y", "goto": "c"}],
     )
     skipped = question("skipped", "text", "Skipped", column="c2", show_when=None, logic=[])
     kept = question(
@@ -476,7 +492,7 @@ def test_a_walk_jumps_forward_and_ends_on_the_end() -> None:
     )
     after = question("after", "text", "After", column="c4", show_when=None, logic=[])
     stored = {"pages": [page("a", go), page("b", skipped), page("c", kept), page("d", after)]}
-    names = {"c1": {"y": "Yes"}, "c2": {}, "c3": {}, "c4": {}}
+    names = {"c1": {"y"}, "c2": set(), "c3": set(), "c4": set()}
     assert reached_keys(stored, {"c1": "y"}, names) == {"go", "kept", "after"}
     assert reached_keys(stored, {"c3": "x"}, names) == {"go", "skipped", "kept"}
     assert reached_keys(stored, {"c1": "y", "c3": "x"}, names) == {"go", "kept"}
@@ -493,4 +509,100 @@ def test_a_jump_past_the_last_page_ends_the_form() -> None:
     )
     never = question("never", "text", "Never", column="c2", show_when=None, logic=[])
     stored = {"pages": [page("a", go), page("b", never), page("z")]}
-    assert reached_keys(stored, {"c1": "x"}, {"c1": {}, "c2": {}}) == {"go"}
+    assert reached_keys(stored, {"c1": "x"}, {"c1": set(), "c2": set()}) == {"go"}
+
+
+async def stored_design(app: FastAPI, app_id: str) -> dict[str, Any]:
+    async with app.state.sessions() as session:
+        form = await session.get(TableForm, UUID(app_id))
+    assert form is not None
+    return form.design
+
+
+def colour_design(choices: list[dict[str, Any]], rule: str) -> dict[str, Any]:
+    """A colour question, and a question after it that shows only when the colour is the rule's."""
+    return {
+        "pages": [
+            page("first", question("colour", "choice", "Colour", choices=choices)),
+            page(
+                "second",
+                question(
+                    "why",
+                    "text",
+                    "Why",
+                    show_when={"question": "colour", "op": "is", "value": rule},
+                ),
+            ),
+        ]
+    }
+
+
+async def test_a_rule_names_its_choice_by_id_and_shows_the_word(join: Join, app: FastAPI) -> None:
+    ada, _, made, table = await setup(join, app)
+    red = [{"name": "Red", "colour": "red"}, {"name": "Blue", "colour": "blue"}]
+    await save(ada, made, colour_design(red, "Red"))
+    columns = await columns_by_title(app, table)
+    stored = await stored_design(app, made)
+    assert stored["pages"][1]["questions"][0]["show_when"]["value"] == choice_id(
+        columns, "Colour", "Red"
+    )
+    shown = (await ok(ada.get(f"/api/form-apps/{made}"))).json()["design"]
+    assert shown["pages"][1]["questions"][0]["show_when"]["value"] == "Red"
+
+
+async def test_a_renamed_choice_keeps_its_rules(join: Join, app: FastAPI) -> None:
+    ada, _, made, table = await setup(join, app)
+    await save(ada, made, colour_design([{"name": "Red", "colour": "red"}], "Red"))
+    red = choice_id(await columns_by_title(app, table), "Colour", "Red")
+    renamed = [{"id": red, "name": "Crimson", "colour": "red"}]
+    await save(ada, made, colour_design(renamed, "Red"))
+    stored = await stored_design(app, made)
+    assert stored["pages"][1]["questions"][0]["show_when"]["value"] == red
+    shown = (await ok(ada.get(f"/api/form-apps/{made}"))).json()["design"]
+    assert shown["pages"][1]["questions"][0]["show_when"]["value"] == "Crimson"
+
+
+async def test_a_choice_a_rule_uses_cannot_be_removed(join: Join, app: FastAPI) -> None:
+    ada, _, made, _ = await setup(join, app)
+    await save(ada, made, colour_design([{"name": "Red", "colour": "red"}], "Red"))
+    removed = colour_design([{"name": "Blue", "colour": "blue"}], "Red")
+    response = await change(ada, made, removed)
+    assert response.status_code == 422
+    assert (
+        response.json()["detail"]
+        == 'The choice "Red" is used by a rule or a right answer of "Colour".'
+    )
+
+
+async def test_a_yes_no_question_keeps_its_choice_ids_when_saved_again(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, made, table = await setup(join, app)
+    await save(ada, made, route_design())
+    first = choice_id(await columns_by_title(app, table), "Happy?", "Yes")
+    await save(ada, made, route_design())
+    assert choice_id(await columns_by_title(app, table), "Happy?", "Yes") == first
+
+
+async def test_a_right_answer_is_kept_by_id_and_cannot_be_removed(join: Join, app: FastAPI) -> None:
+    ada, _, made, table = await setup(join, app)
+    choices = [{"name": "Paris", "colour": "red"}, {"name": "Rome", "colour": "blue"}]
+    quiz = {
+        "pages": [
+            page(
+                "first", question("capital", "choice", "Capital", choices=choices, correct="Paris")
+            )
+        ],
+        "quiz": True,
+    }
+    await save(ada, made, quiz)
+    paris = choice_id(await columns_by_title(app, table), "Capital", "Paris")
+    stored = await stored_design(app, made)
+    assert stored["pages"][0]["questions"][0]["correct"] == paris
+    quiz["pages"][0]["questions"][0]["choices"] = [{"name": "Rome", "colour": "blue"}]
+    response = await change(ada, made, quiz)
+    assert response.status_code == 422
+    assert (
+        response.json()["detail"]
+        == 'The choice "Paris" is used by a rule or a right answer of "Capital".'
+    )

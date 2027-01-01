@@ -49,7 +49,6 @@ CLOSES_AFTER = "Close after the time it opens."
 EMAIL_QUESTION = "Ask for an email to let each email answer once."
 CLOSED_TEXT = "This form is closed."
 RIGHT_KIND = "Only a choice or yes/no question has a right answer."
-RIGHT_PICK = "Pick the right answer from the choices."
 QUIZ_ON = "Turn the quiz on to show the right answers."
 TOO_MANY_QUESTIONS = f"A form asks at most {QUESTIONS} questions."
 CHOICES_NEEDED = "A choice question needs at least one choice."
@@ -122,6 +121,8 @@ COLUMN_KIND: dict[str, str] = {
 # The kinds whose column has choices, and the kinds that take a list of choices from the maker.
 OPTION_KINDS = frozenset({"choice", "choices", "yes_no", "ranking", "matrix"})
 MAKER_CHOICES = frozenset({"choice", "choices", "ranking", "matrix"})
+# The kinds a rule or a right answer names a choice of. Their choices are ids once saved.
+CHOICE_SOURCES = frozenset({"choice", "yes_no", "choices"})
 
 
 class Strict(BaseModel):
@@ -176,19 +177,9 @@ class Question(Strict):
             raise ValueError(ROWS_ONLY)
         if self.kind == "section" and self.required:
             raise ValueError(SECTION_ASKS)
-        if self.correct is not None:
-            if self.kind not in ("choice", "yes_no"):
-                raise ValueError(RIGHT_KIND)
-            if self.correct.casefold() not in {name.casefold() for name in names_of(self)}:
-                raise ValueError(RIGHT_PICK)
+        if self.correct is not None and self.kind not in ("choice", "yes_no"):
+            raise ValueError(RIGHT_KIND)
         return self
-
-
-def names_of(question: Question) -> list[str]:
-    """The choice names a question's answer can be: Yes and No for a yes/no question."""
-    if question.kind == "yes_no":
-        return [choice["name"] for choice in YES_NO]
-    return [choice.name for choice in question.choices]
 
 
 def numeric(value: object) -> bool:
@@ -204,8 +195,9 @@ def numeric(value: object) -> bool:
         return False
 
 
-def rule_problem(kind: str, names: list[str], op: str, value: object) -> str | None:
-    """Why a rule on a question of this kind cannot hold, or None when it can."""
+def rule_problem(kind: str, op: str, value: object) -> str | None:
+    """Why a rule on a question of this kind cannot hold, or None when it can. A choice is named by
+    its word here; which choice it is, is worked out when the design is saved."""
     allowed = RULE_OPS.get(kind)
     if allowed is None:
         return RULE_KIND
@@ -214,7 +206,7 @@ def rule_problem(kind: str, names: list[str], op: str, value: object) -> str | N
     if kind == "checkbox":
         fits = isinstance(value, bool)
     elif kind in ("choice", "yes_no", "choices"):
-        fits = isinstance(value, str) and value.casefold() in {name.casefold() for name in names}
+        fits = isinstance(value, str)
     elif kind in NUMBER_KINDS:
         fits = numeric(value)
     else:
@@ -296,15 +288,12 @@ class Design(Strict):
                     if source is None:
                         raise ValueError(SHOW_EARLIER)
                     problem = rule_problem(
-                        source.kind,
-                        names_of(source),
-                        question.show_when.op,
-                        question.show_when.value,
+                        source.kind, question.show_when.op, question.show_when.value
                     )
                     if problem is not None:
                         raise ValueError(problem)
                 for rule in question.logic:
-                    problem = rule_problem(question.kind, names_of(question), rule.op, rule.value)
+                    problem = rule_problem(question.kind, rule.op, rule.value)
                     if problem is not None:
                         raise ValueError(problem)
                     if rule.goto != END and page_of.get(rule.goto, -1) <= index:
@@ -405,14 +394,34 @@ def for_visitors(stored: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def word_of(choices: dict[str, list[dict[str, str]]], column: str, choice_id: str) -> str:
+    """The present name of a choice of a column. An id that is not there is shown as it is."""
+    names = {choice["id"]: choice["name"] for choice in choices[column]}
+    return names.get(choice_id, choice_id)
+
+
 def shown(stored: dict[str, Any], choices: dict[str, list[dict[str, str]]]) -> dict[str, Any]:
-    """The stored design with each question's choices, with their ids, from its column.
+    """The stored design with each question's choices, with their ids, from its column. A rule or a
+    right answer names its choice by id when stored; here it is shown by its present name.
 
     Not checked again: a stored design is valid, and the choices live in the columns.
     """
     out = deepcopy(stored)
-    for question in questions_of(out):
+    by_key = {question["key"]: question for question in questions_of(out)}
+    for question in by_key.values():
         if question["kind"] in OPTION_KINDS:
             first = columns_of_question(question)[0]
             question["choices"] = choices[first]
+        if question["kind"] in CHOICE_SOURCES:
+            own = columns_of_question(question)[0]
+            for rule in question["logic"]:
+                rule["value"] = word_of(choices, own, rule["value"])
+            if question["correct"] is not None:
+                question["correct"] = word_of(choices, own, question["correct"])
+        if question["show_when"] is not None:
+            source = by_key[question["show_when"]["question"]]
+            if source["kind"] in CHOICE_SOURCES:
+                column = columns_of_question(source)[0]
+                rule = question["show_when"]
+                rule["value"] = word_of(choices, column, rule["value"])
     return out

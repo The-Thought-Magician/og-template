@@ -11,22 +11,23 @@ from typing import Any
 
 from app.forms_app.design import END, NUMBER_KINDS, columns_of_question
 
-# An answer as a rule sees it: a checkbox as yes or no, a number as a number, a choice as its name.
+# An answer as a rule sees it: a checkbox as yes or no, a number as a number, a choice as its id.
 Answer = bool | Decimal | str | list[str] | None
 
 
-def normal(kind: str, raw: object, names: dict[str, str]) -> Answer:
-    """The answer as a rule sees it. A value that does not fit its kind is no answer at all."""
+def normal(kind: str, raw: object, ids: set[str]) -> Answer:
+    """The answer as a rule sees it. A value that does not fit its kind is no answer at all. `ids`
+    are the choices of the question's column."""
     if kind == "checkbox":
         return raw is True
     if raw is None:
         return None
     if kind in ("choice", "yes_no"):
-        return names.get(str(raw))
+        return str(raw) if str(raw) in ids else None
     if kind == "choices":
         if not isinstance(raw, list):
             return []
-        return [names[str(item)] for item in raw if str(item) in names]
+        return [str(item) for item in raw if str(item) in ids]
     if kind in NUMBER_KINDS:
         try:
             return Decimal(str(raw))
@@ -60,9 +61,9 @@ def holds(kind: str, op: str, rule: object, answer: Answer) -> bool:
 
 
 def reached_keys(
-    stored: dict[str, Any], cells: dict[str, object], names: dict[str, dict[str, str]]
+    stored: dict[str, Any], cells: dict[str, object], choices: dict[str, set[str]]
 ) -> set[str]:
-    """The keys of the questions a visitor reaches. `names` maps each choice id to its word."""
+    """The keys of the questions a visitor reaches. `choices` holds each column's choice ids."""
     pages = stored["pages"]
     page_of = {page["key"]: index for index, page in enumerate(pages)}
     flat = [(index, question) for index, page in enumerate(pages) for question in page["questions"]]
@@ -81,7 +82,7 @@ def reached_keys(
         answer: Answer = None
         column_ids = columns_of_question(question)
         if column_ids:
-            answer = normal(question["kind"], cells.get(column_ids[0]), names[column_ids[0]])
+            answer = normal(question["kind"], cells.get(column_ids[0]), choices[column_ids[0]])
             answers[question["key"]] = (question["kind"], answer)
         target = next(
             (

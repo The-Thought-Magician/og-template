@@ -937,6 +937,7 @@ type FormQuestion = { key: string; kind: string; label: string; help: string; re
 - A visitor's answer is checked per column, as a member's cell is. A scale answer is a whole number from 0 to 10; a ranking lists every choice once; a file cannot be sent. An empty required column answers 422 "{title} is required.".
 - `POST /api/forms/show` answers the plain `PublicForm`, plus `design` for a form app (its pages with choices and ids; none for a plain form). `POST /api/forms/send` checks a form app's answer per column.
 - A show rule (`show_when`) names a question before it. A logic rule (`logic`) goes after a question to a later page, or to `end`. Both use `op` and `value`:
+- A rule or a right answer on a choice, yes/no or list question names its choice by its word when it is sent. It is stored by the choice's id, so renaming a choice keeps its rules. A word is looked up among the choices as they were, then among the ones sent. A choice that a rule or a right answer uses cannot be removed (422 `The choice "{name}" is used by a rule or a right answer of "{label}".`). `GET /api/form-apps/{id}` shows the words again. A yes/no question keeps its choices' ids when it is saved again.
 
 | Question kind | Ops | Value |
 |---|---|---|
