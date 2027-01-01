@@ -1,0 +1,211 @@
+"""The pipeline of a CRM, the rules of moving a deal to Lost or Won, and who may set the chances."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient
+from sqlalchemy import update
+from test_crm_books import crm_with_roles
+from test_crm_timeline import change, stage_id
+from test_tables_books import ok, shown
+from test_teams import Join, add
+
+from app.config import Settings
+from app.models import CrmEntry, TableRow
+
+
+@pytest.fixture
+def settings(settings: Settings) -> Settings:
+    settings.tables_enabled = True
+    settings.crm_enabled = True
+    return settings
+
+
+async def deal(
+    client: AsyncClient,
+    crm: dict[str, Any],
+    book: dict[str, Any],
+    title: str,
+    stage: str | None,
+    value: str | None = None,
+) -> str:
+    """A deal with its title, stage and value. Its stage is a name of the pipeline, or none."""
+    roles = crm["roles"]
+    cells: dict[str, Any] = {roles["deals.title"]: title}
+    if stage is not None:
+        cells[roles["deals.stage"]] = stage_id(book, stage)
+    if value is not None:
+        cells[roles["deals.value"]] = value
+    body = {"rows": [{"cells": cells}]}
+    return str(
+        (await ok(client.post(f"/api/tables/{roles['deals']}/rows", json=body))).json()[0]["id"]
+    )
+
+
+async def pipeline(client: AsyncClient, crm: str) -> dict[str, Any]:
+    response = await client.get(f"/api/crm/{crm}/pipeline")
+    assert response.status_code == 200, response.text
+    return dict(response.json())
+
+
+def line(body: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(found for found in body["stages"] if found["stage"] == name)
+
+
+async def test_each_stage_counts_and_sums_its_deals_with_the_expected_value(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
+    await deal(ada, crm, book, "A", "New", "100")
+    await deal(ada, crm, book, "B", "Talking", "50.5")
+    await deal(ada, crm, book, "C", "Offer", "200")
+    await deal(ada, crm, book, "D", "Won", "10")
+    await deal(ada, crm, book, "E", "Lost", "20")
+    await deal(ada, crm, book, "F", None, "999")
+    body = await pipeline(ada, crm["id"])
+    assert [found["stage"] for found in body["stages"]] == [
+        "New",
+        "Talking",
+        "Offer",
+        "Won",
+        "Lost",
+    ]
+    assert (line(body, "New")["count"], line(body, "New")["total"]) == (1, "100")
+    assert line(body, "New")["expected"] == "10"
+    assert line(body, "Talking")["total"] == "50.5"
+    assert line(body, "Talking")["expected"] == "15.15"
+    assert line(body, "Offer")["expected"] == "120"
+    assert line(body, "Won")["expected"] == "10"
+    assert line(body, "Lost")["expected"] == "0"
+    assert body["chances"] == {"New": 10, "Talking": 30, "Offer": 60, "Won": 100, "Lost": 0}
+
+
+async def test_an_empty_pipeline_counts_nothing(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    body = await pipeline(ada, crm["id"])
+    assert all(found["count"] == 0 and found["total"] == "0" for found in body["stages"])
+    assert all(found["stale"] == [] for found in body["stages"])
+
+
+async def test_a_deal_standing_too_long_in_an_open_stage_is_marked(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
+    old = await deal(ada, crm, book, "Old", "New")
+    won = await deal(ada, crm, book, "Won", "Won")
+    fresh = await deal(ada, crm, book, "Fresh", "Talking")
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(TableRow)
+            .where(TableRow.id.in_([old, won]))
+            .values(created_at=TableRow.created_at - timedelta(days=20))
+        )
+    body = await pipeline(ada, crm["id"])
+    stale = line(body, "New")["stale"]
+    assert [(item["name"], item["days"]) for item in stale] == [("Old", 20)]
+    assert line(body, "Won")["stale"] == []
+    assert fresh not in [item["id"] for item in body["stages"][1]["stale"]]
+    await ada.post(f"/api/crm/{crm['id']}/pipeline", json={"stale_days": 30})
+    assert line(await pipeline(ada, crm["id"]), "New")["stale"] == []
+
+
+async def test_a_moved_deal_counts_its_days_from_the_move(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
+    moved = await deal(ada, crm, book, "Moved", "New")
+    await change(
+        ada, crm["roles"]["deals"], moved, {crm["roles"]["deals.stage"]: stage_id(book, "Talking")}
+    )
+    async with app.state.sessions.begin() as session:
+        await session.execute(update(CrmEntry).values(at=CrmEntry.at - timedelta(days=20)))
+    body = await pipeline(ada, crm["id"])
+    assert [(item["name"], item["days"]) for item in line(body, "Talking")["stale"]] == [
+        ("Moved", 20)
+    ]
+
+
+async def test_the_owner_sets_the_chances_and_the_stale_days(join: Join, app: FastAPI) -> None:
+    ada, team, crm = await crm_with_roles(join, app)
+    vic = await join("vic")
+    await add(app, team, "vic", "viewer")
+    mia = await join("mia")
+    await add(app, team, "mia", "member")
+    oli = await join("oli")
+    url = f"/api/crm/{crm['id']}/pipeline"
+    assert (await vic.get(url)).status_code == 200
+    assert (await mia.post(url, json={"stale_days": 5})).status_code == 403
+    assert (await vic.post(url, json={"stale_days": 5})).status_code == 403
+    assert (await oli.get(url)).status_code == 404
+    assert (await oli.post(url, json={"stale_days": 5})).status_code == 404
+    assert (await ada.post(url, json={"chances": {"Maybe": 5}})).status_code == 422
+    assert (await ada.post(url, json={"chances": {"Offer": 101}})).status_code == 422
+    assert (await ada.post(url, json={"stale_days": 0})).status_code == 422
+    assert (await ada.post(url, json={"stale_days": 366})).status_code == 422
+    saved = await ada.post(url, json={"chances": {"Offer": 80}, "stale_days": 21})
+    assert saved.status_code == 204
+    body = await pipeline(ada, crm["id"])
+    assert body["chances"]["Offer"] == 80 and body["chances"]["New"] == 10
+    assert body["stale_days"] == 21
+
+
+async def test_a_move_to_lost_needs_the_reason_and_changes_nothing_without_it(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    roles = crm["roles"]
+    book = await shown(ada, crm["book_id"])
+    lost = await deal(ada, crm, book, "Lost one", "Talking")
+    refused = await ada.post(
+        f"/api/tables/{roles['deals']}/rows/change",
+        json={"rows": [{"id": lost, "cells": {roles["deals.stage"]: stage_id(book, "Lost")}}]},
+    )
+    assert refused.status_code == 422
+    assert refused.json() == {"detail": "Say why the deal was lost."}
+    assert line(await pipeline(ada, crm["id"]), "Talking")["count"] == 1
+    await change(
+        ada,
+        roles["deals"],
+        lost,
+        {roles["deals.stage"]: stage_id(book, "Lost"), roles["deals.lost_because"]: "Price"},
+    )
+    assert line(await pipeline(ada, crm["id"]), "Lost")["count"] == 1
+
+
+async def test_a_reason_kept_before_is_enough_for_lost(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    roles = crm["roles"]
+    book = await shown(ada, crm["book_id"])
+    lost = await deal(ada, crm, book, "Again", "Offer")
+    await change(ada, roles["deals"], lost, {roles["deals.lost_because"]: "Budget"})
+    await change(ada, roles["deals"], lost, {roles["deals.stage"]: stage_id(book, "Lost")})
+    assert line(await pipeline(ada, crm["id"]), "Lost")["count"] == 1
+
+
+async def test_a_move_to_won_sets_the_close_day_when_it_is_empty(join: Join, app: FastAPI) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    roles = crm["roles"]
+    book = await shown(ada, crm["book_id"])
+    today = datetime.now(UTC).date().isoformat()
+    won = await deal(ada, crm, book, "Won one", "Offer")
+    await change(ada, roles["deals"], won, {roles["deals.stage"]: stage_id(book, "Won")})
+    rows = await ok(ada.get(f"/api/rows/{won}"))
+    assert rows.json()["cells"][roles["deals.close_day"]] == today
+    kept = await deal(ada, crm, book, "Kept", "Offer")
+    await change(
+        ada,
+        roles["deals"],
+        kept,
+        {roles["deals.stage"]: stage_id(book, "Won"), roles["deals.close_day"]: "2026-06-01"},
+    )
+    kept_row = await ok(ada.get(f"/api/rows/{kept}"))
+    assert kept_row.json()["cells"][roles["deals.close_day"]] == "2026-06-01"
+
+
+async def test_a_pipeline_of_an_unknown_crm_is_not_found(join: Join) -> None:
+    ada = await join("ada")
+    assert (await ada.get(f"/api/crm/{uuid4()}/pipeline")).status_code == 404

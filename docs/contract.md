@@ -948,3 +948,25 @@ type Today = { late: Task[]; today: Task[]; next: Task[] }
 - `text` is 1 to 200 readable characters; `day` is a date (`2026-12-31`), in UTC for "today".
 - `GET .../tasks` lists the open tasks only: `late` before today, `today`, and `next` for the seven days after today. With `everyone=false` (the default) only the person's own tasks are listed; `everyone=true` lists every task of the CRM. Each list is in day order.
 - A task with `done: true` is not listed any more, and is kept until it is deleted.
+
+### Pipeline
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/crm/{id}/pipeline` | viewer | | `Pipeline` | 401, 404 |
+| `POST /api/crm/{id}/pipeline` | owner | `{chances?, stale_days?}` | 204 | 401, 403, 404, 422 |
+
+```ts
+type StaleDeal = { id: string; name: string; days: number }
+type StageLine = { stage: string; count: number; total: string; expected: string; stale: StaleDeal[] }
+type Pipeline = { stages: StageLine[]; chances: Record<string, number>; stale_days: number }
+```
+
+- `stages` are New, Talking, Offer, Won and Lost, in that order, each with its count, its total value and its expected value as text (an amount in the currency of the CRM, without an exponent).
+- `expected` is each deal's value times its stage's chance, in per cent, added up.
+- `stale` lists the open deals (New, Talking, Offer) that stood longer than `stale_days` in their stage, with the days. A deal's days run from its last stage move, or from when it was made. Won and Lost have none.
+- Deals without a stage are counted nowhere.
+- `POST` sets the chances of the stages it names (each 0 to 100, any stage else 422 "Pick a stage of this pipeline.") and `stale_days` (1 to 365). Only an owner may set them.
+- Moving a deal to **Lost** needs its reason, `deals.lost_because`: in the same change, or already kept. Without it the whole change is refused with 422 "Say why the deal was lost.".
+- Moving a deal to **Won** sets its close day (`deals.close_day`) to today in UTC, when the close day is empty.
+- The rules find the stages by their names, so a stage that is renamed loses them; keep Won and Lost as they are.
