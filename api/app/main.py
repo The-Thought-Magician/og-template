@@ -37,6 +37,7 @@ from app.meetings import parts as meeting_parts
 from app.meetings import routes as meeting_routes
 from app.meetings import tasks as meeting_tasks
 from app.money import balances as money_balances
+from app.money import bank_csv as money_bank_csv
 from app.money import budgets as money_budgets
 from app.money import categories as money_categories
 from app.money import claims as money_claims
@@ -319,6 +320,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(money_balances.router)
         app.include_router(money_repeats.router)
         app.include_router(money_claims.router)
+        app.include_router(money_bank_csv.router)
     if settings.realtime_provider:
         app.include_router(live.router)
         app.include_router(presence.router)

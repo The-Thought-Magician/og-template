@@ -1031,3 +1031,26 @@ type Repeat = { id: string; every: "week" | "month" | "year"; from: string; unti
 - Nobody approves their own claim (403) unless they are the only owner of the team.
 - A refused entry can be claimed again. A claim does not change what the money counts as: it is still spending.
 - `GET /api/ledgers/{id}/entries?state=waiting` (or `approved`, `refused`, `paid`) lists the claims in that state, with the same totals and paging.
+
+### Bank files
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `POST /api/ledgers/{id}/csv/look?plan=` | member | the file, as the raw body; `plan` optional, as JSON in the query | `BankLook` | 401, 403, 404, 413, 422 |
+| `POST /api/ledgers/{id}/csv/import?plan=` | member | the file, as the raw body; `plan` required, as JSON in the query | 201 `BankImported` | 401, 403, 404, 409 archived or a ledger's 100,000 entries, 413, 422 |
+
+```ts
+type Plan = { day: number; text: number; amount?: number | null; in?: number | null; out?: number | null; order?: "dmy" | "mdy" | null; also?: number[]; categories?: Record<string, string> };
+type BankLook = { columns: { title: string; samples: string[] }[]; rows: number; plan: Plan | null; needs_order: boolean; counts: { new: number; already_here: number; invalid: number }; lines: { row: number; day: string | null; what: string; kind: "spending" | "income" | null; amount: string | null; category: string | null; status: "new" | "already_here" | "invalid"; problem: string | null }[] };
+type BankImported = { imported: number; left_out: { already_here: number; invalid: number } };
+```
+
+- The file is read as the CSV import of tables is (separator, text encoding, titles, blank lines), and refused above 20 MB. Columns are counted from 0. A row is counted from 0 after the titles; a blank line is not a row.
+- The amount is one column, where a minus sign (or brackets) is spending and a plain amount is income; or an `in` and an `out` column, each a positive amount with one of the two filled. A plan that names a missing column, or mixes the two ways, is 422.
+- A day is `YYYY-MM-DD`, or `dd/mm/yyyy`, `mm/dd/yyyy`, with `/`, `.` or `-` as the separator. When a first or second part is above 12 the order is clear; otherwise `needs_order` is true and the import is 422 until `order` is sent.
+- An amount has at most the ledger's places (for JPY 0, for INR 2) (invalid otherwise).
+- A line with no day, no text or no amount is `invalid`, with the reason in `problem`.
+- A line is `already_here` when an entry of the ledger has the same day, kind, amount and text. Each entry matches one line, so two equal lines stay two. Already-here lines are left out, unless their row is in `also`.
+- A category is proposed from how the same text (in any case) was filed before, for the same kind, in an open category. Otherwise the row needs one in `categories` (row to category id); without it the import is 422 for that row. A category must be of the line's kind and open.
+- `look` writes nothing and shows the first 200 lines, with the counts over all of them. With no `plan`, the plan is guessed: the first column of days, the first text column after it, the in and out columns by their titles (`in`, `credit`, `deposit`; `out`, `debit`, `withdrawal`) or else the first number column. No guess is `plan: null`.
+- `import` makes one entry per line taken, with source `csv`, in one transaction, and the person as its maker. It is refused (409) when it would pass 100,000 entries in the ledger, or when the ledger is archived.

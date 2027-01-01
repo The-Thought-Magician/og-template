@@ -243,3 +243,9 @@ export const listRepeats = (ledger: string) => api<Repeat[]>("GET", `/api/ledger
 export const deleteRepeat = (id: string) => api<void>("DELETE", `/api/repeats/${id}`);
 export const askPayBack = (entry: string) => api<Entry>("POST", `/api/entries/${entry}/claim`);
 export const decideClaim = (entry: string, body: { decision: "approve" | "refuse" | "paid"; reason?: string }) => api<Entry>("POST", `/api/entries/${entry}/decide`, body);
+export type BankPlan = { day: number; text: number; amount?: number | null; in?: number | null; out?: number | null; order?: "dmy" | "mdy" | null; also?: number[]; categories?: Record<string, string> };
+export type BankLook = { columns: { title: string; samples: string[] }[]; rows: number; plan: BankPlan | null; needs_order: boolean; counts: { new: number; already_here: number; invalid: number }; lines: { row: number; day: string | null; what: string; kind: "spending" | "income" | null; amount: string | null; category: string | null; status: "new" | "already_here" | "invalid"; problem: string | null }[] };
+export type BankImported = { imported: number; left_out: { already_here: number; invalid: number } };
+/** The file as the raw body. `plan` is JSON, sent in the query. */
+export const lookBank = (ledger: string, file: Blob, plan?: BankPlan) => api<BankLook>("POST", `/api/ledgers/${ledger}/csv/look${plan ? `?plan=${encodeURIComponent(JSON.stringify(plan))}` : ""}`, file);
+export const importBank = (ledger: string, file: Blob, plan: BankPlan) => api<BankImported>("POST", `/api/ledgers/${ledger}/csv/import?plan=${encodeURIComponent(JSON.stringify(plan))}`, file);
