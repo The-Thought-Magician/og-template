@@ -962,13 +962,13 @@ type Today = { late: Task[]; today: Task[]; next: Task[] }
 
 ```ts
 type StaleDeal = { id: string; name: string; days: number }
-type StageLine = { id: string; stage: string; count: number; total: string; expected: string; stale: StaleDeal[] }
+type StageLine = { id: string; stage: string; count: number; total: string; expected: string; stale: StaleDeal[]; stale_count: number }
 type Pipeline = { stages: StageLine[]; chances: Record<string, number>; stale_days: number }
 ```
 
 - `stages` are the choices of the stage column in their order, each with its `id`, its name as `stage`, its count, its total value and its expected value as text (an amount in the currency of the CRM, without an exponent).
 - `expected` is each deal's value times its stage's chance, in per cent, added up.
-- `stale` lists the open deals (New, Talking, Offer) that stood longer than `stale_days` in their stage, with the days. A deal's days run from its last stage move, or from when it was made. Won and Lost have none.
+- `stale` lists at most 50 of the open deals that stood longer than `stale_days` in their stage, the longest standing first, with the days; `stale_count` is the count of all of them. A deal's days run from its last stage move, or from when it was made. Won and Lost have none.
 - Deals without a stage are counted nowhere.
 - `POST` sets the chances of the stages it names by their ids (each 0 to 100, any other id else 422 "Pick a stage of this pipeline.") and `stale_days` (1 to 365). Only an owner may set them.
 - Moving a deal to **Lost** needs its reason, `deals.lost_because`: in the same change, or already kept. Without it the whole change is refused with 422 "Say why the deal was lost.".

@@ -300,3 +300,28 @@ async def test_a_deal_imported_as_lost_needs_no_reason_and_an_empty_stage_gets_t
     assert response.status_code == 201, response.text
     body = await pipeline(ada, crm["id"])
     assert (line(body, "New")["count"], line(body, "Lost")["count"]) == (1, 1)
+
+
+async def test_at_most_50_standing_deals_are_listed_and_the_count_of_all_is_given(
+    join: Join, app: FastAPI
+) -> None:
+    ada, _, crm = await crm_with_roles(join, app)
+    book = await shown(ada, crm["book_id"])
+    roles = crm["roles"]
+    cells = [
+        {roles["deals.title"]: f"Deal {n}", roles["deals.stage"]: stage_id(book, "New")}
+        for n in range(55)
+    ]
+    made = await ok(
+        ada.post(f"/api/tables/{roles['deals']}/rows", json={"rows": [{"cells": c} for c in cells]})
+    )
+    ids = [row["id"] for row in made.json()]
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            update(TableRow)
+            .where(TableRow.id.in_(ids))
+            .values(created_at=TableRow.created_at - timedelta(days=20))
+        )
+    new = line(await pipeline(ada, crm["id"]), "New")
+    assert (new["count"], new["stale_count"], len(new["stale"])) == (55, 55, 50)
+    assert all(item["days"] == 20 for item in new["stale"])

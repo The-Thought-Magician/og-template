@@ -1,15 +1,16 @@
 """The pipeline of a CRM: the deals of each stage with their count, their value and what they are
 expected to bring, and the open deals that have stood too long in their stage."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import Numeric, Uuid, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import Subquery
 
 from app.auth import CurrentUser
 from app.boards.access import find
@@ -23,6 +24,8 @@ router = APIRouter(prefix="/api")
 NO_STAGE = "Pick a stage of this pipeline."
 Chance = Annotated[int, Field(ge=0, le=100)]
 StaleDays = Annotated[int, Field(ge=1, le=365)]
+# The standing deals listed for each stage; the count of all of them is in stale_count.
+STALE_LIST = 50
 
 
 class StaleDeal(BaseModel):
@@ -38,6 +41,7 @@ class StageLine(BaseModel):
     total: str
     expected: str
     stale: list[StaleDeal]
+    stale_count: int
 
 
 class Pipeline(BaseModel):
@@ -56,63 +60,109 @@ def text_of(amount: Decimal) -> str:
     return format(amount.normalize(), "f")
 
 
-async def choice_names(session: AsyncSession, crm: CrmBook) -> dict[str, str]:
-    """The names of the stage choices, by their ids."""
-    return {choice["id"]: choice["name"] for choice in await stage_choices(session, crm.roles)}
-
-
-async def moves(session: AsyncSession, crm: CrmBook) -> dict[UUID, datetime]:
-    """When each deal last moved stage."""
-    found = await session.execute(
-        select(CrmEntry.row_id, func.max(CrmEntry.at))
+def deal_rows(crm: CrmBook) -> Subquery:
+    """Each deal of the CRM with its stage id, its value, and its owner. `since` is when it reached
+    its stage: its last stage move, or the day it was made when it never moved. Deals without a
+    stage or value still appear; the sums leave them out."""
+    moved = (
+        select(CrmEntry.row_id.label("row_id"), func.max(CrmEntry.at).label("at"))
         .where(CrmEntry.crm_id == crm.id, CrmEntry.kind == "stage")
         .group_by(CrmEntry.row_id)
+        .subquery()
     )
-    return {row_id: at for row_id, at in found.all()}
+    return (
+        select(
+            TableRow.id.label("id"),
+            TableRow.cells[crm.roles["deals.stage"]].astext.label("stage"),
+            cast(TableRow.cells[crm.roles["deals.value"]].astext, Numeric).label("value"),
+            cast(TableRow.cells[crm.roles["deals.owner"]].astext, Uuid).label("owner"),
+            func.coalesce(moved.c.at, TableRow.created_at).label("since"),
+            TableRow.created_at.label("made"),
+        )
+        .select_from(TableRow)
+        .outerjoin(moved, moved.c.row_id == TableRow.id)
+        .where(TableRow.table_id == table_of(crm, "deals"))
+        .subquery("deals")
+    )
 
 
 async def build(session: AsyncSession, crm: CrmBook) -> Pipeline:
     stages = await stage_choices(session, crm.roles)
-    stage_key = crm.roles["deals.stage"]
-    value_key = crm.roles["deals.value"]
     won, lost = crm.roles["deals.won"], crm.roles["deals.lost"]
-    deals = list(
-        await session.scalars(select(TableRow).where(TableRow.table_id == table_of(crm, "deals")))
-    )
-    labels = await names_of(session, deals)
-    since = await moves(session, crm)
     now = datetime.now(UTC)
-    lines = {
-        choice["id"]: StageLine(
-            id=choice["id"], stage=choice["name"], count=0, total="0", expected="0", stale=[]
+    # A deal is stale when it has stood for more than stale_days whole days: its age is at
+    # least one more day than that.
+    cutoff = now - timedelta(days=crm.stale_days + 1)
+    deals = deal_rows(crm)
+    found = await session.execute(
+        select(
+            deals.c.stage,
+            func.count(),
+            func.sum(deals.c.value),
+            func.count().filter(deals.c.since <= cutoff),
+        ).group_by(deals.c.stage)
+    )
+    sums = {row[0]: (row[1], row[2], row[3]) for row in found}
+    open_ids = [choice["id"] for choice in stages if choice["id"] not in (won, lost)]
+    standing = await stale_deals(session, deals, open_ids, cutoff, now)
+    lines: dict[str, StageLine] = {}
+    for choice in stages:
+        count, total, stale = sums.get(choice["id"], (0, None, 0))
+        amount = Decimal(0) if total is None else Decimal(total)
+        lines[choice["id"]] = StageLine(
+            id=choice["id"],
+            stage=choice["name"],
+            count=count,
+            total=text_of(amount),
+            expected=text_of(amount * Decimal(crm.chances.get(choice["id"], 0)) / 100),
+            stale=standing.get(choice["id"], []),
+            stale_count=stale,
         )
-        for choice in stages
-    }
-    totals = {choice["id"]: Decimal(0) for choice in stages}
-    expected = {choice["id"]: Decimal(0) for choice in stages}
-    for deal in deals:
-        stage = str(deal.cells.get(stage_key))
-        if stage not in lines:
-            continue
-        line = lines[stage]
-        line.count += 1
-        amount = Decimal(str(deal.cells.get(value_key) or 0))
-        totals[stage] += amount
-        expected[stage] += amount * Decimal(crm.chances.get(stage, 0)) / 100
-        if stage not in (won, lost):
-            days = (now - since.get(deal.id, deal.created_at)).days
-            if days > crm.stale_days:
-                line.stale.append(
-                    StaleDeal(id=deal.id, name=labels.get(deal.id, NO_NAME), days=days)
-                )
-    for stage, line in lines.items():
-        line.total = text_of(totals[stage])
-        line.expected = text_of(expected[stage])
     return Pipeline(
         stages=list(lines.values()),
         chances={stage: crm.chances.get(stage, 0) for stage in lines},
         stale_days=crm.stale_days,
     )
+
+
+async def stale_deals(
+    session: AsyncSession,
+    deals: Subquery,
+    open_ids: list[str],
+    cutoff: datetime,
+    now: datetime,
+) -> dict[str, list[StaleDeal]]:
+    """The longest standing deals of each open stage, at most STALE_LIST of each, oldest first."""
+    ranked = (
+        select(
+            deals.c.id,
+            deals.c.stage,
+            deals.c.since,
+            func.row_number()
+            .over(partition_by=deals.c.stage, order_by=(deals.c.since, deals.c.id))
+            .label("rank"),
+        )
+        .where(deals.c.stage.in_(open_ids), deals.c.since <= cutoff)
+        .subquery()
+    )
+    listed = (
+        await session.execute(
+            select(ranked.c.id, ranked.c.stage, ranked.c.since)
+            .where(ranked.c.rank <= STALE_LIST)
+            .order_by(ranked.c.stage, ranked.c.rank)
+        )
+    ).all()
+    rows = list(
+        await session.scalars(
+            select(TableRow).where(TableRow.id.in_([row_id for row_id, _, _ in listed]))
+        )
+    )
+    names = await names_of(session, rows)
+    standing: dict[str, list[StaleDeal]] = {}
+    for row_id, stage, since in listed:
+        item = StaleDeal(id=row_id, name=names.get(row_id, NO_NAME), days=(now - since).days)
+        standing.setdefault(stage, []).append(item)
+    return standing
 
 
 @router.get("/crm/{crm_id}/pipeline")
