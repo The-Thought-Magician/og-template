@@ -84,7 +84,7 @@ export function MoveCard({ board, card, onMove }: { board: Board; card: CardSumm
             ))}
           </select>
         </label>
-        <label className="flex min-w-0 flex-1 flex-col gap-1">
+        <label className="flex w-full flex-col gap-1">
           List
           <select
             className="input"

@@ -74,7 +74,7 @@ export function QuestionRow({
           {question.required ? ", required" : ""}
         </p>
       </div>
-      <button type="button" className="button-quiet" disabled={disabled} aria-label={`Change ${words}`} onClick={onChange}>
+      <button type="button" className="button-plain" disabled={disabled} aria-label={`Change ${words}`} onClick={onChange}>
         Change
       </button>
       <div className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-border/40 focus-within:ring-2 focus-within:ring-accent pointer-coarse:size-11">

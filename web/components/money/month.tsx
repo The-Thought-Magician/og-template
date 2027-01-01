@@ -47,14 +47,14 @@ function Month({ ctx, month }: { ctx: Ctx; month: string }) {
     <>
       <MonthNav ledger={ctx.ledger.id} show="month" month={month}>
         {ready && ctx.writable && (
-          // On a phone this is the round button above the bottom bar, so adding stays one tap away.
+          // On a phone this is only the plus, so that it fits beside the month.
           <button
             type="button"
-            className="button max-lg:fixed max-lg:right-4 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-lg:z-10 max-lg:size-14 max-lg:rounded-full max-lg:px-0"
+            className="button max-sm:size-11 max-sm:px-0"
             onClick={() => setAdding(true)}
           >
             <Icon name="plus" />
-            <span className="max-lg:sr-only">New entry</span>
+            <span className="max-sm:sr-only">New entry</span>
           </button>
         )}
       </MonthNav>
@@ -64,7 +64,6 @@ function Month({ ctx, month }: { ctx: Ctx; month: string }) {
       {ready && (
         <>
           <Totals ctx={ctx} month={month} version={version} />
-          {/* The room under the list is for the round button on a phone, so the last entry is not under it. */}
           <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <EntryList ctx={ctx} month={month} version={version} onChanged={bump} />
             <MonthSide ctx={ctx} month={month} version={version} />

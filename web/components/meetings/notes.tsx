@@ -131,7 +131,7 @@ export function Notes({ meeting, reload, actions }: { meeting: Meeting; reload: 
           )}
         </div>
       )}
-      {meeting.notes_state !== "ready" &&  <p>{meeting.problem ?? notesWords(meeting.notes_state)}</p>}
+      {meeting.notes_state !== "ready" && <p>{meeting.problem ?? notesWords(meeting.notes_state)}</p>}
       {meeting.summary && (
         <div>
           <h2 className="text-base">Summary</h2>
@@ -162,8 +162,8 @@ export function Notes({ meeting, reload, actions }: { meeting: Meeting; reload: 
                     <span>{task.text}</span>
                   </label>
                 )}
-                {task.who?.text && <span>{`Who: ${task.who.text}.`}</span>}
-                {task.when?.text && <span>{`By: ${task.when.text}.`}</span>}
+                {task.who && <span>{`Who: ${task.who.text}.`}</span>}
+                {task.when && <span>{`By: ${task.when.text}.`}</span>}
               </li>
             ))}
           </ul>

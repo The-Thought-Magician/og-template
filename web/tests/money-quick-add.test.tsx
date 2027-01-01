@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QuickAdd } from "@/components/money/quick-add";
@@ -22,7 +22,8 @@ afterEach(() => {
 describe("the form when it opens", () => {
   test("the amount box has focus, so a reader types at once", async () => {
     open(<QuickAdd ctx={ctxOf()} day={DAY} onAdded={vi.fn()} />, { ...FILES, [ADD]: created });
-    expect(await screen.findByRole("textbox", { name: "Amount" })).toHaveFocus();
+    const amount = await screen.findByRole("textbox", { name: "Amount" });
+    await waitFor(() => expect(amount).toHaveFocus());
   });
 
   test("the reader is the one who paid, so a new entry needs no change", async () => {
