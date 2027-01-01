@@ -6,6 +6,7 @@ import { type Book, type BookTable, type Crm, type CrmDuplicates, crmApi, type T
 import { nameOfRow } from "@/lib/crm-duplicates";
 import { contextOf } from "@/lib/tables";
 import { CompareRows } from "./compare-rows";
+import { DuplicateGroup } from "./duplicate-group";
 import type { Act } from "./use-act";
 
 /**
@@ -18,6 +19,7 @@ export function Duplicates({ crm, kind, book, table, act, version }: { crm: Crm;
   const [error, setError] = useState("");
   const [pair, setPair] = useState<[TableRow, TableRow] | null>(null);
   const nameColumn = crm.roles[`${kind}.name`];
+  const contactColumn = crm.roles[kind === "people" ? "people.email" : "companies.site"];
   const ctx = contextOf(book, Intl.DateTimeFormat().resolvedOptions().timeZone);
 
   useEffect(() => {
@@ -44,20 +46,9 @@ export function Duplicates({ crm, kind, book, table, act, version }: { crm: Crm;
             <li key={index} className="panel flex flex-col gap-2 p-3 text-sm">
               <p>{group.why}</p>
               <p className="break-words">{group.rows.map((row) => nameOfRow(row, nameColumn)).join(", ")}</p>
-              <div className="flex flex-wrap gap-2">
-                {crm.role !== "viewer" && group.rows.flatMap((left, position) =>
-                  group.rows.slice(position + 1).map((right) => (
-                    <button
-                      key={`${left.id}-${right.id}`}
-                      type="button"
-                      className="button-quiet min-h-11"
-                      onClick={() => setPair([left, right])}
-                    >
-                      Compare {nameOfRow(left, nameColumn)} and {nameOfRow(right, nameColumn)}
-                    </button>
-                  )),
-                )}
-              </div>
+              {crm.role !== "viewer" && (
+                <DuplicateGroup rows={group.rows} nameColumn={nameColumn} contactColumn={contactColumn} onCompare={(left, right) => setPair([left, right])} />
+              )}
             </li>
           ))}
         </ul>

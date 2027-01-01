@@ -60,10 +60,36 @@ describe("the likely duplicates", () => {
     expect(screen.getByText("2 more groups are not shown.")).toBeInTheDocument();
   });
 
-  test("three rows in a group give three pairs to compare", async () => {
+  test("a group of companies is compared from its two companies", async () => {
+    url.search = "show=companies";
+    const acme = { id: "c1x", cells: { cn: "Acme" } };
+    const other = { id: "c2x", cells: { cn: "Acme Ltd" } };
+    open(<CrmPage />, routes({ "GET /api/crm/c1/duplicates?table=companies": () => json({ groups: [{ why: "Same name", rows: [acme, other] }], more: 0 }) }));
+    expect(await screen.findByRole("button", { name: "Compare Acme and Acme Ltd" })).toBeInTheDocument();
+  });
+
+  test("a group of more than two is compared by picking two rows from two lists, each told by its email or its place", async () => {
+    const user = userEvent.setup();
     open(<CrmPage />, routes({ "GET /api/crm/c1/duplicates?table=people": () => json({ groups: [{ why: "Same name", rows: [left, right, { id: "p3", cells: { n: null } }] }], more: 0 }) }));
-    expect(await screen.findByRole("button", { name: "Compare Ada and Untitled" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Compare/ })).toHaveLength(3);
+    const first = await screen.findByRole("combobox", { name: "First" });
+    expect(within(first).getByRole("option", { name: "Ada, ada@example.com" })).toBeInTheDocument();
+    expect(within(first).getByRole("option", { name: "Ada L, ada@example.com" })).toBeInTheDocument();
+    expect(within(first).getByRole("option", { name: "Untitled, row 3" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Compare Ada/ })).toBeNull();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Second" }), "2");
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+    expect(await screen.findByRole("dialog", { name: "Compare Ada and Untitled" })).toBeInTheDocument();
+  });
+
+  test("two lists that pick the same row say so, and Compare stays off", async () => {
+    const user = userEvent.setup();
+    open(<CrmPage />, routes({ "GET /api/crm/c1/duplicates?table=people": () => json({ groups: [{ why: "Same name", rows: [left, right, { id: "p3", cells: { n: null } }] }], more: 0 }) }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "First" }), "1");
+    expect(screen.getByRole("button", { name: "Compare" })).toBeDisabled();
+    expect(screen.getByText("Pick two different rows.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Second" }), "0");
+    expect(screen.getByRole("button", { name: "Compare" })).toBeEnabled();
+    expect(screen.queryByText("Pick two different rows.")).toBeNull();
   });
 
   test("when there are none, it says so, and a failure is said", async () => {
