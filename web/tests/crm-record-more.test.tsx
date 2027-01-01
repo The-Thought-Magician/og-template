@@ -233,6 +233,12 @@ describe("logging an email", () => {
     expect(text).toHaveValue("");
   });
 
+  test("the file choice has the frame of the CSV import", async () => {
+    open(<RecordPage />, routes());
+    const form = await logForm();
+    expect(within(form).getByLabelText("Or pick an .eml file")).toHaveClass("input", "py-2");
+  });
+
   test("a file choice that is cancelled leaves the paste box open", async () => {
     open(<RecordPage />, routes());
     const form = await logForm();

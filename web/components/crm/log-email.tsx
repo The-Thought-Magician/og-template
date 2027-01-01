@@ -133,6 +133,7 @@ function EmailForm({ crm, row, own, busy, act, onClose }: Props & { onClose: () 
             key={fileKey}
             type="file"
             accept=".eml,message/rfc822"
+            className="input py-2"
             disabled={busy}
             onChange={(event) => {
               setFile(event.target.files?.[0] ?? null);
