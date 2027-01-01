@@ -112,6 +112,11 @@ describe("the timeline", () => {
     expect(screen.getByRole("link", { name: "On Big deal" })).toHaveAttribute("href", "/crm/c1/d3");
   });
 
+  test("the lines of a note keep their line breaks", async () => {
+    open(<RecordPage />, routes({ "GET /api/crm/c1/rows/p1/timeline": () => json([{ ...entries[0], text: "First line\nSecond line" }]) }));
+    expect(await screen.findByText(/First line/)).toHaveClass("whitespace-pre-line");
+  });
+
   test("an empty timeline says so, and a failed one is said", async () => {
     open(<RecordPage />, routes({ "GET /api/crm/c1/rows/p1/timeline": () => json([]) }));
     expect(await screen.findByText("Nothing is written on this yet.")).toBeInTheDocument();

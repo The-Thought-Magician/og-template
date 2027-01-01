@@ -75,7 +75,7 @@ export function TimelineItem({ crm, row, entry, busy, act, onGone }: { crm: Crm;
         </form>
       ) : (
         <>
-          <p className="break-words">
+          <p className="whitespace-pre-line break-words">
             {entry.text}
             {entry.days !== null && <span className="text-muted"> after {daysText(entry.days)} in the last stage</span>}
           </p>
