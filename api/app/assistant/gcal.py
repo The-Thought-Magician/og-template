@@ -130,23 +130,30 @@ async def list_events(context: Context, arguments: dict[str, Any]) -> Done:
 
 
 async def busy(context: Context, arguments: dict[str, Any]) -> Done:
-    """Busy times only: no titles, so nothing from others is in them."""
+    """The busy times, without titles, from the events themselves. Google's free-busy query needs
+    a scope this app does not ask for, and transparent or cancelled events are not busy."""
     params = FreeRange.model_validate(arguments)
-    body = {
+    query = {
         "timeMin": aware(params.after, context.settings).isoformat(),
         "timeMax": aware(params.before, context.settings).isoformat(),
-        "items": [{"id": "primary"}],
+        "singleEvents": "true",
+        "maxResults": "250",
     }
     reply = await _google(context).call(
-        context.session, context.owner, "calendar", "POST", "freeBusy", json=body
+        context.session,
+        context.owner,
+        "calendar",
+        "GET",
+        "calendars/primary/events",
+        params=query,
     )
-    periods = (reply or {}).get("calendars", {}).get("primary", {}).get("busy", [])
     shown = [
         {
-            "from": local(datetime.fromisoformat(period["start"]), context.settings),
-            "to": local(datetime.fromisoformat(period["end"]), context.settings),
+            "from": _shown(item["start"], context.settings),
+            "to": _shown(item["end"], context.settings),
         }
-        for period in periods
+        for item in (reply or {}).get("items", [])
+        if item.get("status") != "cancelled" and item.get("transparency") != "transparent"
     ]
     return Done(json.dumps({"busy": shown}, ensure_ascii=False))
 

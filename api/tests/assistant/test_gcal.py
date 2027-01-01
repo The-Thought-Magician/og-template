@@ -38,9 +38,6 @@ class Calendar:
         self.log.append((request.method, path, body, query))
         if self.status is not None:
             return httpx.Response(self.status, json={})
-        if path == "freeBusy":
-            busy = [{"start": "2027-01-02T09:00:00+05:30", "end": "2027-01-02T10:00:00+05:30"}]
-            return httpx.Response(200, json={"calendars": {"primary": {"busy": busy}}})
         if path == "calendars/primary/events" and request.method == "GET":
             return httpx.Response(200, json={"items": list(self.events.values())})
         if path == "calendars/primary/events" and request.method == "POST":
@@ -146,9 +143,28 @@ async def test_an_event_without_a_title_is_listed_plainly(
     assert "(no title)" in result
 
 
-async def test_busy_times_come_back_in_the_owners_zone(
-    app: FastAPI, owner: UUID, desk: Gate
+async def test_busy_times_come_back_in_the_owners_zone_without_titles(
+    app: FastAPI, owner: UUID, desk: Gate, calendar: Calendar
 ) -> None:
+    calendar.events["evt0001"] = {
+        "id": "evt0001",
+        "summary": "Dentist",
+        "start": {"dateTime": "2027-01-02T10:00:00+05:30"},
+        "end": {"dateTime": "2027-01-02T11:00:00+05:30"},
+    }
+    calendar.events["evt0003"] = {
+        "id": "evt0003",
+        "summary": "Heads down",
+        "transparency": "transparent",
+        "start": {"dateTime": "2027-01-02T12:00:00+05:30"},
+        "end": {"dateTime": "2027-01-02T13:00:00+05:30"},
+    }
+    calendar.events["evt0004"] = {
+        "id": "evt0004",
+        "status": "cancelled",
+        "start": {"dateTime": "2027-01-02T14:00:00+05:30"},
+        "end": {"dateTime": "2027-01-02T15:00:00+05:30"},
+    }
     chat = await new_conversation(app, owner, tainted=True)
     result = await desk.call(
         owner,
@@ -159,11 +175,14 @@ async def test_busy_times_come_back_in_the_owners_zone(
     assert json.loads(result) == {
         "busy": [
             {
-                "from": "Sat 02 Jan 2027 09:00 (Asia/Kolkata)",
-                "to": "Sat 02 Jan 2027 10:00 (Asia/Kolkata)",
+                "from": "Sat 02 Jan 2027 10:00 (Asia/Kolkata)",
+                "to": "Sat 02 Jan 2027 11:00 (Asia/Kolkata)",
             }
         ]
     }
+    assert "Dentist" not in result and "Heads down" not in result
+    (_, query) = calendar.sent("GET", "calendars/primary/events")[-1]
+    assert query["singleEvents"] == "true"
 
 
 async def test_a_clean_chat_creates_an_event_without_asking(
