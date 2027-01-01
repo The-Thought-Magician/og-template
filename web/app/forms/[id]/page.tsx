@@ -24,6 +24,7 @@ export default function FormBuilder() {
 const SECTIONS = [
   ["questions", "Questions"],
   ["settings", "Settings"],
+  ["results", "Results"],
 ];
 
 /** Loads the form, then shows its builder. A form that cannot be read says why. */

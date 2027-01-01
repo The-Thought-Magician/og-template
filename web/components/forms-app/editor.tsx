@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Builder } from "@/components/forms-app/builder";
 import { Confirm } from "@/components/forms-app/confirm";
 import { Preview } from "@/components/forms-app/preview";
+import { Results } from "@/components/forms-app/results";
 import { Settings } from "@/components/forms-app/settings";
 import { useSession } from "@/components/session";
 import { ApiError, formApps, type FormApp, type FormClosedBy, type FormDesign } from "@/lib/api";
@@ -98,11 +99,17 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
           {problem}
         </p>
       )}
-      {show === "settings" ? (
+      {show === "settings" && (
         <div className="mt-6">
           <Settings design={design} closedBy={closedBy} busy={busy} onDesign={setDesign} onOpen={(open) => void toggle(open)} />
         </div>
-      ) : (
+      )}
+      {show === "results" && (
+        <div className="mt-6">
+          <Results formId={form.id} tableId={form.table_id} title={form.title} design={design} />
+        </div>
+      )}
+      {show === "questions" && (
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <Builder design={design} index={index} disabled={busy} onDesign={setDesign} onPage={setIndex} />
           <Preview page={design.pages[index]} button={design.button} />
