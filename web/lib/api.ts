@@ -366,6 +366,9 @@ export const formApps = {
   saveDesign: (id: string, body: { design: FormDesign; confirm?: boolean; delete_columns?: boolean }) => api<void>("POST", `/api/form-apps/${id}/design`, body),
   setOpen: (id: string, open: boolean) => api<void>("POST", `/api/form-apps/${id}/open`, { open }),
   results: (id: string) => api<FormResults>("GET", `/api/form-apps/${id}/results`),
+  /** Makes the public link of a form app, shown once; a new one replaces the old. */
+  share: (id: string) => api<FormLink>("POST", `/api/forms/${id}/share`),
+  unshare: (id: string) => api<void>("DELETE", `/api/forms/${id}/share`),
 };
 
 /** A visitor's steps on a form app: how far they got, and the answer confirmed from an email. */

@@ -7,6 +7,7 @@ import { Builder } from "@/components/forms-app/builder";
 import { Confirm } from "@/components/forms-app/confirm";
 import { Preview } from "@/components/forms-app/preview";
 import { Results } from "@/components/forms-app/results";
+import { Share } from "@/components/forms-app/share";
 import { Settings } from "@/components/forms-app/settings";
 import { useSession } from "@/components/session";
 import { ApiError, formApps, type FormApp, type FormClosedBy, type FormDesign } from "@/lib/api";
@@ -107,6 +108,11 @@ export function Editor({ form, show }: { form: FormApp; show: string }) {
       {show === "results" && (
         <div className="mt-6">
           <Results formId={form.id} tableId={form.table_id} title={form.title} design={design} />
+        </div>
+      )}
+      {show === "share" && (
+        <div className="mt-6">
+          <Share form={form} sites={design.embed_sites} />
         </div>
       )}
       {show === "questions" && (

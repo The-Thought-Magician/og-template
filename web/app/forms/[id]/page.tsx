@@ -25,6 +25,7 @@ const SECTIONS = [
   ["questions", "Questions"],
   ["settings", "Settings"],
   ["results", "Results"],
+  ["share", "Share"],
 ];
 
 /** Loads the form, then shows its builder. A form that cannot be read says why. */
