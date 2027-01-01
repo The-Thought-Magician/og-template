@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "@/components/session";
-import { api, changeLedger, listLedgers, type ApiError, type LedgerSummary, type TeamSummary } from "@/lib/api";
+import { changeLedger, listLedgers, type ApiError, type LedgerSummary, type TeamSummary } from "@/lib/api";
 import { NewLedger } from "./new-ledger";
 
 /** One team's ledgers, its archived ones behind a button, and a form for a new ledger. A failure stays in this team. */
