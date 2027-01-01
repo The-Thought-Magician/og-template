@@ -128,3 +128,36 @@ describe("a rule that sends the visitor to another page", () => {
     expect(within(dialog).queryByText("Go to a page")).not.toBeInTheDocument();
   });
 });
+
+describe("several rules, and a words answer", () => {
+  test("each rule of a question is changed on its own", async () => {
+    const withRules = design();
+    withRules.pages[0].questions[0].logic = [
+      { op: "is", value: 1, goto: "two" },
+      { op: "is", value: 2, goto: "end" },
+    ];
+    const calls = editor(withRules);
+    const { user_, dialog } = await change("Age");
+    await user_.selectOptions(within(dialog).getAllByLabelText("How the answer is tested")[1], "is_not");
+    fireEvent.change(within(dialog).getAllByLabelText("Answer")[1], { target: { value: "5" } });
+    await user_.selectOptions(within(dialog).getAllByLabelText("go to")[0], "end");
+    await user_.click(within(dialog).getByRole("button", { name: "Save the question" }));
+    const design_ = await saved(calls);
+    expect(design_.design.pages[0].questions[0].logic).toEqual([
+      { op: "is", value: 1, goto: "end" },
+      { op: "is_not", value: 5, goto: "end" },
+    ]);
+  });
+
+  test("a words answer is typed as words", async () => {
+    const calls = editor();
+    const pages = userEvent.setup();
+    await pages.selectOptions(await screen.findByLabelText("Page"), "1");
+    const { user_, dialog } = await change("When");
+    await user_.selectOptions(within(dialog).getByLabelText("Show this only when"), "club");
+    fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "Ok" } });
+    await user_.click(within(dialog).getByRole("button", { name: "Save the question" }));
+    const design_ = await saved(calls);
+    expect(design_.design.pages[1].questions[0].show_when).toEqual({ question: "club", op: "is", value: "Ok" });
+  });
+});
