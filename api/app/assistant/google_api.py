@@ -6,6 +6,7 @@ because it may already have happened.
 """
 
 import logging
+from time import monotonic
 from typing import Any, Literal
 from urllib.parse import urlencode
 from uuid import UUID
@@ -39,6 +40,12 @@ TIMEOUT = httpx.Timeout(15.0)
 PURPOSE = "assistant google grant"
 NOT_CONNECTED = "Connect Google on the Assistant page first."
 GONE = "Google no longer lets the assistant use this. Connect again on the Assistant page."
+NO_TOKEN = "Google did not give a token to use the account. Nothing was done."
+# A token is not used in its last minute, so no call starts with one about to end.
+MARGIN = 60.0
+# Per person and service: the sealed grant it came from, the token, and when to stop using it.
+# Kept in this process only; a disconnect also ends it, because the grant row is then gone.
+_tokens: dict[tuple[UUID, Service], tuple[str, str, float]] = {}
 
 
 class Google:
@@ -114,23 +121,37 @@ class Google:
             raise Failed(GONE)
         return grant
 
+    def forget(self, owner: UUID, service: Service) -> None:
+        _tokens.pop((owner, service), None)
+
     async def access(self, session: AsyncSession, owner: UUID, service: Service) -> str:
-        """A new access token for the person's grant. Google's refusal marks the grant gone."""
+        """An access token for the person's grant, kept until a minute before it ends. Google's
+        refusal marks the grant gone. Any other failure here is a `Failed`, before anything ran."""
         grant = await self._grant(session, owner, service)
+        cached = _tokens.get((owner, service))
+        if cached and cached[0] == grant.sealed and monotonic() < cached[2]:
+            return cached[1]
         try:
             refresh = self.open_token(grant.sealed, service)
         except InvalidToken:
             raise Failed(GONE) from None
-        response = await self.http.post(
-            TOKEN,
-            data={**self._client(), "refresh_token": refresh, "grant_type": "refresh_token"},
-            timeout=TIMEOUT,
-        )
-        if response.status_code == 400 and response.json().get("error") == "invalid_grant":
+        try:
+            response = await self.http.post(
+                TOKEN,
+                data={**self._client(), "refresh_token": refresh, "grant_type": "refresh_token"},
+                timeout=TIMEOUT,
+            )
+        except httpx.HTTPError:
+            raise Failed(NO_TOKEN) from None
+        if response.status_code == 400 and _body(response).get("error") == "invalid_grant":
             await self._mark_gone(owner, service)
             raise Failed(GONE)
-        response.raise_for_status()
-        return str(response.json()["access_token"])
+        token = _token(response)
+        if token is None:
+            raise Failed(NO_TOKEN)
+        access_token, lasts = token
+        _tokens[(owner, service)] = (grant.sealed, access_token, monotonic() + lasts - MARGIN)
+        return access_token
 
     async def _mark_gone(self, owner: UUID, service: Service) -> None:
         # Its own transaction, because the tool's one is rolled back when it fails.
@@ -176,6 +197,24 @@ class Google:
                 continue
             response.raise_for_status()
             return response.json() if response.content else None
+
+
+def _body(response: httpx.Response) -> dict[str, Any]:
+    try:
+        body: object = response.json()
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _token(response: httpx.Response) -> tuple[str, float] | None:
+    if response.status_code != 200:
+        return None
+    body = _body(response)
+    access, lasts = body.get("access_token"), body.get("expires_in")
+    if not isinstance(access, str) or not isinstance(lasts, int | float):
+        return None
+    return access, float(lasts)
 
 
 def service_named(name: str) -> Service | None:

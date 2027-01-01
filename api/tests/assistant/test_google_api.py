@@ -12,15 +12,16 @@ from cryptography.fernet import InvalidToken
 from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import select
+from world import add_user
 
 from app.assistant import google_api
 from app.assistant.gate import Failed
-from app.assistant.google_api import GONE, NOT_CONNECTED, SCOPES, Google, Service
+from app.assistant.google_api import GONE, NO_TOKEN, NOT_CONNECTED, SCOPES, Google, Service
 from app.config import Settings
 from app.models import AssistantGrant
 
 Handler = Callable[[httpx.Request], httpx.Response]
-TOKEN_OK = httpx.Response(200, json={"access_token": "test-access"})
+TOKEN_OK = httpx.Response(200, json={"access_token": "test-access", "expires_in": 3600})
 
 
 @pytest.fixture
@@ -183,8 +184,9 @@ async def test_another_token_error_is_not_taken_for_a_refusal(
     google = fake(app, google_settings, scripted(token=down)[0])
     await store(app, owner, google, "mail")
     async with app.state.sessions() as session:
-        with pytest.raises(httpx.HTTPStatusError):
+        with pytest.raises(Failed) as caught:
             await google.access(session, owner, "mail")
+    assert str(caught.value) == NO_TOKEN
     row = await grant_of(app, owner, "mail")
     assert row is not None and row.gone is False
 
@@ -303,3 +305,85 @@ async def test_the_secret_is_in_no_log_or_error(
             await google.call(session, owner, "mail", "GET", "threads")
     assert "test-secret" not in caplog.text
     assert "test-secret" not in str(caught.value)
+
+
+async def test_a_token_that_cannot_be_got_is_a_failure_with_nothing_done(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no answer")
+
+    tokens = (down, lambda r: httpx.Response(500), lambda r: httpx.Response(200, text="x"))
+    for index, token in enumerate(tokens):
+        person = await add_user(app, f"person{index}@example.com")
+        google = fake(app, google_settings, token)
+        await store(app, person, google, "mail")
+        async with app.state.sessions() as session:
+            with pytest.raises(Failed) as caught:
+                await google.call(session, person, "mail", "GET", "threads")
+        assert str(caught.value) == NO_TOKEN
+
+
+async def test_a_token_without_an_access_token_is_a_failure(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    google = fake(app, google_settings, scripted(token=httpx.Response(200, json=[1]))[0])
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        with pytest.raises(Failed) as caught:
+            await google.access(session, owner, "mail")
+    assert str(caught.value) == NO_TOKEN
+
+
+async def test_a_token_is_kept_until_a_minute_before_it_ends(
+    app: FastAPI,
+    owner: UUID,
+    google_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(google_api, "monotonic", lambda: clock[0])
+    token_calls: list[str] = []
+
+    def counting(request: httpx.Request) -> httpx.Response:
+        token_calls.append(str(request.url))
+        return httpx.Response(200, json={"access_token": "test-access", "expires_in": 3600})
+
+    google = fake(app, google_settings, counting)
+    await store(app, owner, google, "mail")
+    async with app.state.sessions() as session:
+        assert await google.access(session, owner, "mail") == "test-access"
+        clock[0] += 3500
+        assert await google.access(session, owner, "mail") == "test-access"
+        assert len(token_calls) == 1
+        clock[0] += 100
+        assert await google.access(session, owner, "mail") == "test-access"
+    assert len(token_calls) == 2
+
+
+async def test_a_token_is_per_person_and_service_and_dropped_on_forget(
+    app: FastAPI, owner: UUID, google_settings: Settings
+) -> None:
+    token_calls: list[str] = []
+
+    def counting(request: httpx.Request) -> httpx.Response:
+        if str(request.url).startswith(google_api.TOKEN):
+            token_calls.append(str(request.url))
+            return httpx.Response(200, json={"access_token": "test-access", "expires_in": 3600})
+        raise AssertionError("no service call in this test")
+
+    google = fake(app, google_settings, counting)
+    other = await add_user(app, "other@example.com")
+    await store(app, owner, google, "mail")
+    await store(app, owner, google, "calendar")
+    await store(app, other, google, "mail")
+    async with app.state.sessions() as session:
+        pairs: list[tuple[UUID, Service]] = [(owner, "mail"), (owner, "calendar"), (other, "mail")]
+        for person, service in pairs:
+            await google.access(session, person, service)
+        assert len(token_calls) == 3
+        await google.access(session, owner, "mail")
+        assert len(token_calls) == 3
+        google.forget(owner, "mail")
+        await google.access(session, owner, "mail")
+        assert len(token_calls) == 4

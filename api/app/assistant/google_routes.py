@@ -159,10 +159,11 @@ async def disconnect(
     settings: AppSettings,
 ) -> Grant:
     """Revokes the grant at Google and deletes it here. Google's answer does not change that."""
+    google = _google(request, settings)
+    google.forget(owner.id, service)
     row = await session.get(AssistantGrant, (owner.id, service))
     if row is not None:
         if not row.gone:
-            google = _google(request, settings)
             try:
                 await google.revoke(google.open_token(row.sealed, service))
             except InvalidToken:

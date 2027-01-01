@@ -299,3 +299,13 @@ async def test_a_callback_for_a_service_that_does_not_exist_fails(
     client.cookies.set(COOKIE, "drive.same.verifier")
     response = await client.get(f"{BASE}/callback", params={"state": "same", "code": "c"})
     assert response.headers["location"] == "/assistant?google=failed"
+
+
+async def test_disconnect_drops_the_token_kept_for_the_person(
+    app: FastAPI, client: AsyncClient, fake_google: None, revokes: list[str]
+) -> None:
+    owner = await signed_in(app, client)
+    await keep(app, owner, "mail")
+    google_api._tokens[(owner, "mail")] = ("sealed", "test-access", float("inf"))
+    await client.delete(f"{BASE}/mail")
+    assert (owner, "mail") not in google_api._tokens
