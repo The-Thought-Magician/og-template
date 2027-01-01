@@ -224,3 +224,9 @@ export const addEntry = (ledger: string, body: EntryIn) => api<Entry>("POST", `/
 export const listEntries = (ledger: string, query: string) => api<EntryPage>("GET", `/api/ledgers/${ledger}/entries?${query}`);
 export const changeEntry = (id: string, body: Partial<EntryIn>) => api<Entry>("POST", `/api/entries/${id}`, body);
 export const deleteEntry = (id: string) => api<void>("DELETE", `/api/entries/${id}`);
+export type Budget = { id: string; category_id: string; month: string; amount: number; carry_over: boolean };
+export type BudgetRow = { category_id: string; title: string; colour: string; archived: boolean; budget: number | null; carried: number; spent: number; left: number | null; near: boolean; over: boolean };
+export type BudgetMonth = { month: string; rows: BudgetRow[] };
+export const monthBudgets = (ledger: string, month: string) => api<BudgetMonth>("GET", `/api/ledgers/${ledger}/budgets?month=${month}`);
+export const setBudget = (ledger: string, body: { category: string; month: string; amount: number; carry_over?: boolean }) => api<Budget>("POST", `/api/ledgers/${ledger}/budgets`, body);
+export const deleteBudget = (id: string) => api<void>("DELETE", `/api/budgets/${id}`);

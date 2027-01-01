@@ -951,3 +951,23 @@ type EntryPage = { entries: Entry[]; count: number; totals: { income: number; sp
 - The list is newest day first, then newest made first. `limit` is 1 to 200, 50 by default. `month` is `YYYY-MM` (422 otherwise). `person` is the person who paid. `text` is a case-insensitive part of `what`; `%` and `_` are plain characters. `count` and `totals` are counted by the server over the whole filter, not the page.
 - An entry that is `approved` or `paid` (see claims) is changed or deleted by owners only (403). An owner's change to an approved entry sets it back to `waiting`; a paid entry stays `paid`.
 - A change sends only the fields it changes. `note`, `paid_by` and `receipt` may be sent as `null` to clear them; the other fields cannot be `null`.
+
+### Budgets
+
+| Route | Who | Body | Answer | Errors |
+|---|---|---|---|---|
+| `GET /api/ledgers/{id}/budgets?month=YYYY-MM` | viewer | | `BudgetMonth` | 401, 404, 422 |
+| `POST /api/ledgers/{id}/budgets` | member | `{category, month, amount, carry_over?}` | 200 `Budget` (made or changed) | 401, 403, 404, 409 archived, 422 |
+| `DELETE /api/budgets/{id}` | member | | 204 | 401, 403, 404, 409 archived |
+
+```ts
+type Budget = { id: string; category_id: string; month: string; amount: number; carry_over: boolean };
+type BudgetRow = { category_id: string; title: string; colour: string; archived: boolean; budget: number | null; carried: number; spent: number; left: number | null; near: boolean; over: boolean };
+type BudgetMonth = { month: string; rows: BudgetRow[] };
+```
+
+- A budget is for an open spending category, from its `month` (the first day) until the next budget of that category. One budget per category and month: sending the same month again changes it.
+- The month answer has every spending category, in the ledger's order, archived ones too. With no budget in force, `budget`, `left` are `null`, and `near` and `over` are false.
+- `spent` is what was spent in the category in that month. `available` is `budget + carried`, and `left` is `available - spent`.
+- With `carry_over`, `carried` is, for each month from the budget's month up to the month asked (not including it), its amount minus what was spent that month, added up. Money from before the budget's month is not carried. Nothing is stored: it is counted from the entries.
+- `near` means spent is more than 80 per cent of what is available; `over` means spent is more than all of it.
