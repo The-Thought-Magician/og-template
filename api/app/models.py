@@ -946,10 +946,56 @@ class CloudKey(Base):
     __tablename__ = "cloud_keys"
 
     id: Mapped[str] = mapped_column(primary_key=True)
-    secret: Mapped[bytes] = mapped_column(LargeBinary)
+    # Only Amazon and Azure keys hold a secret the server can read back. Google and Oracle keep
+    # the public key alone.
+    secret: Mapped[bytes | None] = mapped_column(LargeBinary)
     # A name prefix the key is limited to. Empty means every name, NULL means none.
     queue_prefix: Mapped[str | None]
     group_prefix: Mapped[str | None]
+    cloud: Mapped[str] = mapped_column(server_default=text("'amazon'"))
+    secret_prefix: Mapped[str | None]
+    public_key: Mapped[str | None]
+    # What the cloud's client needs to be told, such as a tenant id or a client email.
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudSecret(Base):
+    """A secret of the secrets service. Each cloud has its own, so one made through Amazon's
+    calls is not seen through Google's. `purge_at` is when the row is removed for good."""
+
+    __tablename__ = "cloud_secrets"
+    __table_args__ = (UniqueConstraint("cloud", "scope", "name"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    cloud: Mapped[str]
+    # Where the cloud puts it, such as a project, a vault or a compartment. Empty if none.
+    scope: Mapped[str] = mapped_column(server_default=text("''"))
+    name: Mapped[str]
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    deleted_at: Mapped[datetime | None]
+    purge_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudSecretVersion(Base):
+    """One value of a secret. `value` is encrypted, and NULL once it is destroyed."""
+
+    __tablename__ = "cloud_secret_versions"
+    __table_args__ = (UniqueConstraint("secret_id", "name"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    secret_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_secrets.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str]
+    number: Mapped[int]
+    value: Mapped[bytes | None] = mapped_column(LargeBinary)
+    state: Mapped[str]
+    labels: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

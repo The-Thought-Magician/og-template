@@ -122,6 +122,11 @@ class Settings(BaseSettings):
     cloud_port: int = 8200
     cloud_account_id: str = Field(default="000000000000", pattern=r"^\d{12}$")
     cloud_region: str = "us-east-1"
+    # The secrets calls of the four clouds. TLS is needed by Azure's client, which sends tokens
+    # over https only. The public address is what key files, challenges and ids show.
+    cloud_tls_cert: str | None = None
+    cloud_tls_key: str | None = None
+    cloud_public_url: str | None = None
 
     # Live updates are off until this names a platform in app/platforms/realtime/.
     realtime_provider: str | None = None
@@ -191,6 +196,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Set TABLES_ENABLED when FORMS_ENABLED is true: a form app is a table."
             )
+        return self
+
+    @model_validator(mode="after")
+    def cloud_tls_both_or_neither(self) -> Self:
+        if bool(self.cloud_tls_cert) != bool(self.cloud_tls_key):
+            raise ValueError("Set CLOUD_TLS_CERT and CLOUD_TLS_KEY together, or neither.")
         return self
 
     @model_validator(mode="after")

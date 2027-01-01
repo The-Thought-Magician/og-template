@@ -14,6 +14,7 @@ from app.cloud import moves, queues
 from app.cloud.auth import Caller, add_key
 from app.cloud.context import Context
 from app.cloud.errors import CloudError
+from app.cloud.keys import make_azure, make_google, make_oracle
 from app.cloud.server import Signals, create_app
 from app.config import Settings
 from app.models import CloudKey, CloudMessage, CloudQueue
@@ -37,10 +38,12 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("serve", help="run the server (the default)")
     key = commands.add_parser("key", help="access keys").add_subparsers(dest="what", required=True)
     add = key.add_parser("add", help="make a key and show its secret once")
+    add.add_argument("--cloud", choices=["amazon", "google", "azure", "oracle"], default="amazon")
     add.add_argument("--queues", help="queue name prefix; '' is every queue, left out is none")
     add.add_argument("--groups", help="schedule group prefix, in the same way")
-    add.add_argument("--id", help="use this key id")
-    add.add_argument("--secret", help="use this secret")
+    add.add_argument("--secrets", help="secret name prefix, in the same way")
+    add.add_argument("--id", help="use this key id (Amazon only)")
+    add.add_argument("--secret", help="use this secret (Amazon only)")
     key.add_parser("list")
     remove = key.add_parser("remove")
     remove.add_argument("id")
@@ -71,22 +74,41 @@ async def keys(session: AsyncSession, settings: Settings, args: argparse.Namespa
     if args.what == "add":
         if settings.cloud_secret is None:
             raise SystemExit("Set CLOUD_SECRET first.")
-        key_id, secret = await add_key(
-            session,
-            settings.cloud_secret.get_secret_value(),
-            args.queues,
-            args.groups,
-            args.id,
-            args.secret,
-        )
-        print(f"AWS_ACCESS_KEY_ID={key_id}")
-        if args.secret is None:
-            print(f"AWS_SECRET_ACCESS_KEY={secret}")
+        await add_one(session, settings, args)
     elif args.what == "remove":
         await session.execute(delete(CloudKey).where(CloudKey.id == args.id))
     else:
         for key in await session.scalars(select(CloudKey).order_by(CloudKey.id)):
-            print(f"{key.id}  queues={key.queue_prefix!r}  groups={key.group_prefix!r}")
+            print(
+                f"{key.id}  queues={key.queue_prefix!r}  groups={key.group_prefix!r}"
+                f"  cloud={key.cloud}  secrets={key.secret_prefix!r}"
+            )
+
+
+async def add_one(session: AsyncSession, settings: Settings, args: argparse.Namespace) -> None:
+    """Prints what the owner copies, once. Only the Amazon key keeps its secret readable."""
+    if args.cloud == "amazon":
+        key_id, secret = await add_key(
+            session,
+            settings.cloud_secret.get_secret_value() if settings.cloud_secret else "",
+            args.queues,
+            args.groups,
+            args.id,
+            args.secret,
+            args.secrets,
+        )
+        print(f"AWS_ACCESS_KEY_ID={key_id}")
+        if args.secret is None:
+            print(f"AWS_SECRET_ACCESS_KEY={secret}")
+        return
+    if args.id or args.secret or args.queues or args.groups:
+        raise SystemExit("--id, --secret, --queues and --groups are for Amazon keys only.")
+    if args.cloud == "google":
+        print(await make_google(session, settings, args.secrets))
+    elif args.cloud == "azure":
+        print(await make_azure(session, settings, args.secrets))
+    else:
+        print(await make_oracle(session, settings, args.secrets))
 
 
 async def create(context: Context, name: str, dead: str | None, attempts: int) -> None:
@@ -147,6 +169,9 @@ async def serve(settings: Settings) -> None:
         port=settings.cloud_port,
         log_level="warning",
         access_log=False,
+        # Azure's client sends tokens over https only.
+        ssl_certfile=settings.cloud_tls_cert,
+        ssl_keyfile=settings.cloud_tls_key,
     )
     await Server(config, app.state.signals).serve()
 
