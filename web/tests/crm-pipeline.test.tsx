@@ -236,7 +236,7 @@ describe("moving a deal", () => {
     open(<CrmPage />, routes({ "POST /api/tables/t2/rows/change": () => json([moved("d1", { a2: "s2" })]), "POST /api/tables/t2/query": [query(), () => later] }));
     await user.selectOptions(await screen.findByRole("combobox", { name: "Move Ada deal to" }), "s2");
     await screen.findByRole("status");
-    const chance = screen.getByRole("textbox", { name: "Chance of Talking, per cent" });
+    const chance = screen.getByRole("link", { name: "Change the chances" });
     chance.focus();
     release(query(deals.map((deal) => (deal.id === "d1" ? { ...deal, cells: { ...deal.cells, a2: "s2" } } : deal)))());
     await waitFor(() => expect(screen.getByRole("link", { name: "Ada deal" })).toBeInTheDocument());
@@ -312,6 +312,17 @@ describe("who may move", () => {
 });
 
 describe("the chances", () => {
+  beforeEach(() => {
+    url.search = "show=settings";
+  });
+
+  test("the pipeline leads the owner to the chances in Settings, and keeps them off the board", async () => {
+    url.search = "show=pipeline";
+    open(<CrmPage />, routes());
+    expect(await screen.findByRole("link", { name: "Change the chances" })).toHaveAttribute("href", "/crm/c1?show=settings");
+    expect(screen.queryByRole("form", { name: "Chances and stale days" })).toBeNull();
+  });
+
   test("the owner sets each stage's chance and the stale days", async () => {
     const user = userEvent.setup();
     const calls = open(<CrmPage />, routes({ "POST /api/crm/c1/pipeline": () => empty() }));

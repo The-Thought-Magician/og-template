@@ -6,8 +6,9 @@ import { useState } from "react";
 import { Ask } from "@/components/ask";
 import { useSession } from "@/components/session";
 import { api, type Crm } from "@/lib/api";
+import { ChancesSettings } from "./chances-settings";
 
-/** The CRM's book in Tables, and, for the owner, the removal of the CRM with its book. */
+/** The CRM's book in Tables, the owner's chances, and, for the owner, the removal of the CRM with its book. */
 export function CrmSettings({ crm }: { crm: Crm }) {
   const { fail } = useSession();
   const router = useRouter();
@@ -36,6 +37,7 @@ export function CrmSettings({ crm }: { crm: Crm }) {
         </Link>
         , with its views, filters and CSV.
       </p>
+      {crm.role === "owner" && <ChancesSettings crm={crm} />}
       {crm.role === "owner" ? (
         <>
           {problem && <p role="alert">{problem}</p>}

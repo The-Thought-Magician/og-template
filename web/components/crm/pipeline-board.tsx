@@ -6,7 +6,6 @@ import { useSession } from "@/components/session";
 import { useRows } from "@/components/tables/use-rows";
 import { type ApiError, type BookTable, type Crm, type CrmPipeline, crmApi, api, type TableRow } from "@/lib/api";
 import { dealsIn, NO_STAGE, stageOf, valueText } from "@/lib/crm-pipeline";
-import { ChancesForm } from "./chances-form";
 import { DealCard } from "./deal-card";
 import { LostDialog } from "./lost-dialog";
 import { NoStageColumn } from "./no-stage-column";
@@ -146,7 +145,6 @@ export function PipelineBoard({ crm, deals }: { crm: Crm; deals: BookTable }) {
           }}
         />
       )}
-      {pipeline && crm.role === "owner" && <ChancesForm crm={crm} pipeline={pipeline} onSaved={() => setChanges((count) => count + 1)} />}
     </div>
   );
 }

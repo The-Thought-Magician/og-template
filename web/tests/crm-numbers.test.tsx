@@ -25,6 +25,7 @@ function routes(extra: Record<string, unknown> = {}, role = "owner") {
     "GET /api/config": on,
     "GET /api/crm/c1": () => json(crm(role)),
     "GET /api/crm/c1/numbers": () => json(numbers),
+    "GET /api/crm/c1/pipeline": () => json({ stages: [], chances: {}, stale_days: 14 }),
     "GET /api/crm/c1/tasks?everyone=false": () => json({ late: [], today: [], next: [] }),
     ...extra,
   };
