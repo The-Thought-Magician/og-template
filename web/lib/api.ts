@@ -11,12 +11,12 @@ export type Config = {
   /** Whether an email provider is set here. Absent or false: one answer an email is off. */
   email?: boolean;
   /** Whether the expenses app and the CRM are on here. Absent or false: their routes are not there. */
-  money?: boolean; crm?: boolean };
+  money?: boolean; crm?: boolean; store?: boolean };
 /** What is left of a day's AI requests, for a team or for the person. */
 export type AiLeft = { limit: number; left: number };
 /** What Talk heard: the words said, and the tidy words (the same as the words when tidying did not run). */
 export type Talked = { exact: string; tidy: string; note: string | null };
-export type User = { id: string; email: string; name: string | null; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean };
+export type User = { id: string; email: string; name: string | null; email_confirmed: boolean; plan: "free" | "pro"; used_today: number; daily_limit: number; assistant: boolean; errors?: boolean };
 export type Role = "owner" | "member" | "viewer";
 export type TeamSummary = { id: string; name: string; role: Role; pro: boolean };
 export type Person = { user_id: string; name: string | null; email: string; role: Role };
@@ -82,7 +82,7 @@ export type Insight = InsightSummary & {
   messages: Message[];
 };
 
-type Method = "GET" | "POST" | "DELETE";
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 export const UNREADABLE = "The server sent an answer the app could not read. Try again.";
 

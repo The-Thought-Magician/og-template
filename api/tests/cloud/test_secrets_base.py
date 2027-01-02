@@ -57,8 +57,8 @@ def test_the_request_decides_the_cloud() -> None:
     assert claims("/secrets", {})
     assert claims("/secrets/one/abc", {})
     assert claims("/deletedsecrets/one", {})
-    assert claims("/tenant/oauth2/v2.0/token", {})
-    assert claims("/tenant/v2.0/.well-known/openid-configuration", {})
+    assert not claims("/tenant/oauth2/v2.0/token", {})
+    assert not claims("/tenant/v2.0/.well-known/openid-configuration", {})
     assert claims("/20180608/vaults", {})
     assert claims("/20190301/secretBundles/x", {})
     assert not claims("/queue-name", {})
@@ -268,8 +268,8 @@ async def test_the_owner_can_make_each_cloud_key_and_keeps_only_what_is_needed(
     oracle = await run("key", "add", "--cloud", "oracle")
     assert "[DEFAULT]" in oracle
     assert "BEGIN PRIVATE KEY" in oracle
-    with pytest.raises(SystemExit, match="Amazon keys only"):
-        await commands.main(["key", "add", "--cloud", "google", "--queues", "x"])
+    with pytest.raises(SystemExit, match="--groups is not for google keys"):
+        await commands.main(["key", "add", "--cloud", "google", "--groups", "x"])
     listed = await run("key", "list")
     assert "cloud=google  secrets='app-'" in listed
     assert "cloud=azure  secrets=''" in listed

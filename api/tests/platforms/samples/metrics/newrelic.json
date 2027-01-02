@@ -1,0 +1,55 @@
+{
+  "docs": "https://docs.newrelic.com/docs/data-apis/ingest-apis/metric-api/report-metrics-metric-api/",
+  "settings": {
+    "NEWRELIC_LICENSE_KEY": "test-key",
+    "NEWRELIC_URL": "https://metric-api.newrelic.com"
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://metric-api.newrelic.com/metric/v1",
+          "headers": {
+            "Api-Key": "test-key",
+            "Content-Type": "application/json"
+          },
+          "body": [
+            {
+              "metrics": [
+                {
+                  "name": "http_request_seconds_count",
+                  "type": "count",
+                  "value": 1.0,
+                  "timestamp": 1767323045000,
+                  "attributes": {
+                    "route": "/api/files/{id}",
+                    "instance": "web-1"
+                  }
+                },
+                {
+                  "name": "app_up",
+                  "type": "gauge",
+                  "value": 1.0,
+                  "timestamp": 1767323045000,
+                  "attributes": {
+                    "instance": "web-1"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "response": {
+          "status": 202,
+          "body": {
+            "requestId": "f0e7bfff-001a-b000-0000-01682bcf4565"
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}

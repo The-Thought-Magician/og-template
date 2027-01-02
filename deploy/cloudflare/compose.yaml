@@ -1,0 +1,17 @@
+# Cloudflare Tunnel: the public addresses of this machine, with no open port on the router.
+# The routes (hostname to 127.0.0.1 port) are set in the Cloudflare dashboard, see docs/deploy/cloudflare.md.
+# Put the tunnel token in deploy/cloudflare/.env, which git ignores. It is read from the environment,
+# never from the command line, so `ps` does not show it.
+name: og-tunnel
+
+services:
+  cloudflared:
+    # Tag only: pin it to a digest before the first real use (not confirmed: the digest is not written here).
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set it in deploy/cloudflare/.env}
+    # The tunnel reaches 127.0.0.1 of this machine, where the web app and the API listen.
+    network_mode: host
+    mem_limit: 256m

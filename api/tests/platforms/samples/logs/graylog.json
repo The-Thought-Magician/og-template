@@ -1,0 +1,25 @@
+{
+  "docs": "https://go2docs.graylog.org/current/getting_in_log_data/gelf.html",
+  "settings": {
+    "GRAYLOG_URL": "http://localhost:12202"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:12202/gelf",
+        "headers": {},
+        "body": {
+          "short_message": "job send-welcome failed",
+          "host": "og-template",
+          "facility": "app.worker",
+          "_level": "error",
+          "_job": "send-welcome"
+        }
+      },
+      "response": {
+        "status": 202
+      }
+    }
+  ]
+}

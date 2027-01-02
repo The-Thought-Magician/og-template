@@ -1,8 +1,8 @@
 """The secrets calls of Amazon, Google, Azure and Oracle, on the same server and port.
 
 The request decides the cloud: `X-Amz-Target: secretsmanager.*` is Amazon; `/v1/projects/` and
-`/google/token` are Google; `/secrets`, `/deletedsecrets` and the Entra token and configuration
-addresses are Azure; `/20180608/` and `/20190301/` are Oracle.
+`/google/token` are Google; `/secrets` and `/deletedsecrets` are Azure; `/20180608/` and
+`/20190301/` are Oracle. The Entra token and configuration addresses belong to the identity part.
 
 Handler interface, for each cloud module in this package (the request and the call are in
 app/cloud/call.py):
@@ -31,15 +31,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.requests import Request as HttpRequest
 from starlette.responses import Response
 
-from app.cloud.call import Call, Refused, Request
+from app.cloud.call import Call, Refused, Request, body_of, headers_of
 from app.cloud.secrets import aws, azure, google, oracle
 from app.config import Settings
 
 log = logging.getLogger("app.cloud")
 Sessions = async_sessionmaker[AsyncSession]
 CLOUDS: tuple[ModuleType, ...] = (aws, google, azure, oracle)
-# The largest request body, as for the queue server.
-MAX_BODY = 8 * 1024 * 1024
 
 
 async def purge_versions(session: AsyncSession, now: datetime) -> None:
@@ -60,25 +58,6 @@ def claims(raw_path: str, headers: Mapping[str, str]) -> bool:
     return _cloud(raw_path, headers) is not None
 
 
-async def _body(request: HttpRequest) -> bytes:
-    body = bytearray()
-    async for chunk in request.stream():
-        body += chunk
-        if len(body) > MAX_BODY:
-            raise Refused("RequestEntityTooLarge", "The request is too large.", 413)
-    return bytes(body)
-
-
-def _headers(http: HttpRequest) -> dict[str, str]:
-    """Lower-case names. A name sent twice is one header with both values, comma-joined as
-    Amazon's signature reads it, so a signature that covered one value does not match."""
-    headers: dict[str, str] = {}
-    for name, value in http.headers.items():
-        key = name.lower()
-        headers[key] = f"{headers[key]},{value}" if key in headers else value
-    return headers
-
-
 async def serve(
     http: HttpRequest, request_id: str, sessions: Sessions, settings: Settings
 ) -> Response:
@@ -91,8 +70,8 @@ async def serve(
             method=http.method,
             raw_path=http.scope["raw_path"].decode("latin-1"),
             query=http.scope["query_string"].decode("latin-1"),
-            headers=_headers(http),
-            body=await _body(http),
+            headers=headers_of(http),
+            body=await body_of(http),
             request_id=request_id,
         )
         async with sessions.begin() as session:

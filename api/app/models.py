@@ -14,6 +14,7 @@ from sqlalchemy import (
     Index,
     LargeBinary,
     String,
+    Text,
     UniqueConstraint,
     event,
     false,
@@ -26,7 +27,13 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
-    type_annotation_map = {datetime: DateTime(timezone=True), dict[str, Any]: JSONB}
+    type_annotation_map = {
+        datetime: DateTime(timezone=True),
+        dict[str, Any]: JSONB,
+        list[dict[str, Any]]: JSONB,
+        list[Any]: JSONB,
+        list[str]: JSONB,
+    }
 
 
 class User(Base):
@@ -954,6 +961,29 @@ class CloudKey(Base):
     group_prefix: Mapped[str | None]
     cloud: Mapped[str] = mapped_column(server_default=text("'amazon'"))
     secret_prefix: Mapped[str | None]
+    # The log groups, namespaces, metrics and alarms the key may use (app/cloud/monitor).
+    monitor_prefix: Mapped[str | None]
+    # The From addresses this key may send from (`--mail PREFIX`). NULL: none.
+    mail_prefix: Mapped[str | None]
+    # The model names this key may use (`--ai PREFIX`). NULL: none.
+    ai_prefix: Mapped[str | None]
+    # The app user whose daily AI limit pays for the key's requests (`--ai-user EMAIL`). NULL: none.
+    ai_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # The table name prefix the key may use (`--dynamodb PREFIX`). Empty: every table. NULL: none.
+    table_prefix: Mapped[str | None]
+    # The name prefix of the SQL services (`--sql PREFIX`). Empty: every name. NULL: no SQL service.
+    sql_prefix: Mapped[str | None]
+    # The name prefix of the identity calls (`--identity PREFIX`). Empty: every name. NULL: none.
+    identity_prefix: Mapped[str | None]
+    # The compute names (`--functions`, `--cloudrun`, `--containers`, `--vms`, `--registry`). NULL:
+    # none.
+    function_prefix: Mapped[str | None]
+    run_prefix: Mapped[str | None]
+    container_prefix: Mapped[str | None]
+    vm_prefix: Mapped[str | None]
+    registry_prefix: Mapped[str | None]
+    # The name prefix of the network calls (`--network PREFIX`). Empty: every name. NULL: none.
+    network_prefix: Mapped[str | None]
     public_key: Mapped[str | None]
     # What the cloud's client needs to be told, such as a tenant id or a client email.
     settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
@@ -1154,6 +1184,324 @@ class CloudToken(Base):
     digest: Mapped[str]
     answer: Mapped[dict[str, Any]]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudTopic(Base):
+    """A topic of the new services (app/cloud/topics): Amazon SNS, Google Pub/Sub, Oracle
+    Notifications. Each cloud has its own, and `name` is unique within a scope."""
+
+    __tablename__ = "cloud_topics"
+    __table_args__ = (UniqueConstraint("cloud", "scope", "name"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    cloud: Mapped[str]
+    scope: Mapped[str] = mapped_column(server_default=text("''"))
+    name: Mapped[str]
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudFeed(Base):
+    """A queue, or a subscription that is pulled, of the new services. `topic_id` is set for a
+    subscription that takes what its topic publishes."""
+
+    __tablename__ = "cloud_feeds"
+    __table_args__ = (UniqueConstraint("cloud", "scope", "name"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    cloud: Mapped[str]
+    scope: Mapped[str] = mapped_column(server_default=text("''"))
+    name: Mapped[str]
+    topic_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("cloud_topics.id", ondelete="CASCADE")
+    )
+    # Limits and the cloud's own names for them, such as the lease or the attempt limit.
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    state: Mapped[str] = mapped_column(server_default=text("'active'"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudFeedMessage(Base):
+    """A message waiting in a feed. While a reader holds it, `visible_at` is its lease end and
+    `receipt` is the only handle that can settle it."""
+
+    __tablename__ = "cloud_feed_messages"
+    __table_args__ = (
+        Index("ix_cloud_feed_messages_ready", "feed_id", "visible_at", "id"),
+        Index("ix_cloud_feed_messages_key", "feed_id", "order_key", "id"),
+        Index("ix_cloud_feed_messages_receipt", "receipt"),
+        Index("ix_cloud_feed_messages_session", "feed_id", "session_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    feed_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_feeds.id", ondelete="CASCADE")
+    )
+    message_id: Mapped[UUID] = mapped_column(default=uuid4)
+    body: Mapped[bytes] = mapped_column(LargeBinary)
+    attributes: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    order_key: Mapped[str | None]
+    channel: Mapped[str | None]
+    dedup_id: Mapped[str | None]
+    visible_at: Mapped[datetime]
+    expires_at: Mapped[datetime]
+    receipt: Mapped[UUID | None]
+    attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    sent_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Set when a feed keeps its acknowledged messages for a while, so a seek can bring them back.
+    acked_at: Mapped[datetime | None]
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    # The session of the message: its group id in the Service Bus. Empty when it has none.
+    session_id: Mapped[str | None]
+
+
+class CloudBusSession(Base):
+    """A session of a Service Bus queue or subscription: its lock, which one reader holds, and
+    its state, which the client keeps as bytes."""
+
+    __tablename__ = "cloud_bus_sessions"
+
+    feed_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_feeds.id", ondelete="CASCADE"), primary_key=True
+    )
+    session_id: Mapped[str] = mapped_column(primary_key=True)
+    locked_until: Mapped[datetime | None]
+    lock_token: Mapped[UUID | None]
+    state: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # When the state was last set, which the session list filters on.
+    state_changed: Mapped[datetime | None]
+
+
+class CloudSubscription(Base):
+    """A subscription of a topic to an address: an https or http endpoint, an email, or a feed.
+    It delivers only after it is confirmed, when the cloud asks for a confirmation."""
+
+    __tablename__ = "cloud_subscriptions"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    cloud: Mapped[str]
+    topic_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_topics.id", ondelete="CASCADE"), index=True
+    )
+    protocol: Mapped[str]
+    endpoint: Mapped[str]
+    # pending, active, or deleted. Only active subscriptions receive messages.
+    state: Mapped[str] = mapped_column(server_default=text("'pending'"))
+    # The confirmation token the endpoint must give back, and its time limit.
+    token: Mapped[str | None]
+    token_until: Mapped[datetime | None]
+    # The cloud's own options, such as a filter policy, raw delivery or a retry policy.
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudPush(Base):
+    """One waiting delivery to an address or an email. A row is removed when it is done, and
+    kept with state `dead` when the cloud's retries are used up."""
+
+    __tablename__ = "cloud_pushes"
+    __table_args__ = (Index("ix_cloud_pushes_due", "state", "next_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    cloud: Mapped[str]
+    subscription_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("cloud_subscriptions.id", ondelete="CASCADE")
+    )
+    feed_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("cloud_feeds.id", ondelete="CASCADE")
+    )
+    # The method, address or email, and headers. The body is kept apart.
+    request: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    body: Mapped[bytes] = mapped_column(LargeBinary)
+    # The cloud's retry rules and the statuses that count as done, retried or dead.
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    next_at: Mapped[datetime]
+    first_at: Mapped[datetime]
+    attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    state: Mapped[str] = mapped_column(server_default=text("'waiting'"))
+    last_status: Mapped[int | None]
+
+
+class CloudDuplicate(Base):
+    """A dedup id that a topic or a queue saw, kept until its window ends. `owner` names the
+    topic or the feed. It outlives the message, as `CloudDedup` does for a FIFO queue."""
+
+    __tablename__ = "cloud_duplicates"
+
+    cloud: Mapped[str] = mapped_column(primary_key=True)
+    owner: Mapped[str] = mapped_column(primary_key=True)
+    dedup_id: Mapped[str] = mapped_column(primary_key=True)
+    until: Mapped[datetime] = mapped_column(index=True)
+
+
+class CloudWorkRequest(Base):
+    """A work request of Oracle Queue. Each admin call that changes something leaves one, as the
+    cloud's do, so its id can be read back. `resources` and `logs` are kept as the cloud lists
+    them."""
+
+    __tablename__ = "cloud_work_requests"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    scope: Mapped[str] = mapped_column(server_default=text("''"))
+    operation: Mapped[str]
+    compartment_id: Mapped[str | None]
+    resources: Mapped[Any] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    logs: Mapped[Any] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudLogGroup(Base):
+    """A log group of our own monitor (app/cloud/monitor). Each cloud has its own, named within
+    a scope. `retention_days` is None when the entries are kept for ever."""
+
+    __tablename__ = "cloud_log_groups"
+    __table_args__ = (UniqueConstraint("cloud", "scope", "name"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    cloud: Mapped[str]
+    scope: Mapped[str] = mapped_column(server_default=text("''"))
+    name: Mapped[str]
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    retention_days: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudLogStream(Base):
+    """A stream inside a log group. The name '' is the default stream."""
+
+    __tablename__ = "cloud_log_streams"
+    __table_args__ = (
+        UniqueConstraint("group_id", "name"),
+        Index("cloud_log_streams_group", "group_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    group_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_log_groups.id", ondelete="CASCADE")
+    )
+    name: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudLogEntry(Base):
+    """One log entry. `id` with `at` is the position a page or a scan continues from."""
+
+    __tablename__ = "cloud_log_entries"
+    __table_args__ = (
+        Index("cloud_log_entries_group_at", "group_id", "at", "id"),
+        Index("cloud_log_entries_stream", "stream_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    group_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_log_groups.id", ondelete="CASCADE")
+    )
+    stream_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_log_streams.id", ondelete="CASCADE")
+    )
+    at: Mapped[datetime]
+    received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    body: Mapped[str] = mapped_column(Text)
+    fields: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    severity: Mapped[str | None]
+    insert_id: Mapped[str | None]
+
+
+class CloudMetric(Base):
+    """A metric of our own monitor. Its labels are kept with a hash, which makes one key."""
+
+    __tablename__ = "cloud_metrics"
+    __table_args__ = (UniqueConstraint("cloud", "scope", "namespace", "name", "labels_hash"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    cloud: Mapped[str]
+    scope: Mapped[str] = mapped_column(server_default=text("''"))
+    namespace: Mapped[str]
+    name: Mapped[str]
+    labels: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    labels_hash: Mapped[str] = mapped_column(String(64))
+    unit: Mapped[str] = mapped_column(server_default=text("''"))
+    kind: Mapped[str] = mapped_column(server_default=text("''"))
+
+
+class CloudPoint(Base):
+    """One point of a metric, for one period. `values` keeps the raw values when the point was
+    made from them, and is NULL for an aggregate."""
+
+    __tablename__ = "cloud_points"
+    __table_args__ = (Index("cloud_points_metric_at", "metric_id", "at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    metric_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_metrics.id", ondelete="CASCADE")
+    )
+    at: Mapped[datetime]
+    period: Mapped[int] = mapped_column(server_default=text("0"))
+    count: Mapped[int]
+    total: Mapped[float] = mapped_column("sum", Double)
+    low: Mapped[float] = mapped_column("min", Double)
+    high: Mapped[float] = mapped_column("max", Double)
+    values: Mapped[list[float] | None] = mapped_column(JSONB)
+
+
+class CloudAlarm(Base):
+    """An alarm of our own monitor. `settings` keeps the cloud's own settings, the evaluation
+    `period`, and the `actions` as sent. `evaluate_at` is when it is next looked at."""
+
+    __tablename__ = "cloud_alarms"
+    __table_args__ = (
+        UniqueConstraint("cloud", "scope", "name"),
+        Index("cloud_alarms_evaluate_at", "evaluate_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    cloud: Mapped[str]
+    scope: Mapped[str] = mapped_column(server_default=text("''"))
+    name: Mapped[str]
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    state: Mapped[str]
+    reason: Mapped[str] = mapped_column(server_default=text("''"))
+    changed_at: Mapped[datetime]
+    evaluate_at: Mapped[datetime]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CloudAlarmHistory(Base):
+    """A change of state of an alarm, with the actions it sent."""
+
+    __tablename__ = "cloud_alarm_history"
+    __table_args__ = (Index("cloud_alarm_history_alarm", "alarm_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    alarm_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("cloud_alarms.id", ondelete="CASCADE")
+    )
+    at: Mapped[datetime]
+    from_state: Mapped[str]
+    to_state: Mapped[str]
+    reason: Mapped[str] = mapped_column(server_default=text("''"))
+    actions: Mapped[list[Any]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+
+
+class CloudMonitorItem(Base):
+    """What a client only stores and reads back: dashboards, sinks, views, action groups and
+    the like. The monitor does not act on them."""
+
+    __tablename__ = "cloud_monitor_items"
+    __table_args__ = (UniqueConstraint("cloud", "scope", "kind", "name"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    cloud: Mapped[str]
+    scope: Mapped[str] = mapped_column(server_default=text("''"))
+    kind: Mapped[str]
+    name: Mapped[str]
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class JobOutbox(Base):
@@ -1615,3 +1963,11 @@ class CrmTask(Base):
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+# The one place where every table module is imported, so that Base.metadata knows every table.
+# Alembic's env.py and the tests' conftest import this module, so they see the tables through here.
+# The imports come after Base is defined: each table module imports Base from this one.
+from app.cloud.mailai import tables_amazon, tables_azure  # noqa: E402, F401
+from app.errors import tables_errors  # noqa: E402, F401
+from app.mailserver import tables_imap, tables_mail  # noqa: E402, F401

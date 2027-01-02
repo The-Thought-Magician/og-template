@@ -1,4 +1,5 @@
-# Our own log server: VictoriaLogs (Apache-2.0). See docs/operations.md.
+# Our own log server: VictoriaLogs (Apache-2.0), and Vector that sends the containers' output to it.
+# See docs/deploy/logs.md and docs/operations.md.
 name: og-logs
 
 services:
@@ -16,5 +17,32 @@ services:
       - data:/data
     mem_limit: 512m
 
+  socket-proxy:
+    # Answers only the container list and the container logs, and never changes anything.
+    # It needs the Docker socket, which is as strong as root on this machine, so keep this file private.
+    # Tag only: pin it to a digest before the first real use (not confirmed: the digest is not written here).
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 64m
+
+  vector:
+    # Tag only: pin it to a digest before the first real use (not confirmed: the digest is not written here).
+    image: timberio/vector:0.50.0-alpine
+    restart: unless-stopped
+    command: ["--config", "/etc/vector/vector.yaml"]
+    volumes:
+      - ./vector.yaml:/etc/vector/vector.yaml:ro
+      - vector:/var/lib/vector
+    depends_on:
+      - victorialogs
+      - socket-proxy
+    mem_limit: 256m
+
 volumes:
   data:
+  vector:

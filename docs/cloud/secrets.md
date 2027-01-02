@@ -80,6 +80,7 @@ The signing key is derived from `CLOUD_SECRET` for tokens alone.
 ## Check it
 
 Each `api/tests/live/cloud_secrets_*.py` runs the cloud's official Python client against this server; its first lines name the settings.
+On 2027-01-02 `cloud_secrets_azure.py` passed with azure-keyvault-secrets and azure-identity (not pinned), 10 checks.
 All four passed on 2027-01-01: Amazon 15 checks, Google 41, Azure 11 and Oracle 12.
 None was run against a real cloud.
 

@@ -8,8 +8,10 @@ dependencies = [
     "cryptography>=51.0.1",
     "email-validator>=2.4.0",
     "fastapi>=0.168.5",
+    "grpcio>=1.70.0",
     "httpx>=0.29.0",
     "playwright>=1.66.1",
+    "protobuf>=5.29.0",
     "psycopg[binary]>=3.3.11",
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.4",
@@ -44,6 +46,13 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "ANN"]
+
+[tool.ruff.lint.per-file-ignores]
+# The cloud services read and write free JSON of other vendors' shapes, where Any is the true type.
+"app/cloud/**" = ["ANN401"]
+# The same, and a fixture imported from another test file is not a second definition of its name;
+# pyright still refuses a test that is defined twice.
+"tests/cloud/**" = ["ANN401", "F811"]
 
 [dependency-groups]
 dev = [

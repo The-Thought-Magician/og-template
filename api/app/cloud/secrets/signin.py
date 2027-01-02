@@ -1,4 +1,4 @@
-"""The token addresses: Google's /google/token, and Entra's token and configuration addresses.
+"""The token addresses: Google's /google/token, and the Entra token the Key Vault grant uses.
 
 Their errors are the OAuth ones, not the cloud's error shape, because that is what the clients
 read from a token address.
@@ -45,30 +45,16 @@ async def google_token(call: Call) -> Response:
 
 
 async def entra_token(call: Call, tenant: str) -> Response:
-    """The client credentials grant: a client id and secret for a token to the vault."""
+    """The client credentials grant: a client id and secret, for a token to the scope's audience."""
+    form = _form(call.request.body)
     try:
-        key = await auth.azure_client_secret(call, _form(call.request.body), tenant)
+        key = await auth.azure_client_secret(call, form, tenant)
     except SignInError as error:
         return _refused(error)
-    claims = {"key": key.id, "aud": auth.AZURE_AUDIENCE, "tid": tenant}
+    # The scope was checked above, so the audience is the one it names.
+    claims = {"key": key.id, "aud": auth.AZURE_AUDIENCES[form["scope"]], "tid": tenant}
     token = tokens.issue(auth.server_secret(call.settings), "azure", claims, call.now)
     return _json(
         200,
         {"token_type": "Bearer", "expires_in": 3600, "access_token": token},
-    )
-
-
-def entra_config(call: Call, tenant: str) -> Response:
-    """The OpenID configuration a client reads to find the token address."""
-    base = auth.public_url(call.settings)
-    return _json(
-        200,
-        {
-            "issuer": f"{base}/{tenant}/v2.0",
-            # The client wants this address to be there, though this grant never opens it.
-            "authorization_endpoint": f"{base}/{tenant}/oauth2/v2.0/authorize",
-            "token_endpoint": f"{base}/{tenant}/oauth2/v2.0/token",
-            "token_endpoint_auth_methods_supported": ["client_secret_post"],
-            "grant_types_supported": ["client_credentials"],
-        },
     )

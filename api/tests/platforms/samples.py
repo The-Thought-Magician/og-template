@@ -90,12 +90,16 @@ class Network:
 
     def _success(self) -> httpx.Response:
         status = self.response["status"]
+        headers = self.response.get("headers")
         if "lines" in self.response:
             text = "".join(f"{line}\n" for line in self.response["lines"])
-            return httpx.Response(status, content=text.encode())
+            return httpx.Response(status, content=text.encode(), headers=headers)
         if "text" in self.response:
-            return httpx.Response(status, text=self.response["text"])
-        return httpx.Response(status, json=self.response["body"])
+            return httpx.Response(status, text=self.response["text"], headers=headers)
+        if "body" in self.response:
+            return httpx.Response(status, json=self.response["body"], headers=headers)
+        # An answer with a status alone, such as the 202 of a line sent to Graylog.
+        return httpx.Response(status, headers=headers)
 
 
 class Script(Network):

@@ -1,0 +1,35 @@
+{
+  "docs": "https://learn.microsoft.com/en-us/graph/api/user-sendmail",
+  "settings": {
+    "MICROSOFT_GRAPH_ACCESS_TOKEN": "test-key",
+    "MICROSOFT_GRAPH_USER": "sender@example.com"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.microsoft.com/v1.0/users/sender@example.com/sendMail",
+    "headers": {
+      "Authorization": "Bearer test-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "message": {
+        "subject": "Test subject",
+        "body": {
+          "contentType": "Text",
+          "content": "Test body"
+        },
+        "toRecipients": [
+          {
+            "emailAddress": {
+              "address": "reader@example.com"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "status": 202,
+    "text": ""
+  }
+}

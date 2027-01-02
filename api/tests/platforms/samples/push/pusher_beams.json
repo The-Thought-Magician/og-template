@@ -1,0 +1,35 @@
+{
+  "docs": "https://pusher.com/docs/beams/reference/publish-api/",
+  "settings": {
+    "PUSHER_BEAMS_INSTANCE_ID": "instance-test",
+    "PUSHER_BEAMS_SECRET_KEY": "test-secret"
+  },
+  "calls": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://instance-test.pushnotifications.pusher.com/publish_api/v1/instances/instance-test/publishes/interests",
+        "headers": {
+          "Authorization": "Bearer test-secret",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "interests": ["test-recipient"],
+          "web": {
+            "notification": {
+              "title": "Test title",
+              "body": "Test text",
+              "deep_link": "https://app.test/page"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "publishId": "test-publish-id"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,237 @@
+{
+  "docs": "https://developer.paddle.com/api-reference/transactions/create-transaction",
+  "settings": {
+    "PADDLE_API_KEY": "test-api-key",
+    "PADDLE_WEBHOOK_SECRET": "test-webhook-secret",
+    "PADDLE_PRICE_ID": "pri_00000000000000000000000001"
+  },
+  "calls": {
+    "create_transaction": {
+      "docs": "https://developer.paddle.com/api-reference/transactions/create-transaction",
+      "request": {
+        "method": "POST",
+        "url": "https://api.paddle.com/transactions",
+        "headers": {
+          "Authorization": "Bearer test-api-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "items": [
+            {
+              "price_id": "pri_00000000000000000000000001",
+              "quantity": 1
+            }
+          ],
+          "custom_data": {
+            "user_id": "11111111-1111-4111-8111-111111111111",
+            "attempt": "22222222-2222-4222-8222-222222222222"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "id": "txn_00000000000000000000000001",
+            "status": "ready",
+            "subscription_id": null,
+            "checkout": {
+              "url": "https://pay.paddle.io/hsc_00000000000000000000000001_0000000000"
+            }
+          },
+          "meta": {
+            "request_id": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    },
+    "get_transaction": {
+      "docs": "https://developer.paddle.com/api-reference/transactions/get-transaction",
+      "request": {
+        "method": "GET",
+        "url": "https://api.paddle.com/transactions/txn_00000000000000000000000001",
+        "headers": {
+          "Authorization": "Bearer test-api-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "txn_00000000000000000000000001",
+            "status": "completed",
+            "subscription_id": "sub_00000000000000000000000001",
+            "checkout": null
+          },
+          "meta": {
+            "request_id": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    },
+    "get_subscription": {
+      "docs": "https://developer.paddle.com/api-reference/subscriptions/get-subscription",
+      "request": {
+        "method": "GET",
+        "url": "https://api.paddle.com/subscriptions/sub_00000000000000000000000001",
+        "headers": {
+          "Authorization": "Bearer test-api-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "sub_00000000000000000000000001",
+            "status": "active",
+            "current_billing_period": {
+              "starts_at": "2027-01-01T00:00:00Z",
+              "ends_at": "2027-02-01T00:00:00Z"
+            },
+            "scheduled_change": null
+          },
+          "meta": {
+            "request_id": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    },
+    "cancel_subscription": {
+      "docs": "https://developer.paddle.com/api-reference/subscriptions/cancel-subscription",
+      "request": {
+        "method": "POST",
+        "url": "https://api.paddle.com/subscriptions/sub_00000000000000000000000001/cancel",
+        "headers": {
+          "Authorization": "Bearer test-api-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "effective_from": "next_billing_period"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "sub_00000000000000000000000001",
+            "status": "active",
+            "current_billing_period": {
+              "starts_at": "2027-01-01T00:00:00Z",
+              "ends_at": "2027-02-01T00:00:00Z"
+            },
+            "scheduled_change": {
+              "action": "cancel",
+              "effective_at": "2027-02-01T00:00:00Z",
+              "resume_at": null
+            }
+          },
+          "meta": {
+            "request_id": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    },
+    "list_transactions": {
+      "docs": "https://developer.paddle.com/api-reference/transactions/list-transactions",
+      "request": {
+        "method": "GET",
+        "url": "https://api.paddle.com/transactions?subscription_id=sub_00000000000000000000000001&origin=api",
+        "headers": {
+          "Authorization": "Bearer test-api-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "id": "txn_00000000000000000000000001",
+              "status": "completed",
+              "subscription_id": "sub_00000000000000000000000001",
+              "checkout": null
+            }
+          ],
+          "meta": {
+            "per_page": 30
+          }
+        }
+      }
+    }
+  },
+  "operations": {
+    "start_subscription": {
+      "calls": [
+        "create_transaction"
+      ],
+      "result": {
+        "reference": "txn_00000000000000000000000001",
+        "url": "https://pay.paddle.io/hsc_00000000000000000000000001_0000000000"
+      }
+    },
+    "read_subscription": {
+      "reference": "txn_00000000000000000000000001",
+      "calls": [
+        "get_transaction",
+        "get_subscription"
+      ],
+      "result": {
+        "status": "active",
+        "ends_at": "2027-02-01T00:00:00+00:00",
+        "ends_at_period_end": false,
+        "url": null
+      }
+    },
+    "cancel_subscription": {
+      "reference": "txn_00000000000000000000000001",
+      "calls": [
+        "get_transaction",
+        "cancel_subscription"
+      ],
+      "result": {
+        "status": "active",
+        "ends_at": "2027-02-01T00:00:00+00:00",
+        "ends_at_period_end": true,
+        "url": null
+      }
+    }
+  },
+  "webhooks": [
+    {
+      "body": "{\"event_id\":\"evt_00000000000000000000000001\",\"event_type\":\"subscription.activated\",\"occurred_at\":\"2027-01-01T00:00:00.000000Z\",\"notification_id\":\"ntf_00000000000000000000000001\",\"data\":{\"id\":\"sub_00000000000000000000000001\",\"status\":\"active\"}}",
+      "headers": {
+        "Paddle-Signature": "ts=1800000000;h1=210b19869bddf30fc1d3890080d964198630c4a59d6c3366339a29401da14d37"
+      },
+      "now": 1800000000,
+      "calls": [
+        "list_transactions"
+      ],
+      "subscription": "txn_00000000000000000000000001",
+      "payment": null
+    },
+    {
+      "body": "{\"event_id\":\"evt_00000000000000000000000002\",\"event_type\":\"transaction.completed\",\"occurred_at\":\"2027-01-01T00:00:00.000000Z\",\"notification_id\":\"ntf_00000000000000000000000002\",\"data\":{\"id\":\"txn_00000000000000000000000001\",\"subscription_id\":\"sub_00000000000000000000000001\",\"status\":\"completed\"}}",
+      "headers": {
+        "Paddle-Signature": "ts=1800000000;h1=89a01cd9ff06fb80c3c1e9252fa143d8418d02fd9e7886eedd9794fe087db6df"
+      },
+      "now": 1800000000,
+      "calls": [
+        "list_transactions"
+      ],
+      "subscription": "txn_00000000000000000000000001",
+      "payment": null
+    },
+    {
+      "body": "{\"event_id\":\"evt_00000000000000000000000003\",\"event_type\":\"transaction.created\",\"occurred_at\":\"2027-01-01T00:00:00.000000Z\",\"notification_id\":\"ntf_00000000000000000000000003\",\"data\":{\"id\":\"txn_00000000000000000000000002\",\"subscription_id\":null,\"status\":\"draft\"}}",
+      "headers": {
+        "Paddle-Signature": "ts=1800000000;h1=61071cded4c731822c279f3a2e680361040f00132022b719171c9cbf56ba3c65"
+      },
+      "now": 1800000000,
+      "calls": [],
+      "subscription": null,
+      "payment": null
+    }
+  ]
+}

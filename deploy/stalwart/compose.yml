@@ -1,0 +1,33 @@
+# Stalwart mail server. Off by default: it starts only with `docker compose --profile stalwart up -d`.
+# Every port is bound to 127.0.0.1 on a high port. The owner moves them when DNS and the firewall are ready.
+# Not run yet: the image tag, the port list and the recovery variable are from Stalwart's docs, checked by reading only.
+name: stalwart
+
+services:
+  stalwart:
+    profiles: ["stalwart"]
+    image: stalwartlabs/stalwart:v1
+    container_name: stalwart
+    restart: unless-stopped
+    environment:
+      # Set in deploy/stalwart/.env, which is never committed. Read once, when the container is made.
+      STALWART_RECOVERY_ADMIN: "${STALWART_RECOVERY_ADMIN:?set STALWART_RECOVERY_ADMIN in deploy/stalwart/.env}"
+    ports:
+      - "127.0.0.1:8080:8080"   # HTTP: the setup wizard and the management API
+      - "127.0.0.1:2525:25"     # SMTP, mail from other servers
+      - "127.0.0.1:2587:587"    # submission with STARTTLS (port 587 not in the docs' port list; confirm)
+      - "127.0.0.1:2465:465"    # submission with TLS
+      - "127.0.0.1:1993:993"    # IMAP with TLS
+      - "127.0.0.1:4190:4190"   # ManageSieve
+    volumes:
+      - stalwart-etc:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 512
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  stalwart-etc:
+  stalwart-data:

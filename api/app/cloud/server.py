@@ -6,27 +6,81 @@ Long polls wait for a Postgres notification, so an idle poll costs no database q
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Hashable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from urllib.parse import parse_qsl, unquote
 from uuid import uuid4
 
+import httpx
 import psycopg
 from fastapi import FastAPI, Request, Response
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.cloud import delivery, messages, moves, query, queues, schedules, secret_store
+from app.cloud import (
+    delivery,
+    google_hosts,
+    messages,
+    moves,
+    query,
+    queues,
+    schedules,
+    secret_store,
+)
+from app.cloud import grpc as cloud_grpc
+from app.cloud import network as cloud_network
+from app.cloud import sql as cloud_sql
 from app.cloud.auth import Caller, authenticate
+from app.cloud.bus import listener as bus_listener
+from app.cloud.bus.admin import Admin, delete_idle
+from app.cloud.bus.broker import Broker
+from app.cloud.compute import claims as compute_claims
+from app.cloud.compute import grpc_google as compute_grpc
+from app.cloud.compute import grpc_google_build as build_grpc
+from app.cloud.compute import grpc_google_functions as functions_grpc
+from app.cloud.compute import grpc_google_registry as registry_grpc
+from app.cloud.compute import running as compute_running
+from app.cloud.compute import serve as serve_compute
 from app.cloud.context import WORK_CHANNEL, Context
+from app.cloud.data import claims as data_claims
+from app.cloud.data import serve as serve_data
+from app.cloud.data import sweep as sweep_data
 from app.cloud.errors import CloudError, invalid, validation
+from app.cloud.grpc import bigtable as bigtable_grpc
+from app.cloud.grpc import firestore as firestore_grpc
+from app.cloud.grpc import operations as operations_grpc
+from app.cloud.identity import claims as identity_claims
+from app.cloud.identity import expire as expire_identities
+from app.cloud.identity import serve as serve_identity
+from app.cloud.mailai import Options as MailaiOptions
+from app.cloud.mailai import claims as mailai_claims
+from app.cloud.mailai import expire as mailai_expire
+from app.cloud.mailai import serve as mailai_serve
+from app.cloud.mailai.settings_azure import AzureMailaiSettings
+from app.cloud.mailai.settings_google import GoogleAiSettings
+from app.cloud.mailai.settings_oracle import OracleMailaiSettings
+from app.cloud.monitor import claims as monitor_claims
+from app.cloud.monitor import expire as monitor_expire
+from app.cloud.monitor import grpc_handlers as monitor_grpc_handlers
+from app.cloud.monitor import serve as serve_monitor
+from app.cloud.monitor import tick as monitor_tick
+from app.cloud.network import authority as network_authority
+from app.cloud.network import grpc_google as network_grpc
 from app.cloud.params import Params
 from app.cloud.secrets import claims as secret_claims
 from app.cloud.secrets import purge_versions as purge_secret_versions
 from app.cloud.secrets import serve as serve_secret
+from app.cloud.topics import claims as topic_claims
+from app.cloud.topics import duplicates as topic_duplicates
+from app.cloud.topics import feeds as topic_feeds
+from app.cloud.topics import google_subs as topic_google_subs
+from app.cloud.topics import push as topic_push
+from app.cloud.topics import serve as serve_topic
+from app.cloud.topics.waiting import feed_key
 from app.config import Settings
 from app.models import CloudQueue
 
@@ -38,6 +92,8 @@ MAX_REQUEST = 8 * 1024 * 1024
 # The delivery loop looks again this often even without a notification, in case the clock moved.
 IDLE = 30.0
 EXPIRE_EVERY = timedelta(seconds=60)
+# How often the network part publishes its routing and zones, while one of its switches is on.
+NETWORK_EVERY = timedelta(seconds=5)
 JSON_TYPE = "application/x-amz-json-1.0"
 XML_TYPE = "text/xml"
 
@@ -81,16 +137,29 @@ SCHEDULER: dict[tuple[str, str, bool], Operation] = {
 }
 
 
+@dataclass(frozen=True)
+class Service:
+    """One cloud service of this server: `claims` says whether a request is its own, and `serve`
+    answers it. Two services may claim one path (the SQL part and Secret Manager share the
+    locations paths): then `serve` gives None for a call that is not its own, and the next claimant
+    answers. tests/cloud/test_services_claims.py holds a sample request of every part of every
+    service against all of the claims."""
+
+    name: str
+    claims: Callable[[str, str, Mapping[str, str]], bool]
+    serve: Callable[[Request, str], Awaitable[Response | None]]
+
+
 class Signals:
     """Wakes the long polls of a queue, and the delivery loop."""
 
     def __init__(self) -> None:
-        self.waiting: dict[int, set[asyncio.Event]] = {}
+        self.waiting: dict[Hashable, set[asyncio.Event]] = {}
         self.work = asyncio.Event()
         self.stopping = asyncio.Event()
 
     @contextmanager
-    def watch(self, queue_id: int) -> Iterator[asyncio.Event]:
+    def watch(self, queue_id: Hashable) -> Iterator[asyncio.Event]:
         event = asyncio.Event()
         self.waiting.setdefault(queue_id, set()).add(event)
         try:
@@ -100,7 +169,7 @@ class Signals:
             if not self.waiting[queue_id]:
                 del self.waiting[queue_id]
 
-    def wake(self, queue_id: int) -> None:
+    def wake(self, queue_id: Hashable) -> None:
         for event in self.waiting.get(queue_id, ()):
             event.set()
 
@@ -122,12 +191,15 @@ async def listen(url: str, signals: Signals, ready: asyncio.Event) -> None:
             async with await psycopg.AsyncConnection.connect(address, autocommit=True) as heard:
                 await heard.execute(f"LISTEN {messages.CHANNEL}")
                 await heard.execute(f"LISTEN {WORK_CHANNEL}")
+                await heard.execute(f"LISTEN {topic_feeds.FEED_CHANNEL}")
                 ready.set()
                 # What happened while nothing listened is unknown, so everyone looks again.
                 signals.wake_all()
                 async for notice in heard.notifies():
                     if notice.channel == WORK_CHANNEL:
                         signals.work.set()
+                    elif notice.channel == topic_feeds.FEED_CHANNEL:
+                        signals.wake(feed_key(int(notice.payload)))
                     else:
                         signals.wake(int(notice.payload))
         except (psycopg.Error, OSError) as error:
@@ -135,28 +207,86 @@ async def listen(url: str, signals: Signals, ready: asyncio.Event) -> None:
             await asyncio.sleep(1)
 
 
-async def background(sessions: Sessions, settings: Settings, signals: Signals) -> None:
-    """Fires schedules, runs move tasks and removes expired messages."""
+# A failed step is tried again after this long.
+RETRY = timedelta(seconds=1)
+# The removals of expired rows, run every EXPIRE_EVERY. Each has its own transaction.
+SWEEPS: tuple[Callable[[AsyncSession, datetime], Awaitable[object]], ...] = (
+    messages.expire,
+    topic_feeds.expire,
+    mailai_expire,
+    topic_google_subs.expire_due,
+    topic_duplicates.expire,
+    secret_store.purge,
+    purge_secret_versions,
+    sweep_data,
+    expire_identities,
+)
+
+
+async def _step(name: str, work: Awaitable[object]) -> datetime | None:
+    """One step of the loop, and its next due time when it gives one. A failure is logged, and the
+    step is tried again in a second; the other steps run either way."""
+    try:
+        result = await work
+    except Exception as error:  # The database is away, or a bad row.
+        log.error("%s failed: %s", name, type(error).__name__)
+        return datetime.now(UTC) + RETRY
+    return result if isinstance(result, datetime) else None
+
+
+async def _move_tasks(sessions: Sessions, settings: Settings, now: datetime) -> datetime | None:
+    async with sessions.begin() as session:
+        return await moves.run(session, settings, now)
+
+
+async def _sweep_all(sessions: Sessions, now: datetime) -> None:
+    """Runs the removals one by one, so that a failing one does not stop the rest."""
+    for sweep in SWEEPS:
+        try:
+            async with sessions.begin() as session:
+                await sweep(session, now)
+        except Exception as error:
+            log.error("%s failed: %s", sweep.__name__, type(error).__name__)
+
+
+async def background(
+    sessions: Sessions,
+    settings: Settings,
+    signals: Signals,
+    pushes: topic_push.Sender,
+    network_state: cloud_network.Network | None = None,
+) -> None:
+    """Fires schedules, runs move tasks, sends the pushes that are due, removes expired
+    messages, and deletes the Service Bus entities idle past their time. The pushes run beside
+    the loop, so it does not wait for them."""
     expire_at = datetime.min.replace(tzinfo=UTC)
+    network_at = datetime.min.replace(tzinfo=UTC)
     while not signals.stopping.is_set():
         signals.work.clear()
-        wait = IDLE
-        try:
-            now = datetime.now(UTC)
-            due = [await delivery.tick(sessions, settings, now)]
-            async with sessions.begin() as session:
-                due.append(await moves.run(session, settings, now))
-            if now >= expire_at:
-                async with sessions.begin() as session:
-                    await messages.expire(session, now)
-                    await secret_store.purge(session, now)
-                    await purge_secret_versions(session, now)
-                expire_at = now + EXPIRE_EVERY
-            left = [(when - datetime.now(UTC)).total_seconds() for when in due if when]
-            wait = max(0.0, min([IDLE, *left]))
-        except Exception as error:  # The database is away, or a bad row. Try again.
-            log.error("background work failed: %s", type(error).__name__)
-            wait = 1.0
+        now = datetime.now(UTC)
+        # Each step is isolated: one that fails is logged and tried again soon, and the others run.
+        due = [
+            await _step("deliveries", delivery.tick(sessions, settings, now)),
+            await _step("pushes", pushes.tick(now)),
+            await _step("monitor", monitor_tick(sessions, settings, now)),
+            await _step("move tasks", _move_tasks(sessions, settings, now)),
+        ]
+        if network_state is not None and (
+            cloud_network.proxy_enabled() or network_state.dns is not None
+        ):
+            if now >= network_at:
+                await _step("network", cloud_network.tick(sessions, settings, network_state))
+                network_at = now + NETWORK_EVERY
+            due.append(network_at)
+        if now >= expire_at:
+            await _sweep_all(sessions, now)
+            await _step("monitor expiry", monitor_expire(sessions, now))
+            # The timer moves on before the bus entities are looked at, so a failing one is not
+            # retried every second; it is tried again a minute later.
+            expire_at = now + EXPIRE_EVERY
+            await _step("idle bus entities", delete_idle(sessions, now))
+        left = [(when - datetime.now(UTC)).total_seconds() for when in due if when]
+        wait = max(0.0, min([IDLE, *left]))
         try:
             await asyncio.wait_for(signals.work.wait(), wait)
         except TimeoutError:
@@ -227,6 +357,83 @@ def _json_body(body: bytes, error: Callable[[str], CloudError]) -> dict[str, Any
     return cast("dict[str, Any]", loaded)
 
 
+def services(
+    sessions: Sessions, settings: Settings, signals: Signals, mailai_options: MailaiOptions
+) -> tuple[Service, ...]:
+    """The cloud services of this server, in the order they are asked. Their claims overlap only
+    where `Service` says so, and the test lists every overlap."""
+    return (
+        Service(
+            "mailai",
+            mailai_claims,
+            lambda http, rid: mailai_serve(
+                http,
+                rid,
+                sessions,
+                settings,
+                http.app.state.email,
+                http.app.state.writer,
+                mailai_options,
+            ),
+        ),
+        # Before the compute: Compute Engine's load balancer calls share its prefix, and the compute
+        # part answers the other calls of it. Before the secrets: Secret Manager's broad address
+        # takes the Google network addresses too.
+        Service(
+            "network",
+            cloud_network.claims,
+            lambda http, rid: cloud_network.serve(
+                http, rid, sessions, settings, http.app.state.network
+            ),
+        ),
+        # Before the compute: Azure's custom metric push is a POST to a machine's path ending in
+        # /metrics, which the compute part would claim and refuse for its api-version.
+        Service(
+            "monitor",
+            monitor_claims,
+            lambda http, rid: serve_monitor(http, rid, sessions, settings, signals.watch),
+        ),
+        # Before the topics: Cloud Run and Cloud Functions paths sit under the Cloud Tasks prefix
+        # too.
+        Service(
+            "compute",
+            compute_claims,
+            lambda http, rid: serve_compute(http, rid, sessions, settings, signals.watch),
+        ),
+        Service(
+            "topics",
+            topic_claims,
+            lambda http, rid: serve_topic(http, rid, sessions, settings, signals.watch),
+        ),
+        Service(
+            "data",
+            data_claims,
+            lambda http, rid: serve_data(http, rid, sessions, settings),
+        ),
+        # Before the SQL part: its Oracle address takes the whole /20160918 prefix, which IAM's
+        # users, groups and policies share. Before the secrets: Identity Platform's project paths
+        # also fit the secrets' broad prefix. Its Entra token address is also the secrets' one; it
+        # answers that address itself and hands the Key Vault grants to the secrets' rules
+        # (tests/cloud/test_services_claims.py).
+        Service(
+            "identity",
+            lambda raw_path, _query, headers: identity_claims(raw_path, headers),
+            lambda http, rid: serve_identity(http, rid, sessions, settings, http.app.state.email),
+        ),
+        # Before the secrets: a Memorystore path also starts like Secret Manager's.
+        Service(
+            "sql",
+            cloud_sql.claims,
+            lambda http, rid: cloud_sql.serve(http, rid, sessions, settings),
+        ),
+        Service(
+            "secrets",
+            lambda raw_path, _query, headers: secret_claims(raw_path, headers),
+            lambda http, rid: serve_secret(http, rid, sessions, settings),
+        ),
+    )
+
+
 def create_app(settings: Settings) -> FastAPI:
     if settings.cloud_secret is None:
         raise ValueError("Set CLOUD_SECRET, a long random value that encrypts the access keys.")
@@ -241,6 +448,11 @@ def create_app(settings: Settings) -> FastAPI:
     )
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     signals = Signals()
+    network_state = cloud_network.Network()
+    mailai_options = MailaiOptions(
+        google=GoogleAiSettings(), azure=AzureMailaiSettings(), oracle=OracleMailaiSettings()
+    )
+    listed = services(sessions, settings, signals, mailai_options)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -248,10 +460,56 @@ def create_app(settings: Settings) -> FastAPI:
         ready = asyncio.Event()
         listener = asyncio.create_task(listen(settings.database_url, signals, ready))
         await ready.wait()
-        worker = asyncio.create_task(background(sessions, settings, signals))
-        yield
-        signals.stop()
-        await worker
+        bus_server = await bus_listener.start(
+            settings, Broker(settings, sessions, signals.watch), Admin(sessions, settings)
+        )
+        grpc_server = await cloud_grpc.start(
+            settings.cloud_grpc_port,
+            [
+                # First, so its google.longrunning.Operations is the one that answers.
+                *operations_grpc.grpc_handlers(sessions, settings),
+                *monitor_grpc_handlers(sessions, settings),
+                *firestore_grpc.grpc_handlers(sessions, settings),
+                *bigtable_grpc.grpc_handlers(sessions, settings),
+                *network_grpc.grpc_handlers(sessions, settings),
+                *compute_grpc.grpc_handlers(sessions, settings),
+                *functions_grpc.grpc_handlers(sessions, settings),
+                *build_grpc.grpc_handlers(sessions, settings),
+                *registry_grpc.grpc_handlers(sessions, settings),
+            ],
+            cert=settings.cloud_tls_cert,
+            key=settings.cloud_tls_key,
+        )
+        # The certificate authority gets CLOUD_SECRET before any network call. The DNS server and
+        # the proxy start only when a network switch, or an ACME order, needs them.
+        network_authority.use_secret(server_secret)
+        await network_state.start()
+        stop_proxy = await cloud_network.start_proxy(settings)
+        try:
+            await cloud_sql.settle_starting(sessions, settings)
+        except Exception as error:  # Starting instances are looked at again when described.
+            log.error("sql start failed: %s", type(error).__name__)
+        started = await compute_running.start(sessions, settings)
+        async with httpx.AsyncClient() as http:
+            pushes = topic_push.Sender(
+                sessions, settings, topic_push.mailer_for(settings, http), wake=signals.work.set
+            )
+            app.state.pushes = pushes
+            worker = asyncio.create_task(
+                background(sessions, settings, signals, pushes, network_state)
+            )
+            yield
+            signals.stop()
+            await worker
+            await pushes.close()
+        await compute_running.stop(started)
+        await cloud_grpc.stop(grpc_server)
+        if stop_proxy is not None:
+            await stop_proxy()
+        await network_state.stop()
+        if bus_server is not None:
+            bus_server.close()
+            await bus_server.wait_closed()
         listener.cancel()
         await asyncio.gather(listener, return_exceptions=True)
         await engine.dispose()
@@ -259,6 +517,11 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.sessions = sessions
     app.state.signals = signals
+    # The network part's routing and DNS state. The server's lifespan starts and stops it.
+    app.state.network = network_state
+    # The app's mail sender and AI provider, set by commands.serve. None: mail and AI calls refuse.
+    app.state.email = None
+    app.state.writer = None
 
     async def caller_of(request: Request, body: bytes, service: str) -> Caller:
         async with sessions() as session:
@@ -345,12 +608,22 @@ def create_app(settings: Settings) -> FastAPI:
         result = await sqs_action(request, caller, action, values)
         return Response(query.answer(action, result, request_id), media_type=XML_TYPE)
 
-    @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+    @app.api_route(
+        "/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "MERGE", "OPTIONS"]
+    )
     async def handle(request: Request) -> Response:
         request_id = str(uuid4())
-        # The four clouds' secrets calls answer in their own shapes, so they go first.
-        if secret_claims(request.scope["raw_path"].decode("latin-1"), request.headers):
-            return await serve_secret(request, request_id, sessions, settings)
+        raw_path = request.scope["raw_path"].decode("latin-1")
+        query = request.scope["query_string"].decode("latin-1")
+        # The clouds' own calls answer in their own shapes, so they are asked before the queues.
+        for service in listed:
+            if service.claims(raw_path, query, request.headers):
+                answer = await service.serve(request, request_id)
+                if answer is not None:
+                    return answer
+        # A call that names a Google API is Google's to refuse when no part of ours claims it.
+        if google_hosts.named(request.headers) is not None:
+            return _google_not_found()
         first = request.url.path.strip("/").partition("/")[0]
         if "x-amz-target" in request.headers:
             protocol, work = "json", sqs_json
@@ -359,6 +632,9 @@ def create_app(settings: Settings) -> FastAPI:
         else:
             protocol, work = "query", sqs_query
         try:
+            # No queue, scheduler or JSON call takes OPTIONS: its query would run the action.
+            if request.method == "OPTIONS":
+                raise CloudError("MethodNotAllowed", "This address does not take OPTIONS.")
             response = await work(request, request_id)
         except CloudError as error:
             response = _refusal(protocol, error, request_id)
@@ -378,6 +654,17 @@ def create_app(settings: Settings) -> FastAPI:
         return response
 
     return app
+
+
+def _google_not_found() -> Response:
+    body = {
+        "error": {
+            "code": 404,
+            "message": "This address is not one of this server's calls.",
+            "status": "NOT_FOUND",
+        }
+    }
+    return Response(json.dumps(body), 404, media_type="application/json")
 
 
 def _refusal(

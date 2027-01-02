@@ -204,11 +204,16 @@ async def test_a_webhook_that_is_not_signed_is_refused(
     monkeypatch.setattr("time.time", lambda: event["now"])
     body = event["body"].encode()
     headers: dict[str, str] = dict(event["headers"])
-    if damage == "changed body":
+    if damage == "changed body" and name == "mercado_pago":
+        # Mercado Pago signs the id, the request id and the time, not the body: a new id is refused.
+        body = re.sub(rb'("data":\{"id":"?)', rb"\g<1>9", body, count=1)
+    elif damage == "changed body":
         body += b" "
     elif damage == "no signature":
         headers = {}
     else:
-        headers = {key: re.sub("[0-9a-f]{64}", "sig\u00e9", v) for key, v in headers.items()}
+        # A hex signature (64 characters) or a base64 one (Standard Webhooks) is damaged alike.
+        signature = "[0-9a-f]{64}|[A-Za-z0-9+/]{40,}={0,2}"
+        headers = {key: re.sub(signature, "sig\u00e9", v) for key, v in headers.items()}
     with pytest.raises(WebhookSignatureError):
         await deliver(name, sample, {**event, "calls": []}, body, headers)

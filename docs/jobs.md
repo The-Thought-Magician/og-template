@@ -81,6 +81,8 @@ Without `SCHEDULE_PROVIDER`, run the cleanup command yourself; the repeating ent
 
 `python -m app.cloud` speaks the Amazon SQS API and the EventBridge Scheduler API, with the data in the app's Postgres.
 It also keeps secrets, with the calls of four clouds: see [the secrets service](cloud/secrets.md).
+It also sends email and answers AI text, with the mail and AI calls of four clouds, through the app's own mail sender and AI provider: see [the mail and AI calls](cloud/mailai.md).
+It also has the topics and queues of Amazon SNS, Google Pub/Sub and Cloud Tasks, Azure Queue Storage, Azure Service Bus and Oracle Queue and Notifications: see [the topics and queues](cloud/queues.md).
 An app written for Amazon switches to it by changing the address and the keys.
 It listens on 127.0.0.1 only, so put a proxy with TLS in front of it before anything else calls it.
 
@@ -117,6 +119,7 @@ If you change it, make new keys.
 A key can be limited: `--queues app-` allows only queues whose names start with `app-`, and `--groups` does the same for schedule groups.
 `--queues ''` allows every queue.
 Leave the option out to allow none.
+Every option of `key add` is in [cloud/keys.md](cloud/keys.md).
 
 ### Owner commands
 
@@ -174,3 +177,4 @@ Its first lines name the settings for the restart and kill checks.
 With 10,000 messages in a queue on a 12-core laptop, three runs sent 400 to 800 messages a second and received and deleted 260 to 400 a second.
 Those rates are for boto3 and the server together on one machine.
 It has not been run against Amazon.
+Passed with the official client (boto3 1.45.11) on 2027-01-02: all 31 queue checks and all 19 schedule checks, against our server on localhost.

@@ -11,14 +11,16 @@ from typing import Any
 
 from starlette.responses import Response
 
-from app.cloud import auth
+from app.cloud import auth, google_hosts
 from app.cloud.call import Call, Refused
+from app.cloud.mailai.google_path import PREFIX as VERTEX_PREFIX
 from app.cloud.secrets import google_backups as backups
 from app.cloud.secrets import google_path as paths
 from app.cloud.secrets import google_secrets as secrets
 from app.cloud.secrets import google_values as values
 from app.cloud.secrets import google_versions as versions
 from app.cloud.secrets import signin
+from app.cloud.topics.google import PUBSUB
 
 PREFIX = "/v1/projects/"
 TOKEN = "/google/token"
@@ -53,7 +55,14 @@ HANDLERS: dict[str, Handler] = {
 
 
 def matches(raw_path: str, headers: Mapping[str, str]) -> bool:
-    return raw_path.startswith(PREFIX) or raw_path == TOKEN
+    """Secret Manager's addresses. The Pub/Sub and Vertex AI addresses start the same way, so
+    they are left to their own services, which claim them first, and are not claimed here. The
+    token address is shared by every Google API, so no Host stops it."""
+    if raw_path == TOKEN:
+        return True
+    if not raw_path.startswith(PREFIX) or not google_hosts.only(headers, "secretmanager"):
+        return False
+    return PUBSUB.match(raw_path) is None and VERTEX_PREFIX.match(raw_path) is None
 
 
 async def answer(call: Call) -> Response:

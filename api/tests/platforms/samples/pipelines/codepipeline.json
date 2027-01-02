@@ -1,0 +1,72 @@
+{
+  "docs": "https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_StartPipelineExecution.html",
+  "settings": {
+    "CODEPIPELINE_REGION": "eu-west-1",
+    "CODEPIPELINE_NAME": "shop",
+    "CODEPIPELINE_ACCESS_KEY_ID": "test-key-id",
+    "CODEPIPELINE_SECRET_ACCESS_KEY": "test-secret"
+  },
+  "id": "3137f7cb-7cf7-4a2b-9c3d-0f6a1c2b3d4e",
+  "calls": {
+    "start": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://codepipeline.eu-west-1.amazonaws.com/",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/x-amz-json-1.1",
+            "X-Amz-Target": "CodePipeline_20150709.StartPipelineExecution"
+          },
+          "body": {
+            "name": "shop"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "pipelineExecutionId": "42ee4d10-e4de-4a37-82b7-36c11f0e9a5b"
+          }
+        }
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://codepipeline.eu-west-1.amazonaws.com/",
+          "headers": {
+            "Authorization": "AWS4-HMAC-SHA256 Credential=test-key-id/*",
+            "Content-Type": "application/x-amz-json-1.1",
+            "X-Amz-Target": "CodePipeline_20150709.GetPipelineExecution"
+          },
+          "body": {
+            "pipelineName": "shop",
+            "pipelineExecutionId": "3137f7cb-7cf7-4a2b-9c3d-0f6a1c2b3d4e"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "pipelineExecution": {
+              "pipelineExecutionId": "3137f7cb-7cf7-4a2b-9c3d-0f6a1c2b3d4e",
+              "pipelineName": "shop",
+              "pipelineVersion": 2,
+              "status": "Succeeded"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "start": {
+      "id": "42ee4d10-e4de-4a37-82b7-36c11f0e9a5b",
+      "state": "running"
+    },
+    "state": {
+      "id": "3137f7cb-7cf7-4a2b-9c3d-0f6a1c2b3d4e",
+      "state": "success"
+    }
+  }
+}

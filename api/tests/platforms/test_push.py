@@ -79,11 +79,17 @@ async def run(name: str, network: Script) -> None:
         await pusher(name, http).send(NOTIFICATION)
 
 
+# The answer of these to a publish says nothing that has to be read.
+UNREAD_ANSWERS = ["pusher_beams"]
+
+
 @pytest.mark.parametrize("fault", [*FAULTS, "unreadable"])
 @pytest.mark.parametrize("name", NAMES)
 async def test_failure_is_a_platform_error_with_nothing_private(
     name: str, fault: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
+    if fault == "unreadable" and name in UNREAD_ANSWERS:
+        return
     sample = load_sample(FEATURE, name)
     use_settings(monkeypatch, sample)
     private = [*private_settings(sample), *PRIVATE]

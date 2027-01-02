@@ -113,6 +113,18 @@ test("the blog is served while a content system is chosen", async () => {
   expect((await visit("/blog")).headers.get("x-middleware-rewrite")).toBeNull();
 });
 
+test("a blog post that is not there is answered 404 here, and one that is there is served", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ ...chosen, platforms: { content: "own" } }));
+  expect((await visit("/blog/hello")).headers.get("x-middleware-rewrite")).toBeNull();
+  expect((await visit("/blog/missing")).headers.get("x-middleware-rewrite")).toBe("http://app.test/blog-is-off");
+  expect((await visit("/blog/%E0%A4%A")).headers.get("x-middleware-rewrite")).toBe("http://app.test/blog-is-off");
+});
+
+test("while the API is down a blog post is not judged here, so its page answers the error", async () => {
+  vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("refused")));
+  expect((await visit("/blog/hello")).headers.get("x-middleware-rewrite")).toBeNull();
+});
+
 test("the team pages are not found while teams are off", async () => {
   vi.stubGlobal("fetch", async () => Response.json(chosen));
   for (const path of ["/teams", "/teams/i1", "/invite"]) {

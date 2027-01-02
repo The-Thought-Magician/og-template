@@ -143,3 +143,21 @@ async def test_a_setting_left_out_sends_no_header(
             .send([Line(datetime.now(UTC), "info", "a", "b", {})])
         )
     assert header not in network.requests[0].headers
+
+
+async def test_graylog_sends_its_auth_header_and_never_an_id_field(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sample = load_sample(FEATURE, "graylog")
+    use_settings(monkeypatch, sample)
+    monkeypatch.setenv("GRAYLOG_AUTH_NAME", "X-Graylog-Auth")
+    monkeypatch.setenv("GRAYLOG_AUTH_VALUE", "graylog-test-value")
+    network = Script(sample["calls"], None, [])
+    line = Line(LINE.time, "info", "app.worker", "job sent", {"id": "7", "job": "send-welcome"})
+    async with network.client() as http:
+        await platform(FEATURE, "graylog").connect(http).send([line])
+    [request] = network.requests
+    assert request.headers["X-Graylog-Auth"] == "graylog-test-value"
+    sent = json.loads(request.content)
+    assert "_id" not in sent
+    assert sent["_job"] == "send-welcome"

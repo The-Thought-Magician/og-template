@@ -105,3 +105,4 @@ The `region` line is required in the config even though the address is set by ha
 
 `tests/live/cloud_secrets_oracle.py` runs the SDK against an address and keys from the environment.
 Its header says which variables to set.
+It passed with the official client (oci 2.195.1) on 2027-01-02, all 12 checks.

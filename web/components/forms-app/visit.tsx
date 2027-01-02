@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFocusAfter } from "@/components/forms-app/focus-after";
 import { Frame } from "@/components/form/frame";
 import { VisitEnd } from "@/components/forms-app/visit-end";
@@ -93,7 +93,8 @@ export function Visit({ token, title, design, closed }: { token: string; title: 
 
   useEffect(() => () => uploading.current?.abort(), []);
 
-  useEffect(() => {
+  // Before the paint, so that a key pressed as soon as the question shows is not lost.
+  useLayoutEffect(() => {
     const box = scope.current;
     if (!box) return;
     const listener = (event: KeyboardEvent) => pickNumber(event, box);

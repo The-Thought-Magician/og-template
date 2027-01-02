@@ -1,0 +1,46 @@
+# Vector: sends the output of the containers on this machine to VictoriaLogs (deploy/logs/compose.yaml).
+# The app's own lines already reach VictoriaLogs through LOGS_PROVIDER, see docs/deploy/logs.md.
+# Vector reads the containers through docker-socket-proxy, which allows only the list and the logs.
+data_dir: /var/lib/vector
+
+sources:
+  containers:
+    type: docker_logs
+    docker_host: tcp://socket-proxy:2375
+    # Our own log stack is not shipped into itself (not confirmed: exact names are matched).
+    exclude_containers:
+      - og-logs-victorialogs-1
+      - og-logs-vector-1
+      - og-logs-socket-proxy-1
+
+transforms:
+  scrub:
+    type: remap
+    inputs: [containers]
+    # A line that names a secret is cut before it leaves the machine.
+    # The app's own redaction (app/redact.py) covers its lines; this covers the other containers.
+    # The replacement keeps the name and drops the value (not confirmed: $1 and $2 in replace).
+    source: |
+      .message = replace(string!(.message), r'(?i)(password|passwd|secret|token|api[_-]?key|authorization)([=:]\s*)\S+', "$$1$$2[removed]")
+
+sinks:
+  victorialogs:
+    type: elasticsearch
+    inputs: [scrub]
+    # VictoriaLogs takes the Elasticsearch bulk format at this address (not confirmed: the endpoint and query names).
+    endpoints: ["http://victorialogs:9428/insert/elasticsearch/"]
+    api_version: v8
+    bulk:
+      index: containers
+    query:
+      _msg_field: message
+      _time_field: timestamp
+      _stream_fields: container_name,stream
+    # VictoriaLogs has no health route for this address, so Vector does not ask it.
+    healthcheck:
+      enabled: false
+    buffer:
+      type: disk
+      # 256 MiB of lines waiting, then new lines are dropped.
+      max_size: 268435456
+      when_full: drop_newest

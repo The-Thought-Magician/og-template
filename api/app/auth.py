@@ -73,6 +73,8 @@ class Account(BaseModel):
     daily_limit: int
     # Whether this account is shown the Assistant page.
     assistant: bool
+    # Whether this account is shown the Errors page (ERRORS_ENABLED and the owner's email only).
+    errors: bool = False
 
 
 def digest(token: str) -> str:
@@ -137,6 +139,9 @@ async def account(session: AsyncSession, user: User, settings: Settings) -> Acco
         used_today=await used_today(session, user),
         daily_limit=daily_limit(user, settings),
         assistant=user.email == settings.assistant_owner and user.email_confirmed_at is not None,
+        errors=settings.owner is not None
+        and user.email.lower() == settings.owner
+        and user.email_confirmed_at is not None,
     )
 
 

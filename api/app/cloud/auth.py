@@ -42,12 +42,44 @@ AUTHORIZATION = re.compile(
 )
 # The audience the official Google client puts in a grant, whatever token address it was given.
 GOOGLE_GRANT_AUDIENCE = "https://oauth2.googleapis.com/token"
-# The audience of a self-signed token, as the client derives it from the host it calls.
-GOOGLE_API_AUDIENCE = "https://secretmanager.googleapis.com/"
 GOOGLE_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 AZURE_AUDIENCE = "https://vault.azure.net"
 AZURE_SCOPE = "https://vault.azure.net/.default"
+# Azure Resource Manager: the network and SQL calls check it (azure_arm_caller,
+# azure_management_caller).
+ARM_AUDIENCE = "https://management.azure.com"
+ARM_SCOPE = "https://management.azure.com/.default"
+ARM_AUDIENCES = frozenset({ARM_AUDIENCE, f"{ARM_AUDIENCE}/"})
+# The scopes an Entra client may ask for, each with the one audience its token is for. A token
+# for one audience is refused by the others, because each caller checks its own audience.
+AZURE_AUDIENCES = {
+    AZURE_SCOPE: AZURE_AUDIENCE,
+    "https://storage.azure.com/.default": "https://storage.azure.com",
+    "https://servicebus.azure.net/.default": "https://servicebus.azure.net",
+    # The monitor's APIs: each token is for one of them, and the monitor checks its own audience.
+    "https://monitor.azure.com/.default": "https://monitor.azure.com",
+    "https://api.loganalytics.io/.default": "https://api.loganalytics.io",
+    "https://metrics.monitor.azure.com/.default": "https://metrics.monitor.azure.com",
+    "https://monitoring.azure.com/.default": "https://monitoring.azure.com/",
+    "https://management.azure.com/.default": "https://management.azure.com/",
+    # The mail calls and the Azure OpenAI calls (app/cloud/mailai). Not confirmed: the scope and
+    # the audience are as the mailai parts check them, until a live client confirms them.
+    "https://communication.azure.com/clients/.default": "https://communication.azure.com/clients",
+    "https://cognitiveservices.azure.com/.default": "https://cognitiveservices.azure.com",
+    # Cosmos DB for NoSQL (app/cloud/data/azure_cosmos_auth.py).
+    "https://cosmos.azure.com/.default": "https://cosmos.azure.com",
+    # Microsoft Graph: the identity part answers this scope at the token address (azure_token.py)
+    # before the vault's rules read this table, so a vault key does not get a Graph token here.
+    "https://graph.microsoft.com/.default": "https://graph.microsoft.com",
+}
+# The key kinds of Azure: ours (vault, bus and monitor), and the mail and AI keys. A mail or AI
+# key gets a token only for its own audience, so it cannot read a secret or a queue.
+AZURE_KINDS = frozenset({"azure", "azure-mail", "azure-ai"})
+KIND_AUDIENCE = {
+    "azure-mail": "https://communication.azure.com/clients",
+    "azure-ai": "https://cognitiveservices.azure.com",
+}
 # Oracle refuses a request whose date is more than this far from its clock.
 OCI_SKEW = timedelta(minutes=5)
 OCI_BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
@@ -79,6 +111,36 @@ class Caller:
     group_prefix: str | None
     cloud: str = "amazon"
     secret_prefix: str | None = None
+    monitor_prefix: str | None = None
+    # The From addresses this key may send from (`--mail PREFIX`). None: it may send none.
+    mail_prefix: str | None = None
+    # The model names this key may use (`--ai PREFIX`). None: it may use none.
+    ai_prefix: str | None = None
+    # The app user whose daily AI limit pays for the key's requests (`--ai-user EMAIL`).
+    ai_user_id: uuid.UUID | None = None
+    # The table name prefix this key may use (`--dynamodb PREFIX`, and the other data options).
+    table_prefix: str | None = None
+    # The name prefix of the SQL services (`--sql PREFIX`). None: the key may use no SQL service.
+    # It is last, so the positional calls above stay as they are.
+    sql_prefix: str | None = None
+    # The name prefix of the identity calls (`--identity PREFIX`). None: the key may use none.
+    identity_prefix: str | None = None
+    # The compute names (`--functions`, `--cloudrun`, `--containers`, `--vms`, `--registry`). None:
+    # none.
+    # They are last, for the same reason as the SQL one.
+    function_prefix: str | None = None
+    run_prefix: str | None = None
+    container_prefix: str | None = None
+    vm_prefix: str | None = None
+    registry_prefix: str | None = None
+    # The name prefix of the network calls (`--network PREFIX`). None: the key may use no name.
+    network_prefix: str | None = None
+
+    def may_use_table(self, name: str) -> bool:
+        return self.table_prefix is not None and name.startswith(self.table_prefix)
+
+    def may_use_model(self, name: str) -> bool:
+        return self.ai_prefix is not None and name.startswith(self.ai_prefix)
 
     def may_use_queue(self, name: str) -> bool:
         return self.queue_prefix is not None and name.startswith(self.queue_prefix)
@@ -88,6 +150,15 @@ class Caller:
 
     def may_use_secret(self, name: str) -> bool:
         return self.secret_prefix is not None and name.startswith(self.secret_prefix)
+
+    def may_use_monitor(self, name: str) -> bool:
+        return self.monitor_prefix is not None and name.startswith(self.monitor_prefix)
+
+    def may_use_identity(self, name: str) -> bool:
+        return self.identity_prefix is not None and name.startswith(self.identity_prefix)
+
+    def may_use_network(self, name: str) -> bool:
+        return self.network_prefix is not None and name.startswith(self.network_prefix)
 
 
 def box(secret: str) -> Fernet:
@@ -117,6 +188,18 @@ async def add_key(
     key_id: str | None = None,
     key_secret: str | None = None,
     secret_prefix: str | None = None,
+    monitor_prefix: str | None = None,
+    *,
+    mail_prefix: str | None = None,
+    ai_prefix: str | None = None,
+    ai_user_id: uuid.UUID | None = None,
+    table_prefix: str | None = None,
+    sql_prefix: str | None = None,
+    identity_prefix: str | None = None,
+    function_prefix: str | None = None,
+    container_prefix: str | None = None,
+    registry_prefix: str | None = None,
+    network_prefix: str | None = None,
 ) -> tuple[str, str]:
     key_id = key_id or "AKIA" + secrets.token_hex(8).upper()
     key_secret = key_secret or secrets.token_urlsafe(30)
@@ -128,6 +211,17 @@ async def add_key(
             group_prefix=group_prefix,
             cloud="amazon",
             secret_prefix=secret_prefix,
+            monitor_prefix=monitor_prefix,
+            mail_prefix=mail_prefix,
+            ai_prefix=ai_prefix,
+            ai_user_id=ai_user_id,
+            table_prefix=table_prefix,
+            sql_prefix=sql_prefix,
+            identity_prefix=identity_prefix,
+            function_prefix=function_prefix,
+            container_prefix=container_prefix,
+            registry_prefix=registry_prefix,
+            network_prefix=network_prefix,
         )
     )
     return key_id, key_secret
@@ -200,11 +294,26 @@ async def authenticate(
             mismatch,
             "The request signature we calculated does not match the signature you provided.",
         )
-    return Caller(key.id, key.queue_prefix, key.group_prefix, "amazon", key.secret_prefix)
+    return Caller(
+        key.id,
+        key.queue_prefix,
+        key.group_prefix,
+        "amazon",
+        key.secret_prefix,
+        key.monitor_prefix,
+        mail_prefix=key.mail_prefix,
+        ai_prefix=key.ai_prefix,
+        ai_user_id=key.ai_user_id,
+        table_prefix=key.table_prefix,
+        sql_prefix=key.sql_prefix,
+        identity_prefix=key.identity_prefix,
+        network_prefix=key.network_prefix,
+        **compute_names(key),
+    )
 
 
-async def amazon_caller(call: Call) -> Caller:
-    """Checks the Signature Version 4 of a Secrets Manager call."""
+async def amazon_caller(call: Call, service: str = "secretsmanager") -> Caller:
+    """Checks the Signature Version 4 of a call to an Amazon service, Secrets Manager by default."""
     request = call.request
     try:
         return await authenticate(
@@ -214,7 +323,7 @@ async def amazon_caller(call: Call) -> Caller:
             query=request.query,
             headers=request.headers,
             body=request.body,
-            service="secretsmanager",
+            service=service,
             region=call.settings.cloud_region,
             server_secret=server_secret(call.settings),
             now=call.now,
@@ -231,8 +340,34 @@ def bearer(headers: Mapping[str, str]) -> str | None:
     return token
 
 
+def compute_names(key: CloudKey) -> dict[str, str | None]:
+    """The compute name prefixes of a key row, as the keyword arguments of Caller."""
+    return {
+        "function_prefix": key.function_prefix,
+        "run_prefix": key.run_prefix,
+        "container_prefix": key.container_prefix,
+        "vm_prefix": key.vm_prefix,
+        "registry_prefix": key.registry_prefix,
+    }
+
+
 def _caller(key: CloudKey) -> Caller:
-    return Caller(key.id, key.queue_prefix, key.group_prefix, key.cloud, key.secret_prefix)
+    return Caller(
+        key.id,
+        key.queue_prefix,
+        key.group_prefix,
+        key.cloud,
+        key.secret_prefix,
+        key.monitor_prefix,
+        mail_prefix=key.mail_prefix,
+        ai_prefix=key.ai_prefix,
+        ai_user_id=key.ai_user_id,
+        table_prefix=key.table_prefix,
+        sql_prefix=key.sql_prefix,
+        identity_prefix=key.identity_prefix,
+        network_prefix=key.network_prefix,
+        **compute_names(key),
+    )
 
 
 def _b64(text: str) -> bytes:
@@ -329,13 +464,15 @@ async def _our_token(call: Call, token: str, cloud: str) -> tuple[dict[str, Any]
         raise Refused(code, str(error), 401) from None
     key_id = claims.get("key")
     key = await call.session.get(CloudKey, key_id) if isinstance(key_id, str) else None
-    if key is None or key.cloud != cloud:
+    accepted = AZURE_KINDS if cloud == "azure" else {cloud}
+    if key is None or key.cloud not in accepted:
         raise Refused(code, "The key this token was given to is gone.", 401)
     return claims, key
 
 
-async def google_caller(call: Call) -> Caller:
-    """A token from our /google/token, or a self-signed JWT of a service account key."""
+async def google_caller(call: Call, api: str = "secretmanager") -> Caller:
+    """A token from our /google/token, or a self-signed JWT of a service account key. `api` is
+    the Google API the call is for, whose address is accepted as the token's audience."""
     token = bearer(call.request.headers)
     if token is None:
         raise Refused("UNAUTHENTICATED", "Send an access token as Authorization: Bearer.", 401)
@@ -345,7 +482,7 @@ async def google_caller(call: Call) -> Caller:
     try:
         header, claims, signing, signature = _read_jwt(token)
         key, public = await _google_key(call.session, header)
-        audiences = (GOOGLE_API_AUDIENCE, f"https://{_host(call)}/")
+        audiences = (f"https://{api}.googleapis.com/", f"https://{_host(call)}/")
         signed = (signing, signature)
         _check_jwt(key, public, header, claims, signed, audiences, call.now, scoped=True)
     except ValueError as error:
@@ -368,12 +505,40 @@ async def google_grant(call: Call, assertion: str) -> CloudKey:
     return key
 
 
-async def azure_caller(call: Call) -> Caller:
+async def azure_caller(call: Call, audience: str = AZURE_AUDIENCE) -> Caller:
+    """A token of our Microsoft login for `audience`: the vault's by default. Each call checks its
+    own audience, so a token for one service is refused by the others."""
     token = bearer(call.request.headers)
     if token is None:
         raise Refused("Unauthorized", "Send a bearer token from the Microsoft login.", 401)
     claims, key = await _our_token(call, token, "azure")
-    if claims.get("aud") != AZURE_AUDIENCE:
+    if claims.get("aud") != audience:
+        raise Refused("Unauthorized", "The token is for another resource.", 401)
+    return _caller(key)
+
+
+# Azure Resource Manager's audience, which the SQL part's management calls check (azure_arm.py).
+AZURE_MANAGEMENT_AUDIENCE = "https://management.azure.com/"
+
+
+async def azure_arm_caller(call: Call) -> Caller:
+    """A token of our Microsoft login for Azure Resource Manager, for the network calls."""
+    token = bearer(call.request.headers)
+    if token is None:
+        raise Refused("AuthenticationFailed", "Send a bearer token from the Microsoft login.", 401)
+    claims, key = await _our_token(call, token, "azure")
+    if claims.get("aud") not in ARM_AUDIENCES:
+        raise Refused("AuthenticationFailed", "The token is for another resource.", 401)
+    return _caller(key)
+
+
+async def azure_management_caller(call: Call) -> Caller:
+    """A token of our Microsoft login for Azure Resource Manager, the audience of the SQL calls."""
+    token = bearer(call.request.headers)
+    if token is None:
+        raise Refused("Unauthorized", "Send a bearer token from the Microsoft login.", 401)
+    claims, key = await _our_token(call, token, "azure")
+    if claims.get("aud") != AZURE_MANAGEMENT_AUDIENCE:
         raise Refused("Unauthorized", "The token is for another resource.", 401)
     return _caller(key)
 
@@ -382,13 +547,17 @@ async def azure_client_secret(call: Call, form: Mapping[str, str], tenant: str) 
     """The client credentials grant of our Entra address. Raises SignInError."""
     if form.get("grant_type") != "client_credentials":
         raise SignInError("unsupported_grant_type", "Only client_credentials is accepted.")
-    if form.get("scope") != AZURE_SCOPE:
-        raise SignInError("invalid_scope", f"The scope must be {AZURE_SCOPE}.")
+    if form.get("scope") not in AZURE_AUDIENCES:
+        names = ", ".join(AZURE_AUDIENCES)
+        raise SignInError("invalid_scope", f"The scope must be one of: {names}.")
     key = await call.session.get(CloudKey, form.get("client_id", ""))
-    if key is None or key.cloud != "azure" or key.secret is None:
+    if key is None or key.cloud not in AZURE_KINDS or key.secret is None:
         raise SignInError("invalid_client", "The client id is not known.", 401)
     if tenant != azure_tenant(call.settings):
         raise SignInError("unauthorized_client", "The tenant does not match this client.", 401)
+    own = KIND_AUDIENCE.get(key.cloud)
+    if own is not None and AZURE_AUDIENCES[form["scope"]] != own:
+        raise SignInError("invalid_scope", "This key may ask only for its own service's scope.")
     given = (form.get("client_secret") or "").encode()
     try:
         stored = box(server_secret(call.settings)).decrypt(key.secret)
@@ -433,8 +602,10 @@ def _oci_date(req_headers: Mapping[str, str], now: datetime) -> str:
     return name
 
 
-async def oracle_caller(call: Call) -> Caller:
-    """Checks the HTTP signature (version 1, rsa-sha256) over the headers the scheme requires."""
+async def oracle_caller(call: Call, body_signed: bool = True) -> Caller:
+    """Checks the HTTP signature (version 1, rsa-sha256) over the headers the scheme requires.
+    With body_signed False the body headers may be left out of the signature, as the NoSQL data
+    calls leave them; a body header that is signed is still checked against the body."""
     request = call.request
     try:
         params = _oci_params(request.headers.get("authorization", ""))
@@ -447,7 +618,7 @@ async def oracle_caller(call: Call) -> Caller:
         raise _oci_refuse("The key in the signature is not known.")
     names = params.get("headers", "").split(" ")
     required = set(OCI_HEADERS)
-    if request.method in OCI_BODY_METHODS:
+    if request.method in OCI_BODY_METHODS and body_signed:
         required |= OCI_BODY_HEADERS
     date_name = _oci_date(request.headers, call.now)
     required.add(date_name)
@@ -455,11 +626,11 @@ async def oracle_caller(call: Call) -> Caller:
         raise _oci_refuse("The signature must cover the date, host and body headers.")
     if any(name != "(request-target)" and name not in request.headers for name in names):
         raise _oci_refuse("A signed header is missing.")
-    if request.method in OCI_BODY_METHODS:
+    if request.method in OCI_BODY_METHODS and (body_signed or "x-content-sha256" in names):
         digest = base64.b64encode(hashlib.sha256(request.body).digest()).decode()
         if request.headers["x-content-sha256"] != digest:
             raise _oci_refuse("The body does not match its x-content-sha256.")
-        if request.headers["content-length"] != str(len(request.body)):
+        if request.headers.get("content-length") != str(len(request.body)):
             raise _oci_refuse("The body does not match its content-length.")
     lines = []
     for name in names:

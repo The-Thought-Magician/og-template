@@ -1,0 +1,24 @@
+# Read by `docker build` from the repository root (deploy/app/*.Dockerfile).
+# It keeps keys, data, git history and local folders out of every image.
+.git
+.worktrees
+.scratch
+**/.env
+**/.env.*
+!**/.env.example
+# Only the key folders: app/cloud/secrets is code.
+/api/secrets
+/deploy/secrets
+/web/.env*
+**/*.age
+**/*.sha256
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.next
+**/coverage
+**/*.log
+**/.cloud-try

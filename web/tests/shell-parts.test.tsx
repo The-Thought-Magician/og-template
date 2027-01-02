@@ -72,6 +72,13 @@ test("the pages of a person are the ones that are on, then Teams and Account", (
   expect(plain.notices).toBeFalsy();
 });
 
+test("the app store and the errors pages are listed for a person who may see them", () => {
+  const menu = navItems(withFeatures({ insights: false, store: true }), { ...person, errors: true });
+  expect(menu.main.map((item) => item.key)).toEqual(["store", "errors"]);
+  expect(menu.main.map((item) => item.href)).toEqual(["/store", "/errors"]);
+  expect(navItems(withFeatures({ insights: false }), person).main).toEqual([]);
+});
+
 test("a page is current on its own address and under it, but /forms is not /form", () => {
   expect(isCurrent("/money", "/money")).toBe(true);
   expect(isCurrent("/money/l1", "/money")).toBe(true);

@@ -1,0 +1,152 @@
+{
+  "docs": "https://www.mercadopago.com.br/developers/pt/reference/subscriptions/_preapproval/post",
+  "settings": {
+    "MERCADO_PAGO_ACCESS_TOKEN": "test-access-token",
+    "MERCADO_PAGO_WEBHOOK_SECRET": "test-webhook-secret",
+    "MERCADO_PAGO_AMOUNT": "50.00",
+    "MERCADO_PAGO_CURRENCY": "BRL"
+  },
+  "calls": {
+    "create_preapproval": {
+      "docs": "https://www.mercadopago.com.br/developers/pt/reference/subscriptions/_preapproval/post",
+      "request": {
+        "method": "POST",
+        "url": "https://api.mercadopago.com/preapproval",
+        "headers": {
+          "Authorization": "Bearer test-access-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "reason": "Subscription",
+          "external_reference": "22222222-2222-4222-8222-222222222222",
+          "payer_email": "reader@example.com",
+          "back_url": "https://app.example.com/account",
+          "auto_recurring": {
+            "frequency": 1,
+            "frequency_type": "months",
+            "transaction_amount": "50.00",
+            "currency_id": "BRL"
+          },
+          "status": "pending"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "2c938084726fca480172750000000000",
+          "status": "pending",
+          "init_point": "https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=2c938084726fca480172750000000000"
+        }
+      }
+    },
+    "get_preapproval": {
+      "docs": "https://www.mercadopago.com.br/developers/pt/reference/subscriptions/_preapproval_id/get",
+      "request": {
+        "method": "GET",
+        "url": "https://api.mercadopago.com/preapproval/2c938084726fca480172750000000000",
+        "headers": {
+          "Authorization": "Bearer test-access-token"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "2c938084726fca480172750000000000",
+          "status": "authorized"
+        }
+      }
+    },
+    "cancel_preapproval": {
+      "docs": "https://www.mercadopago.com.br/developers/pt/reference/subscriptions/_preapproval_id/put",
+      "request": {
+        "method": "PUT",
+        "url": "https://api.mercadopago.com/preapproval/2c938084726fca480172750000000000",
+        "headers": {
+          "Authorization": "Bearer test-access-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "status": "cancelled"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "2c938084726fca480172750000000000",
+          "status": "cancelled"
+        }
+      }
+    }
+  },
+  "operations": {
+    "start_subscription": {
+      "calls": [
+        "create_preapproval"
+      ],
+      "result": {
+        "reference": "2c938084726fca480172750000000000",
+        "url": "https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=2c938084726fca480172750000000000"
+      }
+    },
+    "read_subscription": {
+      "reference": "2c938084726fca480172750000000000",
+      "calls": [
+        "get_preapproval"
+      ],
+      "result": {
+        "status": "active",
+        "ends_at": null,
+        "ends_at_period_end": false,
+        "url": null
+      }
+    },
+    "cancel_subscription": {
+      "reference": "2c938084726fca480172750000000000",
+      "calls": [
+        "cancel_preapproval"
+      ],
+      "result": {
+        "status": "ended",
+        "ends_at": null,
+        "ends_at_period_end": false,
+        "url": null
+      }
+    }
+  },
+  "webhooks": [
+    {
+      "body": "{\"id\":1001,\"live_mode\":false,\"type\":\"subscription_preapproval\",\"date_created\":\"2027-01-01T00:00:00.000-03:00\",\"user_id\":44444,\"api_version\":\"v1\",\"action\":\"updated\",\"data\":{\"id\":\"2c938084726fca480172750000000000\"}}",
+      "headers": {
+        "x-signature": "ts=1800000000,v1=418c50f72697ac7d3510b57fa7fe47b57e348f749e0f6fb53dcb930948ac3ff0",
+        "x-request-id": "req-1"
+      },
+      "now": 1800000000,
+      "calls": [],
+      "subscription": "2c938084726fca480172750000000000",
+      "payment": null
+    },
+    {
+      "body": "{\"id\":1002,\"live_mode\":false,\"type\":\"subscription_authorized_payment\",\"date_created\":\"2027-01-01T00:00:00.000-03:00\",\"user_id\":44444,\"api_version\":\"v1\",\"action\":\"updated\",\"data\":{\"id\":77777777}}",
+      "headers": {
+        "x-signature": "ts=1800000000,v1=5b4445e0e6e73fd0a690427ac26c3a61142161f2b89c3a11281f1413ea5e093b",
+        "x-request-id": "req-2"
+      },
+      "now": 1800000000,
+      "calls": [],
+      "subscription": null,
+      "payment": null
+    },
+    {
+      "body": "{\"id\":1003,\"live_mode\":false,\"type\":\"payment\",\"date_created\":\"2027-01-01T00:00:00.000-03:00\",\"user_id\":44444,\"api_version\":\"v1\",\"action\":\"updated\",\"data\":{\"id\":\"99999\"}}",
+      "headers": {
+        "x-signature": "ts=1800000000,v1=16be3dc3d74275bf7ffc8aa2a13def3691697f57d958b50a56876214823a2894",
+        "x-request-id": "req-3"
+      },
+      "now": 1800000000,
+      "calls": [],
+      "subscription": null,
+      "payment": null
+    }
+  ]
+}

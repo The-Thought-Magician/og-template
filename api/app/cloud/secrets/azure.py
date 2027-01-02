@@ -1,7 +1,6 @@
-"""Azure Key Vault secrets calls (`/secrets`, `/deletedsecrets`), and the Entra addresses."""
+"""Azure Key Vault secrets calls (`/secrets`, `/deletedsecrets`)."""
 
 import json
-import re
 from collections.abc import Mapping
 
 from starlette.responses import Response
@@ -9,26 +8,18 @@ from starlette.responses import Response
 from app.cloud import auth
 from app.cloud.call import Call, Refused
 from app.cloud.secrets import azure_vault as vault
-from app.cloud.secrets import signin
 
 VAULT_FIRST = frozenset({"secrets", "deletedsecrets"})
-TOKEN = re.compile(r"/(?P<tenant>[^/]+)/oauth2/v2\.0/token")
-CONFIG = re.compile(r"/(?P<tenant>[^/]+)/v2\.0/\.well-known/openid-configuration")
 INTERNAL = Refused("InternalServerError", "The server failed. Try again.", 500)
 STORE = Refused("BadParameter", "A value holds a character that cannot be stored.")
 
 
 def matches(raw_path: str, headers: Mapping[str, str]) -> bool:
     first = raw_path.strip("/").partition("/")[0]
-    return first in VAULT_FIRST or bool(TOKEN.fullmatch(raw_path) or CONFIG.fullmatch(raw_path))
+    return first in VAULT_FIRST
 
 
 async def answer(call: Call) -> Response:
-    path = call.request.raw_path
-    if found := TOKEN.fullmatch(path):
-        return await signin.entra_token(call, found["tenant"])
-    if found := CONFIG.fullmatch(path):
-        return signin.entra_config(call, found["tenant"])
     try:
         caller = await auth.azure_caller(call)
     except Refused as refused:

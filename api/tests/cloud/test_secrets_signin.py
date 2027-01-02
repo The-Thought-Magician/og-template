@@ -307,6 +307,49 @@ async def test_the_entra_address_refuses_what_it_should(
     assert common.json()["error"] == "unauthorized_client"
 
 
+@pytest.mark.parametrize(
+    ("scope", "audience"),
+    [
+        ("https://vault.azure.net/.default", "https://vault.azure.net"),
+        ("https://storage.azure.com/.default", "https://storage.azure.com"),
+        ("https://servicebus.azure.net/.default", "https://servicebus.azure.net"),
+    ],
+)
+async def test_each_entra_scope_gives_a_token_for_its_own_audience(
+    http: httpx.AsyncClient, azure: dict[str, str], scope: str, audience: str
+) -> None:
+    response = await http.post(
+        f"/{azure['AZURE_TENANT_ID']}/oauth2/v2.0/token",
+        data={
+            "grant_type": "client_credentials",
+            "client_id": azure["AZURE_CLIENT_ID"],
+            "client_secret": azure["AZURE_CLIENT_SECRET"],
+            "scope": scope,
+        },
+    )
+    assert response.status_code == 200, response.text
+    claims = tokens.check(SECRET, response.json()["access_token"], "azure", datetime.now(UTC))
+    assert claims["aud"] == audience
+    assert claims["key"] == azure["AZURE_CLIENT_ID"]
+
+
+async def test_a_token_for_the_storage_scope_is_challenged_by_the_vault(
+    http: httpx.AsyncClient, azure: dict[str, str]
+) -> None:
+    response = await http.post(
+        f"/{azure['AZURE_TENANT_ID']}/oauth2/v2.0/token",
+        data={
+            "grant_type": "client_credentials",
+            "client_id": azure["AZURE_CLIENT_ID"],
+            "client_secret": azure["AZURE_CLIENT_SECRET"],
+            "scope": "https://storage.azure.com/.default",
+        },
+    )
+    token = response.json()["access_token"]
+    answer = await http.get("/secrets/one", headers={"authorization": f"Bearer {token}"})
+    assert answer.status_code == 401
+
+
 async def test_the_vault_challenges_a_call_with_no_token(
     http: httpx.AsyncClient, cloud: FastAPI, azure: dict[str, str]
 ) -> None:
