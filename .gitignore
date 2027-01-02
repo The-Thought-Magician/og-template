@@ -14,3 +14,7 @@ next-env.d.ts
 .coverage
 coverage/
 outbox/
+coverage-parts/
+logs/
+
+.cloud-try/

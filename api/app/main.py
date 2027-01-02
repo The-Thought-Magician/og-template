@@ -33,6 +33,8 @@ from app.automations import routes as automation_routes
 from app.automations import run as automation_run
 from app.boards import boards, cards, details, rules, share, trello
 from app.browser import Browser
+from app.cloud.containers.driver import ContainerDriver
+from app.cloud.containers.settings_containers import ContainerSettings
 from app.config import AppSettings, Settings
 from app.crm import assist as crm_assist
 from app.crm import books as crm_books
@@ -44,6 +46,9 @@ from app.crm import pipeline as crm_pipeline
 from app.crm import row_page as crm_row_page
 from app.crm import tasks as crm_tasks
 from app.crm import timeline as crm_timeline
+from app.errors import capture as error_capture
+from app.errors.ingest import router as errors_ingest
+from app.errors.routes import router as errors_routes
 from app.forms_app import apps as form_apps
 from app.forms_app import builder as form_builder
 from app.forms_app import confirm as form_confirm
@@ -54,6 +59,7 @@ from app.forms_app import results as form_results
 from app.forms_app import uploads as form_uploads
 from app.insights import routes as insights
 from app.jobs import JOBS
+from app.mailserver import start as mail_start
 from app.meetings import parts as meeting_parts
 from app.meetings import routes as meeting_routes
 from app.meetings import tasks as meeting_tasks
@@ -83,6 +89,9 @@ from app.platforms.transcribe import Transcriber
 from app.platforms.vectors import Vectors
 from app.platforms.vectors.postgres import PostgresVectors
 from app.rate import HOUR, MINUTE, Window
+from app.store import routes as store_routes
+from app.store import tables_store as store_tables  # noqa: F401 - puts store_apps on Base
+from app.store.settings_store import store_settings
 from app.tables import (
     ask,
     book_change,
@@ -132,6 +141,8 @@ class Config(BaseModel):
     # Whether an email provider is set, so that a form app can ask for one answer an email.
     email: bool
     money: bool
+    # True only for the owner, and only while STORE_ENABLED is true.
+    store: bool = False
     teams: bool
     files: bool
     realtime: bool
@@ -157,13 +168,23 @@ async def explain_invalid(_: Request, error: Exception) -> JSONResponse:
 async def explain_crash(request: Request, error: Exception) -> JSONResponse:
     if request.app.state.alerts:
         request.app.state.alerts.report(crash_alert(request, error))
+    # The crash capture never raises, so the answer below is the same with or without it.
+    if request.app.state.settings.errors_enabled:
+        await error_capture.capture_crash(
+            request.app.state.sessions, request.app.state.settings, route_of(request), error
+        )
     return JSONResponse({"detail": "Something went wrong. Try again."}, status_code=500)
+
+
+def route_of(request: Request) -> str:
+    # The route's template only: a path or a query can hold user data.
+    return getattr(request.scope.get("route"), "path", "unmatched route")
 
 
 def crash_alert(request: Request, error: Exception) -> Alert:
     # The route's template and the error's type only: a path, a query or a message can hold
     # user data.
-    path = getattr(request.scope.get("route"), "path", "unmatched route")
+    path = route_of(request)
     name = type(error).__name__
     return Alert(
         key=f"api:{name}:{path}",
@@ -191,9 +212,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Our mail server starts only when MAILSERVER_ENABLED is true. A listener that cannot start
+        # stops the app at start, so that the owner sees why.
+        mail = await mail_start.begin(app.state.sessions)
         yield
-        # An answer whose page was closed is still being written.
-        await asyncio.gather(*app.state.turns)
+        if mail:
+            await mail.close()
+        # An answer whose page was closed is still being written. One that failed must not stop
+        # the closing steps below, so its error is taken here and not raised.
+        await asyncio.gather(*app.state.turns, return_exceptions=True)
         if app.state.alerts:
             await app.state.alerts.drain()
         if app.state.logs:
@@ -201,6 +228,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if app.state.metrics:
             app.state.metrics.close()
         await app.state.http.aclose()
+        if getattr(app.state, "container_driver", None) is not None:
+            await app.state.container_driver.aclose()
         if app.state.ai:
             await app.state.ai.close()
         await engine.dispose()
@@ -248,6 +277,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.presence_limit = Window(1, 1.0)
     app.state.progress_limit = form_progress.windows()
     app.state.upload_limit = Window(form_uploads.UPLOADS_PER_MINUTE, MINUTE)
+    app.state.errors_limit = Window(settings.errors_events_a_minute, MINUTE)
     app.state.captcha = (
         connect("captcha", settings.captcha_provider, http, Checker)
         if settings.captcha_provider
@@ -357,10 +387,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(meeting_routes.router)
         app.include_router(meeting_parts.router)
         app.include_router(meeting_tasks.router)
+    if settings.errors_enabled:
+        app.include_router(errors_ingest)
+        app.include_router(errors_routes)
     if settings.assistant_owner:
         app.include_router(assistant.router)
         app.include_router(browser_routes.router)
         app.include_router(google_routes.router)
+    if store_settings().store_enabled and settings.assistant_owner:
+        app.include_router(store_routes.router)
+        store_routes.register(app)
+        # Off unless CLOUD_RUN_CONTAINERS is true; with it off the store's calls are refused in
+        # plain words.
+        if ContainerSettings().cloud_run_containers:
+            app.state.container_driver = ContainerDriver(ContainerSettings())
     if settings.talk_enabled:
         app.include_router(talk.router)
     if settings.automations_enabled:
@@ -387,7 +427,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/api/config")
-    async def config() -> Config:
+    async def config(token: auth.Token = None) -> Config:
         offered = billing.offered(app.state.http, settings)
         return Config(
             app_name=settings.app_name,
@@ -403,6 +443,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             automation_email=settings.automation_email,
             email=app.state.email is not None,
             money=settings.money_enabled,
+            store=await store_routes.visible_to(app.state.sessions, settings, token),
             teams=settings.teams,
             files=settings.storage_provider is not None,
             realtime=settings.realtime_provider is not None,

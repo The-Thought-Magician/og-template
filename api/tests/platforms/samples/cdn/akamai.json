@@ -1,0 +1,42 @@
+{
+  "docs": "https://techdocs.akamai.com/purge-cache/reference/post-invalidate-url",
+  "settings": {
+    "AKAMAI_HOST": "akab-test.luna.akamaiapis.net",
+    "AKAMAI_CLIENT_TOKEN": "test-token",
+    "AKAMAI_CLIENT_SECRET": "test-secret",
+    "AKAMAI_ACCESS_TOKEN": "test-access"
+  },
+  "calls": {
+    "purge": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://akab-test.luna.akamaiapis.net/ccu/v3/invalidate/url/production",
+          "headers": {
+            "Authorization": "EG1-HMAC-SHA256 client_token=test-token;access_token=test-access;timestamp=*",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "objects": [
+              "https://shop.example.com/a.css",
+              "https://shop.example.com/img/b.png"
+            ]
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "httpStatus": 201,
+            "detail": "Request accepted",
+            "supportId": "test-support-id",
+            "purgeId": "test-purge-id",
+            "estimatedSeconds": 5
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "purge": null
+  }
+}

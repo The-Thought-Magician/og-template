@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { blog } from "@/lib/content";
 import { policy, type Chosen } from "@/lib/policy";
 
 const KEPT_FOR_MS = 30_000;
@@ -40,14 +41,36 @@ async function current() {
 }
 
 /**
+ * False for a blog post that is not there, so the proxy answers 404 for it.
+ * Another path is true, and so is a failing content system: its page then answers the error.
+ */
+async function postThere(path: string) {
+  const slug = /^\/blog\/([^/]+)$/.exec(path)?.[1];
+  if (!slug) return true;
+  try {
+    const content = await blog();
+    let name: string;
+    try {
+      name = decodeURIComponent(slug);
+    } catch {
+      return false;
+    }
+    return !!content && !!(await content.read(name));
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Sets the policy on every page. It is a header only, so the pages stay prerendered.
  * A page that does not exist is answered here too: the session renders pages in the browser,
  * so notFound() in a page comes too late to set the status.
  */
 export async function proxy(request: NextRequest) {
-  const { csp, blog, teams } = await current();
+  const { csp, blog: blogOn, teams } = await current();
   const path = request.nextUrl.pathname;
-  const gone = (!blog && /^\/blog(\/|$)/.test(path)) || (!teams && /^\/(teams|invite)(\/|$)/.test(path));
+  const missingPost = blogOn && !(await postThere(path));
+  const gone = (!blogOn && /^\/blog(\/|$)/.test(path)) || missingPost || (!teams && /^\/(teams|invite)(\/|$)/.test(path));
   // Nothing is at this address, so Next.js answers 404 with its not found page.
   const response = gone ? NextResponse.rewrite(new URL("/blog-is-off", request.url)) : NextResponse.next();
   const form = FRAMED.exec(path)?.[1];

@@ -1,0 +1,191 @@
+{
+  "docs": "https://docs.dodopayments.com/developer-resources/webhooks",
+  "settings": {
+    "DODO_API_KEY": "test-api-key",
+    "DODO_WEBHOOK_SECRET": "whsec_dGVzdC13ZWJob29rLXNlY3JldA==",
+    "DODO_PRODUCT_ID": "pdt_123",
+    "DODO_BASE_URL": "https://test.dodopayments.com"
+  },
+  "calls": {
+    "create_checkout": {
+      "docs": "https://docs.dodopayments.com/api-reference/checkout-sessions/create",
+      "request": {
+        "method": "POST",
+        "url": "https://test.dodopayments.com/checkouts",
+        "headers": {
+          "Authorization": "Bearer test-api-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "product_cart": [
+            {
+              "product_id": "pdt_123",
+              "quantity": 1
+            }
+          ],
+          "customer": {
+            "email": "reader@example.com"
+          },
+          "metadata": {
+            "user_id": "11111111-1111-4111-8111-111111111111",
+            "attempt": "22222222-2222-4222-8222-222222222222"
+          },
+          "return_url": "https://app.example.com/account"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "session_id": "cks_123",
+          "checkout_url": "https://test.checkout.dodopayments.com/session/cks_123"
+        }
+      }
+    },
+    "get_checkout": {
+      "docs": "https://docs.dodopayments.com/api-reference/checkout-sessions/get-checkouts",
+      "request": {
+        "method": "GET",
+        "url": "https://test.dodopayments.com/checkouts/cks_123",
+        "headers": {
+          "Authorization": "Bearer test-api-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "cks_123",
+          "payment_id": "pay_123",
+          "payment_status": "succeeded"
+        }
+      }
+    },
+    "get_payment": {
+      "docs": "https://docs.dodopayments.com/api-reference/payments/get-payments-1",
+      "request": {
+        "method": "GET",
+        "url": "https://test.dodopayments.com/payments/pay_123",
+        "headers": {
+          "Authorization": "Bearer test-api-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "payment_id": "pay_123",
+          "subscription_id": "sub_123",
+          "status": "succeeded"
+        }
+      }
+    },
+    "get_subscription": {
+      "docs": "https://docs.dodopayments.com/api-reference/subscriptions/get-subscriptions-1",
+      "request": {
+        "method": "GET",
+        "url": "https://test.dodopayments.com/subscriptions/sub_123",
+        "headers": {
+          "Authorization": "Bearer test-api-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "subscription_id": "sub_123",
+          "status": "active",
+          "next_billing_date": "2027-02-01T00:00:00Z",
+          "cancel_at_next_billing_date": false
+        }
+      }
+    },
+    "cancel_subscription": {
+      "docs": "https://docs.dodopayments.com/api-reference/subscriptions/patch-subscriptions",
+      "request": {
+        "method": "PATCH",
+        "url": "https://test.dodopayments.com/subscriptions/sub_123",
+        "headers": {
+          "Authorization": "Bearer test-api-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "cancel_at_next_billing_date": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "subscription_id": "sub_123",
+          "status": "active",
+          "next_billing_date": "2027-02-01T00:00:00Z",
+          "cancel_at_next_billing_date": true
+        }
+      }
+    }
+  },
+  "operations": {
+    "start_subscription": {
+      "calls": [
+        "create_checkout"
+      ],
+      "result": {
+        "reference": "cks_123",
+        "url": "https://test.checkout.dodopayments.com/session/cks_123"
+      }
+    },
+    "read_subscription": {
+      "reference": "cks_123",
+      "calls": [
+        "get_checkout",
+        "get_payment",
+        "get_subscription"
+      ],
+      "result": {
+        "status": "active",
+        "ends_at": "2027-02-01T00:00:00+00:00",
+        "ends_at_period_end": false,
+        "url": null
+      }
+    },
+    "cancel_subscription": {
+      "reference": "cks_123",
+      "calls": [
+        "get_checkout",
+        "get_payment",
+        "cancel_subscription"
+      ],
+      "result": {
+        "status": "active",
+        "ends_at": "2027-02-01T00:00:00+00:00",
+        "ends_at_period_end": true,
+        "url": null
+      }
+    }
+  },
+  "webhooks": [
+    {
+      "body": "{\"livemode\":false,\"business_id\":\"bus_123\",\"type\":\"payment.succeeded\",\"timestamp\":\"2027-01-01T00:00:00Z\",\"data\":{\"payment_id\":\"pay_123\",\"checkout_session_id\":\"cks_123\",\"subscription_id\":\"sub_123\"}}",
+      "headers": {
+        "webhook-id": "msg_00000000000000000000000001",
+        "webhook-timestamp": "1800000000",
+        "webhook-signature": "v1,vWUmehBIS49SEuCJtDMeAkZ2wex9srOyl4/yHqjgi30="
+      },
+      "now": 1800000000,
+      "calls": [],
+      "subscription": "cks_123",
+      "payment": null
+    },
+    {
+      "body": "{\"livemode\":false,\"business_id\":\"bus_123\",\"type\":\"subscription.active\",\"timestamp\":\"2027-01-01T00:00:00Z\",\"data\":{\"subscription_id\":\"sub_123\",\"status\":\"active\"}}",
+      "headers": {
+        "webhook-id": "msg_00000000000000000000000002",
+        "webhook-timestamp": "1800000000",
+        "webhook-signature": "v1,RRma8LPfPlP/ciJ0XGQG63W/xd46Gx3zPDwkG1gfOsE="
+      },
+      "now": 1800000000,
+      "calls": [],
+      "subscription": null,
+      "payment": null
+    }
+  ]
+}

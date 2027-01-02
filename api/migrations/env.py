@@ -4,8 +4,8 @@ from alembic import context
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.all_tables import Base
 from app.config import Settings
-from app.models import Base
 
 
 def migrate(connection: Connection) -> None:

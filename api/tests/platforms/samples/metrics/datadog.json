@@ -1,0 +1,61 @@
+{
+  "docs": "https://docs.datadoghq.com/api/latest/metrics/submit-metrics.md",
+  "settings": {
+    "DATADOG_API_KEY": "test-key",
+    "DATADOG_URL": "https://api.datadoghq.com"
+  },
+  "calls": {
+    "send": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.datadoghq.com/api/v2/series",
+          "headers": {
+            "DD-API-KEY": "test-key",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "series": [
+              {
+                "metric": "http_request_seconds_count",
+                "type": 1,
+                "points": [
+                  {
+                    "timestamp": 1767323045,
+                    "value": 1.0
+                  }
+                ],
+                "tags": [
+                  "route:/api/files/_id_",
+                  "instance:web-1"
+                ]
+              },
+              {
+                "metric": "app_up",
+                "type": 3,
+                "points": [
+                  {
+                    "timestamp": 1767323045,
+                    "value": 1.0
+                  }
+                ],
+                "tags": [
+                  "instance:web-1"
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 202,
+          "body": {
+            "errors": []
+          }
+        }
+      }
+    ]
+  },
+  "returns": {
+    "send": null
+  }
+}

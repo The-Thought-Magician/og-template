@@ -52,6 +52,7 @@ async def test_signup_creates_the_account_and_signs_in(app: FastAPI, client: Asy
         "used_today": 0,
         "daily_limit": 5,
         "assistant": False,
+        "errors": False,
     }
     cookie = response.headers["set-cookie"].lower()
     for part in ("httponly", "samesite=lax", "path=/", "max-age=2592000"):

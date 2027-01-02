@@ -23,6 +23,7 @@ STATUSES = {
     "InternalFailure": 500,
     "InvalidClientTokenId": 403,
     "InvalidSignatureException": 403,
+    "MethodNotAllowed": 405,
     "MissingAuthenticationToken": 403,
     "OverLimit": 403,
     "PurgeQueueInProgress": 403,

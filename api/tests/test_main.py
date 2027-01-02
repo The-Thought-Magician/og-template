@@ -32,6 +32,7 @@ async def test_config_without_keys(client: AsyncClient) -> None:
         "payments": False,
         "invoices": False,
         "portal": False,
+        "store": False,
         "free_daily_limit": 5,
         "pro_daily_limit": 100,
         "pro_price": None,

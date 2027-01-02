@@ -16,8 +16,10 @@ export function navItems(config: Config, user: User) {
   if (config.forms_app) main.push({ key: "forms", title: "Forms", href: "/forms", icon: "clipboard-list" });
   if (config.crm) main.push({ key: "crm", title: "CRM", href: "/crm", icon: "handshake" });
   if (config.money) main.push({ key: "money", title: "Money", href: "/money", icon: "wallet" });
+  if (config.store) main.push({ key: "store", title: "App store", href: "/store", icon: "download" });
   if (config.meetings) main.push({ key: "meetings", title: "Meetings", href: "/meetings", icon: "mic" });
   if (user.assistant) main.push({ key: "assistant", title: "Assistant", href: "/assistant", icon: "bot" });
+  if (user.errors) main.push({ key: "errors", title: "Errors", href: "/errors", icon: "circle-x" });
 
   const foot: NavItem[] = [];
   if (config.teams) foot.push({ key: "teams", title: "Teams", href: "/teams", icon: "users" });

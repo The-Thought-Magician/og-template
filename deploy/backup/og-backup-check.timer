@@ -1,0 +1,10 @@
+# Runs og-backup-check.service every Sunday, at 05:00 in this machine's time zone.
+[Unit]
+Description=Weekly restore check of the newest encrypted copy
+
+[Timer]
+OnCalendar=Sun *-*-* 05:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

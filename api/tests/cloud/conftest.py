@@ -1,6 +1,8 @@
 """The cloud server in process, and a client that signs like an AWS SDK."""
 
 import json
+import os
+import socket
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -13,16 +15,35 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
-from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.cloud import server
 from app.cloud.auth import add_key
 from app.cloud.server import create_app
 from app.config import Settings
-from app.models import Base
 from app.platforms.aws import sign
+from tests.reset import empty_tables
 
 SECRET = "test-secret"
+
+
+def free_port() -> int:
+    """A port that nothing uses, for both TCP and UDP."""
+    while True:
+        with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
+            tcp.bind(("127.0.0.1", 0))
+            port: int = tcp.getsockname()[1]
+            try:
+                udp.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+
+
+# The proxy and the DNS server listen on fixed ports by default. Test runs side by side, as in CI,
+# would take them from each other, so each run has its own.
+for _name in ("NETWORK_PROXY_PORT", "NETWORK_DNS_PORT"):
+    os.environ[_name] = str(free_port())
 
 
 class Refused(Exception):
@@ -119,7 +140,8 @@ def arn(name: str) -> str:
 
 @pytest.fixture
 def cloud_settings(settings: Settings) -> Settings:
-    return settings.model_copy(update={"cloud_secret": SecretStr(SECRET)})
+    # The identity calls are off by default; the tests of the cloud turn them on here.
+    return settings.model_copy(update={"cloud_secret": SecretStr(SECRET), "identity_enabled": True})
 
 
 @pytest.fixture(autouse=True)
@@ -136,12 +158,27 @@ def no_purge_by_itself(request: pytest.FixtureRequest, monkeypatch: pytest.Monke
     monkeypatch.setattr(server, "purge_secret_versions", nothing)
 
 
+@pytest.fixture(autouse=True)
+async def closed_engines(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
+    """Closes the database pool of every cloud app a test makes. Only an app that is started closes
+    its own, and the pools of the others would use up the server's connections."""
+    made: list[AsyncEngine] = []
+
+    def make(*args: Any, **options: Any) -> AsyncEngine:
+        made.append(create_async_engine(*args, **options))
+        return made[-1]
+
+    monkeypatch.setattr(server, "create_async_engine", make)
+    yield
+    for engine in made:
+        await engine.dispose()
+
+
 @pytest.fixture
 async def cloud(tables: None, cloud_settings: Settings) -> AsyncIterator[FastAPI]:
     app = create_app(cloud_settings)
     async with app.state.sessions.begin() as session:
-        names = ", ".join(table.name for table in Base.metadata.sorted_tables)
-        await session.execute(text(f"TRUNCATE {names} CASCADE"))
+        await empty_tables(session)
         await add_key(session, SECRET, "", "", "test-key", "test-key-secret")
         await add_key(session, SECRET, "app-", "app-", "test-limited", "test-limited-secret")
         await add_key(session, SECRET, None, None, "test-none", "test-none-secret")

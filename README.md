@@ -6,6 +6,7 @@ The Insights feature is optional: it fetches data from an outside API, has Claud
 Weather and public GitHub repositories are the two example sources.
 
 The routes and data shapes are in [docs/contract.md](docs/contract.md).
+Every setting, its default and what it does are in [docs/settings.md](docs/settings.md).
 
 ## Run it
 
@@ -39,6 +40,11 @@ To make open pages update by themselves, set `REALTIME_PROVIDER` and follow [doc
 To add visitor statistics, browser error reports, a help chat or a captcha, follow [docs/browser-platforms.md](docs/browser-platforms.md), which also has your own statistics and error servers.
 To get alerts, ship logs, change DNS records or keep keys in a secrets server, follow [docs/operations.md](docs/operations.md).
 The same page covers deploys, CI runs, metrics, uptime checks, cache purges, image tags and branch commits.
+Our own cloud server (`python -m app.cloud`) answers the calls of Amazon, Google, Azure and Oracle on this machine.
+It needs `CLOUD_SECRET`, and each service stays off until its switch in [docs/settings.md](docs/settings.md) is on; [docs/cloud/services.md](docs/cloud/services.md) lists them.
+Our own mail servers are off until `STALWART_ENABLED=true`, and [docs/mail-server.md](docs/mail-server.md) sets them up.
+The app store is off until `STORE_ENABLED=true`; it also needs `STORE_KEY`, `CLOUD_RUN_CONTAINERS=true` and Docker, as [docs/store.md](docs/store.md) explains.
+The error tracker is off until `ERRORS_ENABLED=true`, and [docs/deploy/errors.md](docs/deploy/errors.md) says how to use it.
 Use Test Mode keys while developing: keys that start with `rzp_live_` move real money.
 
 ## Make it your app

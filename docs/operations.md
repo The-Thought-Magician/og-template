@@ -33,7 +33,7 @@ It cannot know that an ordinary looking word under an ordinary name is a passwor
 docker compose -f deploy/logs/compose.yaml up -d
 ```
 
-It is VictoriaLogs, on this machine only, keeping 30 days, with at most 512 MB of memory.
+It runs three services: VictoriaLogs, `socket-proxy` and Vector. The details are in [logs.md](deploy/logs.md).
 Set `LOGS_PROVIDER=victorialogs` and `VICTORIALOGS_URL=http://127.0.0.1:9428`.
 Read the logs at <http://127.0.0.1:9428/select/vmui>.
 
@@ -130,6 +130,7 @@ Heroku also needs `HEROKU_SOURCE_URL`, the address of a source archive with `{co
 `start` takes a commit, builds the API and web images, runs the migrations and then switches.
 If the new version does not become healthy, the previous one returns by itself.
 `rollback` goes back to a version that ran healthy.
+The deploy files and their steps are in [deploy/README.md](deploy/README.md).
 
 `DEPLOY_ENV_FILE` (default `.env`) is what the containers get as their environment.
 `DEPLOY_WORKER=true` also runs the worker, and `DEPLOY_CLOUD=true` adds our own queue server.

@@ -1,0 +1,693 @@
+"""Message and enum tables of Cloud Monitoring (google.monitoring.v3) for the gRPC door.
+
+Written from the published .proto files at github.com/googleapis/googleapis (commit
+376e6be375320fe2b5c3539e2de10752406fff4b,
+files google/monitoring/v3, google/api, google/rpc, google/type and the protobuf wrappers).
+The numbers and enum values are the published ones. Nested messages and enums are named Outer_Inner.
+Copies of google.api, google.rpc and google.type types are named Api_X, Rpc_X and Type_X; each keeps
+its field numbers, so the wire format is the same. Oneof groups are written as plain fields, which
+the wire format allows. The tables are read by messages.build; the generator is not part of the
+repo.
+"""
+
+MON_MESSAGES: dict[str, list[tuple[str, int, str]]] = {
+    "ListUptimeCheckIpsResponse": [
+        ("uptime_check_ips", 1, "repeated message UptimeCheckIp"),
+        ("next_page_token", 2, "string"),
+    ],
+    "UptimeCheckIp": [
+        ("region", 1, "enum UptimeCheckRegion"),
+        ("location", 2, "string"),
+        ("ip_address", 3, "string"),
+    ],
+    "ListUptimeCheckIpsRequest": [
+        ("page_size", 2, "int32"),
+        ("page_token", 3, "string"),
+    ],
+    "DeleteUptimeCheckConfigRequest": [
+        ("name", 1, "string"),
+    ],
+    "UptimeCheckConfig": [
+        ("name", 1, "string"),
+        ("display_name", 2, "string"),
+        ("monitored_resource", 3, "message Api_MonitoredResource"),
+        ("resource_group", 4, "message UptimeCheckConfig_ResourceGroup"),
+        ("synthetic_monitor", 21, "message SyntheticMonitorTarget"),
+        ("http_check", 5, "message UptimeCheckConfig_HttpCheck"),
+        ("tcp_check", 6, "message UptimeCheckConfig_TcpCheck"),
+        ("period", 7, "message google.protobuf.Duration"),
+        ("timeout", 8, "message google.protobuf.Duration"),
+        ("content_matchers", 9, "repeated message UptimeCheckConfig_ContentMatcher"),
+        ("checker_type", 17, "enum UptimeCheckConfig_CheckerType"),
+        ("selected_regions", 10, "repeated enum UptimeCheckRegion"),
+        ("is_internal", 15, "bool"),
+        ("internal_checkers", 14, "repeated message InternalChecker"),
+        ("user_labels", 20, "map string string"),
+    ],
+    "InternalChecker": [
+        ("name", 1, "string"),
+        ("display_name", 2, "string"),
+        ("network", 3, "string"),
+        ("gcp_zone", 4, "string"),
+        ("peer_project_id", 6, "string"),
+        ("state", 7, "enum InternalChecker_State"),
+    ],
+    "UptimeCheckConfig_ContentMatcher": [
+        ("content", 1, "string"),
+        ("matcher", 2, "enum UptimeCheckConfig_ContentMatcher_ContentMatcherOption"),
+        ("json_path_matcher", 3, "message UptimeCheckConfig_ContentMatcher_JsonPathMatcher"),
+    ],
+    "UptimeCheckConfig_ContentMatcher_JsonPathMatcher": [
+        ("json_path", 1, "string"),
+        (
+            "json_matcher",
+            2,
+            "enum UptimeCheckConfig_ContentMatcher_JsonPathMatcher_JsonPathMatcherOption",
+        ),
+    ],
+    "UptimeCheckConfig_TcpCheck": [
+        ("port", 1, "int32"),
+        ("ping_config", 2, "message UptimeCheckConfig_PingConfig"),
+    ],
+    "UptimeCheckConfig_PingConfig": [
+        ("pings_count", 1, "int32"),
+    ],
+    "UptimeCheckConfig_HttpCheck": [
+        ("request_method", 8, "enum UptimeCheckConfig_HttpCheck_RequestMethod"),
+        ("use_ssl", 1, "bool"),
+        ("path", 2, "string"),
+        ("port", 3, "int32"),
+        ("auth_info", 4, "message UptimeCheckConfig_HttpCheck_BasicAuthentication"),
+        ("mask_headers", 5, "bool"),
+        ("headers", 6, "map string string"),
+        ("content_type", 9, "enum UptimeCheckConfig_HttpCheck_ContentType"),
+        ("custom_content_type", 13, "string"),
+        ("validate_ssl", 7, "bool"),
+        ("body", 10, "bytes"),
+        (
+            "accepted_response_status_codes",
+            11,
+            "repeated message UptimeCheckConfig_HttpCheck_ResponseStatusCode",
+        ),
+        ("ping_config", 12, "message UptimeCheckConfig_PingConfig"),
+        (
+            "service_agent_authentication",
+            14,
+            "message UptimeCheckConfig_HttpCheck_ServiceAgentAuthentication",
+        ),
+    ],
+    "UptimeCheckConfig_HttpCheck_ServiceAgentAuthentication": [
+        (
+            "type",
+            1,
+            "enum UptimeCheckConfig_HttpCheck_ServiceAgentAuthentication_"
+            "ServiceAgentAuthenticationType",
+        ),
+    ],
+    "UptimeCheckConfig_HttpCheck_ResponseStatusCode": [
+        ("status_value", 1, "int32"),
+        ("status_class", 2, "enum UptimeCheckConfig_HttpCheck_ResponseStatusCode_StatusClass"),
+    ],
+    "UptimeCheckConfig_HttpCheck_BasicAuthentication": [
+        ("username", 1, "string"),
+        ("password", 2, "string"),
+    ],
+    "SyntheticMonitorTarget": [
+        ("cloud_function_v2", 1, "message SyntheticMonitorTarget_CloudFunctionV2Target"),
+    ],
+    "SyntheticMonitorTarget_CloudFunctionV2Target": [
+        ("name", 1, "string"),
+        ("cloud_run_revision", 2, "message Api_MonitoredResource"),
+    ],
+    "Api_MonitoredResource": [
+        ("type", 1, "string"),
+        ("labels", 2, "map string string"),
+    ],
+    "UptimeCheckConfig_ResourceGroup": [
+        ("group_id", 1, "string"),
+        ("resource_type", 2, "enum GroupResourceType"),
+    ],
+    "UpdateUptimeCheckConfigRequest": [
+        ("update_mask", 2, "message google.protobuf.FieldMask"),
+        ("uptime_check_config", 3, "message UptimeCheckConfig"),
+    ],
+    "CreateUptimeCheckConfigRequest": [
+        ("parent", 1, "string"),
+        ("uptime_check_config", 2, "message UptimeCheckConfig"),
+    ],
+    "GetUptimeCheckConfigRequest": [
+        ("name", 1, "string"),
+    ],
+    "ListUptimeCheckConfigsResponse": [
+        ("uptime_check_configs", 1, "repeated message UptimeCheckConfig"),
+        ("next_page_token", 2, "string"),
+        ("total_size", 3, "int32"),
+    ],
+    "ListUptimeCheckConfigsRequest": [
+        ("parent", 1, "string"),
+        ("filter", 2, "string"),
+        ("page_size", 3, "int32"),
+        ("page_token", 4, "string"),
+    ],
+    "NotificationChannel": [
+        ("type", 1, "string"),
+        ("name", 6, "string"),
+        ("display_name", 3, "string"),
+        ("description", 4, "string"),
+        ("labels", 5, "map string string"),
+        ("user_labels", 8, "map string string"),
+        ("verification_status", 9, "enum NotificationChannel_VerificationStatus"),
+        ("enabled", 11, "message Protobuf_BoolValue"),
+        ("creation_record", 12, "message MutationRecord"),
+        ("mutation_records", 13, "repeated message MutationRecord"),
+    ],
+    "MutationRecord": [
+        ("mutate_time", 1, "message google.protobuf.Timestamp"),
+        ("mutated_by", 2, "string"),
+    ],
+    "Protobuf_BoolValue": [
+        ("value", 1, "bool"),
+    ],
+    "VerifyNotificationChannelRequest": [
+        ("name", 1, "string"),
+        ("code", 2, "string"),
+    ],
+    "GetNotificationChannelVerificationCodeResponse": [
+        ("code", 1, "string"),
+        ("expire_time", 2, "message google.protobuf.Timestamp"),
+    ],
+    "GetNotificationChannelVerificationCodeRequest": [
+        ("name", 1, "string"),
+        ("expire_time", 2, "message google.protobuf.Timestamp"),
+    ],
+    "SendNotificationChannelVerificationCodeRequest": [
+        ("name", 1, "string"),
+    ],
+    "DeleteNotificationChannelRequest": [
+        ("name", 3, "string"),
+        ("force", 5, "bool"),
+    ],
+    "UpdateNotificationChannelRequest": [
+        ("update_mask", 2, "message google.protobuf.FieldMask"),
+        ("notification_channel", 3, "message NotificationChannel"),
+    ],
+    "CreateNotificationChannelRequest": [
+        ("name", 3, "string"),
+        ("notification_channel", 2, "message NotificationChannel"),
+    ],
+    "GetNotificationChannelRequest": [
+        ("name", 3, "string"),
+    ],
+    "ListNotificationChannelsResponse": [
+        ("notification_channels", 3, "repeated message NotificationChannel"),
+        ("next_page_token", 2, "string"),
+        ("total_size", 4, "int32"),
+    ],
+    "ListNotificationChannelsRequest": [
+        ("name", 5, "string"),
+        ("filter", 6, "string"),
+        ("order_by", 7, "string"),
+        ("page_size", 3, "int32"),
+        ("page_token", 4, "string"),
+    ],
+    "AlertPolicy": [
+        ("name", 1, "string"),
+        ("display_name", 2, "string"),
+        ("documentation", 13, "message AlertPolicy_Documentation"),
+        ("user_labels", 16, "map string string"),
+        ("conditions", 12, "repeated message AlertPolicy_Condition"),
+        ("combiner", 6, "enum AlertPolicy_ConditionCombinerType"),
+        ("enabled", 17, "message Protobuf_BoolValue"),
+        ("validity", 18, "message Rpc_Status"),
+        ("notification_channels", 14, "repeated string"),
+        ("creation_record", 10, "message MutationRecord"),
+        ("mutation_record", 11, "message MutationRecord"),
+        ("alert_strategy", 21, "message AlertPolicy_AlertStrategy"),
+        ("severity", 22, "enum AlertPolicy_Severity"),
+    ],
+    "AlertPolicy_AlertStrategy": [
+        ("notification_rate_limit", 1, "message AlertPolicy_AlertStrategy_NotificationRateLimit"),
+        ("notification_prompts", 2, "repeated enum AlertPolicy_AlertStrategy_NotificationPrompt"),
+        ("auto_close", 3, "message google.protobuf.Duration"),
+        (
+            "notification_channel_strategy",
+            4,
+            "repeated message AlertPolicy_AlertStrategy_NotificationChannelStrategy",
+        ),
+    ],
+    "AlertPolicy_AlertStrategy_NotificationChannelStrategy": [
+        ("notification_channel_names", 1, "repeated string"),
+        ("renotify_interval", 2, "message google.protobuf.Duration"),
+    ],
+    "AlertPolicy_AlertStrategy_NotificationRateLimit": [
+        ("period", 1, "message google.protobuf.Duration"),
+    ],
+    "Rpc_Status": [
+        ("code", 1, "int32"),
+        ("message", 2, "string"),
+        ("details", 3, "repeated message Protobuf_Any"),
+    ],
+    "Protobuf_Any": [
+        ("type_url", 1, "string"),
+        ("value", 2, "bytes"),
+    ],
+    "AlertPolicy_Condition": [
+        ("name", 12, "string"),
+        ("display_name", 6, "string"),
+        ("condition_threshold", 1, "message AlertPolicy_Condition_MetricThreshold"),
+        ("condition_absent", 2, "message AlertPolicy_Condition_MetricAbsence"),
+        ("condition_matched_log", 20, "message AlertPolicy_Condition_LogMatch"),
+        (
+            "condition_monitoring_query_language",
+            19,
+            "message AlertPolicy_Condition_MonitoringQueryLanguageCondition",
+        ),
+        (
+            "condition_prometheus_query_language",
+            21,
+            "message AlertPolicy_Condition_PrometheusQueryLanguageCondition",
+        ),
+        ("condition_sql", 22, "message AlertPolicy_Condition_SqlCondition"),
+    ],
+    "AlertPolicy_Condition_SqlCondition": [
+        ("query", 1, "string"),
+        ("minutes", 2, "message AlertPolicy_Condition_SqlCondition_Minutes"),
+        ("hourly", 3, "message AlertPolicy_Condition_SqlCondition_Hourly"),
+        ("daily", 4, "message AlertPolicy_Condition_SqlCondition_Daily"),
+        ("row_count_test", 5, "message AlertPolicy_Condition_SqlCondition_RowCountTest"),
+        ("boolean_test", 6, "message AlertPolicy_Condition_SqlCondition_BooleanTest"),
+    ],
+    "AlertPolicy_Condition_SqlCondition_BooleanTest": [
+        ("column", 1, "string"),
+    ],
+    "AlertPolicy_Condition_SqlCondition_RowCountTest": [
+        ("comparison", 1, "enum ComparisonType"),
+        ("threshold", 2, "int64"),
+    ],
+    "AlertPolicy_Condition_SqlCondition_Daily": [
+        ("periodicity", 1, "int32"),
+        ("execution_time", 2, "message Type_TimeOfDay"),
+    ],
+    "Type_TimeOfDay": [
+        ("hours", 1, "int32"),
+        ("minutes", 2, "int32"),
+        ("seconds", 3, "int32"),
+        ("nanos", 4, "int32"),
+    ],
+    "AlertPolicy_Condition_SqlCondition_Hourly": [
+        ("periodicity", 1, "int32"),
+        ("minute_offset", 2, "int32"),
+    ],
+    "AlertPolicy_Condition_SqlCondition_Minutes": [
+        ("periodicity", 1, "int32"),
+    ],
+    "AlertPolicy_Condition_PrometheusQueryLanguageCondition": [
+        ("query", 1, "string"),
+        ("duration", 2, "message google.protobuf.Duration"),
+        ("evaluation_interval", 3, "message google.protobuf.Duration"),
+        ("labels", 4, "map string string"),
+        ("rule_group", 5, "string"),
+        ("alert_rule", 6, "string"),
+        ("disable_metric_validation", 7, "bool"),
+    ],
+    "AlertPolicy_Condition_MonitoringQueryLanguageCondition": [
+        ("query", 1, "string"),
+        ("duration", 2, "message google.protobuf.Duration"),
+        ("trigger", 3, "message AlertPolicy_Condition_Trigger"),
+        ("evaluation_missing_data", 4, "enum AlertPolicy_Condition_EvaluationMissingData"),
+    ],
+    "AlertPolicy_Condition_Trigger": [
+        ("count", 1, "int32"),
+        ("percent", 2, "double"),
+    ],
+    "AlertPolicy_Condition_LogMatch": [
+        ("filter", 1, "string"),
+        ("label_extractors", 2, "map string string"),
+    ],
+    "AlertPolicy_Condition_MetricAbsence": [
+        ("filter", 1, "string"),
+        ("aggregations", 5, "repeated message Aggregation"),
+        ("duration", 2, "message google.protobuf.Duration"),
+        ("trigger", 3, "message AlertPolicy_Condition_Trigger"),
+    ],
+    "Aggregation": [
+        ("alignment_period", 1, "message google.protobuf.Duration"),
+        ("per_series_aligner", 2, "enum Aggregation_Aligner"),
+        ("cross_series_reducer", 4, "enum Aggregation_Reducer"),
+        ("group_by_fields", 5, "repeated string"),
+    ],
+    "AlertPolicy_Condition_MetricThreshold": [
+        ("filter", 2, "string"),
+        ("aggregations", 8, "repeated message Aggregation"),
+        ("denominator_filter", 9, "string"),
+        ("denominator_aggregations", 10, "repeated message Aggregation"),
+        ("forecast_options", 12, "message AlertPolicy_Condition_MetricThreshold_ForecastOptions"),
+        ("comparison", 4, "enum ComparisonType"),
+        ("threshold_value", 5, "double"),
+        ("duration", 6, "message google.protobuf.Duration"),
+        ("trigger", 7, "message AlertPolicy_Condition_Trigger"),
+        ("evaluation_missing_data", 11, "enum AlertPolicy_Condition_EvaluationMissingData"),
+    ],
+    "AlertPolicy_Condition_MetricThreshold_ForecastOptions": [
+        ("forecast_horizon", 1, "message google.protobuf.Duration"),
+    ],
+    "AlertPolicy_Documentation": [
+        ("content", 1, "string"),
+        ("mime_type", 2, "string"),
+        ("subject", 3, "string"),
+        ("links", 4, "repeated message AlertPolicy_Documentation_Link"),
+    ],
+    "AlertPolicy_Documentation_Link": [
+        ("display_name", 1, "string"),
+        ("url", 2, "string"),
+    ],
+    "UpdateAlertPolicyRequest": [
+        ("update_mask", 2, "message google.protobuf.FieldMask"),
+        ("alert_policy", 3, "message AlertPolicy"),
+    ],
+    "DeleteAlertPolicyRequest": [
+        ("name", 3, "string"),
+    ],
+    "CreateAlertPolicyRequest": [
+        ("name", 3, "string"),
+        ("alert_policy", 2, "message AlertPolicy"),
+    ],
+    "GetAlertPolicyRequest": [
+        ("name", 3, "string"),
+    ],
+    "ListAlertPoliciesResponse": [
+        ("alert_policies", 3, "repeated message AlertPolicy"),
+        ("next_page_token", 2, "string"),
+        ("total_size", 4, "int32"),
+    ],
+    "ListAlertPoliciesRequest": [
+        ("name", 4, "string"),
+        ("filter", 5, "string"),
+        ("order_by", 6, "string"),
+        ("page_size", 2, "int32"),
+        ("page_token", 3, "string"),
+    ],
+    "QueryTimeSeriesResponse": [
+        ("time_series_descriptor", 8, "message TimeSeriesDescriptor"),
+        ("time_series_data", 9, "repeated message TimeSeriesData"),
+        ("next_page_token", 10, "string"),
+        ("partial_errors", 11, "repeated message Rpc_Status"),
+    ],
+    "TimeSeriesData": [
+        ("label_values", 1, "repeated message LabelValue"),
+        ("point_data", 2, "repeated message TimeSeriesData_PointData"),
+    ],
+    "TimeSeriesData_PointData": [
+        ("values", 1, "repeated message TypedValue"),
+        ("time_interval", 2, "message TimeInterval"),
+    ],
+    "TimeInterval": [
+        ("end_time", 2, "message google.protobuf.Timestamp"),
+        ("start_time", 1, "message google.protobuf.Timestamp"),
+    ],
+    "TypedValue": [
+        ("bool_value", 1, "bool"),
+        ("int64_value", 2, "int64"),
+        ("double_value", 3, "double"),
+        ("string_value", 4, "string"),
+        ("distribution_value", 5, "message Api_Distribution"),
+    ],
+    "Api_Distribution": [
+        ("count", 1, "int64"),
+        ("mean", 2, "double"),
+        ("sum_of_squared_deviation", 3, "double"),
+        ("range", 4, "message Api_Distribution_Range"),
+        ("bucket_options", 6, "message Api_Distribution_BucketOptions"),
+        ("bucket_counts", 7, "repeated int64"),
+        ("exemplars", 10, "repeated message Api_Distribution_Exemplar"),
+    ],
+    "Api_Distribution_Exemplar": [
+        ("value", 1, "double"),
+        ("timestamp", 2, "message google.protobuf.Timestamp"),
+        ("attachments", 3, "repeated message Protobuf_Any"),
+    ],
+    "Api_Distribution_BucketOptions": [
+        ("linear_buckets", 1, "message Api_Distribution_BucketOptions_Linear"),
+        ("exponential_buckets", 2, "message Api_Distribution_BucketOptions_Exponential"),
+        ("explicit_buckets", 3, "message Api_Distribution_BucketOptions_Explicit"),
+    ],
+    "Api_Distribution_BucketOptions_Explicit": [
+        ("bounds", 1, "repeated double"),
+    ],
+    "Api_Distribution_BucketOptions_Exponential": [
+        ("num_finite_buckets", 1, "int32"),
+        ("growth_factor", 2, "double"),
+        ("scale", 3, "double"),
+    ],
+    "Api_Distribution_BucketOptions_Linear": [
+        ("num_finite_buckets", 1, "int32"),
+        ("width", 2, "double"),
+        ("offset", 3, "double"),
+    ],
+    "Api_Distribution_Range": [
+        ("min", 1, "double"),
+        ("max", 2, "double"),
+    ],
+    "LabelValue": [
+        ("bool_value", 1, "bool"),
+        ("int64_value", 2, "int64"),
+        ("string_value", 3, "string"),
+    ],
+    "TimeSeriesDescriptor": [
+        ("label_descriptors", 1, "repeated message Api_LabelDescriptor"),
+        ("point_descriptors", 5, "repeated message TimeSeriesDescriptor_ValueDescriptor"),
+    ],
+    "TimeSeriesDescriptor_ValueDescriptor": [
+        ("key", 1, "string"),
+        ("value_type", 2, "enum Api_MetricDescriptor_ValueType"),
+        ("metric_kind", 3, "enum Api_MetricDescriptor_MetricKind"),
+        ("unit", 4, "string"),
+    ],
+    "Api_LabelDescriptor": [
+        ("key", 1, "string"),
+        ("value_type", 2, "enum Api_LabelDescriptor_ValueType"),
+        ("description", 3, "string"),
+    ],
+    # Its two enums are nested here, as in google.api, so their values share this message's scope.
+    "Api_MetricDescriptor": [
+        ("name", 1, "string"),
+        ("type", 8, "string"),
+        ("labels", 2, "repeated message Api_LabelDescriptor"),
+        ("metric_kind", 3, "enum Api_MetricDescriptor_MetricKind"),
+        ("value_type", 4, "enum Api_MetricDescriptor_ValueType"),
+        ("unit", 5, "string"),
+        ("description", 6, "string"),
+        ("display_name", 7, "string"),
+    ],
+    "QueryTimeSeriesRequest": [
+        ("name", 1, "string"),
+        ("query", 7, "string"),
+        ("page_size", 9, "int32"),
+        ("page_token", 10, "string"),
+    ],
+    "CreateTimeSeriesRequest": [
+        ("name", 3, "string"),
+        ("time_series", 2, "repeated message TimeSeries"),
+    ],
+    "TimeSeries": [
+        ("metric", 1, "message Api_Metric"),
+        ("resource", 2, "message Api_MonitoredResource"),
+        ("metadata", 7, "message Api_MonitoredResourceMetadata"),
+        ("metric_kind", 3, "enum Api_MetricDescriptor_MetricKind"),
+        ("value_type", 4, "enum Api_MetricDescriptor_ValueType"),
+        ("points", 5, "repeated message Point"),
+        ("unit", 8, "string"),
+        ("description", 9, "string"),
+    ],
+    "Point": [
+        ("interval", 1, "message TimeInterval"),
+        ("value", 2, "message TypedValue"),
+    ],
+    "Api_MonitoredResourceMetadata": [
+        ("system_labels", 1, "message google.protobuf.Struct"),
+        ("user_labels", 2, "map string string"),
+    ],
+    "Api_Metric": [
+        ("type", 3, "string"),
+        ("labels", 2, "map string string"),
+    ],
+    "ListTimeSeriesResponse": [
+        ("time_series", 1, "repeated message TimeSeries"),
+        ("next_page_token", 2, "string"),
+        ("execution_errors", 3, "repeated message Rpc_Status"),
+        ("unit", 5, "string"),
+    ],
+    "ListTimeSeriesRequest": [
+        ("name", 10, "string"),
+        ("filter", 2, "string"),
+        ("interval", 4, "message TimeInterval"),
+        ("aggregation", 5, "message Aggregation"),
+        ("secondary_aggregation", 11, "message Aggregation"),
+        ("order_by", 6, "string"),
+        ("view", 7, "enum ListTimeSeriesRequest_TimeSeriesView"),
+        ("page_size", 8, "int32"),
+        ("page_token", 9, "string"),
+    ],
+}
+MON_ENUMS: dict[str, list[tuple[str, int]]] = {
+    "UptimeCheckRegion": [
+        ("REGION_UNSPECIFIED", 0),
+        ("USA", 1),
+        ("EUROPE", 2),
+        ("SOUTH_AMERICA", 3),
+        ("ASIA_PACIFIC", 4),
+        ("USA_OREGON", 5),
+        ("USA_IOWA", 6),
+        ("USA_VIRGINIA", 7),
+    ],
+    "UptimeCheckConfig_CheckerType": [
+        ("CHECKER_TYPE_UNSPECIFIED", 0),
+        ("STATIC_IP_CHECKERS", 1),
+        ("VPC_CHECKERS", 3),
+    ],
+    "InternalChecker_State": [
+        ("UNSPECIFIED", 0),
+        ("CREATING", 1),
+        ("RUNNING", 2),
+    ],
+    "UptimeCheckConfig_ContentMatcher_ContentMatcherOption": [
+        ("CONTENT_MATCHER_OPTION_UNSPECIFIED", 0),
+        ("CONTAINS_STRING", 1),
+        ("NOT_CONTAINS_STRING", 2),
+        ("MATCHES_REGEX", 3),
+        ("NOT_MATCHES_REGEX", 4),
+        ("MATCHES_JSON_PATH", 5),
+        ("NOT_MATCHES_JSON_PATH", 6),
+    ],
+    "UptimeCheckConfig_ContentMatcher_JsonPathMatcher_JsonPathMatcherOption": [
+        ("JSON_PATH_MATCHER_OPTION_UNSPECIFIED", 0),
+        ("EXACT_MATCH", 1),
+        ("REGEX_MATCH", 2),
+    ],
+    "UptimeCheckConfig_HttpCheck_RequestMethod": [
+        ("METHOD_UNSPECIFIED", 0),
+        ("GET", 1),
+        ("POST", 2),
+    ],
+    "UptimeCheckConfig_HttpCheck_ContentType": [
+        ("TYPE_UNSPECIFIED", 0),
+        ("URL_ENCODED", 1),
+        ("USER_PROVIDED", 2),
+    ],
+    "UptimeCheckConfig_HttpCheck_ServiceAgentAuthentication_ServiceAgentAuthenticationType": [
+        ("SERVICE_AGENT_AUTHENTICATION_TYPE_UNSPECIFIED", 0),
+        ("OIDC_TOKEN", 1),
+    ],
+    "UptimeCheckConfig_HttpCheck_ResponseStatusCode_StatusClass": [
+        ("STATUS_CLASS_UNSPECIFIED", 0),
+        ("STATUS_CLASS_1XX", 100),
+        ("STATUS_CLASS_2XX", 200),
+        ("STATUS_CLASS_3XX", 300),
+        ("STATUS_CLASS_4XX", 400),
+        ("STATUS_CLASS_5XX", 500),
+        ("STATUS_CLASS_ANY", 1000),
+    ],
+    "GroupResourceType": [
+        ("RESOURCE_TYPE_UNSPECIFIED", 0),
+        ("INSTANCE", 1),
+        ("AWS_ELB_LOAD_BALANCER", 2),
+    ],
+    "NotificationChannel_VerificationStatus": [
+        ("VERIFICATION_STATUS_UNSPECIFIED", 0),
+        ("UNVERIFIED", 1),
+        ("VERIFIED", 2),
+    ],
+    "AlertPolicy_ConditionCombinerType": [
+        ("COMBINE_UNSPECIFIED", 0),
+        ("AND", 1),
+        ("OR", 2),
+        ("AND_WITH_MATCHING_RESOURCE", 3),
+    ],
+    "AlertPolicy_Severity": [
+        ("SEVERITY_UNSPECIFIED", 0),
+        ("CRITICAL", 1),
+        ("ERROR", 2),
+        ("WARNING", 3),
+    ],
+    "AlertPolicy_AlertStrategy_NotificationPrompt": [
+        ("NOTIFICATION_PROMPT_UNSPECIFIED", 0),
+        ("OPENED", 1),
+        ("CLOSED", 3),
+    ],
+    "ComparisonType": [
+        ("COMPARISON_UNSPECIFIED", 0),
+        ("COMPARISON_GT", 1),
+        ("COMPARISON_GE", 2),
+        ("COMPARISON_LT", 3),
+        ("COMPARISON_LE", 4),
+        ("COMPARISON_EQ", 5),
+        ("COMPARISON_NE", 6),
+    ],
+    "AlertPolicy_Condition_EvaluationMissingData": [
+        ("EVALUATION_MISSING_DATA_UNSPECIFIED", 0),
+        ("EVALUATION_MISSING_DATA_INACTIVE", 1),
+        ("EVALUATION_MISSING_DATA_ACTIVE", 2),
+        ("EVALUATION_MISSING_DATA_NO_OP", 3),
+    ],
+    "Aggregation_Aligner": [
+        ("ALIGN_NONE", 0),
+        ("ALIGN_DELTA", 1),
+        ("ALIGN_RATE", 2),
+        ("ALIGN_INTERPOLATE", 3),
+        ("ALIGN_NEXT_OLDER", 4),
+        ("ALIGN_MIN", 10),
+        ("ALIGN_MAX", 11),
+        ("ALIGN_MEAN", 12),
+        ("ALIGN_COUNT", 13),
+        ("ALIGN_SUM", 14),
+        ("ALIGN_STDDEV", 15),
+        ("ALIGN_COUNT_TRUE", 16),
+        ("ALIGN_COUNT_FALSE", 24),
+        ("ALIGN_FRACTION_TRUE", 17),
+        ("ALIGN_PERCENTILE_99", 18),
+        ("ALIGN_PERCENTILE_95", 19),
+        ("ALIGN_PERCENTILE_50", 20),
+        ("ALIGN_PERCENTILE_05", 21),
+        ("ALIGN_PERCENT_CHANGE", 23),
+    ],
+    "Aggregation_Reducer": [
+        ("REDUCE_NONE", 0),
+        ("REDUCE_MEAN", 1),
+        ("REDUCE_MIN", 2),
+        ("REDUCE_MAX", 3),
+        ("REDUCE_SUM", 4),
+        ("REDUCE_STDDEV", 5),
+        ("REDUCE_COUNT", 6),
+        ("REDUCE_COUNT_TRUE", 7),
+        ("REDUCE_COUNT_FALSE", 15),
+        ("REDUCE_FRACTION_TRUE", 8),
+        ("REDUCE_PERCENTILE_99", 9),
+        ("REDUCE_PERCENTILE_95", 10),
+        ("REDUCE_PERCENTILE_50", 11),
+        ("REDUCE_PERCENTILE_05", 12),
+    ],
+    "Api_MetricDescriptor_ValueType": [
+        ("VALUE_TYPE_UNSPECIFIED", 0),
+        ("BOOL", 1),
+        ("INT64", 2),
+        ("DOUBLE", 3),
+        ("STRING", 4),
+        ("DISTRIBUTION", 5),
+        ("MONEY", 6),
+    ],
+    "Api_MetricDescriptor_MetricKind": [
+        ("METRIC_KIND_UNSPECIFIED", 0),
+        ("GAUGE", 1),
+        ("DELTA", 2),
+        ("CUMULATIVE", 3),
+    ],
+    "Api_LabelDescriptor_ValueType": [
+        ("STRING", 0),
+        ("BOOL", 1),
+        ("INT64", 2),
+    ],
+    "ListTimeSeriesRequest_TimeSeriesView": [
+        ("FULL", 0),
+        ("HEADERS", 1),
+    ],
+}

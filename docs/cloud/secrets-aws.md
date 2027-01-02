@@ -125,6 +125,7 @@ The choice made here is given after each.
 
 `tests/live/cloud_secrets_aws.py` runs the boto3 client against a running server and prints each check that passes.
 It makes and deletes its own secrets.
+Passed with the official client (boto3 1.45.11) on 2027-01-02: 15 of 15 checks, against our server on localhost.
 
 ```
 AWS_SECRETS_URL=http://127.0.0.1:8200 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \

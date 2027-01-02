@@ -1,0 +1,160 @@
+{
+  "docs": "https://docs.creem.io/code/webhooks",
+  "settings": {
+    "CREEM_API_KEY": "test-api-key",
+    "CREEM_WEBHOOK_SECRET": "test-webhook-secret",
+    "CREEM_PRODUCT_ID": "prod_1234567890"
+  },
+  "calls": {
+    "create_checkout": {
+      "docs": "https://docs.creem.io/api-reference/endpoint/create-checkout",
+      "request": {
+        "method": "POST",
+        "url": "https://api.creem.io/v1/checkouts",
+        "headers": {
+          "x-api-key": "test-api-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "request_id": "22222222-2222-4222-8222-222222222222",
+          "product_id": "prod_1234567890",
+          "customer": {
+            "email": "reader@example.com"
+          },
+          "success_url": "https://app.example.com/account",
+          "metadata": {
+            "user_id": "11111111-1111-4111-8111-111111111111"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "ch_4l0N34kxo16AhRKUHFUuXr",
+          "status": "pending",
+          "checkout_url": "https://creem.io/test/checkout/ch_4l0N34kxo16AhRKUHFUuXr"
+        }
+      }
+    },
+    "get_checkout": {
+      "docs": "https://docs.creem.io/api-reference/endpoint/get-checkout",
+      "request": {
+        "method": "GET",
+        "url": "https://api.creem.io/v1/checkouts?checkout_id=ch_4l0N34kxo16AhRKUHFUuXr",
+        "headers": {
+          "x-api-key": "test-api-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "ch_4l0N34kxo16AhRKUHFUuXr",
+          "status": "completed",
+          "subscription": "sub_21lfZb67szyvMiXnm6SVi0"
+        }
+      }
+    },
+    "get_subscription": {
+      "docs": "https://docs.creem.io/api-reference/endpoint/get-subscription",
+      "request": {
+        "method": "GET",
+        "url": "https://api.creem.io/v1/subscriptions?subscription_id=sub_21lfZb67szyvMiXnm6SVi0",
+        "headers": {
+          "x-api-key": "test-api-key"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "sub_21lfZb67szyvMiXnm6SVi0",
+          "object": "subscription",
+          "status": "active"
+        }
+      }
+    },
+    "cancel_subscription": {
+      "docs": "https://docs.creem.io/api-reference/endpoint/cancel-subscription",
+      "request": {
+        "method": "POST",
+        "url": "https://api.creem.io/v1/subscriptions/sub_21lfZb67szyvMiXnm6SVi0/cancel",
+        "headers": {
+          "x-api-key": "test-api-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "mode": "immediate",
+          "onExecute": "cancel"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "sub_21lfZb67szyvMiXnm6SVi0",
+          "object": "subscription",
+          "status": "canceled"
+        }
+      }
+    }
+  },
+  "operations": {
+    "start_subscription": {
+      "calls": [
+        "create_checkout"
+      ],
+      "result": {
+        "reference": "ch_4l0N34kxo16AhRKUHFUuXr",
+        "url": "https://creem.io/test/checkout/ch_4l0N34kxo16AhRKUHFUuXr"
+      }
+    },
+    "read_subscription": {
+      "reference": "ch_4l0N34kxo16AhRKUHFUuXr",
+      "calls": [
+        "get_checkout",
+        "get_subscription"
+      ],
+      "result": {
+        "status": "active",
+        "ends_at": null,
+        "ends_at_period_end": null,
+        "url": null
+      }
+    },
+    "cancel_subscription": {
+      "reference": "ch_4l0N34kxo16AhRKUHFUuXr",
+      "calls": [
+        "get_checkout",
+        "cancel_subscription"
+      ],
+      "result": {
+        "status": "ended",
+        "ends_at": null,
+        "ends_at_period_end": null,
+        "url": null
+      }
+    }
+  },
+  "webhooks": [
+    {
+      "body": "{\"id\":\"evt_0000000000000000000000001\",\"eventType\":\"checkout.completed\",\"created_at\":1728734327412,\"object\":{\"id\":\"ch_4l0N34kxo16AhRKUHFUuXr\",\"object\":\"checkout\",\"subscription\":\"sub_21lfZb67szyvMiXnm6SVi0\"}}",
+      "headers": {
+        "creem-signature": "94a12d49d7cbac0ceb002a9530f30e5a16d08bb0261fe835bac27c554b83e86c"
+      },
+      "now": 1800000000,
+      "calls": [],
+      "subscription": "ch_4l0N34kxo16AhRKUHFUuXr",
+      "payment": null
+    },
+    {
+      "body": "{\"id\":\"evt_0000000000000000000000002\",\"eventType\":\"subscription.active\",\"created_at\":1728734327412,\"object\":{\"id\":\"sub_21lfZb67szyvMiXnm6SVi0\",\"object\":\"subscription\",\"status\":\"active\"}}",
+      "headers": {
+        "creem-signature": "b45a81b039632e1378428c2a854e73f7a9dec16aa21d3844d72b345fe0772c05"
+      },
+      "now": 1800000000,
+      "calls": [],
+      "subscription": null,
+      "payment": null
+    }
+  ]
+}

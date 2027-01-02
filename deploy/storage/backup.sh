@@ -1,6 +1,8 @@
 #!/bin/sh
 # Copy everything RustFS holds into one file:  backup.sh /path/to/storage.tar.gz
 # Put it back:                                backup.sh --restore /path/to/storage.tar.gz
+# It is not encrypted, so it is not for copies that leave the machine. Use deploy/backup/backup.sh
+# for those (see docs/deploy/backup.md).
 # RustFS is stopped meanwhile, so the copy is whole. The file holds users' files and the
 # access keys: protect it. Restoring replaces everything RustFS holds.
 set -eu

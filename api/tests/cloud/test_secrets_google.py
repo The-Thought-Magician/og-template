@@ -1171,3 +1171,37 @@ async def test_a_prefix_with_an_underscore_is_a_plain_prefix(
     listed = await under.ok("GET", f"{BASE}/secrets")
     assert [item["name"].rsplit("/", 1)[1] for item in listed["secrets"]] == ["a_one"]
     assert listed["totalSize"] == 1
+
+
+async def test_a_limited_key_is_refused_each_backup_call_outside_its_prefix(
+    google: Google, limited: Google
+) -> None:
+    here = f"{BASE}/locations/{REGION}"
+    await make(google, "app-src")
+    await make(google, "zz-src")
+    for backup_id, source in [("b-app", "app-src"), ("b-zz", "zz-src")]:
+        await google.ok(
+            "POST",
+            f"{here}/backups",
+            query={"backupId": backup_id},
+            body={"sourceSecret": f"projects/{PROJECT}/secrets/{source}"},
+        )
+    refused = await limited.refused(
+        "POST",
+        f"{here}/backups",
+        query={"backupId": "b-new"},
+        body={"sourceSecret": f"projects/{PROJECT}/secrets/zz-src"},
+    )
+    assert refused == (403, "PERMISSION_DENIED")
+    refused = await limited.refused("GET", f"{here}/backups/b-zz")
+    assert refused == (403, "PERMISSION_DENIED")
+    refused = await limited.refused(
+        "POST",
+        f"{here}/backups/b-app:restore",
+        body={"destinationSecretId": "zz-copy", "destinationSecretParent": f"projects/{PROJECT}"},
+    )
+    assert refused == (403, "PERMISSION_DENIED")
+    page = await google.ok("GET", f"{here}/backups", query={"pageSize": 1})
+    assert len(page["backups"]) == 1 and "nextPageToken" in page
+    deleted = await google.ok("DELETE", f"{here}/backups/b-zz")
+    assert deleted["done"] is True

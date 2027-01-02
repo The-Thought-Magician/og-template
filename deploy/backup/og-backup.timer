@@ -1,0 +1,12 @@
+# Runs og-backup.service every night, at 03:30 in this machine's time zone.
+[Unit]
+Description=Nightly encrypted copy
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# A copy that was missed while the machine was off runs at the next start.
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

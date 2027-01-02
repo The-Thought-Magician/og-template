@@ -1,0 +1,11 @@
+# Restores the newest copy into a scratch database and lists its files, then drops the scratch database.
+# A copy that cannot be read is the failure this finds. See docs/deploy/backup.md.
+[Unit]
+Description=Check that the newest encrypted copy restores
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/api-to-ui/deploy/backup
+ExecStart=%h/api-to-ui/deploy/backup/backup.sh check
+# The identity file is needed here, so this check runs on the machine that holds it, or not at all.
+TimeoutStartSec=2h

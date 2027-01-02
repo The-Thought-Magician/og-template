@@ -80,6 +80,8 @@ FEATURES: dict[str, dict[str, Operation]] = {
 # Operations that some platforms lack, and the protocol that says a platform has one.
 OPTIONAL: dict[tuple[str, str], type] = {("deploys", "rollback"): Rollbacker}
 
+# Answers that hold a body the platform never reads: a metric sent is accepted by its status alone.
+UNREAD_ANSWERS = {("metrics", "datadog"), ("metrics", "newrelic")}
 PLATFORMS = [(feature, name) for feature in FEATURES for name in platform_names(feature)]
 CASES = [
     (feature, name, operation)
@@ -105,13 +107,6 @@ class Answers(Network):
         self.response = self.calls[number]["response"]
         self.fault = self.later_fault if number >= self.failing else None
         return super()._answer(request)
-
-    def _success(self) -> httpx.Response:
-        if "body" not in self.response and "text" not in self.response:
-            return httpx.Response(self.response["status"], headers=self.response.get("headers"))
-        answer = super()._success()
-        answer.headers.update(self.response.get("headers", {}))
-        return answer
 
 
 @pytest.fixture(autouse=True)
@@ -198,7 +193,9 @@ async def test_failure_is_a_platform_error_with_nothing_private(
     logging.getLogger("httpx").setLevel(logging.NOTSET)
     # An unreadable answer only matters where the last answer is read.
     last = len(calls) - 1
-    if fault == "unreadable" and "body" not in calls[last]["response"]:
+    if fault == "unreadable" and (
+        "body" not in calls[last]["response"] or (feature, name) in UNREAD_ANSWERS
+    ):
         return
     for failing in range(last, last + 1) if fault == "unreadable" else range(last + 1):
         network = Answers(calls, fault, private, failing)

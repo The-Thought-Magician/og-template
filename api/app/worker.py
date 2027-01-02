@@ -11,6 +11,7 @@ import signal
 import sys
 import time
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 
 import httpx
 from sqlalchemy import delete, select
@@ -21,6 +22,7 @@ from app.alerts import describe
 from app.automations.run import TICK
 from app.cleanup import CLEAN
 from app.config import Settings
+from app.errors.read import forget_old
 from app.jobs import JOBS, Services, message
 from app.meetings.jobs import CLEAN_AUDIO
 from app.models import JobOutbox
@@ -41,6 +43,8 @@ PAUSE = 1.0
 BATCH = 10
 # A job that failed this often is reported. A queue that does not count attempts reports none.
 REPORT_AFTER = 5
+# Seconds between two removals of old error events, see ERRORS_RETENTION_DAYS.
+FORGET_SECONDS = 60 * 60
 
 
 def later(attempts: int) -> int:
@@ -140,7 +144,25 @@ async def work(services: Services, queue: Queue, stop: asyncio.Event) -> None:
                 await perform(services, queue, found)
         return bool(taken)
 
-    await asyncio.gather(repeat(stop, "relay", send), repeat(stop, "receive", run))
+    loops = [repeat(stop, "relay", send), repeat(stop, "receive", run)]
+    if services.settings.errors_enabled:
+        loops.append(forget_errors(services, stop))
+    await asyncio.gather(*loops)
+
+
+async def forget_errors(services: Services, stop: asyncio.Event) -> None:
+    """Remove the error events past their retention, once an hour. Off unless ERRORS_ENABLED."""
+    while not stop.is_set():
+        try:
+            async with services.sessions() as session:
+                await forget_old(session, services.settings, datetime.now(UTC))
+                await session.commit()
+        except Exception as error:  # The database is away. Try again next hour.
+            log.error("error cleanup failed: %s", describe(error))
+        try:
+            await asyncio.wait_for(stop.wait(), FORGET_SECONDS)
+        except TimeoutError:
+            pass
 
 
 async def schedule(services: Services) -> None:

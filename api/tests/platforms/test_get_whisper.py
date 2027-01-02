@@ -1,5 +1,6 @@
 """The owner's download command, with a stand-in network and compiler."""
 
+import functools
 import hashlib
 import io
 import runpy
@@ -17,6 +18,8 @@ from scripts import get_whisper
 MODEL = b"model weights"
 
 
+# Packed once: the archive holds the time, so a second one could have another hash.
+@functools.cache
 def archive() -> bytes:
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w:gz") as tar:
