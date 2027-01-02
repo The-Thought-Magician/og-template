@@ -2,6 +2,7 @@
 
 import json
 import os
+import secrets
 import socket
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass
@@ -28,12 +29,13 @@ SECRET = "test-secret"
 
 
 def free_port() -> int:
-    """A port that nothing uses, for both TCP and UDP."""
+    """A port that nothing uses, for both TCP and UDP. It is below the range the system hands out
+    by itself, so another test's connection does not take it before it is used."""
     while True:
         with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
-            tcp.bind(("127.0.0.1", 0))
-            port: int = tcp.getsockname()[1]
+            port = secrets.choice(range(20_000, 32_000))
             try:
+                tcp.bind(("127.0.0.1", port))
                 udp.bind(("127.0.0.1", port))
             except OSError:
                 continue

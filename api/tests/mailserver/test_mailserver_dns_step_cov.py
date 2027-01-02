@@ -4,6 +4,7 @@ the run function with the Stalwart backend, with the own database, and with each
 command line entry point. The fake DNS platform and backend come from test_mailserver_dns_step.py's
 pattern, and the own backend reads the test database."""
 
+import os
 import runpy
 import sys
 from typing import Any, cast
@@ -143,6 +144,7 @@ async def test_run_with_the_own_backend_reads_the_database_and_writes_nothing(
     tables: None,
 ) -> None:
     _settings(monkeypatch)
+    monkeypatch.setenv("DATABASE_URL", os.environ["TEST_DATABASE_URL"])
     dns = FakeDns([])
     _connect(monkeypatch, dns)
     code = await dns_step.run(["--domain", "example.com"])

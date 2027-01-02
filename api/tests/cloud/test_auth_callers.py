@@ -244,9 +244,14 @@ def test_a_public_key_is_written_as_a_pem_of_the_public_half() -> None:
     assert isinstance(serialization.load_pem_public_key(KEY_PEM.encode()), rsa.RSAPublicKey)
 
 
-def test_a_payload_that_nests_too_deep_is_refused_as_such() -> None:
+def test_a_payload_that_nests_too_deep_is_refused_as_such(monkeypatch: pytest.MonkeyPatch) -> None:
+    def too_deep(raw: bytes) -> object:
+        # How deep Python reads depends on its version and on the machine's stack.
+        raise RecursionError
+
+    monkeypatch.setattr(auth.json, "loads", too_deep)
     with pytest.raises(ValueError, match="Nested too deeply"):
-        auth._json_object(b"[" * 100_000)
+        auth._json_object(b"[]")
 
 
 def test_a_json_value_that_is_not_an_object_is_refused() -> None:

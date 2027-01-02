@@ -43,10 +43,10 @@ function swallowClick() {
     event.preventDefault();
     event.stopPropagation();
   };
-  // The window is kept here, since a test page can be gone before the timer ends.
-  const page = window;
-  page.addEventListener("click", stop, { capture: true, once: true });
-  page.setTimeout(() => page.removeEventListener("click", stop, { capture: true }), SWALLOW);
+  // A signal takes the listener away, since the page can be gone before the timer ends.
+  const over = new AbortController();
+  window.addEventListener("click", stop, { capture: true, once: true, signal: over.signal });
+  setTimeout(() => over.abort(), SWALLOW);
 }
 
 /**
