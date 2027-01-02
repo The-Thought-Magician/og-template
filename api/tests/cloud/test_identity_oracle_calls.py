@@ -262,10 +262,10 @@ async def test_an_encoded_slash_in_a_path_names_no_operation(admin: Api) -> None
     assert reply.status_code == 404 and reply.json()["code"] == "NotFound"
 
 
-async def test_a_deeply_nested_body_is_refused_as_not_json(
-    http: httpx.AsyncClient, admin: Api
+@pytest.mark.parametrize("raw", [b"[" * 20000 + b"]" * 20000, b'{"name": '], ids=["deep", "cut"])
+async def test_a_deeply_nested_or_cut_body_is_refused_as_not_json(
+    http: httpx.AsyncClient, admin: Api, raw: bytes
 ) -> None:
-    raw = b"[" * 20000 + b"]" * 20000
     target = path("users")
     sent = signed(admin.private, admin.key, "POST", target, raw)
     reply = await http.request("POST", target, content=raw, headers=sent)

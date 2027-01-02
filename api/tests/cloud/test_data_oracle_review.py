@@ -198,6 +198,11 @@ def test_a_body_nested_too_deep_to_read_is_refused_not_crashed() -> None:
         shape.body_of(b"[" * 100_000 + b"]" * 100_000)
 
 
+def test_a_body_that_is_not_json_is_refused_in_words() -> None:
+    with pytest.raises(Refused, match="not valid JSON"):
+        shape.body_of(b'{"name": ')
+
+
 def test_a_bound_value_of_the_wrong_type_is_refused_before_the_scan() -> None:
     statement = select("SELECT * FROM t WHERE id > $x")
     with pytest.raises(Refused):
