@@ -19,11 +19,14 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.cloud import delivery, messages, moves, query, queues, schedules
+from app.cloud import delivery, messages, moves, query, queues, schedules, secret_store
 from app.cloud.auth import Caller, authenticate
 from app.cloud.context import WORK_CHANNEL, Context
 from app.cloud.errors import CloudError, invalid, validation
 from app.cloud.params import Params
+from app.cloud.secrets import claims as secret_claims
+from app.cloud.secrets import purge_versions as purge_secret_versions
+from app.cloud.secrets import serve as serve_secret
 from app.config import Settings
 from app.models import CloudQueue
 
@@ -146,6 +149,8 @@ async def background(sessions: Sessions, settings: Settings, signals: Signals) -
             if now >= expire_at:
                 async with sessions.begin() as session:
                     await messages.expire(session, now)
+                    await secret_store.purge(session, now)
+                    await purge_secret_versions(session, now)
                 expire_at = now + EXPIRE_EVERY
             left = [(when - datetime.now(UTC)).total_seconds() for when in due if when]
             wait = max(0.0, min([IDLE, *left]))
@@ -340,9 +345,12 @@ def create_app(settings: Settings) -> FastAPI:
         result = await sqs_action(request, caller, action, values)
         return Response(query.answer(action, result, request_id), media_type=XML_TYPE)
 
-    @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
+    @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def handle(request: Request) -> Response:
         request_id = str(uuid4())
+        # The four clouds' secrets calls answer in their own shapes, so they go first.
+        if secret_claims(request.scope["raw_path"].decode("latin-1"), request.headers):
+            return await serve_secret(request, request_id, sessions, settings)
         first = request.url.path.strip("/").partition("/")[0]
         if "x-amz-target" in request.headers:
             protocol, work = "json", sqs_json

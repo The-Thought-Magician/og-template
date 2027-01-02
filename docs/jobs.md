@@ -80,6 +80,7 @@ Without `SCHEDULE_PROVIDER`, run the cleanup command yourself; the repeating ent
 ## Our own server
 
 `python -m app.cloud` speaks the Amazon SQS API and the EventBridge Scheduler API, with the data in the app's Postgres.
+It also keeps secrets, with the calls of four clouds: see [the secrets service](cloud/secrets.md).
 An app written for Amazon switches to it by changing the address and the keys.
 It listens on 127.0.0.1 only, so put a proxy with TLS in front of it before anything else calls it.
 
@@ -150,7 +151,7 @@ Any other target is refused when the schedule is made.
 - Signature Version 4 in the `Authorization` header only; signed addresses are not accepted.
 - No IAM: a role ARN must be well formed but grants nothing, and keys are limited by name prefix.
 - No KMS: `KmsKeyArn` and the key and policy attributes are refused.
-- No SNS, and no other AWS service.
+- No SNS, and of the other AWS services only [Secrets Manager](cloud/secrets-aws.md).
 - No request throttling and no account quotas.
 - Attribute changes and deletions take effect at once, and message counts are exact.
 - `FifoThroughputLimit` is accepted and changes nothing.
